@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { getCurrentWindow, type Window } from '@tauri-apps/api/window'
-import { api } from '../lib/api'
 
 function safeWindow(): Window | null {
   try {
@@ -42,11 +41,10 @@ export default function TitleBar() {
   }
 
   const close = () => {
-    try {
-      void Promise.resolve(api.exitApp()).catch(() => {})
-    } catch {
-      // 非 Tauri 环境下忽略
-    }
+    // 关闭窗口时收到系统托盘，而不是退出程序；通过托盘菜单“退出程序”可真正退出
+    const win = safeWindow()
+    if (!win) return
+    void win.close().catch(() => {})
   }
 
   return (
@@ -89,14 +87,14 @@ export default function TitleBar() {
           <TooltipTrigger asChild>
             <button
               className="titlebar-btn close"
-              aria-label="关闭程序"
+              aria-label="关闭到托盘"
               onMouseDown={(event) => event.stopPropagation()}
               onClick={close}
               >
               <X size={15} />
               </button>
               </TooltipTrigger>
-              <TooltipContent>关闭程序</TooltipContent>
+              <TooltipContent>关闭到托盘</TooltipContent>
         </Tooltip>
       </div>
     </header>

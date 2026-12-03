@@ -100,6 +100,10 @@ export default function App() {
           await lan.setDownloadDir(path)
           if (nickname !== self.nickname) await lan.setNickname(nickname)
         }}
+        onReset={() => {
+          setSettingsOpen(false)
+          void lan.resetApp()
+        }}
         onOpenDir={() => {
           setSettingsOpen(false)
           lan.openDownloadDir()

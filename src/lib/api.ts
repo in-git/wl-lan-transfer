@@ -6,6 +6,7 @@ const isAndroid = /Android/i.test(navigator.userAgent)
 export const api = {
   getConfig: () => invoke<ConfigOut>('get_config'),
   exitApp: () => invoke<void>('exit_app'),
+  resetApp: () => invoke<void>('reset_app'),
   startApp: (nickname: string, downloadDir?: string) =>
     invoke<SelfInfo>('start_app', { nickname, downloadDir }),
   setDownloadDir: (path: string) => invoke<SelfInfo>('set_download_dir', { path }),

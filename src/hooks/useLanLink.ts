@@ -253,6 +253,14 @@ export function useLanLink() {
     [showToast],
   )
 
+  const resetApp = useCallback(async () => {
+    try {
+      await api.resetApp()
+    } catch (err) {
+      showToast(String(err))
+    }
+  }, [showToast])
+
   const deleteMessage = useCallback(
     async (id: string, peerId: string, recall: boolean) => {
       try {
@@ -338,6 +346,7 @@ export function useLanLink() {
     openDownloadDir,
     setDownloadDir,
     setNickname,
+    resetApp,
     deleteMessage,
     clearMessages,
     downloadFile,

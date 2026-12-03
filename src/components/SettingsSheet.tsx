@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { open as pickDirectory } from '@tauri-apps/plugin-dialog'
+import { confirm, open as pickDirectory } from '@tauri-apps/plugin-dialog'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   disable as disableAutostart,
@@ -15,6 +15,7 @@ import {
   Info,
   Keyboard,
   Minus,
+  RotateCcw,
   Settings2,
   SlidersHorizontal,
   Square,
@@ -76,6 +77,7 @@ interface SettingsSheetProps {
   downloadDir: string
   onClose: () => void
   onSave: (path: string, nickname: string) => Promise<void>
+  onReset: () => void
   onOpenDir: () => void
 }
 
@@ -133,6 +135,7 @@ export default function SettingsSheet({
   downloadDir,
   onClose,
   onSave,
+  onReset,
   onOpenDir,
 }: SettingsSheetProps) {
   const [page, setPage] = useState<PageKey>('general')
@@ -226,6 +229,18 @@ export default function SettingsSheet({
       else await disableAutostart()
     } catch (err) {
       setAutoStart(!value)
+      setError(String(err))
+    }
+  }
+
+  const handleReset = async () => {
+    try {
+      const ok = await confirm('确定要重置应用吗？将清除昵称、接收目录、聊天记录与设备标识，并自动重启应用。', {
+        title: '重置应用',
+        kind: 'warning',
+      })
+      if (ok) onReset()
+    } catch (err) {
       setError(String(err))
     }
   }
@@ -342,6 +357,12 @@ export default function SettingsSheet({
           </QqRow>
           <QqRow label="版本">
             <span className="qq-readonly">{APP_VERSION}</span>
+          </QqRow>
+          <QqRow label="重置应用" hint="清除本地配置与聊天记录，重启后恢复初始状态">
+            <button type="button" className="qq-danger-btn" onClick={() => void handleReset()}>
+              <RotateCcw size={13} />
+              重置
+            </button>
           </QqRow>
         </QqCard>
       </>

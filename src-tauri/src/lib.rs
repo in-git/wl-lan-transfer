@@ -54,11 +54,19 @@ pub fn run() {
             crate::tray::setup(&handle);
             Ok(())
         })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // 关闭窗口时收到托盘，而不是退出程序；通过托盘菜单“退出程序”真正退出
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
             commands::start_app,
             commands::set_download_dir,
             commands::exit_app,
+            commands::reset_app,
             commands::set_nickname,
             commands::delete_message,
             commands::clear_messages,

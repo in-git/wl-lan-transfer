@@ -89,6 +89,19 @@ pub fn exit_app(app: AppHandle) {
     app.exit(0);
 }
 
+/// 重置应用：清除本地配置、聊天记录与临时文件，然后重启应用加载全新默认配置
+#[tauri::command]
+pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
+    let inner = state.inner().clone();
+    let data_dir = inner.data_dir.clone();
+    for name in ["config.json", "history.json"] {
+        let _ = std::fs::remove_file(data_dir.join(name));
+    }
+    let _ = std::fs::remove_dir_all(data_dir.join("share"));
+    let _ = std::fs::remove_dir_all(data_dir.join("long-text"));
+    app.restart();
+}
+
 /// 修改昵称并立即广播给局域网内的其他设备
 #[tauri::command]
 pub async fn set_nickname(
