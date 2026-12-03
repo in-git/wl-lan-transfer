@@ -52,6 +52,7 @@ data class DesktopDiscoveryPacket(
     val ip: String = "",
     val port: Int = TransferConstants.DESKTOP_HTTP_PORT,
     val ts: Long = 0,
+    val platform: String = "android",
 )
 
 @Serializable
@@ -74,12 +75,12 @@ data class DesktopTextPayload(
 
 @Serializable
 data class TextMessagePayload(
-    val messageId: String,
-    val senderCode: String,
-    val senderName: String,
+    val messageId: String = "",
+    val senderCode: String = "",
+    val senderName: String = "",
     val senderPlatform: String = "android",
-    val content: String,
-    val timestamp: Long,
+    val content: String = "",
+    val timestamp: Long = 0L,
     val fromIp: String = "",
 )
 

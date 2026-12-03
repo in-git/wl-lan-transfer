@@ -32,7 +32,7 @@ pub fn run() {
             let data_dir = handle.path().app_data_dir().expect("无法获取应用数据目录");
             std::fs::create_dir_all(&data_dir)?;
 
-            let config = util::load_config(&data_dir);
+            let mut config = util::load_config(&data_dir);
             let fallback_dir = dirs::download_dir()
                 .unwrap_or_else(|| data_dir.clone())
                 .join("文龙局域网传输");
@@ -47,6 +47,8 @@ pub fn run() {
                 download_dir = fallback_dir;
             }
             std::fs::create_dir_all(&download_dir)?;
+            download_dir = util::clean_windows_path(download_dir);
+            config.download_dir = Some(download_dir.to_string_lossy().to_string());
 
             let history = History::load(data_dir.join("history.json"));
             let state = Arc::new(AppState::new(config, data_dir, download_dir, history));

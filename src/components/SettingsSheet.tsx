@@ -213,7 +213,7 @@ export default function SettingsSheet({
     <>
       <h2 className="qq-section-title">文件</h2>
       <QqCard>
-        <QqRow label="接收文件保存位置" hint="修改后自动生效">
+        <QqRow label="接收文件保存位置">
           <span className="qq-inline">
             <input
               className="qq-input"
@@ -239,7 +239,7 @@ export default function SettingsSheet({
 
       <h2 className="qq-section-title">消息提醒</h2>
       <QqCard>
-        <QqRow label="消息声音" hint="收到其他设备消息时播放轻柔提示音">
+        <QqRow label="消息声音">
           <QqSwitch
             label="消息声音"
             checked={sound}
@@ -253,7 +253,7 @@ export default function SettingsSheet({
 
       <h2 className="qq-section-title">基本设置</h2>
       <QqCard>
-        <QqRow label="显示昵称" hint="局域网内的其他设备会看到这个名字">
+        <QqRow label="显示昵称">
           <input
             className="qq-input"
             aria-label="显示昵称"
@@ -265,7 +265,7 @@ export default function SettingsSheet({
           />
         </QqRow>
         {!isAndroid && (
-          <QqRow label="开机启动" hint="登录系统后自动运行应用">
+          <QqRow label="开机启动">
             <QqSwitch label="开机启动" checked={autoStart} onChange={(v) => void toggleAutoStart(v)} />
           </QqRow>
         )}
@@ -273,7 +273,7 @@ export default function SettingsSheet({
 
       <h2 className="qq-section-title">设备信息</h2>
       <QqCard>
-        <QqRow label="本机设备码" hint="用于确认和区分局域网中的不同设备">
+        <QqRow label="本机设备码">
           <span className="qq-inline">
             <code className="qq-code">{deviceCode}</code>
             <button type="button" className="qq-outline-btn" onClick={() => void copyCode()}>
@@ -286,7 +286,7 @@ export default function SettingsSheet({
 
       <h2 className="qq-section-title">其他</h2>
       <QqCard>
-        <QqRow label="重置应用" hint="清除本地配置与聊天记录，重启后恢复初始状态">
+        <QqRow label="重置应用">
           <button type="button" className="qq-danger-btn" onClick={() => void handleReset()}>
             <RotateCcw size={13} />
             重置
@@ -302,9 +302,6 @@ export default function SettingsSheet({
       <QqCard>
         <QqRow label="应用名称">
           <span className="qq-readonly">{APP_NAME}</span>
-        </QqRow>
-        <QqRow label="应用介绍">
-          <span className="qq-readonly">局域网文件传输工具</span>
         </QqRow>
         <QqRow label="版本">
           <span className="qq-readonly">{APP_VERSION}</span>

@@ -239,7 +239,8 @@ export default function ChatPanel({
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon"
+                size="icon-sm"
+                className="composer-tool-btn"
                 aria-label="发送文件"
                 onClick={onPickFiles}
                 disabled={!peer.online}
@@ -251,7 +252,7 @@ export default function ChatPanel({
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="接收目录" onClick={onOpenDownloadDir}>
+              <Button variant="ghost" size="icon-sm" className="composer-tool-btn" aria-label="接收目录" onClick={onOpenDownloadDir}>
                 <IconFolder size={17} />
               </Button>
             </TooltipTrigger>
@@ -263,9 +264,13 @@ export default function ChatPanel({
           <div className="textarea-wrap">
             <Textarea
               className="composer-textarea"
+              classNames={{
+                inputWrapper: 'composer-input-wrapper',
+                input: 'composer-input',
+              }}
               value={text}
-              disabled={!peer.online}
-              placeholder={peer.online ? `发送给 ${peer.name}，Enter 发送 / Shift+Enter 换行` : '对方已离线'}
+              isDisabled={!peer.online}
+              placeholder={peer.online ? `发送给 ${peer.name}` : '对方已离线'}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {

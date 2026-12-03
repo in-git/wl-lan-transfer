@@ -33,7 +33,7 @@ pub fn set_download_dir(
         return Err("这个路径不是文件夹".to_string());
     }
     std::fs::create_dir_all(&target).map_err(|err| format!("无法创建文件夹：{err}"))?;
-    let canonical = target.canonicalize().unwrap_or(target);
+    let canonical = util::clean_windows_path(target.canonicalize().unwrap_or(target));
 
     let inner = state.inner().clone();
     let nickname = inner.nickname();
@@ -262,7 +262,7 @@ pub async fn start_app(
             return Err("这个路径不是文件夹".to_string());
         }
         std::fs::create_dir_all(&target).map_err(|err| format!("无法创建文件夹：{err}"))?;
-        let canonical = target.canonicalize().unwrap_or(target);
+        let canonical = util::clean_windows_path(target.canonicalize().unwrap_or(target));
         *inner.download_dir.write().unwrap() = canonical;
     }
 

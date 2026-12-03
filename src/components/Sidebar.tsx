@@ -6,7 +6,18 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
+import { Trash2 } from 'lucide-react'
 import Avatar from './Avatar'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog'
 import { IconRefresh, IconSearch, IconSettings } from './Icons'
 import { Button } from './ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
@@ -15,6 +26,10 @@ import type { Peer, SelfInfo } from '../types'
 
 const WIDTH_KEY = 'lanlink.sidebarWidth'
 
+function inferPlatform(id: string): string {
+  return /^\d{6,12}$/.test(id) ? 'android' : 'windows'
+}
+
 interface SidebarProps {
   self: SelfInfo
   peers: Peer[]
@@ -22,6 +37,7 @@ interface SidebarProps {
   activePeerId: string | null
   unread: Record<string, number>
   onOpen: (peerId: string) => void
+  onDeleteOffline: (peerId: string) => void
   onRefresh: () => void
   onOpenSettings: () => void
 }
@@ -33,10 +49,12 @@ export default function Sidebar({
   activePeerId,
   unread,
   onOpen,
+  onDeleteOffline,
   onRefresh,
   onOpenSettings,
 }: SidebarProps) {
   const [keyword, setKeyword] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem(WIDTH_KEY))
     return Number.isFinite(saved) && saved >= 240 ? Math.min(saved, 480) : 304
@@ -44,7 +62,6 @@ export default function Sidebar({
   const widthRef = useRef(width)
   const drag = useRef<{ x: number; width: number } | null>(null)
   const stopDragRef = useRef<(() => void) | null>(null)
-  const folderName = self.downloadDir.split(/[\\/]/).filter(Boolean).pop() || '接收目录'
   const myCode = deviceCode(self.id)
 
   useEffect(() => () => stopDragRef.current?.(), [])
@@ -116,7 +133,7 @@ export default function Sidebar({
         onPointerDown={beginResize}
       />
       <div className="profile">
-        <Avatar name={self.nickname} size={48} status="online" />
+        <Avatar name={self.nickname} size={48} status="online" platform="windows" />
         <div className="profile-main">
           <div className="profile-name" title={self.nickname}>{self.nickname}</div>
           <div className="profile-sub" title={`${self.ip}:${self.httpPort}`}>
@@ -173,7 +190,12 @@ export default function Sidebar({
               onDoubleClick={() => onOpen(peer.id)}
               onKeyDown={(event) => openPeerOnKeyDown(event, peer.id)}
             >
-              <Avatar name={peer.nickname} size={42} status="online" />
+              <Avatar
+                name={peer.nickname}
+                size={42}
+                status="online"
+                platform={peer.platform}
+              />
               <div className="peer-info">
                 <div className="peer-name-row">
                   <span className="peer-name">{peer.nickname}</span>
@@ -214,16 +236,44 @@ export default function Sidebar({
                   onDoubleClick={() => onOpen(item.id)}
                   onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
                 >
-                  <Avatar name={item.name} size={42} status="offline" />
+                  <Avatar
+                    name={item.name}
+                    size={42}
+                    status="offline"
+                    platform={inferPlatform(item.id)}
+                  />
                   <div className="peer-info">
                     <div className="peer-name-row">
                       <span className="peer-name">{item.name}</span>
                       {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
                     </div>
                     <div className="peer-sub">
-                      离线 · <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
+                      <span className="offline-dot" />
+                      <span className="peer-sub-text">离线会话</span>
+                    </div>
+                    <div className="peer-code">
+                      设备码 <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
                     </div>
                   </div>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="offline-delete-btn"
+                        aria-label={`删除与 ${item.name} 的离线会话`}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          setDeleteTarget(item)
+                        }}
+                        onDoubleClick={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => event.stopPropagation()}
+                      >
+                        <Trash2 size={15} />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>删除会话</TooltipContent>
+                  </Tooltip>
                 </div>
               )
             })}
@@ -240,13 +290,36 @@ export default function Sidebar({
               </span>
               <span className="sidebar-settings-text">
                 <span className="sidebar-settings-title">设置</span>
-                <span className="sidebar-settings-sub">{folderName}</span>
               </span>
             </button>
           </TooltipTrigger>
           <TooltipContent>设置</TooltipContent>
         </Tooltip>
       </div>
+
+      {deleteTarget && (
+        <AlertDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setDeleteTarget(null)
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>删除离线会话？</AlertDialogTitle>
+              <AlertDialogDescription>
+                将删除本机与「{deleteTarget.name}」的全部聊天记录，已接收文件不受影响。此操作不可恢复。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogAction onClick={() => onDeleteOffline(deleteTarget.id)}>
+                删除
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </aside>
   )
 }

@@ -239,7 +239,7 @@ export function useLanLink() {
     async (path: string) => {
       const info = await api.setDownloadDir(path)
       setSelf(info)
-      showToast('上传文件保存位置已更新')
+      showToast('接收文件保存位置已更新')
     },
     [showToast],
   )
@@ -284,6 +284,20 @@ export function useLanLink() {
       }
     },
     [handleCleared, showToast],
+  )
+
+  const deleteOfflineConversation = useCallback(
+    async (peerId: string) => {
+      try {
+        await api.clearMessages(peerId)
+        handleCleared(peerId)
+        if (activeRef.current === peerId) closeChat()
+        showToast('已删除离线会话')
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [closeChat, handleCleared, showToast],
   )
 
   const downloadFile = useCallback(
@@ -349,6 +363,7 @@ export function useLanLink() {
     resetApp,
     deleteMessage,
     clearMessages,
+    deleteOfflineConversation,
     downloadFile,
     cancelReceive,
     openUrl,

@@ -67,6 +67,7 @@ fun QqAvatar(
     val isDesktop = platform.contains("win", ignoreCase = true) ||
         platform.contains("desktop", ignoreCase = true) ||
         platform.contains("pc", ignoreCase = true)
+    val isAndroid = platform.contains("android", ignoreCase = true)
 
     Box(modifier = modifier.size(size)) {
         Box(
@@ -80,7 +81,14 @@ fun QqAvatar(
             if (isDesktop) {
                 Icon(
                     imageVector = Icons.Filled.Computer,
-                    contentDescription = "Windows 桌面端头像",
+                    contentDescription = "桌面设备头像",
+                    tint = Color.White,
+                    modifier = Modifier.size(size * 0.52f),
+                )
+            } else if (isAndroid) {
+                Icon(
+                    imageVector = Icons.Filled.Smartphone,
+                    contentDescription = "安卓设备头像",
                     tint = Color.White,
                     modifier = Modifier.size(size * 0.52f),
                 )

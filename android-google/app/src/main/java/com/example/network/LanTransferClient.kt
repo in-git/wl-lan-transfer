@@ -61,10 +61,11 @@ class LanTransferClient(
         messageDao.upsertMessage(message)
         peerDao.updateLastMessage(peer.deviceCode, content.replace("\n", " ").take(60), now, false)
 
+        val senderName = profile.nickname.ifBlank { "Android" }
         val payload = TextMessagePayload(
             messageId = msgId,
             senderCode = profile.deviceCode,
-            senderName = profile.nickname.ifBlank { "Android" },
+            senderName = senderName,
             senderPlatform = "android",
             content = content,
             timestamp = now,
@@ -88,7 +89,12 @@ class LanTransferClient(
                     )
                     Result.success(Unit)
                 } else {
-                    val err = "HTTP ${response.code}"
+                    val detail = response.body?.string().orEmpty().trim()
+                    val err = if (detail.isEmpty()) {
+                        "HTTP ${response.code}"
+                    } else {
+                        "HTTP ${response.code}: ${detail.take(300)}"
+                    }
                     messageDao.finishTransfer(msgId, TransferStatus.FAILED.name, 0L, 0, errorMessage = err)
                     Result.failure(IllegalStateException(err))
                 }

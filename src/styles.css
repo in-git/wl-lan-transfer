@@ -657,6 +657,8 @@ a:focus-visible {
   display: flex;
   align-items: center;
   gap: 12px;
+  height: 76px;
+  box-sizing: border-box;
   padding: 8px;
   border-radius: 8px;
   cursor: pointer;
@@ -677,6 +679,45 @@ a:focus-visible {
 
 .peer-item.offline {
   opacity: 0.68;
+}
+
+.peer-item.offline:hover,
+.peer-item.offline:focus-within {
+  opacity: 1;
+}
+
+.offline-delete-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  margin-left: auto;
+  color: var(--label-3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--spring), color 160ms var(--spring), background 160ms var(--spring);
+}
+
+.peer-item:hover .offline-delete-btn,
+.peer-item:focus-within .offline-delete-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.offline-delete-btn:hover,
+.offline-delete-btn:focus-visible {
+  color: var(--red);
+  background: var(--danger-soft, rgb(255 59 48 / 10%));
+}
+
+@media (hover: none) {
+  .offline-delete-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    opacity: 0.75;
+    pointer-events: auto;
+  }
 }
 
 .peer-info {
@@ -788,15 +829,6 @@ a:focus-visible {
   font-size: 14px;
   font-weight: 600;
   color: var(--label);
-}
-
-.sidebar-settings-sub {
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--label-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* ---------- 聊天区 ---------- */
@@ -1237,7 +1269,7 @@ a:focus-visible {
 }
 
 .msg-row.out .file-card {
-  background: var(--accent-soft);
+  background: var(--panel);
 }
 
 .file-icon {
@@ -1394,8 +1426,21 @@ a:focus-visible {
 .composer-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding-bottom: 8px;
+}
+
+.composer-toolbar .composer-tool-btn {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  border-radius: 9px;
+  color: var(--label-2);
+}
+
+.composer-toolbar .composer-tool-btn:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--fill-strong);
 }
 
 .tool-btn {
@@ -1437,6 +1482,8 @@ a:focus-visible {
 .textarea-wrap {
   position: relative;
   flex: 1;
+  width: 100%;
+  height: 100%;
   min-height: 48px;
 }
 
@@ -1446,25 +1493,57 @@ a:focus-visible {
   height: 100%;
   min-height: 0;
   max-height: none;
-  padding: 12px 64px 12px 12px;
-  border-radius: 12px;
+}
+
+.composer-row .composer-input-wrapper {
+  height: 100% !important;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--separator);
+  border-radius: 14px;
   background: var(--fill);
-  font-size: 14px;
-  line-height: 1.5;
-  resize: none;
-  outline: none;
+  box-shadow: none;
   transition: border-color 160ms var(--spring), background 160ms var(--spring),
     box-shadow 160ms var(--spring);
 }
 
-.composer-row .composer-textarea:focus {
+.composer-row .composer-input-wrapper [data-slot='inner-wrapper'] {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.composer-row .composer-input-wrapper[data-hover='true']:not([data-focus='true']) {
+  background: var(--fill-strong);
+}
+
+.composer-row .composer-input-wrapper[data-focus='true'] {
   border-color: var(--accent);
   background: var(--panel);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.composer-row .composer-textarea:disabled {
+.composer-row .composer-input {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 12px 64px 12px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font-size: 14px;
+  line-height: 1.5;
+  resize: none;
+  appearance: none;
+  outline: none !important;
+  box-shadow: none;
+}
+
+.composer-row .composer-input-wrapper[data-disabled='true'] {
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -1482,7 +1561,8 @@ a:focus-visible {
   border-radius: 12px;
   background: var(--accent);
   color: #fff;
-  transition: transform 200ms var(--spring), opacity 160ms var(--spring);
+  box-shadow: 0 5px 14px rgb(0 113 227 / 20%);
+  transition: transform 200ms var(--spring), opacity 160ms var(--spring), box-shadow 160ms var(--spring);
 }
 
 .send-btn:hover:not(:disabled) {
@@ -2302,12 +2382,17 @@ body.composer-resizing * {
     padding-bottom: 4px;
   }
 
-  .composer-toolbar button {
+  .composer-toolbar .composer-tool-btn {
     min-width: 44px;
+    width: 44px;
     height: 44px;
   }
 
-  .composer-row .composer-textarea {
+  .composer-row .composer-input-wrapper {
+    min-height: 44px;
+  }
+
+  .composer-row .composer-input {
     height: 100%;
     min-height: 44px;
     font-size: 16px;
@@ -2747,7 +2832,7 @@ body.sidebar-resizing .sidebar-resizer::after {
 .qq-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: 65;
   display: flex;
   align-items: center;
   justify-content: center;

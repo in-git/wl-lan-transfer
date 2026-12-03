@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -41,8 +43,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -73,12 +78,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.local.PeerEntity
+import com.example.network.NetworkUtils
 import com.example.ui.LanViewModel
 import com.example.ui.PeerFilter
+import com.example.ui.UpdateUiState
 import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.QqAvatar
+import com.example.update.AppUpdateInfo
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.OfflineSlate
@@ -99,8 +108,38 @@ fun HomeScreen(
     val currentFilter by viewModel.peerFilter.collectAsStateWithLifecycle()
     val isServiceRunning by viewModel.isServiceRunning.collectAsStateWithLifecycle()
     val localIps by viewModel.localIps.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
 
     var showEditNicknameDialog by rememberSaveable { mutableStateOf(false) }
+
+    val installPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        if (viewModel.canRequestPackageInstalls()) {
+            viewModel.createInstallIntent()?.let { intent ->
+                runCatching { context.startActivity(intent) }
+            }
+        } else {
+            Toast.makeText(context, "请允许安装未知应用后再试", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val launchInstaller = {
+        if (viewModel.canRequestPackageInstalls()) {
+            viewModel.createInstallIntent()?.let { intent ->
+                runCatching { context.startActivity(intent) }.onFailure {
+                    Toast.makeText(context, "无法打开系统安装器", Toast.LENGTH_SHORT).show()
+                }
+            }
+        } else {
+            runCatching { installPermissionLauncher.launch(viewModel.createInstallPermissionIntent()) }
+                .onFailure { Toast.makeText(context, "无法打开安装权限设置", Toast.LENGTH_SHORT).show() }
+        }
+        Unit
+    }
+
+    LaunchedEffect(allPeers) {
+        viewModel.checkForUpdates(automatic = true)
+    }
 
     val onlineCount = remember(allPeers) { allPeers.count { it.isOnline } }
     val desktopCount = remember(allPeers) {
@@ -181,8 +220,8 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .clickable {
                                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                clipboard.setPrimaryClip(ClipData.newPlainText("device_code", profile.deviceCode))
-                                                Toast.makeText(context, "已复制设备码 ${profile.deviceCode}", Toast.LENGTH_SHORT).show()
+                                                clipboard.setPrimaryClip(ClipData.newPlainText("device_code", NetworkUtils.formatDeviceCode(profile.deviceCode)))
+                                                Toast.makeText(context, "已复制设备码 ${NetworkUtils.formatDeviceCode(profile.deviceCode)}", Toast.LENGTH_SHORT).show()
                                             }
                                             .testTag("copy_device_code_pill"),
                                     ) {
@@ -191,7 +230,7 @@ fun HomeScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                text = "码 ${profile.deviceCode}",
+                                                text = "码 ${NetworkUtils.formatDeviceCode(profile.deviceCode)}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -210,6 +249,21 @@ fun HomeScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                            }
+                            IconButton(
+                                onClick = { viewModel.checkForUpdates() },
+                                enabled = updateState !is UpdateUiState.Downloading,
+                                modifier = Modifier.testTag("check_update_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SystemUpdate,
+                                    contentDescription = "检查更新",
+                                    tint = if (updateState is UpdateUiState.Available || updateState is UpdateUiState.ReadyToInstall) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
                             }
                         }
                     }
@@ -310,6 +364,160 @@ fun HomeScreen(
             },
         )
     }
+
+    UpdateDialog(
+        state = updateState,
+        onDismiss = viewModel::dismissUpdate,
+        onDownload = viewModel::downloadUpdate,
+        onCancelDownload = viewModel::cancelDownload,
+        onInstall = launchInstaller,
+    )
+}
+
+@Composable
+private fun UpdateDialog(
+    state: UpdateUiState,
+    onDismiss: () -> Unit,
+    onDownload: (AppUpdateInfo) -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstall: () -> Unit,
+) {
+    when (state) {
+        UpdateUiState.Idle -> Unit
+        is UpdateUiState.Checking -> {
+            if (!state.silent) {
+                HigAlertDialog(
+                    title = "检查更新",
+                    onDismiss = onDismiss,
+                    confirmText = "正在检查…",
+                    confirmEnabled = false,
+                    onConfirm = {},
+                    dismissText = null,
+                    content = {
+                        Text(
+                            text = "正在从局域网 PC 获取版本信息",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    },
+                )
+            }
+        }
+        is UpdateUiState.Available -> {
+            HigAlertDialog(
+                title = "发现新版本 ${state.info.manifest.versionName}",
+                onDismiss = onDismiss,
+                confirmText = "下载并安装",
+                onConfirm = { onDownload(state.info) },
+                content = { UpdateReleaseNotes(state.info) },
+            )
+        }
+        is UpdateUiState.Downloading -> {
+            val cancel = {
+                onCancelDownload()
+                onDismiss()
+            }
+            HigAlertDialog(
+                title = "下载版本 ${state.info.manifest.versionName}",
+                onDismiss = cancel,
+                confirmText = "取消下载",
+                onConfirm = cancel,
+                dismissText = null,
+                content = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        state.progress?.let { progress ->
+                            LinearProgressIndicator(
+                                progress = { progress / 100f },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                text = "已下载 $progress%",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        } ?: run {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                text = "正在下载更新包…",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                },
+            )
+        }
+        is UpdateUiState.ReadyToInstall -> {
+            HigAlertDialog(
+                title = "更新包已就绪",
+                onDismiss = onDismiss,
+                confirmText = "立即安装",
+                onConfirm = onInstall,
+                content = {
+                    Text(
+                        text = "版本 ${state.info.manifest.versionName} 已下载并校验完成。安装过程中请按系统提示操作。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+            )
+        }
+        UpdateUiState.UpToDate -> {
+            HigAlertDialog(
+                title = "已是最新版本",
+                onDismiss = onDismiss,
+                confirmText = "知道了",
+                onConfirm = onDismiss,
+                dismissText = null,
+                content = {
+                    Text(
+                        text = "当前版本 ${BuildConfig.VERSION_NAME}，无需更新。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+            )
+        }
+        is UpdateUiState.Error -> {
+            HigAlertDialog(
+                title = if (state.info == null) "检查更新失败" else "下载更新失败",
+                onDismiss = onDismiss,
+                confirmText = if (state.info == null) "知道了" else "重试",
+                onConfirm = {
+                    val info = state.info
+                    if (info == null) onDismiss() else onDownload(info)
+                },
+                dismissText = if (state.info == null) null else "取消",
+                content = {
+                    Text(
+                        text = state.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpdateReleaseNotes(info: AppUpdateInfo) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "当前 ${BuildConfig.VERSION_NAME} → 新版 ${info.manifest.versionName}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val notes = info.manifest.releaseNotes.ifEmpty { listOf("修复已知问题并提升传输稳定性。") }
+        notes.take(6).forEach { note ->
+            Text(
+                text = "• $note",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable
@@ -401,19 +609,23 @@ private fun QqPeerCard(
                     )
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            val subtitle = if (peer.lastMessagePreview.isNotBlank()) {
-                peer.lastMessagePreview.replace("\n", " ")
-            } else {
-                "码 ${peer.deviceCode.takeLast(6)} · ${peer.ipAddress}"
-            }
+            Spacer(Modifier.height(2.dp))
             Text(
-                text = subtitle,
+                text = "码 ${NetworkUtils.formatDeviceCode(peer.deviceCode)} · ${peer.ipAddress}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (peer.lastMessagePreview.isNotBlank()) {
+                Text(
+                    text = peer.lastMessagePreview.replace("\n", " "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         Spacer(Modifier.width(8.dp))

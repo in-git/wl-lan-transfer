@@ -51,7 +51,7 @@ export default function App() {
   return (
     <TooltipProvider delayDuration={180}>
     <div className="app-frame">
-      {!settingsOpen && <TitleBar />}
+      <TitleBar />
       <div className={`app-shell${lan.activePeer ? ' chat-open' : ''}`}>
       <Sidebar
         self={lan.self}
@@ -60,6 +60,7 @@ export default function App() {
         activePeerId={lan.activePeerId}
         unread={lan.unread}
         onOpen={lan.openChat}
+        onDeleteOffline={lan.deleteOfflineConversation}
         onRefresh={lan.refreshPeers}
         onOpenSettings={() => setSettingsOpen(true)}
       />

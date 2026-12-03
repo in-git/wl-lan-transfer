@@ -22,6 +22,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import java.io.BufferedInputStream
@@ -176,6 +177,12 @@ class LanHttpServer(
 
                 method == "POST" && path == "/api/upload/chunk" -> {
                     handleIncomingChunkUpload(input, output, headers, remoteIp)
+                }
+
+                method == "POST" && (path == "/api/upload/init" ||
+                    path == "/api/upload/complete" || path == "/api/upload/abort") -> {
+                    discardRequestBody(input, headers)
+                    sendJson(output, 200, ApiAckResponse(true, "ok"))
                 }
 
                 else -> {
@@ -646,7 +653,7 @@ class LanHttpServer(
 
     private fun parseIncomingText(raw: String, remoteIp: String): TextMessagePayload {
         val obj = json.parseToJsonElement(raw).jsonObject
-        if (obj.containsKey("text") || obj.containsKey("from")) {
+        if (!obj.containsKey("content") && !obj.containsKey("messageId")) {
             val desktop = json.decodeFromString(DesktopTextPayload.serializer(), raw)
             if (desktop.text.isBlank()) error("empty text")
             return TextMessagePayload(
@@ -670,11 +677,16 @@ class LanHttpServer(
     ): PeerEntity {
         val existing = peerDao.getPeer(senderCode) ?: peerDao.getPeerByIp(remoteIp)
         val now = System.currentTimeMillis()
+        val defaultPort = if (senderPlatform.contains("android", ignoreCase = true)) {
+            TransferConstants.HTTP_SERVER_PORT
+        } else {
+            TransferConstants.DESKTOP_HTTP_PORT
+        }
         val peer = PeerEntity(
             deviceCode = existing?.deviceCode?.takeIf { senderCode.startsWith("ip_") } ?: senderCode,
             nickname = senderName.ifBlank { existing?.nickname ?: remoteIp },
             ipAddress = remoteIp,
-            httpPort = existing?.httpPort ?: TransferConstants.HTTP_SERVER_PORT,
+            httpPort = existing?.httpPort ?: defaultPort,
             platform = senderPlatform.ifBlank { existing?.platform ?: "desktop" },
             lastSeenAt = now,
             isOnline = true,
@@ -705,6 +717,15 @@ class LanHttpServer(
                 else -> state = 0
             }
             if (baos.size() > 64 * 1024) return null
+        }
+    }
+
+    private suspend fun discardRequestBody(input: InputStream, headers: Map<String, String>) {
+        withContext(Dispatchers.IO) {
+            val length = headers["content-length"]?.toLongOrNull() ?: 0L
+            if (length > 0 && length <= Int.MAX_VALUE) {
+                runCatching { readExactBytes(input, length.toInt()) }
+            }
         }
     }
 

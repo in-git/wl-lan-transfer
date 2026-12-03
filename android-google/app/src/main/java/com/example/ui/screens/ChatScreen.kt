@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,6 +88,7 @@ import com.example.data.local.PeerEntity
 import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
 import com.example.data.model.TransferStatus
+import com.example.network.NetworkUtils
 import com.example.ui.LanViewModel
 import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.QqAvatar
@@ -112,6 +114,7 @@ fun ChatScreen(
     val messages by viewModel.observeMessages(peerDeviceCode).collectAsStateWithLifecycle(initialValue = emptyList())
 
     var inputText by rememberSaveable { mutableStateOf("") }
+    val controlSize = 36.dp
     var showAttachTray by rememberSaveable { mutableStateOf(false) }
     var showPeerInfoDialog by rememberSaveable { mutableStateOf(false) }
     var previewImageModel by remember { mutableStateOf<Any?>(null) }
@@ -240,7 +243,7 @@ fun ChatScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = peer?.nickname ?: "设备 $peerDeviceCode",
+                                    text = peer?.nickname ?: "设备 ${NetworkUtils.formatDeviceCode(peerDeviceCode)}",
                                     style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -342,21 +345,23 @@ fun ChatScreen(
                             IconButton(
                                 onClick = { showAttachTray = !showAttachTray },
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize()
+                                    .size(controlSize)
+                                    .clip(CircleShape)
                                     .testTag("attach_toggle_button"),
                             ) {
                                 Icon(
                                     imageVector = if (showAttachTray) Icons.Filled.Close else Icons.Filled.Add,
                                     contentDescription = "展开图片与文件菜单",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
 
                             OutlinedTextField(
                                 value = inputText,
                                 onValueChange = { inputText = it },
-                                placeholder = { Text("输入消息…") },
-                                maxLines = 4,
+                                placeholder = { Text("输入消息…", style = MaterialTheme.typography.bodySmall) },
+                                singleLine = true,
                                 shape = HigShapes.control,
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -366,6 +371,7 @@ fun ChatScreen(
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .height(controlSize)
                                     .testTag("chat_message_input"),
                             )
 
@@ -381,7 +387,7 @@ fun ChatScreen(
                                 },
                                 enabled = canSend,
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(controlSize)
                                     .clip(CircleShape)
                                     .background(
                                         if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
@@ -392,6 +398,7 @@ fun ChatScreen(
                                     imageVector = Icons.AutoMirrored.Filled.Send,
                                     contentDescription = "发送文本消息",
                                     tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
@@ -473,7 +480,7 @@ fun ChatScreen(
             onConfirm = { showPeerInfoDialog = false },
             content = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("设备码：${peer?.deviceCode ?: peerDeviceCode}", style = MaterialTheme.typography.bodyMedium)
+                    Text("设备码：${NetworkUtils.formatDeviceCode(peer?.deviceCode ?: peerDeviceCode)}", style = MaterialTheme.typography.bodyMedium)
                     Text("IP 地址：${peer?.ipAddress ?: "未知"}:${peer?.httpPort ?: 18888}", style = MaterialTheme.typography.bodyMedium)
                     Text("平台：${peer?.platform ?: "unknown"}", style = MaterialTheme.typography.bodyMedium)
                     Text(
@@ -677,10 +684,11 @@ private fun ImageBubble(
 
     Surface(
         shape = HigShapes.card,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surface,
         shadowElevation = 0.dp,
         modifier = Modifier
             .clip(HigShapes.card)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f), HigShapes.card)
             .clickable(enabled = model != null) { model?.let(onClick) },
     ) {
         Column(modifier = Modifier.width(224.dp)) {
@@ -756,11 +764,12 @@ private fun FileBubble(
 
     Surface(
         shape = HigShapes.card,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surface,
         shadowElevation = 0.dp,
         modifier = Modifier
             .width(264.dp)
             .clip(HigShapes.card)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f), HigShapes.card)
             .clickable(enabled = message.transferStatus == TransferStatus.COMPLETED.name, onClick = onClick)
             .testTag("file_bubble_${message.messageId}"),
     ) {
@@ -773,7 +782,7 @@ private fun FileBubble(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(HigShapes.control)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

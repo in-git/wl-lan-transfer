@@ -3,6 +3,15 @@ import { Dropdown, DropdownItem, DropdownMenu, DropdownTrigger } from '@heroui/r
 import { cn } from '../../lib/utils'
 
 type CollectionContext = unknown
+type CloseMenu = () => void
+
+const menuClosers = new Set<CloseMenu>()
+
+function closeOtherMenus(except?: CloseMenu) {
+  for (const close of menuClosers) {
+    if (close !== except) close()
+  }
+}
 
 const dropdownItemCollectionNode = (
   DropdownItem as unknown as {
@@ -98,6 +107,22 @@ function ContextMenu({ children }: { children?: React.ReactNode }) {
   const [open, setOpen] = React.useState(false)
   const [point, setPoint] = React.useState({ x: 0, y: 0 })
 
+  const closeMenu = React.useCallback(() => setOpen(false), [])
+
+  React.useEffect(() => {
+    menuClosers.add(closeMenu)
+    return () => {
+      menuClosers.delete(closeMenu)
+    }
+  }, [closeMenu])
+
+  React.useEffect(() => {
+    if (!open) return
+    const closeOnNewContextMenu = () => closeMenu()
+    window.addEventListener('contextmenu', closeOnNewContextMenu, true)
+    return () => window.removeEventListener('contextmenu', closeOnNewContextMenu, true)
+  }, [open, closeMenu])
+
   let trigger: React.ReactNode = null
   let content: React.ReactNode = null
 
@@ -112,6 +137,7 @@ function ContextMenu({ children }: { children?: React.ReactNode }) {
   })
 
   const openAt = (x: number, y: number) => {
+    closeOtherMenus(closeMenu)
     setPoint({
       x: Math.max(8, Math.min(x, window.innerWidth - 16)),
       y: Math.max(8, Math.min(y, window.innerHeight - 16)),

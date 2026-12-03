@@ -77,6 +77,7 @@ class LanDiscoveryManager(
                             ip = "",
                             port = httpPort,
                             ts = System.currentTimeMillis(),
+                            platform = "android",
                         )
                         val desktopBytes = json.encodeToString(DesktopDiscoveryPacket.serializer(), desktopPacket)
                             .toByteArray(Charsets.UTF_8)

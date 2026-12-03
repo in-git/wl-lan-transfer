@@ -1,10 +1,11 @@
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use axum::body::{Body, Bytes};
-use axum::extract::{DefaultBodyLimit, Path, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Request, State};
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -41,6 +42,8 @@ struct UploadSession {
     received: u64,
     expected_index: u32,
     message: ChatMessage,
+    /// 安卓端不调用 /complete，收满后自动落盘
+    auto_complete: bool,
 }
 
 /// 启动内置 HTTP 服务（文件传输 + 对外接口），返回实际监听端口
@@ -65,7 +68,12 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) -> Result<u16, String> 
         uploads,
     });
     tokio::spawn(async move {
-        if let Err(err) = axum::serve(listener, router).await {
+        if let Err(err) = axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        {
             eprintln!("[lanlink] HTTP 服务异常: {err}");
         }
     });
@@ -233,8 +241,12 @@ async fn remove_message(
 }
 
 /// 接收来自其他设备的文件流
-async fn receive_file(State(ctx): State<Ctx>, req: Request) -> Response {
-    let meta = parse_meta(req.headers());
+async fn receive_file(
+    State(ctx): State<Ctx>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    req: Request,
+) -> Response {
+    let meta = parse_meta(req.headers(), &addr.ip().to_string());
     ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
 
     let file_name = meta.file_name.clone();
@@ -365,15 +377,16 @@ async fn receive_file(State(ctx): State<Ctx>, req: Request) -> Response {
         .into_response()
 }
 
-/// 大文件分片上传：初始化会话
-async fn upload_init(
-    State(ctx): State<Ctx>,
-    Json(meta): Json<UploadMeta>,
-) -> Result<Json<Value>, (StatusCode, String)> {
+/// 创建分片上传会话；安卓端不调用 /init，收到首片时按明文头自动创建
+async fn begin_upload(
+    ctx: &Ctx,
+    meta: &UploadMeta,
+    auto_complete: bool,
+) -> Result<String, (StatusCode, String)> {
     if meta.size == 0 {
         return Err((StatusCode::BAD_REQUEST, "文件大小无效".to_string()));
     }
-    ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
+    ensure_peer(ctx, &meta.from, &meta.from_name, &meta.from_ip);
 
     let file_name = if meta.file_name.trim().is_empty() {
         "未命名文件".to_string()
@@ -450,22 +463,35 @@ async fn upload_init(
             received: 0,
             expected_index: 0,
             message,
+            auto_complete,
         },
     );
 
+    Ok(id)
+}
+
+/// 大文件分片上传：初始化会话（PC 端协议）
+async fn upload_init(
+    State(ctx): State<Ctx>,
+    Json(meta): Json<UploadMeta>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let id = begin_upload(&ctx, &meta, false).await?;
     Ok(Json(json!({ "ok": true, "uploadId": id })))
 }
 
 /// 大文件分片上传：接收单个分片
 async fn upload_chunk(
     State(ctx): State<Ctx>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let id = header_str(&headers, "x-lan-upload-id")
+        .or_else(|| header_str(&headers, "x-file-id"))
         .ok_or((StatusCode::BAD_REQUEST, "缺少上传 ID".to_string()))?
         .to_string();
     let index: u32 = header_str(&headers, "x-lan-chunk-index")
+        .or_else(|| header_str(&headers, "x-chunk-index"))
         .and_then(|value| value.parse().ok())
         .unwrap_or(0);
     if body.is_empty() {
@@ -476,6 +502,13 @@ async fn upload_chunk(
     }
 
     let mut uploads = ctx.uploads.lock().await;
+    if !uploads.contains_key(&id) {
+        // 安卓端直接发送分片，不调用 /init；按明文头补建会话。
+        let meta = parse_meta(&headers, &addr.ip().to_string());
+        drop(uploads);
+        begin_upload(&ctx, &meta, true).await?;
+        uploads = ctx.uploads.lock().await;
+    }
     let session = uploads
         .get_mut(&id)
         .ok_or((StatusCode::NOT_FOUND, "上传会话不存在".to_string()))?;
@@ -521,6 +554,7 @@ async fn upload_chunk(
     let transferred = session.received;
     let size = session.size;
     let message = session.message.clone();
+    let auto_complete = session.auto_complete;
     drop(uploads);
 
     let _ = ctx.app.emit(
@@ -536,25 +570,17 @@ async fn upload_chunk(
         },
     );
 
+    if auto_complete && transferred >= size {
+        finalize_upload(&ctx, &id).await?;
+    }
+
     Ok(Json(json!({ "ok": true, "received": transferred, "size": size })))
 }
 
-/// 大文件分片上传：全部完成，落盘为正式文件
-async fn upload_complete(
-    State(ctx): State<Ctx>,
-    headers: HeaderMap,
-) -> Result<Json<Value>, (StatusCode, String)> {
-    let id = header_str(&headers, "x-lan-upload-id")
-        .ok_or((StatusCode::BAD_REQUEST, "缺少上传 ID".to_string()))?
-        .to_string();
-    if ctx.state.is_upload_cancelled(&id) {
-        return Err((StatusCode::CONFLICT, "对方已取消接收".to_string()));
-    }
-
-    let session = {
-        ctx.uploads.lock().await.remove(&id)
-    }
-    .ok_or((StatusCode::NOT_FOUND, "上传会话不存在".to_string()))?;
+/// 分片会话落盘为正式文件并完成历史记录
+async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, String)> {
+    let session = ctx.uploads.lock().await.remove(id);
+    let session = session.ok_or((StatusCode::NOT_FOUND, "上传会话不存在".to_string()))?;
 
     tokio::fs::rename(&session.temp_path, &session.final_path)
         .await
@@ -600,7 +626,26 @@ async fn upload_complete(
         ),
     );
 
-    Ok(Json(json!({ "ok": true, "path": message.file_path })))
+    Ok(message.file_path.unwrap_or_default())
+}
+
+/// 大文件分片上传：全部完成，落盘为正式文件（PC 端协议）
+async fn upload_complete(
+    State(ctx): State<Ctx>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let id = header_str(&headers, "x-lan-upload-id")
+        .ok_or((StatusCode::BAD_REQUEST, "缺少上传 ID".to_string()))?
+        .to_string();
+    if ctx.state.is_upload_cancelled(&id) {
+        return Err((StatusCode::CONFLICT, "对方已取消接收".to_string()));
+    }
+    match finalize_upload(&ctx, &id).await {
+        Ok(path) => Ok(Json(json!({ "ok": true, "path": path }))),
+        // 安卓端没有 complete 步骤，重复收到 complete 时视为已成功
+        Err((StatusCode::NOT_FOUND, _)) => Ok(Json(json!({ "ok": true }))),
+        Err(err) => Err(err),
+    }
 }
 
 /// 大文件分片上传：中止并清理临时文件
@@ -702,6 +747,7 @@ fn ensure_peer(ctx: &Ctx, id: &str, nickname: &str, ip: &str) {
                         ip: ip.to_string(),
                         port: 0,
                         last_seen: now_ms(),
+                        platform: "windows".to_string(),
                     },
                 );
                 true
@@ -713,19 +759,47 @@ fn ensure_peer(ctx: &Ctx, id: &str, nickname: &str, ip: &str) {
     }
 }
 
-fn parse_meta(headers: &HeaderMap) -> UploadMeta {
-    headers
+fn decode_header_value(value: &str) -> String {
+    urlencoding::decode(value)
+        .map(|decoded| decoded.into_owned())
+        .unwrap_or_else(|_| value.to_string())
+}
+
+/// 解析上传元数据：PC 端使用 x-lan-meta（JSON base64），安卓端只发送明文头。
+fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
+    let from_meta = headers
         .get("x-lan-meta")
         .and_then(|value| value.to_str().ok())
         .and_then(|encoded| base64::engine::general_purpose::STANDARD.decode(encoded).ok())
-        .and_then(|bytes| serde_json::from_slice::<UploadMeta>(&bytes).ok())
-        .unwrap_or_else(|| UploadMeta {
-            id: uuid::Uuid::new_v4().to_string(),
-            file_name: "未命名文件".to_string(),
-            size: 0,
-            from: String::new(),
-            from_name: "未知设备".to_string(),
-            from_ip: String::new(),
-            ts: now_ms(),
-        })
+        .and_then(|bytes| serde_json::from_slice::<UploadMeta>(&bytes).ok());
+    let mut meta = from_meta.unwrap_or_else(|| UploadMeta {
+        id: header_str(headers, "x-message-id")
+            .or_else(|| header_str(headers, "x-file-id"))
+            .unwrap_or("")
+            .to_string(),
+        file_name: header_str(headers, "x-file-name")
+            .map(decode_header_value)
+            .unwrap_or_else(|| "未命名文件".to_string()),
+        size: header_str(headers, "x-file-size")
+            .or_else(|| header_str(headers, "x-total-size"))
+            .or_else(|| header_str(headers, "content-length"))
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0),
+        from: header_str(headers, "x-sender-code")
+            .map(decode_header_value)
+            .unwrap_or_default(),
+        from_name: header_str(headers, "x-sender-name")
+            .map(decode_header_value)
+            .unwrap_or_else(|| "未知设备".to_string()),
+        from_ip: header_str(headers, "x-from-ip")
+            .unwrap_or(remote_ip)
+            .to_string(),
+        ts: header_str(headers, "x-timestamp")
+            .and_then(|value| value.parse().ok())
+            .unwrap_or_else(now_ms),
+    });
+    if meta.from_ip.trim().is_empty() {
+        meta.from_ip = remote_ip.to_string();
+    }
+    meta
 }

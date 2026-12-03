@@ -150,6 +150,20 @@ async fn run_upload(
 const SINGLE_UPLOAD_LIMIT: u64 = 100 * 1024 * 1024;
 const CHUNK_SIZE: usize = 8 * 1024 * 1024;
 
+fn encode_header_value(value: &str) -> String {
+    urlencoding::encode(value).into_owned()
+}
+
+fn transfer_error(context: &str, err: reqwest::Error) -> String {
+    let mut message = format!("{context}：{err}");
+    let mut source = std::error::Error::source(&err);
+    while let Some(cause) = source {
+        message.push_str(&format!("：{cause}"));
+        source = cause.source();
+    }
+    message
+}
+
 async fn upload(
     app: AppHandle,
     state: &Arc<AppState>,
@@ -231,12 +245,22 @@ async fn single_upload(
     let resp = state
         .client
         .post(url)
+        // Android 服务端强制要求 Content-Length，流式 body 默认使用 chunked 会返回 411。
+        .header("content-length", size.to_string())
         .header("x-lan-meta", meta_b64)
+        // Android 端不解析 x-lan-meta，补充它认识的明文头。
+        .header("x-message-id", meta.id.as_str())
+        .header("x-sender-code", meta.from.as_str())
+        .header("x-sender-name", encode_header_value(&meta.from_name))
+        .header("x-sender-platform", "windows")
+        .header("x-file-name", encode_header_value(&meta.file_name))
+        .header("x-file-size", meta.size.to_string())
+        .header("x-mime-type", "application/octet-stream")
         .header("content-type", "application/octet-stream")
         .body(reqwest::Body::wrap_stream(stream))
         .send()
         .await
-        .map_err(|err| format!("上传中断：{err}"))?;
+        .map_err(|err| transfer_error("上传中断", err))?;
 
     if !resp.status().is_success() {
         return Err(format!("对方接收失败：{}", resp.status()));
@@ -279,6 +303,10 @@ async fn chunked_upload(
         .await
         .map_err(|err| format!("打开文件失败：{err}"))?;
 
+    let total_chunks = size.div_ceil(CHUNK_SIZE as u64).to_string();
+    let encoded_file_name = encode_header_value(&meta.file_name);
+    let encoded_sender_name = encode_header_value(&meta.from_name);
+
     let result: Result<(), String> = async {
         let mut reader = file;
         let mut buf = vec![0u8; CHUNK_SIZE];
@@ -289,29 +317,48 @@ async fn chunked_upload(
             if state.is_upload_cancelled(&message.id) {
                 return Err("对方已取消接收".to_string());
             }
-            let read = reader
-                .read(&mut buf)
-                .await
-                .map_err(|err| format!("读取文件失败：{err}"))?;
-            if read == 0 {
+            // tokio::fs::File 单次 read 最多返回 2MB，必须填满一个 8MB 分片再发送，
+            // 否则实际分片数与 x-total-chunks 不一致，安卓端会提前合并出损坏文件。
+            let mut filled = 0usize;
+            while filled < CHUNK_SIZE {
+                let read = reader
+                    .read(&mut buf[filled..])
+                    .await
+                    .map_err(|err| format!("读取文件失败：{err}"))?;
+                if read == 0 {
+                    break;
+                }
+                filled += read;
+            }
+            if filled == 0 {
                 break;
             }
-            let chunk = bytes::Bytes::copy_from_slice(&buf[..read]);
+            let chunk = bytes::Bytes::copy_from_slice(&buf[..filled]);
             let resp = state
                 .client
                 .post(format!("{base}/chunk"))
+                .header("content-length", filled.to_string())
                 .header("x-lan-upload-id", &message.id)
                 .header("x-lan-chunk-index", index.to_string())
+                .header("x-file-id", &message.id)
+                .header("x-file-name", &encoded_file_name)
+                .header("x-total-size", meta.size.to_string())
+                .header("x-chunk-index", index.to_string())
+                .header("x-total-chunks", total_chunks.as_str())
+                .header("x-message-id", meta.id.as_str())
+                .header("x-sender-code", meta.from.as_str())
+                .header("x-sender-name", &encoded_sender_name)
+                .header("x-sender-platform", "windows")
                 .header("content-type", "application/octet-stream")
                 .body(chunk)
                 .send()
                 .await
-                .map_err(|err| format!("分片上传中断：{err}"))?;
+                .map_err(|err| transfer_error("分片上传中断", err))?;
             if !resp.status().is_success() {
                 return Err(format!("分片上传失败：{}", resp.status()));
             }
             index += 1;
-            sent += read as u64;
+            sent += filled as u64;
             let _ = app.emit(
                 "transfer",
                 TransferEvent {
@@ -377,4 +424,27 @@ fn emit_transfer(
             status: status.to_string(),
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encode_header_value;
+    use reqwest::header::HeaderValue;
+
+    #[test]
+    fn header_values_support_android_and_unicode_names() {
+        let values = [
+            "output-metadata.json",
+            "中文 文件+%.json",
+            "手机 昵称",
+            "PC+%",
+        ];
+
+        for value in values {
+            let encoded = encode_header_value(value);
+            HeaderValue::from_bytes(encoded.as_bytes()).expect("编码后的 Header 必须合法");
+            assert_eq!(urlencoding::decode(&encoded).expect("UTF-8 解码"), value);
+        }
+        assert_eq!(encode_header_value("a b+%"), "a%20b%2B%25");
+    }
 }

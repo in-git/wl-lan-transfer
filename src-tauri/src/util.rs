@@ -34,6 +34,15 @@ pub struct ConfigOut {
     pub download_dir: String,
 }
 
+/// Windows canonicalize() 会返回 \\?\ 前缀路径，界面显示和配置文件都不需要它。
+pub fn clean_windows_path(path: PathBuf) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\") {
+        return PathBuf::from(rest);
+    }
+    path
+}
+
 pub fn now_ms() -> i64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
@@ -158,7 +167,7 @@ pub fn self_info(state: &AppState) -> SelfInfo {
 }
 
 pub fn app_version() -> &'static str {
-    "0.1.35"
+    "0.1.40"
 }
 
 pub fn open_path(path: &str) {

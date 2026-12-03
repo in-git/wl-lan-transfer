@@ -4,6 +4,7 @@ export interface Peer {
   ip: string
   port: number
   lastSeen: number
+  platform: string
 }
 
 export type MessageStatus = 'sending' | 'receiving' | 'done' | 'failed'

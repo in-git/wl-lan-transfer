@@ -99,6 +99,10 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
                                 peer.port = announce.port;
                                 changed = true;
                             }
+                            if peer.platform != announce.platform {
+                                peer.platform = announce.platform.clone();
+                                changed = true;
+                            }
                             peer.last_seen = now;
                             changed
                         }
@@ -111,6 +115,7 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
                                     ip,
                                     port: announce.port,
                                     last_seen: now,
+                                    platform: announce.platform,
                                 },
                             );
                             true
@@ -136,6 +141,7 @@ fn announcement(state: &Arc<AppState>) -> Announce {
         ip: primary_ip(),
         port: state.http_port.load(Ordering::SeqCst),
         ts: now_ms(),
+        platform: "windows".to_string(),
     }
 }
 

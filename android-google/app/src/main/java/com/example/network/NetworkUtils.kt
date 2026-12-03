@@ -6,6 +6,15 @@ import java.net.NetworkInterface
 
 object NetworkUtils {
 
+    /**
+     * 与 PC 端 deviceCode() 保持一致：取前 8 位并格式化为 XXXX-XXXX。
+     */
+    fun formatDeviceCode(raw: String): String {
+        val cleaned = raw.replace("-", "").uppercase()
+        val code = if (cleaned.length >= 8) cleaned.take(8) else cleaned.padEnd(8, '0')
+        return "${code.take(4)}-${code.takeLast(4)}"
+    }
+
     fun getLocalIpv4Addresses(): List<String> {
         val prioritized = mutableListOf<Pair<Int, String>>()
         try {

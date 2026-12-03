@@ -13,6 +13,12 @@ pub struct Peer {
     pub ip: String,
     pub port: u16,
     pub last_seen: i64,
+    #[serde(default = "default_windows_platform")]
+    pub platform: String,
+}
+
+fn default_windows_platform() -> String {
+    "windows".to_string()
 }
 
 /// 聊天消息（文本或文件）
@@ -68,6 +74,8 @@ pub struct Announce {
     pub ip: String,
     pub port: u16,
     pub ts: i64,
+    #[serde(default = "default_windows_platform")]
+    pub platform: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -116,4 +124,30 @@ pub struct SendRequest {
     pub to: String,
     pub text: Option<String>,
     pub path: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::IncomingText;
+
+    #[test]
+    fn deserializes_android_text_aliases() {
+        let payload = serde_json::json!({
+            "messageId": "android-message-1",
+            "senderCode": "android-device",
+            "senderName": "手机",
+            "senderPlatform": "android",
+            "content": "你好，PC 👋\n第二行",
+            "timestamp": 1234567890_i64,
+            "fromIp": "192.168.1.20"
+        });
+
+        let text: IncomingText = serde_json::from_value(payload).expect("Android 文本应兼容 PC 协议");
+        assert_eq!(text.id, "android-message-1");
+        assert_eq!(text.from, "android-device");
+        assert_eq!(text.from_name, "手机");
+        assert_eq!(text.from_ip, "192.168.1.20");
+        assert_eq!(text.text, "你好，PC 👋\n第二行");
+        assert_eq!(text.ts, 1234567890);
+    }
 }

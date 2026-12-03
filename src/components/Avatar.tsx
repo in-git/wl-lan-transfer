@@ -1,7 +1,10 @@
+import { Monitor, Smartphone } from 'lucide-react'
+
 interface AvatarProps {
   name: string
   size?: number
   status?: 'online' | 'offline' | 'none'
+  platform?: string
   className?: string
 }
 
@@ -13,9 +16,28 @@ function toneOf(name: string): number {
   return hash
 }
 
-export default function Avatar({ name, size = 40, status = 'none', className = '' }: AvatarProps) {
+function isDesktopPlatform(platform?: string): boolean {
+  const value = (platform || '').toLowerCase()
+  return value.includes('win') || value.includes('desktop') || value.includes('pc')
+}
+
+function isAndroidPlatform(platform?: string): boolean {
+  return (platform || '').toLowerCase().includes('android')
+}
+
+export default function Avatar({
+  name,
+  size = 40,
+  status = 'none',
+  platform,
+  className = '',
+}: AvatarProps) {
   const tone = toneOf(name || '?')
   const initial = (name || '?').trim().charAt(0).toUpperCase() || '?'
+  const desktop = isDesktopPlatform(platform)
+  const android = isAndroidPlatform(platform)
+  const iconSize = Math.max(16, Math.round(size * 0.5))
+
   return (
     <div
       className={`avatar ${className}`}
@@ -25,8 +47,15 @@ export default function Avatar({ name, size = 40, status = 'none', className = '
         height: size,
         fontSize: Math.max(12, Math.round(size * 0.4)),
       }}
+      title={desktop ? 'Windows 设备' : android ? '安卓设备' : undefined}
     >
-      <span>{initial}</span>
+      {desktop ? (
+        <Monitor size={iconSize} strokeWidth={1.8} aria-label="Windows 设备" />
+      ) : android ? (
+        <Smartphone size={iconSize} strokeWidth={1.8} aria-label="安卓设备" />
+      ) : (
+        <span>{initial}</span>
+      )}
       {status !== 'none' && <i className={`avatar-status ${status}`} />}
     </div>
   )
