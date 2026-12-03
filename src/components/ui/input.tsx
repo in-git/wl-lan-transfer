@@ -1,19 +1,15 @@
 import * as React from 'react'
-import { Input as HeroInput, type InputProps as HeroInputProps } from '@heroui/react'
 import { cn } from '../../lib/utils'
 
-const Input = React.forwardRef<HTMLInputElement, HeroInputProps>(
-  ({ className, size = 'sm', radius = 'md', variant = 'bordered', ...props }, ref) => (
-    <HeroInput
+const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
+  ({ className, type, ...props }, ref) => (
+    <input
       ref={ref}
-      size={size}
-      radius={radius}
-      variant={variant}
-      className={cn('w-full', className)}
-      classNames={{
-        inputWrapper: 'h-9 min-h-9 bg-card data-[hover=true]:bg-card',
-        input: 'text-sm',
-      }}
+      type={type}
+      className={cn(
+        'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50',
+        className,
+      )}
       {...props}
     />
   ),

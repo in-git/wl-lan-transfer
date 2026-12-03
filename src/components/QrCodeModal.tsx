@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
-import {
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalHeader,
-} from '@heroui/react'
 import { Button } from './ui/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog'
 import { api } from '../lib/api'
 
 interface QrCodeModalProps {
@@ -49,27 +52,31 @@ export default function QrCodeModal({ open, path, title, onClose }: QrCodeModalP
   }, [open, path])
 
   return (
-    <Modal isOpen={open} onOpenChange={(next) => !next && onClose()} placement="center" size="sm">
-      <ModalContent className="border border-divider bg-card">
-        <ModalHeader className="pb-1">手机扫码下载</ModalHeader>
-        <ModalBody className="items-center pb-6 text-center">
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+      <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-sm">
+        <DialogHeader className="text-center sm:text-center">
+          <DialogTitle>手机扫码下载</DialogTitle>
+          <DialogDescription>请确保手机与电脑在同一局域网</DialogDescription>
+        </DialogHeader>
+        <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 text-center">
           {error ? (
-            <p className="text-sm text-danger">{error}</p>
+            <p className="text-sm text-destructive">{error}</p>
           ) : image ? (
             <>
-              <img src={image} alt="文件下载二维码" className="h-[260px] w-[260px] rounded-lg" />
+              <img src={image} alt="文件下载二维码" className="size-[260px] rounded-lg" />
               <p className="max-w-full truncate text-sm font-medium">{title}</p>
-              <p className="max-w-full break-all text-xs text-default-500">{url}</p>
-              <p className="text-xs text-default-400">请确保手机与电脑在同一局域网</p>
+              <p className="max-w-full break-all text-xs text-muted-foreground">{url}</p>
             </>
           ) : (
-            <p className="text-sm text-default-500">正在生成二维码…</p>
+            <p className="text-sm text-muted-foreground">正在生成二维码…</p>
           )}
-          <Button variant="outline" onClick={onClose}>
-            关闭
-          </Button>
-        </ModalBody>
-      </ModalContent>
-    </Modal>
+        </div>
+        <DialogFooter className="sm:justify-center">
+          <DialogClose asChild>
+            <Button variant="outline" className="min-w-24">关闭</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

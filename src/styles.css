@@ -1,18 +1,27 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
 @config "../tailwind.config.js";
-@source "../node_modules/@heroui/theme/dist/**/*.{js,ts,jsx,tsx}";
 
 @theme inline {
   --color-background: var(--system-bg);
   --color-foreground: var(--label);
   --color-card: var(--panel);
+  --color-card-foreground: var(--label);
+  --color-popover: var(--panel);
+  --color-popover-foreground: var(--label);
   --color-muted: var(--fill);
   --color-muted-foreground: var(--label-2);
+  --color-accent: var(--fill-strong);
+  --color-accent-foreground: var(--label);
   --color-border: var(--separator);
+  --color-input: var(--separator);
+  --color-ring: var(--accent);
   --color-primary: var(--accent);
   --color-primary-foreground: #fff;
   --color-destructive: var(--red);
+  --color-destructive-foreground: #fff;
   --color-secondary: var(--fill-strong);
+  --color-secondary-foreground: var(--label);
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -52,16 +61,12 @@
   --tone-orange-soft: rgba(255, 149, 0, 0.12);
   --tone-pink: var(--system-pink);
   --tone-pink-soft: rgba(255, 45, 85, 0.12);
+  --avatar-offline-bg: #d1d1d6;
+  --avatar-offline-fg: #8e8e93;
   --glass: rgba(255, 255, 255, 0.72);
   --bubble-out: #0099ff;
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
   --shadow-overlay: 0 18px 48px rgba(0, 0, 0, 0.18);
-  --heroui-primary: 204 100% 50%;
-  --heroui-primary-400: 204 100% 59%;
-  --heroui-primary-500: 204 100% 50%;
-  --heroui-primary-600: 204 100% 43%;
-  --heroui-focus: 204 100% 50%;
-  --heroui-danger-500: 4 100% 57%;
   --spring: cubic-bezier(0.32, 0.72, 0, 1.16);
 
   --bg: var(--system-bg);
@@ -104,16 +109,12 @@
     --tone-orange-soft: rgba(255, 159, 10, 0.18);
     --tone-pink: var(--system-pink);
     --tone-pink-soft: rgba(255, 55, 95, 0.18);
+    --avatar-offline-bg: #48484a;
+    --avatar-offline-fg: #8e8e93;
     --glass: rgba(28, 28, 30, 0.72);
     --bubble-out: #2f9bff;
     --shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
     --shadow-overlay: 0 18px 48px rgba(0, 0, 0, 0.48);
-    --heroui-primary: 209 100% 59%;
-    --heroui-primary-400: 209 100% 64%;
-    --heroui-primary-500: 209 100% 59%;
-    --heroui-primary-600: 209 100% 50%;
-    --heroui-focus: 209 100% 59%;
-    --heroui-danger-500: 4 100% 62%;
   }
 }
 
@@ -577,9 +578,9 @@ a:focus-visible {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--green);
+  background: var(--accent);
   flex: none;
-  box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.16);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .search-box {
@@ -678,12 +679,39 @@ a:focus-visible {
 }
 
 .peer-item.offline {
-  opacity: 0.68;
+  color: var(--avatar-offline-fg);
 }
 
-.peer-item.offline:hover,
-.peer-item.offline:focus-within {
-  opacity: 1;
+.peer-item.offline.active {
+  background: var(--fill-strong);
+}
+
+.peer-item.offline .peer-name,
+.peer-item.offline .peer-sub,
+.peer-item.offline .peer-code,
+.peer-item.offline .device-chip,
+.peer-item.offline .offline-delete-btn,
+.peer-item.offline .offline-delete-btn:hover,
+.peer-item.offline .offline-delete-btn:focus-visible {
+  color: var(--avatar-offline-fg);
+}
+
+.peer-item.offline .device-chip,
+.peer-item.offline .offline-delete-btn:hover,
+.peer-item.offline .offline-delete-btn:focus-visible {
+  background: var(--fill-strong);
+}
+
+.peer-item.offline .badge,
+.offline-dot {
+  background: var(--avatar-offline-fg);
+}
+
+.offline-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
 }
 
 .offline-delete-btn {
@@ -836,6 +864,8 @@ a:focus-visible {
 .chat-area {
   flex: 1;
   min-width: 0;
+  height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--panel);
@@ -887,6 +917,11 @@ a:focus-visible {
   margin-top: 4px;
   font-size: 12px;
   color: var(--label-2);
+}
+
+.chat-panel.offline .chat-peer-name,
+.chat-panel.offline .chat-peer-sub {
+  color: var(--avatar-offline-fg);
 }
 
 .chat-actions {
@@ -1416,7 +1451,12 @@ a:focus-visible {
 /* ---------- 输入区 ---------- */
 
 .composer {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
   flex: none;
+  min-height: 0;
   padding: 8px 20px 16px;
   background: var(--glass);
   backdrop-filter: blur(20px);
@@ -1426,6 +1466,7 @@ a:focus-visible {
 .composer-toolbar {
   display: flex;
   align-items: center;
+  flex: none;
   gap: 6px;
   padding-bottom: 8px;
 }
@@ -1474,56 +1515,19 @@ a:focus-visible {
 .composer-row {
   display: flex;
   align-items: stretch;
-  flex: 1;
+  flex: 1 1 0%;
   width: 100%;
   min-height: 0;
+  overflow: hidden;
 }
 
 .textarea-wrap {
   position: relative;
-  flex: 1;
+  flex: 1 1 0%;
   width: 100%;
   height: 100%;
-  min-height: 48px;
-}
-
-.composer-row .composer-textarea {
-  display: block;
-  width: 100%;
-  height: 100%;
+  min-width: 0;
   min-height: 0;
-  max-height: none;
-}
-
-.composer-row .composer-input-wrapper {
-  height: 100% !important;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--separator);
-  border-radius: 14px;
-  background: var(--fill);
-  box-shadow: none;
-  transition: border-color 160ms var(--spring), background 160ms var(--spring),
-    box-shadow 160ms var(--spring);
-}
-
-.composer-row .composer-input-wrapper [data-slot='inner-wrapper'] {
-  flex: 1;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  align-items: stretch;
-}
-
-.composer-row .composer-input-wrapper[data-hover='true']:not([data-focus='true']) {
-  background: var(--fill-strong);
-}
-
-.composer-row .composer-input-wrapper[data-focus='true'] {
-  border-color: var(--accent);
-  background: var(--panel);
-  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .composer-row .composer-input {
@@ -1531,19 +1535,39 @@ a:focus-visible {
   width: 100%;
   height: 100%;
   min-height: 0;
+  max-height: 100%;
+  margin: 0;
   padding: 12px 64px 12px 14px;
-  border: 0;
-  background: transparent;
+  overflow-y: auto;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  background: var(--fill);
   color: var(--label);
   font-size: 14px;
   line-height: 1.5;
   resize: none;
   appearance: none;
-  outline: none !important;
+  outline: none;
   box-shadow: none;
+  transition: border-color 160ms var(--spring), background 160ms var(--spring),
+    box-shadow 160ms var(--spring);
 }
 
-.composer-row .composer-input-wrapper[data-disabled='true'] {
+.composer-row .composer-input:hover:not(:disabled):not(:focus) {
+  background: var(--fill-strong);
+}
+
+.composer-row .composer-input:focus {
+  border-color: var(--accent);
+  background: var(--panel);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.composer-row .composer-input::placeholder {
+  color: var(--label-3);
+}
+
+.composer-row .composer-input:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -1944,6 +1968,21 @@ a:focus-visible {
   color: var(--tone-pink);
 }
 
+.avatar[data-status='online'] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.avatar[data-status='online'] svg {
+  color: #fff;
+}
+
+.avatar[data-status='offline'] {
+  background: var(--avatar-offline-bg);
+  color: var(--avatar-offline-fg);
+  box-shadow: inset 0 0 0 1px var(--avatar-offline-fg);
+}
+
 .avatar-status {
   position: absolute;
   right: -1px;
@@ -1955,11 +1994,11 @@ a:focus-visible {
 }
 
 .avatar-status.online {
-  background: var(--green);
+  background: var(--accent);
 }
 
 .avatar-status.offline {
-  background: var(--label-3);
+  background: var(--avatar-offline-fg);
 }
 
 .toast {
@@ -1990,14 +2029,6 @@ body.composer-resizing,
 body.composer-resizing * {
   cursor: ns-resize !important;
   user-select: none !important;
-}
-
-.composer {
-  position: relative;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  transition: none;
 }
 
 .composer-resizer {
@@ -2388,10 +2419,6 @@ body.composer-resizing * {
     height: 44px;
   }
 
-  .composer-row .composer-input-wrapper {
-    min-height: 44px;
-  }
-
   .composer-row .composer-input {
     height: 100%;
     min-height: 44px;
@@ -2706,10 +2733,6 @@ body.sidebar-resizing .sidebar-resizer::after {
   min-height: 1px !important;
   border: 0 !important;
   background: var(--separator) !important;
-}
-
-.settings-card [data-slot='input-wrapper'] {
-  border-color: var(--separator) !important;
 }
 
 .settings-nav-list {

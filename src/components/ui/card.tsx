@@ -1,24 +1,23 @@
 import * as React from 'react'
-import { Card as HeroCard, type CardProps as HeroCardProps } from '@heroui/react'
 import { cn } from '../../lib/utils'
 
-const Card = React.forwardRef<HTMLDivElement, HeroCardProps>(
+const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <HeroCard
-      ref={ref as never}
-      className={cn('border border-divider bg-card text-foreground shadow-none', className)}
-      {...(props as Record<string, unknown>)}
+    <div
+      ref={ref}
+      className={cn('rounded-xl border border-border bg-card text-card-foreground shadow-none', className)}
+      {...props}
     />
   ),
 )
 Card.displayName = 'Card'
 
 const CardHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('flex flex-col gap-1 p-4', className)} {...props} />
+  <div className={cn('flex flex-col gap-1.5 p-4', className)} {...props} />
 )
 
-const CardTitle = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('font-semibold leading-none', className)} {...props} />
+const CardTitle = ({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) => (
+  <h3 className={cn('font-semibold leading-none tracking-tight', className)} {...props} />
 )
 
 const CardDescription = ({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) => (
@@ -29,4 +28,8 @@ const CardContent = ({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
   <div className={cn('p-4 pt-0', className)} {...props} />
 )
 
-export { Card, CardHeader, CardTitle, CardDescription, CardContent }
+const CardFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
+  <div className={cn('flex items-center p-4 pt-0', className)} {...props} />
+)
+
+export { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }

@@ -1,22 +1,14 @@
 import * as React from 'react'
-import { Textarea as HeroTextarea, type TextAreaProps } from '@heroui/react'
 import { cn } from '../../lib/utils'
 
-const Textarea = React.forwardRef<HTMLTextAreaElement, TextAreaProps>(
-  ({ className, classNames, radius = 'md', variant = 'bordered', ...props }, ref) => (
-    <HeroTextarea
+const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<'textarea'>>(
+  ({ className, ...props }, ref) => (
+    <textarea
       ref={ref}
-      radius={radius}
-      variant={variant}
-      disableAutosize
-      minRows={1}
-      className={cn('w-full', className)}
-      classNames={{
-        base: 'h-full',
-        inputWrapper: 'h-full min-h-0',
-        input: 'resize-none',
-        ...classNames,
-      }}
+      className={cn(
+        'flex min-h-16 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50',
+        className,
+      )}
       {...props}
     />
   ),

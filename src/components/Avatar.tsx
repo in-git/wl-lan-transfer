@@ -42,6 +42,7 @@ export default function Avatar({
     <div
       className={`avatar ${className}`}
       data-tone={tone}
+      data-status={status}
       style={{
         width: size,
         height: size,

@@ -1,18 +1,23 @@
 import * as React from 'react'
-import { Divider as HeroDivider, type DividerProps } from '@heroui/react'
+import * as SeparatorPrimitive from '@radix-ui/react-separator'
 import { cn } from '../../lib/utils'
 
-const Separator = ({
-  className,
-  orientation = 'horizontal',
-  ...props
-}: DividerProps & { orientation?: 'horizontal' | 'vertical' }) => (
-  <HeroDivider
+const Separator = React.forwardRef<
+  React.ElementRef<typeof SeparatorPrimitive.Root>,
+  React.ComponentPropsWithoutRef<typeof SeparatorPrimitive.Root>
+>(({ className, orientation = 'horizontal', decorative = true, ...props }, ref) => (
+  <SeparatorPrimitive.Root
+    ref={ref}
+    decorative={decorative}
     orientation={orientation}
-    className={cn('settings-divider bg-divider', className)}
+    className={cn(
+      'settings-divider shrink-0 bg-border',
+      orientation === 'horizontal' ? 'h-px w-full' : 'h-full w-px',
+      className,
+    )}
     {...props}
   />
-)
-Separator.displayName = 'Separator'
+))
+Separator.displayName = SeparatorPrimitive.Root.displayName
 
 export { Separator }

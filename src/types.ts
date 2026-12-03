@@ -56,4 +56,5 @@ export interface ConversationTarget {
   ip: string
   port: number
   online: boolean
+  platform?: string
 }

@@ -15,7 +15,6 @@ import {
   AlertDialogTitle,
 } from './ui/alert-dialog'
 import { Button } from './ui/button'
-import { Textarea } from './ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { groupFileMessages } from '../lib/conversations'
 import type { ChatMessage, ConversationTarget, SelfInfo } from '../types'
@@ -139,7 +138,7 @@ export default function ChatPanel({
   }
 
   return (
-    <section className="chat-panel">
+    <section className={`chat-panel${peer.online ? '' : ' offline'}`}>
       <header className="chat-header">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -150,7 +149,12 @@ export default function ChatPanel({
           <TooltipContent>返回</TooltipContent>
         </Tooltip>
         <div className="chat-peer">
-          <Avatar name={peer.name} size={42} status={peer.online ? 'online' : 'offline'} />
+          <Avatar
+            name={peer.name}
+            size={42}
+            status={peer.online ? 'online' : 'offline'}
+            platform={peer.platform ?? (/^\d{6,12}$/.test(peer.id) ? 'android' : 'windows')}
+          />
           <div>
             <div className="chat-peer-name">{peer.name}</div>
             <div className="chat-peer-sub">
@@ -262,14 +266,12 @@ export default function ChatPanel({
         </div>
         <div className="composer-row">
           <div className="textarea-wrap">
-            <Textarea
-              className="composer-textarea"
-              classNames={{
-                inputWrapper: 'composer-input-wrapper',
-                input: 'composer-input',
-              }}
+            <textarea
+              className="composer-input"
               value={text}
-              isDisabled={!peer.online}
+              disabled={!peer.online}
+              rows={1}
+              aria-label={peer.online ? `发送给 ${peer.name}` : '对方已离线'}
               placeholder={peer.online ? `发送给 ${peer.name}` : '对方已离线'}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => {

@@ -89,6 +89,7 @@ export function resolveActivePeer(
       ip: online.ip,
       port: online.port,
       online: true,
+      platform: online.platform,
     }
   }
 
