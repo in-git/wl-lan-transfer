@@ -1,0 +1,142 @@
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tauri::{AppHandle, Emitter};
+use tokio::net::UdpSocket;
+use tokio::time::sleep;
+
+use crate::model::{Announce, Peer, APP_TAG};
+use crate::state::AppState;
+use crate::util::{broadcast_addrs, now_ms, primary_ip};
+
+/// 启动 UDP 设备发现：定时广播自身 + 接收其他设备广播 + 清理离线设备
+pub async fn start(app: AppHandle, state: Arc<AppState>) {
+    let socket = match UdpSocket::bind(("0.0.0.0", state.udp_port)).await {
+        Ok(socket) => Arc::new(socket),
+        Err(err) => {
+            eprintln!("[lanlink] UDP 端口 {} 监听失败: {err}", state.udp_port);
+            return;
+        }
+    };
+    let _ = socket.set_broadcast(true);
+
+    // 定时广播自身信息
+    {
+        let socket = socket.clone();
+        let state = state.clone();
+        tokio::spawn(async move {
+            loop {
+                if state.is_started() {
+                    let nickname = state.nickname();
+                    if !nickname.is_empty() {
+                        let announce = Announce {
+                            app: APP_TAG.to_string(),
+                            v: 1,
+                            id: state.self_id.clone(),
+                            nickname,
+                            ip: primary_ip(),
+                            port: state.http_port.load(Ordering::SeqCst),
+                            ts: now_ms(),
+                        };
+                        if let Ok(buf) = serde_json::to_vec(&announce) {
+                            for addr in broadcast_addrs() {
+                                let _ = socket.send_to(&buf, (addr, state.udp_port)).await;
+                            }
+                        }
+                    }
+                }
+                sleep(Duration::from_secs(2)).await;
+            }
+        });
+    }
+
+    // 清理超时设备
+    {
+        let app = app.clone();
+        let state = state.clone();
+        tokio::spawn(async move {
+            loop {
+                sleep(Duration::from_secs(3)).await;
+                let changed = {
+                    let mut peers = state.peers.lock().unwrap();
+                    let before = peers.len();
+                    let now = now_ms();
+                    peers.retain(|_, peer| now - peer.last_seen < 12_000);
+                    peers.len() != before
+                };
+                if changed {
+                    emit_peers(&app, &state);
+                }
+            }
+        });
+    }
+
+    let mut buf = [0u8; 4096];
+    loop {
+        match socket.recv_from(&mut buf).await {
+            Ok((len, src)) => {
+                let Ok(announce) = serde_json::from_slice::<Announce>(&buf[..len]) else {
+                    continue;
+                };
+                if announce.app != APP_TAG || announce.id == state.self_id {
+                    continue;
+                }
+
+                let ip = if announce.ip.trim().is_empty() {
+                    src.ip().to_string()
+                } else {
+                    announce.ip.clone()
+                };
+
+                let changed = {
+                    let mut peers = state.peers.lock().unwrap();
+                    let now = now_ms();
+                    match peers.get_mut(&announce.id) {
+                        Some(peer) => {
+                            let mut changed = false;
+                            if peer.nickname != announce.nickname {
+                                peer.nickname = announce.nickname.clone();
+                                changed = true;
+                            }
+                            if peer.ip != ip {
+                                peer.ip = ip;
+                                changed = true;
+                            }
+                            if peer.port != announce.port {
+                                peer.port = announce.port;
+                                changed = true;
+                            }
+                            peer.last_seen = now;
+                            changed
+                        }
+                        None => {
+                            peers.insert(
+                                announce.id.clone(),
+                                Peer {
+                                    id: announce.id,
+                                    nickname: announce.nickname,
+                                    ip,
+                                    port: announce.port,
+                                    last_seen: now,
+                                },
+                            );
+                            true
+                        }
+                    }
+                };
+
+                if changed {
+                    emit_peers(&app, &state);
+                }
+            }
+            Err(_) => sleep(Duration::from_millis(500)).await,
+        }
+    }
+}
+
+pub fn emit_peers(app: &AppHandle, state: &Arc<AppState>) {
+    let mut list: Vec<Peer> = state.peers.lock().unwrap().values().cloned().collect();
+    list.sort_by(|a, b| a.nickname.cmp(&b.nickname));
+    let _ = app.emit("peers-updated", list);
+}

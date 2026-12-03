@@ -1,0 +1,631 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use base64::Engine;
+use futures_util::StreamExt;
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter};
+use tokio::io::AsyncWriteExt;
+use tower_http::cors::{Any, CorsLayer};
+
+use crate::discovery;
+use crate::model::{
+    ChatMessage, IncomingText, Peer, SelfInfo, SendRequest, TransferEvent, UploadMeta, APP_TAG,
+};
+use crate::sender;
+use crate::state::AppState;
+use crate::util::{app_version, now_ms, self_info, unique_path};
+
+#[derive(Clone)]
+struct Ctx {
+    app: AppHandle,
+    state: Arc<AppState>,
+    uploads: Arc<tokio::sync::Mutex<HashMap<String, UploadSession>>>,
+}
+
+/// 分片上传会话（仅内存保存）
+struct UploadSession {
+    temp_path: PathBuf,
+    final_path: PathBuf,
+    size: u64,
+    received: u64,
+    expected_index: u32,
+    message: ChatMessage,
+}
+
+/// 启动内置 HTTP 服务（文件传输 + 对外接口），返回实际监听端口
+pub async fn start(app: AppHandle, state: Arc<AppState>) -> Result<u16, String> {
+    let mut bound = None;
+    for port in crate::model::HTTP_PORT_BASE..(crate::model::HTTP_PORT_BASE + 30) {
+        if let Ok(listener) = tokio::net::TcpListener::bind(("0.0.0.0", port)).await {
+            bound = Some((listener, port));
+            break;
+        }
+    }
+    let Some((listener, port)) = bound else {
+        return Err("没有可用的 HTTP 端口".to_string());
+    };
+
+    state.http_port.store(port, Ordering::SeqCst);
+
+    let uploads = Arc::new(tokio::sync::Mutex::new(HashMap::new()));
+    let router = build_router(Ctx {
+        app,
+        state,
+        uploads,
+    });
+    tokio::spawn(async move {
+        if let Err(err) = axum::serve(listener, router).await {
+            eprintln!("[lanlink] HTTP 服务异常: {err}");
+        }
+    });
+
+    Ok(port)
+}
+
+fn build_router(ctx: Ctx) -> Router {
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods(Any)
+        .allow_headers(Any);
+
+    Router::new()
+        .route("/", get(index))
+        .route("/api/health", get(health))
+        .route("/api/info", get(info))
+        .route("/api/devices", get(devices))
+        .route("/api/send/text", post(api_send_text))
+        .route("/api/send/file", post(api_send_file))
+        .route("/api/message", post(receive_text))
+        .route("/api/upload", post(receive_file))
+        .route("/api/upload/init", post(upload_init))
+        .route("/api/upload/chunk", post(upload_chunk))
+        .route("/api/upload/complete", post(upload_complete))
+        .route("/api/upload/abort", post(upload_abort))
+        .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
+        .layer(cors)
+        .with_state(ctx)
+}
+
+async fn index(State(ctx): State<Ctx>) -> Json<Value> {
+    let info = self_info(&ctx.state);
+    Json(json!({
+        "app": APP_TAG,
+        "name": "文龙局域网传输",
+        "version": app_version(),
+        "nickname": info.nickname,
+        "id": info.id,
+        "httpPort": info.http_port,
+        "api": {
+            "info": "GET /api/info",
+            "devices": "GET /api/devices",
+            "health": "GET /api/health",
+            "sendText": "POST /api/send/text  body: { to, text }",
+            "sendFile": "POST /api/send/file  body: { to, path }"
+        }
+    }))
+}
+
+async fn health() -> Json<Value> {
+    Json(json!({ "ok": true }))
+}
+
+async fn info(State(ctx): State<Ctx>) -> Json<SelfInfo> {
+    Json(self_info(&ctx.state))
+}
+
+async fn devices(State(ctx): State<Ctx>) -> Json<Value> {
+    let mut list: Vec<Peer> = ctx.state.peers.lock().unwrap().values().cloned().collect();
+    list.sort_by(|a, b| a.nickname.cmp(&b.nickname));
+    Json(json!(list))
+}
+
+async fn api_send_text(
+    State(ctx): State<Ctx>,
+    Json(req): Json<SendRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let peer = resolve_peer(&ctx.state, &req.to)
+        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("未找到设备：{}", req.to)))?;
+    let text = req.text.unwrap_or_default();
+    if text.trim().is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "text 不能为空".to_string()));
+    }
+    let message = sender::send_text(&ctx.app, &ctx.state, &peer, text)
+        .await
+        .map_err(|err| (StatusCode::BAD_GATEWAY, err))?;
+    Ok(Json(
+        serde_json::to_value(message).unwrap_or(Value::Null),
+    ))
+}
+
+async fn api_send_file(
+    State(ctx): State<Ctx>,
+    Json(req): Json<SendRequest>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let peer = resolve_peer(&ctx.state, &req.to)
+        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("未找到设备：{}", req.to)))?;
+    let path = req
+        .path
+        .ok_or_else(|| (StatusCode::BAD_REQUEST, "path 不能为空".to_string()))?;
+    let message = sender::start_send_file(&ctx.app, &ctx.state, &peer, std::path::PathBuf::from(path))
+        .map_err(|err| (StatusCode::BAD_REQUEST, err))?;
+    Ok(Json(
+        serde_json::to_value(message).unwrap_or(Value::Null),
+    ))
+}
+
+/// 接收来自其他设备的文本消息
+async fn receive_text(State(ctx): State<Ctx>, Json(payload): Json<IncomingText>) -> Json<Value> {
+    ensure_peer(&ctx, &payload.from, &payload.from_name, &payload.from_ip);
+
+    let message = ChatMessage {
+        id: if payload.id.is_empty() {
+            uuid::Uuid::new_v4().to_string()
+        } else {
+            payload.id
+        },
+        peer_id: payload.from,
+        peer_name: payload.from_name,
+        direction: "in".to_string(),
+        kind: "text".to_string(),
+        text: Some(payload.text),
+        file_name: None,
+        file_size: None,
+        file_path: None,
+        status: "done".to_string(),
+        ts: if payload.ts > 0 { payload.ts } else { now_ms() },
+    };
+
+    ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &message);
+    Json(json!({ "ok": true }))
+}
+
+/// 接收来自其他设备的文件流
+async fn receive_file(State(ctx): State<Ctx>, req: Request) -> Response {
+    let meta = parse_meta(req.headers());
+    ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
+
+    let file_name = meta.file_name.clone();
+    let target = unique_path(&ctx.state.download_dir, &file_name);
+    let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
+
+    let mut message = ChatMessage {
+        id: if meta.id.is_empty() {
+            uuid::Uuid::new_v4().to_string()
+        } else {
+            meta.id.clone()
+        },
+        peer_id: meta.from.clone(),
+        peer_name: meta.from_name.clone(),
+        direction: "in".to_string(),
+        kind: "file".to_string(),
+        text: None,
+        file_name: Some(file_name.clone()),
+        file_size: Some(meta.size),
+        file_path: None,
+        status: "receiving".to_string(),
+        ts,
+    };
+
+    ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &message);
+    let _ = ctx.app.emit(
+        "transfer",
+        TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: "in".to_string(),
+            file_name: file_name.clone(),
+            size: meta.size,
+            transferred: 0,
+            status: "receiving".to_string(),
+        },
+    );
+
+    let body = req.into_body();
+    let mut stream = body.into_data_stream();
+    let mut written: u64 = 0;
+    let mut last_emit: u64 = 0;
+
+    let result: Result<(), String> = async {
+        let mut file = tokio::fs::File::create(&target)
+            .await
+            .map_err(|err| format!("创建文件失败：{err}"))?;
+        while let Some(chunk) = stream.next().await {
+            let bytes = chunk.map_err(|err| format!("接收数据失败：{err}"))?;
+            file.write_all(&bytes)
+                .await
+                .map_err(|err| format!("写入文件失败：{err}"))?;
+            written += bytes.len() as u64;
+            if written - last_emit >= 1024 * 1024 || (meta.size > 0 && written >= meta.size) {
+                last_emit = written;
+                let _ = ctx.app.emit(
+                    "transfer",
+                    TransferEvent {
+                        id: message.id.clone(),
+                        peer_id: message.peer_id.clone(),
+                        direction: "in".to_string(),
+                        file_name: file_name.clone(),
+                        size: meta.size.max(written),
+                        transferred: written,
+                        status: "receiving".to_string(),
+                    },
+                );
+            }
+        }
+        file.flush()
+            .await
+            .map_err(|err| format!("写入文件失败：{err}"))?;
+        Ok(())
+    }
+    .await;
+
+    if let Err(err) = result {
+        let _ = tokio::fs::remove_file(&target).await;
+        message.status = "failed".to_string();
+        ctx.state.history.upsert(message.clone());
+        let _ = ctx.app.emit("chat-message", &message);
+        let _ = ctx.app.emit(
+            "transfer",
+            TransferEvent {
+                id: message.id.clone(),
+                peer_id: message.peer_id.clone(),
+                direction: "in".to_string(),
+                file_name: file_name.clone(),
+                size: meta.size,
+                transferred: 0,
+                status: "failed".to_string(),
+            },
+        );
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": err })),
+        )
+            .into_response();
+    }
+
+    message.status = "done".to_string();
+    message.file_path = Some(target.to_string_lossy().to_string());
+    message.file_size = Some(written);
+    ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &message);
+    let _ = ctx.app.emit(
+        "transfer",
+        TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: "in".to_string(),
+            file_name: file_name.clone(),
+            size: written.max(meta.size),
+            transferred: written,
+            status: "done".to_string(),
+        },
+    );
+    let _ = ctx.app.emit(
+        "notice",
+        format!("已收到来自「{}」的文件：{}", message.peer_name, file_name),
+    );
+
+    (
+        StatusCode::OK,
+        Json(json!({ "ok": true, "path": target.to_string_lossy() })),
+    )
+        .into_response()
+}
+
+/// 大文件分片上传：初始化会话
+async fn upload_init(
+    State(ctx): State<Ctx>,
+    Json(meta): Json<UploadMeta>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    if meta.size == 0 {
+        return Err((StatusCode::BAD_REQUEST, "文件大小无效".to_string()));
+    }
+    ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
+
+    let file_name = if meta.file_name.trim().is_empty() {
+        "未命名文件".to_string()
+    } else {
+        meta.file_name.clone()
+    };
+    let final_path = unique_path(&ctx.state.download_dir, &file_name);
+    let temp_path = part_path(&final_path);
+    tokio::fs::File::create(&temp_path)
+        .await
+        .map_err(|err| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("创建临时文件失败：{err}"),
+            )
+        })?;
+
+    let id = if meta.id.is_empty() {
+        uuid::Uuid::new_v4().to_string()
+    } else {
+        meta.id.clone()
+    };
+    let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
+    let message = ChatMessage {
+        id: id.clone(),
+        peer_id: meta.from.clone(),
+        peer_name: meta.from_name.clone(),
+        direction: "in".to_string(),
+        kind: "file".to_string(),
+        text: None,
+        file_name: Some(file_name.clone()),
+        file_size: Some(meta.size),
+        file_path: None,
+        status: "receiving".to_string(),
+        ts,
+    };
+
+    ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &message);
+    let _ = ctx.app.emit(
+        "transfer",
+        TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: "in".to_string(),
+            file_name: file_name.clone(),
+            size: meta.size,
+            transferred: 0,
+            status: "receiving".to_string(),
+        },
+    );
+
+    let mut uploads = ctx.uploads.lock().await;
+    if let Some(old) = uploads.remove(&id) {
+        let _ = tokio::fs::remove_file(&old.temp_path).await;
+    }
+    uploads.insert(
+        id.clone(),
+        UploadSession {
+            temp_path,
+            final_path,
+            size: meta.size,
+            received: 0,
+            expected_index: 0,
+            message,
+        },
+    );
+
+    Ok(Json(json!({ "ok": true, "uploadId": id })))
+}
+
+/// 大文件分片上传：接收单个分片
+async fn upload_chunk(
+    State(ctx): State<Ctx>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let id = header_str(&headers, "x-lan-upload-id")
+        .ok_or((StatusCode::BAD_REQUEST, "缺少上传 ID".to_string()))?
+        .to_string();
+    let index: u32 = header_str(&headers, "x-lan-chunk-index")
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    if body.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "分片内容为空".to_string()));
+    }
+
+    let mut uploads = ctx.uploads.lock().await;
+    let session = uploads
+        .get_mut(&id)
+        .ok_or((StatusCode::NOT_FOUND, "上传会话不存在".to_string()))?;
+
+    if index != session.expected_index {
+        return Err((
+            StatusCode::CONFLICT,
+            format!(
+                "分片顺序错误，期望 {}，收到 {}",
+                session.expected_index, index
+            ),
+        ));
+    }
+    if session.received + body.len() as u64 > session.size {
+        return Err((StatusCode::BAD_REQUEST, "分片超出文件大小".to_string()));
+    }
+
+    let mut file = tokio::fs::OpenOptions::new()
+        .append(true)
+        .open(&session.temp_path)
+        .await
+        .map_err(|err| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("写入临时文件失败：{err}"),
+            )
+        })?;
+    file.write_all(&body).await.map_err(|err| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("写入临时文件失败：{err}"),
+        )
+    })?;
+    file.flush().await.map_err(|err| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("写入临时文件失败：{err}"),
+        )
+    })?;
+
+    session.received += body.len() as u64;
+    session.expected_index += 1;
+    let transferred = session.received;
+    let size = session.size;
+    let message = session.message.clone();
+    drop(uploads);
+
+    let _ = ctx.app.emit(
+        "transfer",
+        TransferEvent {
+            id: message.id,
+            peer_id: message.peer_id,
+            direction: "in".to_string(),
+            file_name: message.file_name.unwrap_or_default(),
+            size,
+            transferred,
+            status: "receiving".to_string(),
+        },
+    );
+
+    Ok(Json(json!({ "ok": true, "received": transferred, "size": size })))
+}
+
+/// 大文件分片上传：全部完成，落盘为正式文件
+async fn upload_complete(
+    State(ctx): State<Ctx>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let id = header_str(&headers, "x-lan-upload-id")
+        .ok_or((StatusCode::BAD_REQUEST, "缺少上传 ID".to_string()))?
+        .to_string();
+
+    let session = {
+        ctx.uploads.lock().await.remove(&id)
+    }
+    .ok_or((StatusCode::NOT_FOUND, "上传会话不存在".to_string()))?;
+
+    tokio::fs::rename(&session.temp_path, &session.final_path)
+        .await
+        .map_err(|err| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("保存文件失败：{err}"),
+            )
+        })?;
+
+    let mut message = session.message.clone();
+    message.status = "done".to_string();
+    message.file_path = Some(session.final_path.to_string_lossy().to_string());
+    message.file_size = Some(session.received);
+    ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &message);
+    let _ = ctx.app.emit(
+        "transfer",
+        TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: "in".to_string(),
+            file_name: message.file_name.clone().unwrap_or_default(),
+            size: session.size,
+            transferred: session.received,
+            status: "done".to_string(),
+        },
+    );
+    let _ = ctx.app.emit(
+        "notice",
+        format!(
+            "已收到来自「{}」的文件：{}",
+            message.peer_name,
+            message.file_name.clone().unwrap_or_default()
+        ),
+    );
+
+    Ok(Json(json!({ "ok": true, "path": message.file_path })))
+}
+
+/// 大文件分片上传：中止并清理临时文件
+async fn upload_abort(State(ctx): State<Ctx>, headers: HeaderMap) -> Json<Value> {
+    if let Some(id) = header_str(&headers, "x-lan-upload-id") {
+        let session = ctx.uploads.lock().await.remove(id);
+        if let Some(session) = session {
+            let _ = tokio::fs::remove_file(&session.temp_path).await;
+            let mut message = session.message;
+            message.status = "failed".to_string();
+            ctx.state.history.upsert(message.clone());
+            let _ = ctx.app.emit("chat-message", &message);
+        }
+    }
+    Json(json!({ "ok": true }))
+}
+
+fn part_path(final_path: &PathBuf) -> PathBuf {
+    let mut name = final_path.clone().into_os_string();
+    name.push(".part");
+    PathBuf::from(name)
+}
+
+fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+}
+
+fn resolve_peer(state: &AppState, to: &str) -> Option<Peer> {
+    let to = to.trim();
+    if to.is_empty() {
+        return None;
+    }
+    let peers = state.peers.lock().unwrap();
+    if let Some(peer) = peers.get(to) {
+        return Some(peer.clone());
+    }
+    peers
+        .values()
+        .find(|peer| peer.nickname == to || peer.ip == to)
+        .cloned()
+}
+
+fn ensure_peer(ctx: &Ctx, id: &str, nickname: &str, ip: &str) {
+    if id.is_empty() {
+        return;
+    }
+    let changed = {
+        let mut peers = ctx.state.peers.lock().unwrap();
+        match peers.get_mut(id) {
+            Some(peer) => {
+                let mut changed = false;
+                if peer.nickname != nickname {
+                    peer.nickname = nickname.to_string();
+                    changed = true;
+                }
+                peer.last_seen = now_ms();
+                changed
+            }
+            None => {
+                peers.insert(
+                    id.to_string(),
+                    Peer {
+                        id: id.to_string(),
+                        nickname: nickname.to_string(),
+                        ip: ip.to_string(),
+                        port: 0,
+                        last_seen: now_ms(),
+                    },
+                );
+                true
+            }
+        }
+    };
+    if changed {
+        discovery::emit_peers(&ctx.app, &ctx.state);
+    }
+}
+
+fn parse_meta(headers: &HeaderMap) -> UploadMeta {
+    headers
+        .get("x-lan-meta")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|encoded| base64::engine::general_purpose::STANDARD.decode(encoded).ok())
+        .and_then(|bytes| serde_json::from_slice::<UploadMeta>(&bytes).ok())
+        .unwrap_or_else(|| UploadMeta {
+            id: uuid::Uuid::new_v4().to_string(),
+            file_name: "未命名文件".to_string(),
+            size: 0,
+            from: String::new(),
+            from_name: "未知设备".to_string(),
+            from_ip: String::new(),
+            ts: now_ms(),
+        })
+}

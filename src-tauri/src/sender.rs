@@ -1,0 +1,376 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use base64::Engine;
+use tauri::{AppHandle, Emitter};
+use tokio::io::AsyncReadExt;
+
+use crate::model::{ChatMessage, IncomingText, Peer, TransferEvent, UploadMeta};
+use crate::state::AppState;
+use crate::util::{now_ms, primary_ip};
+
+/// 发送文本消息
+pub async fn send_text(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    text: String,
+) -> Result<ChatMessage, String> {
+    if peer.port == 0 {
+        return Err("尚未获取对方端口，请稍后再试".to_string());
+    }
+
+    let message = ChatMessage {
+        id: uuid::Uuid::new_v4().to_string(),
+        peer_id: peer.id.clone(),
+        peer_name: peer.nickname.clone(),
+        direction: "out".to_string(),
+        kind: "text".to_string(),
+        text: Some(text.clone()),
+        file_name: None,
+        file_size: None,
+        file_path: None,
+        status: "done".to_string(),
+        ts: now_ms(),
+    };
+
+    let payload = IncomingText {
+        id: message.id.clone(),
+        from: state.self_id.clone(),
+        from_name: state.nickname(),
+        from_ip: primary_ip(),
+        text,
+        ts: message.ts,
+    };
+
+    let url = format!("http://{}:{}/api/message", peer.ip, peer.port);
+    match state.client.post(url).json(&payload).send().await {
+        Ok(resp) if resp.status().is_success() => {
+            state.history.upsert(message.clone());
+            let _ = app.emit("chat-message", &message);
+            Ok(message)
+        }
+        Ok(resp) => {
+            let failed = mark_failed(&message);
+            state.history.upsert(failed.clone());
+            let _ = app.emit("chat-message", &failed);
+            Err(format!("发送失败，对方返回 {}", resp.status()))
+        }
+        Err(err) => {
+            let failed = mark_failed(&message);
+            state.history.upsert(failed.clone());
+            let _ = app.emit("chat-message", &failed);
+            Err(format!("无法连接对方设备：{err}"))
+        }
+    }
+}
+
+/// 创建一条发送中的文件消息，并在后台开始上传
+pub fn start_send_file(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    path: PathBuf,
+) -> Result<ChatMessage, String> {
+    if peer.port == 0 {
+        return Err("尚未获取对方端口，请稍后再试".to_string());
+    }
+    let meta = std::fs::metadata(&path).map_err(|err| format!("无法读取文件：{err}"))?;
+    if !meta.is_file() {
+        return Err("只能发送文件".to_string());
+    }
+    let size = meta.len();
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("未命名文件")
+        .to_string();
+
+    let message = ChatMessage {
+        id: uuid::Uuid::new_v4().to_string(),
+        peer_id: peer.id.clone(),
+        peer_name: peer.nickname.clone(),
+        direction: "out".to_string(),
+        kind: "file".to_string(),
+        text: None,
+        file_name: Some(file_name),
+        file_size: Some(size),
+        file_path: Some(path.to_string_lossy().to_string()),
+        status: "sending".to_string(),
+        ts: now_ms(),
+    };
+
+    state.history.upsert(message.clone());
+    let _ = app.emit("chat-message", &message);
+    emit_transfer(app, &message, size, 0, "sending");
+
+    let app = app.clone();
+    let state = state.clone();
+    let peer = peer.clone();
+    let message_for_task = message.clone();
+    tauri::async_runtime::spawn(async move {
+        run_upload(app, state, peer, path, message_for_task, size).await;
+    });
+
+    Ok(message)
+}
+
+async fn run_upload(
+    app: AppHandle,
+    state: Arc<AppState>,
+    peer: Peer,
+    path: PathBuf,
+    mut message: ChatMessage,
+    size: u64,
+) {
+    match upload(app.clone(), &state, &peer, &path, &message, size).await {
+        Ok(()) => {
+            message.status = "done".to_string();
+            state.history.upsert(message.clone());
+            let _ = app.emit("chat-message", &message);
+            emit_transfer(&app, &message, size, size, "done");
+        }
+        Err(err) => {
+            message.status = "failed".to_string();
+            state.history.upsert(message.clone());
+            let _ = app.emit("chat-message", &message);
+            emit_transfer(&app, &message, size, 0, "failed");
+            let _ = app.emit(
+                "notice",
+                format!(
+                    "「{}」发送失败：{err}",
+                    message.file_name.clone().unwrap_or_default()
+                ),
+            );
+        }
+    }
+}
+
+/// 100MB 以下直接整体上传，超过则分片上传
+const SINGLE_UPLOAD_LIMIT: u64 = 100 * 1024 * 1024;
+const CHUNK_SIZE: usize = 8 * 1024 * 1024;
+
+async fn upload(
+    app: AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    path: &PathBuf,
+    message: &ChatMessage,
+    size: u64,
+) -> Result<(), String> {
+    if size > SINGLE_UPLOAD_LIMIT {
+        chunked_upload(app, state, peer, path, message, size).await
+    } else {
+        single_upload(app, state, peer, path, message, size).await
+    }
+}
+
+async fn single_upload(
+    app: AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    path: &PathBuf,
+    message: &ChatMessage,
+    size: u64,
+) -> Result<(), String> {
+    let file = tokio::fs::File::open(path)
+        .await
+        .map_err(|err| format!("打开文件失败：{err}"))?;
+
+    let meta = UploadMeta {
+        id: message.id.clone(),
+        file_name: message.file_name.clone().unwrap_or_default(),
+        size,
+        from: state.self_id.clone(),
+        from_name: state.nickname(),
+        from_ip: primary_ip(),
+        ts: message.ts,
+    };
+    let meta_json = serde_json::to_vec(&meta).map_err(|err| err.to_string())?;
+    let meta_b64 = base64::engine::general_purpose::STANDARD.encode(meta_json);
+
+    let app_for_stream = app.clone();
+    let message_for_stream = message.clone();
+    let mut last_emit = 0u64;
+
+    let stream = async_stream::stream! {
+        let mut reader = file;
+        let mut buf = vec![0u8; 128 * 1024];
+        let mut sent = 0u64;
+        loop {
+            match reader.read(&mut buf).await {
+                Ok(0) => break,
+                Ok(n) => {
+                    sent += n as u64;
+                    if sent - last_emit >= 1024 * 1024 || sent >= size {
+                        last_emit = sent;
+                        let _ = app_for_stream.emit(
+                            "transfer",
+                            TransferEvent {
+                                id: message_for_stream.id.clone(),
+                                peer_id: message_for_stream.peer_id.clone(),
+                                direction: "out".to_string(),
+                                file_name: message_for_stream.file_name.clone().unwrap_or_default(),
+                                size,
+                                transferred: sent,
+                                status: "sending".to_string(),
+                            },
+                        );
+                    }
+                    yield Ok::<bytes::Bytes, std::io::Error>(bytes::Bytes::copy_from_slice(&buf[..n]));
+                }
+                Err(err) => {
+                    yield Err(err);
+                    break;
+                }
+            }
+        }
+    };
+
+    let url = format!("http://{}:{}/api/upload", peer.ip, peer.port);
+    let resp = state
+        .client
+        .post(url)
+        .header("x-lan-meta", meta_b64)
+        .header("content-type", "application/octet-stream")
+        .body(reqwest::Body::wrap_stream(stream))
+        .send()
+        .await
+        .map_err(|err| format!("上传中断：{err}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("对方接收失败：{}", resp.status()));
+    }
+    Ok(())
+}
+
+async fn chunked_upload(
+    app: AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    path: &PathBuf,
+    message: &ChatMessage,
+    size: u64,
+) -> Result<(), String> {
+    let base = format!("http://{}:{}/api/upload", peer.ip, peer.port);
+    let meta = UploadMeta {
+        id: message.id.clone(),
+        file_name: message.file_name.clone().unwrap_or_default(),
+        size,
+        from: state.self_id.clone(),
+        from_name: state.nickname(),
+        from_ip: primary_ip(),
+        ts: message.ts,
+    };
+
+    let init = state
+        .client
+        .post(format!("{base}/init"))
+        .json(&meta)
+        .send()
+        .await
+        .map_err(|err| format!("初始化分片上传失败：{err}"))?;
+    if !init.status().is_success() {
+        return Err(format!("对方拒绝接收：{}", init.status()));
+    }
+
+    let file = tokio::fs::File::open(path)
+        .await
+        .map_err(|err| format!("打开文件失败：{err}"))?;
+
+    let result: Result<(), String> = async {
+        let mut reader = file;
+        let mut buf = vec![0u8; CHUNK_SIZE];
+        let mut index: u32 = 0;
+        let mut sent: u64 = 0;
+
+        loop {
+            let read = reader
+                .read(&mut buf)
+                .await
+                .map_err(|err| format!("读取文件失败：{err}"))?;
+            if read == 0 {
+                break;
+            }
+            let chunk = bytes::Bytes::copy_from_slice(&buf[..read]);
+            let resp = state
+                .client
+                .post(format!("{base}/chunk"))
+                .header("x-lan-upload-id", &message.id)
+                .header("x-lan-chunk-index", index.to_string())
+                .header("content-type", "application/octet-stream")
+                .body(chunk)
+                .send()
+                .await
+                .map_err(|err| format!("分片上传中断：{err}"))?;
+            if !resp.status().is_success() {
+                return Err(format!("分片上传失败：{}", resp.status()));
+            }
+            index += 1;
+            sent += read as u64;
+            let _ = app.emit(
+                "transfer",
+                TransferEvent {
+                    id: message.id.clone(),
+                    peer_id: message.peer_id.clone(),
+                    direction: "out".to_string(),
+                    file_name: message.file_name.clone().unwrap_or_default(),
+                    size,
+                    transferred: sent,
+                    status: "sending".to_string(),
+                },
+            );
+        }
+
+        let complete = state
+            .client
+            .post(format!("{base}/complete"))
+            .header("x-lan-upload-id", &message.id)
+            .send()
+            .await
+            .map_err(|err| format!("完成上传失败：{err}"))?;
+        if !complete.status().is_success() {
+            return Err(format!("对方确认失败：{}", complete.status()));
+        }
+        Ok(())
+    }
+    .await;
+
+    if result.is_err() {
+        let _ = state
+            .client
+            .post(format!("{base}/abort"))
+            .header("x-lan-upload-id", &message.id)
+            .send()
+            .await;
+    }
+
+    result
+}
+
+fn mark_failed(message: &ChatMessage) -> ChatMessage {
+    let mut failed = message.clone();
+    failed.status = "failed".to_string();
+    failed
+}
+
+fn emit_transfer(
+    app: &AppHandle,
+    message: &ChatMessage,
+    size: u64,
+    transferred: u64,
+    status: &str,
+) {
+    let _ = app.emit(
+        "transfer",
+        TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: message.direction.clone(),
+            file_name: message.file_name.clone().unwrap_or_default(),
+            size,
+            transferred,
+            status: status.to_string(),
+        },
+    );
+}

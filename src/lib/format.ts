@@ -1,0 +1,51 @@
+export function formatSize(bytes?: number | null): string {
+  if (bytes === undefined || bytes === null || Number.isNaN(bytes)) return '未知大小'
+  if (bytes < 1024) return `${bytes} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let value = bytes / 1024
+  let index = 0
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024
+    index += 1
+  }
+  return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`
+}
+
+export function formatTime(ts: number): string {
+  const date = new Date(ts)
+  const now = new Date()
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  if (sameDay) return `${hh}:${mm}`
+  const mo = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  return `${mo}-${dd} ${hh}:${mm}`
+}
+
+export type FileKind = 'image' | 'video' | 'audio' | 'archive' | 'code' | 'doc' | 'file'
+
+const KIND_MAP: Record<string, FileKind> = {
+  png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', bmp: 'image', svg: 'image', heic: 'image',
+  mp4: 'video', mkv: 'video', mov: 'video', avi: 'video', flv: 'video', wmv: 'video', webm: 'video', m4v: 'video',
+  mp3: 'audio', wav: 'audio', flac: 'audio', aac: 'audio', m4a: 'audio', ogg: 'audio',
+  zip: 'archive', rar: 'archive', '7z': 'archive', tar: 'archive', gz: 'archive', iso: 'archive',
+  js: 'code', ts: 'code', jsx: 'code', tsx: 'code', json: 'code', html: 'code', css: 'code', py: 'code', rs: 'code', java: 'code', go: 'code', c: 'code', cpp: 'code',
+  pdf: 'doc', doc: 'doc', docx: 'doc', xls: 'doc', xlsx: 'doc', ppt: 'doc', pptx: 'doc', txt: 'doc', md: 'doc',
+}
+
+export function fileKind(fileName?: string | null): FileKind {
+  if (!fileName) return 'file'
+  const ext = fileName.split('.').pop()?.toLowerCase() ?? ''
+  return KIND_MAP[ext] ?? 'file'
+}
+
+export function fileExt(fileName?: string | null): string {
+  if (!fileName) return 'FILE'
+  const ext = fileName.split('.').pop() ?? ''
+  if (!ext || ext === fileName) return 'FILE'
+  return ext.toUpperCase().slice(0, 4)
+}

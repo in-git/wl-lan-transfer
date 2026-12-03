@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react'
+import { listen } from '@tauri-apps/api/event'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
+import type { ChatMessage, Peer, TransferEvent } from '../types'
+
+interface LanEventsOptions {
+  onPeers: (peers: Peer[]) => void
+  onMessage: (message: ChatMessage) => void
+  onTransfer: (event: TransferEvent) => void
+  onNotice: (text: string) => void
+  onDrop: (paths: string[]) => void
+}
+
+/** 订阅后端事件与窗口文件拖拽，返回当前是否正在拖拽文件 */
+export function useLanEvents({
+  onPeers,
+  onMessage,
+  onTransfer,
+  onNotice,
+  onDrop,
+}: LanEventsOptions): boolean {
+  const [dragging, setDragging] = useState(false)
+
+  useEffect(() => {
+    let disposed = false
+    const disposers: Array<() => void> = []
+
+    const setup = async () => {
+      const offPeers = await listen<Peer[]>('peers-updated', (event) => onPeers(event.payload))
+      const offMessage = await listen<ChatMessage>('chat-message', (event) =>
+        onMessage(event.payload),
+      )
+      const offTransfer = await listen<TransferEvent>('transfer', (event) =>
+        onTransfer(event.payload),
+      )
+      const offNotice = await listen<string>('notice', (event) => onNotice(event.payload))
+
+      if (disposed) {
+        offPeers()
+        offMessage()
+        offTransfer()
+        offNotice()
+        return
+      }
+      disposers.push(offPeers, offMessage, offTransfer, offNotice)
+
+      try {
+        const offDrop = await getCurrentWebview().onDragDropEvent((event) => {
+          const payload = event.payload
+          if (payload.type === 'enter' || payload.type === 'over') {
+            setDragging(true)
+          } else if (payload.type === 'leave') {
+            setDragging(false)
+          } else if (payload.type === 'drop') {
+            setDragging(false)
+            if (payload.paths.length > 0) onDrop(payload.paths)
+          }
+        })
+        if (disposed) offDrop()
+        else disposers.push(offDrop)
+      } catch {
+        // 拖拽不可用时忽略，仍可通过「发送文件」按钮选择文件
+      }
+    }
+
+    void setup()
+
+    return () => {
+      disposed = true
+      disposers.forEach((dispose) => dispose())
+    }
+  }, [onDrop, onMessage, onNotice, onPeers, onTransfer])
+
+  return dragging
+}
