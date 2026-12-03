@@ -96,6 +96,11 @@ export function useLanLink() {
     })
   }, [])
 
+  const handleCleared = useCallback((peerId: string) => {
+    setByPeer((prev) => (prev[peerId]?.length ? { ...prev, [peerId]: [] } : prev))
+    setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
+  }, [])
+
   const handleDrop = useCallback(
     (paths: string[]) => {
       const peerId = activeRef.current
@@ -112,6 +117,7 @@ export function useLanLink() {
     onPeers: setPeers,
     onMessage: handleIncoming,
     onRemoved: handleRemoved,
+    onCleared: handleCleared,
     onTransfer: handleTransfer,
     onNotice: showToast,
     onDrop: handleDrop,
@@ -259,6 +265,45 @@ export function useLanLink() {
     [handleRemoved, showToast],
   )
 
+  const clearMessages = useCallback(
+    async (peerId: string) => {
+      try {
+        await api.clearMessages(peerId)
+        handleCleared(peerId)
+        showToast('已清空当前会话记录')
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [handleCleared, showToast],
+  )
+
+  const downloadFile = useCallback(
+    async (path: string) => {
+      try {
+        const saved = await api.downloadFile(path)
+        showToast(`已保存到接收目录：${saved.split(/[\\/]/).pop()}`)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  const cancelReceive = useCallback(
+    async (id: string, peerId: string) => {
+      try {
+        await api.cancelReceive(id, peerId)
+        handleRemoved(id)
+        handleRemoved(`${id}-notice`)
+        showToast('已取消接收')
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [handleRemoved, showToast],
+  )
+
   const openUrl = useCallback((url: string) => {
     api.openUrl(url).catch(() => window.open(url, '_blank', 'noopener,noreferrer'))
   }, [])
@@ -294,6 +339,9 @@ export function useLanLink() {
     setDownloadDir,
     setNickname,
     deleteMessage,
+    clearMessages,
+    downloadFile,
+    cancelReceive,
     openUrl,
     prefillDownloadDir,
     configReady,

@@ -1,21 +1,23 @@
-import { useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { Copy, Download, Trash2, Undo2 } from 'lucide-react'
 import Avatar from './Avatar'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from './ui/context-menu'
 import {
   IconArchive,
   IconCode,
-  IconExternal,
   IconFile,
   IconImage,
-  IconLink,
   IconMusic,
   IconVideo,
 } from './Icons'
 import { fileExt, fileKind, formatSize, formatTime } from '../lib/format'
-import { firstUrl, getLinkPreview, parseLinkText } from '../lib/linkPreview'
-import type { ChatMessage, LinkPreview } from '../types'
-
-const SWIFTUI_SMOOTH = { type: 'spring' as const, stiffness: 300, damping: 20 }
+import { parseLinkText } from '../lib/linkPreview'
+import type { ChatMessage } from '../types'
 
 interface MessageItemProps {
   message: ChatMessage
@@ -23,6 +25,9 @@ interface MessageItemProps {
   onOpen: (path: string) => void
   onReveal: (path: string) => void
   onOpenUrl: (url: string) => void
+  onDelete: (id: string, peerId: string, recall: boolean) => void
+  onDownload: (path: string) => void
+  onCancelReceive: (id: string, peerId: string) => void
 }
 
 function KindIcon({ kind }: { kind: string }) {
@@ -41,28 +46,13 @@ export default function MessageItem({
   onOpen,
   onReveal,
   onOpenUrl,
+  onDelete,
+  onDownload,
+  onCancelReceive,
 }: MessageItemProps) {
   const isOut = message.direction === 'out'
   const displayName = isOut ? selfName : message.peerName
   const time = formatTime(message.ts)
-  const url = message.kind === 'text' ? firstUrl(message.text ?? '') : null
-  const [preview, setPreview] = useState<LinkPreview | null>(null)
-  const [hovered, setHovered] = useState(false)
-
-  useEffect(() => {
-    if (!url) {
-      setPreview(null)
-      return
-    }
-    let alive = true
-    setPreview(null)
-    getLinkPreview(url).then((result) => {
-      if (alive) setPreview(result)
-    })
-    return () => {
-      alive = false
-    }
-  }, [url])
 
   const copyValue = message.text ?? message.filePath ?? message.fileName ?? ''
 
@@ -82,20 +72,52 @@ export default function MessageItem({
     }
   }
 
+  const menu = (
+    <ContextMenuContent>
+      <ContextMenuItem disabled={!copyValue} onSelect={() => void copy()}>
+        <Copy size={14} />
+        复制
+      </ContextMenuItem>
+      {message.kind !== 'text' && (
+        <ContextMenuItem
+          disabled={!message.filePath}
+          onSelect={() => {
+            if (message.filePath) onDownload(message.filePath)
+          }}
+        >
+          <Download size={14} />
+          下载
+        </ContextMenuItem>
+      )}
+      {(isOut || message.kind !== 'text') && <ContextMenuSeparator />}
+      {isOut && (
+        <ContextMenuItem onSelect={() => onDelete(message.id, message.peerId, true)}>
+          <Undo2 size={14} />
+          撤回
+        </ContextMenuItem>
+      )}
+      <ContextMenuItem
+        destructive
+        onSelect={() => onDelete(message.id, message.peerId, false)}
+      >
+        <Trash2 size={14} />
+        删除
+      </ContextMenuItem>
+    </ContextMenuContent>
+  )
+
   if (message.kind === 'text') {
     const parts = parseLinkText(message.text ?? '')
     return (
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
       <div className={`msg-row ${isOut ? 'out' : 'in'}`}>
         <Avatar name={displayName} size={36} />
         <div className="msg-body">
           <div className="msg-meta">
             {displayName} · {time}
           </div>
-          <div
-            className={`msg-hover-zone${isOut ? ' out' : ''}`}
-            onMouseEnter={() => setHovered(true)}
-            onMouseLeave={() => setHovered(false)}
-          >
+          <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
             <div className="bubble text-bubble" onDoubleClick={() => void copy()}>
               {parts.map((part, index) =>
                 part.url ? (
@@ -116,35 +138,12 @@ export default function MessageItem({
                 ),
               )}
             </div>
-            <AnimatePresence>
-              {preview && hovered && (
-                <motion.button
-                  className={`link-popover${isOut ? ' out' : ''}`}
-                  title="在浏览器中打开"
-                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8, scale: 0.98 }}
-                  transition={SWIFTUI_SMOOTH}
-                  onClick={() => onOpenUrl(preview.url)}
-                >
-                  <span className={`link-thumb${preview.image ? ' has-image' : ''}`}>
-                    {preview.image ? <img src={preview.image} alt="" /> : <IconLink size={22} />}
-                  </span>
-                  <span className="link-main">
-                    <span className="link-site">{preview.siteName}</span>
-                    <span className="link-title">{preview.title}</span>
-                    {preview.description && <span className="link-desc">{preview.description}</span>}
-                    <span className="link-url">{preview.url}</span>
-                  </span>
-                  <span className="link-external">
-                    <IconExternal size={15} />
-                  </span>
-                </motion.button>
-              )}
-            </AnimatePresence>
           </div>
         </div>
       </div>
+        </ContextMenuTrigger>
+        {menu}
+      </ContextMenu>
     )
   }
 
@@ -170,17 +169,15 @@ export default function MessageItem({
   const kind = fileKind(message.fileName)
 
   return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
     <div className={`msg-row ${isOut ? 'out' : 'in'}`}>
       <Avatar name={displayName} size={36} />
       <div className="msg-body">
         <div className="msg-meta">
           {displayName} · {time}
         </div>
-        <div
-          className={`msg-hover-zone${isOut ? ' out' : ''}`}
-          onMouseEnter={() => setHovered(true)}
-          onMouseLeave={() => setHovered(false)}
-        >
+        <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
           <div className={`file-card kind-${kind}`}>
             <div className="file-icon">
               <KindIcon kind={kind} />
@@ -197,6 +194,16 @@ export default function MessageItem({
                   <span style={{ width: `${percent}%` }} />
                 </div>
               )}
+              {inProgress && !isOut && (
+                <div className="file-actions">
+                  <button
+                    className="cancel-receive"
+                    onClick={() => onCancelReceive(message.id, message.peerId)}
+                  >
+                    取消接收
+                  </button>
+                </div>
+              )}
               {!inProgress && message.filePath && (
                 <div className="file-actions">
                   <button onClick={() => onOpen(message.filePath as string)}>打开</button>
@@ -209,5 +216,8 @@ export default function MessageItem({
         </div>
       </div>
     </div>
+      </ContextMenuTrigger>
+      {menu}
+    </ContextMenu>
   )
 }

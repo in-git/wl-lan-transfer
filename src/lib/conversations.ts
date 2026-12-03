@@ -27,6 +27,38 @@ export function groupHistory(history: ChatMessage[]): Record<string, ChatMessage
   return grouped
 }
 
+/** 将时间相近、连续发送的文件消息合并为一组展示 */
+export function groupFileMessages(messages: ChatMessage[]): Array<ChatMessage | ChatMessage[]> {
+  const groups: Array<ChatMessage | ChatMessage[]> = []
+  const WINDOW = 30_000
+  let index = 0
+
+  while (index < messages.length) {
+    const message = messages[index]
+    if (message.kind !== 'file') {
+      groups.push(message)
+      index += 1
+      continue
+    }
+
+    const batch: ChatMessage[] = [message]
+    let cursor = index + 1
+    while (
+      cursor < messages.length &&
+      messages[cursor].kind === 'file' &&
+      messages[cursor].direction === message.direction &&
+      messages[cursor].ts - batch[batch.length - 1].ts <= WINDOW
+    ) {
+      batch.push(messages[cursor])
+      cursor += 1
+    }
+    groups.push(batch.length > 1 ? batch : message)
+    index = cursor
+  }
+
+  return groups
+}
+
 /** 从历史消息中整理出已离线的会话 */
 export function buildOfflineConversations(
   peers: Peer[],

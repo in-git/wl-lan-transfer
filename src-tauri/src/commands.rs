@@ -1,12 +1,10 @@
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
 
-use futures_util::StreamExt;
 use tauri::{AppHandle, Emitter, State};
 
-use crate::model::{ChatMessage, LinkPreview, MessageAction, Peer, SelfInfo};
+use crate::model::{ChatMessage, MessageAction, Peer, SelfInfo};
 use crate::state::AppState;
 use crate::util::{self, ConfigOut};
 use crate::{discovery, sender, server};
@@ -42,6 +40,12 @@ pub fn set_download_dir(
     *inner.download_dir.write().unwrap() = canonical;
     util::save_config(&inner, &nickname);
     Ok(util::self_info(&inner))
+}
+
+/// 从界面退出整个应用
+#[tauri::command]
+pub fn exit_app(app: AppHandle) {
+    app.exit(0);
 }
 
 /// 修改昵称并立即广播给局域网内的其他设备
@@ -94,6 +98,80 @@ pub async fn delete_message(
     Ok(())
 }
 
+/// 清空当前设备的聊天记录
+#[tauri::command]
+pub fn clear_messages(app: AppHandle, state: State<'_, Arc<AppState>>, peer_id: String) {
+    let inner = state.inner().clone();
+    inner.history.clear_peer(&peer_id);
+    let _ = app.emit("messages-cleared", &peer_id);
+}
+
+/// 接收方取消正在接收的文件：通知发送方、清理本地消息与临时文件
+#[tauri::command]
+pub async fn cancel_receive(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    peer_id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    inner.mark_upload_cancelled(&id);
+
+    let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
+    if let Some(peer) = peer {
+        let action = MessageAction {
+            id: id.clone(),
+            from: inner.self_id.clone(),
+            from_name: inner.nickname(),
+            from_ip: util::primary_ip(),
+            ts: util::now_ms(),
+        };
+        let url = format!("http://{}:{}/api/upload/cancel", peer.ip, peer.port);
+        let _ = inner.client.post(url).json(&action).send().await;
+    }
+
+    inner.history.remove(&id);
+    let _ = app.emit("message-removed", &id);
+    let notice_id = format!("{id}-notice");
+    inner.history.remove(&notice_id);
+    let _ = app.emit("message-removed", &notice_id);
+    let _ = app.emit(
+        "transfer",
+        crate::model::TransferEvent {
+            id: id.clone(),
+            peer_id,
+            direction: "in".to_string(),
+            file_name: String::new(),
+            size: 0,
+            transferred: 0,
+            status: "failed".to_string(),
+        },
+    );
+    Ok(())
+}
+
+/// 把聊天中的文件保存到接收目录
+#[tauri::command]
+pub fn download_file(
+    state: State<'_, Arc<AppState>>,
+    path: String,
+) -> Result<String, String> {
+    let source = PathBuf::from(&path);
+    if !source.is_file() {
+        return Err("文件已不存在".to_string());
+    }
+    let dir = state.download_dir.read().unwrap().clone();
+    std::fs::create_dir_all(&dir).map_err(|err| format!("无法创建接收目录：{err}"))?;
+    let file_name = source
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "downloaded-file".to_string());
+    let target = util::unique_path(&dir, &file_name);
+    std::fs::copy(&source, &target).map_err(|err| format!("保存文件失败：{err}"))?;
+    Ok(target.to_string_lossy().to_string())
+}
+
 /// 打开 http/https 链接的系统浏览器
 #[tauri::command]
 pub fn open_url(url: String) -> Result<(), String> {
@@ -103,206 +181,6 @@ pub fn open_url(url: String) -> Result<(), String> {
     }
     util::open_url(parsed.as_str());
     Ok(())
-}
-
-const MAX_HTML_BYTES: usize = 512 * 1024;
-
-/// 抓取链接标题、描述、站点名与封面图
-#[tauri::command]
-pub async fn fetch_link_preview(url: String) -> Result<LinkPreview, String> {
-    let parsed = reqwest::Url::parse(&url).map_err(|_| "链接格式不正确".to_string())?;
-    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
-        return Err("只支持 http/https 链接".to_string());
-    }
-
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(12))
-        .redirect(reqwest::redirect::Policy::limited(3))
-        .user_agent(concat!(
-            "Mozilla/5.0 (compatible; LanLink/",
-            env!("CARGO_PKG_VERSION"),
-            ")"
-        ))
-        .build()
-        .map_err(|err| err.to_string())?;
-
-    let response = client
-        .get(parsed.clone())
-        .header("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
-        .send()
-        .await
-        .map_err(|err| format!("无法访问链接：{err}"))?;
-    if !response.status().is_success() {
-        return Err(format!("链接返回 HTTP {}", response.status().as_u16()));
-    }
-
-    let mut stream = response.bytes_stream();
-    let mut bytes = Vec::new();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|err| format!("读取链接内容失败：{err}"))?;
-        let remain = MAX_HTML_BYTES.saturating_sub(bytes.len());
-        if remain == 0 {
-            break;
-        }
-        let take = remain.min(chunk.len());
-        bytes.extend_from_slice(&chunk[..take]);
-        if take < chunk.len() {
-            break;
-        }
-    }
-
-    let html = String::from_utf8_lossy(&bytes);
-    Ok(parse_link_preview(&html, &parsed))
-}
-
-fn parse_link_preview(html: &str, base: &reqwest::Url) -> LinkPreview {
-    let title = meta_content(html, "og:title")
-        .or_else(|| meta_content(html, "twitter:title"))
-        .or_else(|| html_title(html))
-        .unwrap_or_default();
-    let description = meta_content(html, "og:description")
-        .or_else(|| meta_content(html, "description"))
-        .or_else(|| meta_content(html, "twitter:description"))
-        .unwrap_or_default();
-    let image = meta_content(html, "og:image")
-        .or_else(|| meta_content(html, "twitter:image"))
-        .and_then(|raw| resolve_url(base, &raw));
-    let site_name = meta_content(html, "og:site_name")
-        .filter(|name| !name.is_empty())
-        .or_else(|| {
-            base.host_str()
-                .map(|host| host.trim_start_matches("www.").to_string())
-        })
-        .unwrap_or_else(|| "网页链接".to_string());
-    let title = if title.is_empty() {
-        site_name.clone()
-    } else {
-        clamp(title, 120)
-    };
-
-    LinkPreview {
-        url: base.to_string(),
-        title,
-        description: clamp(description, 200),
-        image,
-        site_name,
-    }
-}
-
-fn html_title(html: &str) -> Option<String> {
-    let lower = html.to_ascii_lowercase();
-    let start = lower.find("<title")?;
-    let open_end = lower[start..].find('>')? + start + 1;
-    let close = lower[open_end..].find("</title")? + open_end;
-    Some(decode_entities(html[open_end..close].trim()))
-}
-
-fn meta_content(html: &str, key: &str) -> Option<String> {
-    let lower = html.to_ascii_lowercase();
-    let mut from = 0;
-    while let Some(rel) = lower[from..].find("<meta") {
-        let start = from + rel;
-        let end = lower[start..]
-            .find('>')
-            .map(|offset| start + offset + 1)
-            .unwrap_or(lower.len());
-        let tag = &html[start..end];
-        let name = find_attr(tag, "property")
-            .or_else(|| find_attr(tag, "name"))
-            .unwrap_or_default();
-        if name.eq_ignore_ascii_case(key) {
-            if let Some(content) = find_attr(tag, "content") {
-                let value = decode_entities(&content);
-                if !value.trim().is_empty() {
-                    return Some(value.trim().to_string());
-                }
-            }
-        }
-        from = end;
-        if from >= lower.len() {
-            break;
-        }
-    }
-    None
-}
-
-fn find_attr(tag: &str, attr: &str) -> Option<String> {
-    let lower = tag.to_ascii_lowercase();
-    let needle = format!("{attr}=");
-    let mut from = 0;
-    while let Some(rel) = lower[from..].find(&needle) {
-        let value_start = from + rel + needle.len();
-        let rest = tag[value_start..].trim_start();
-        if let Some(quoted) = rest.strip_prefix('"') {
-            if let Some(end) = quoted.find('"') {
-                return Some(quoted[..end].to_string());
-            }
-        } else if let Some(quoted) = rest.strip_prefix('\'') {
-            if let Some(end) = quoted.find('\'') {
-                return Some(quoted[..end].to_string());
-            }
-        } else {
-            let end = rest
-                .find(|c: char| c.is_whitespace() || c == '>')
-                .unwrap_or(rest.len());
-            if end > 0 {
-                return Some(rest[..end].to_string());
-            }
-        }
-        from = value_start;
-        if from >= lower.len() {
-            break;
-        }
-    }
-    None
-}
-
-fn resolve_url(base: &reqwest::Url, raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let joined = base.join(trimmed).ok()?;
-    matches!(joined.scheme(), "http" | "https").then(|| joined.to_string())
-}
-
-fn decode_entities(input: &str) -> String {
-    let mut out = input
-        .replace("&nbsp;", " ")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&apos;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&");
-    while let Some(start) = out.find("&#") {
-        let Some(end_rel) = out[start..].find(';') else {
-            break;
-        };
-        let end = start + end_rel;
-        let token = &out[start + 2..end];
-        let (digits, radix) = match token.strip_prefix('x').or_else(|| token.strip_prefix('X')) {
-            Some(hex) => (hex, 16),
-            None => (token, 10),
-        };
-        let Some(code) = u32::from_str_radix(digits, radix)
-            .ok()
-            .and_then(char::from_u32)
-        else {
-            break;
-        };
-        out.replace_range(start..=end, &code.to_string());
-    }
-    out.trim().to_string()
-}
-
-fn clamp(text: String, max: usize) -> String {
-    if text.chars().count() <= max {
-        text
-    } else {
-        let trimmed: String = text.chars().take(max).collect();
-        format!("{trimmed}…")
-    }
 }
 
 /// 填写昵称后进入主界面，并启动设备发现与 HTTP 服务

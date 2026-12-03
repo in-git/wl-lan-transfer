@@ -18,14 +18,15 @@ use crate::state::AppState;
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            crate::tray::show_window(app);
+        }))
         .plugin(tauri_plugin_dialog::init())
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
-                crate::tray::notify_hidden(window.app_handle());
-            }
-        })
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .app_name("LanLink")
+                .build(),
+        )
         .setup(|app| {
             let handle = app.handle().clone();
             let data_dir = handle.path().app_data_dir().expect("无法获取应用数据目录");
@@ -57,9 +58,12 @@ pub fn run() {
             commands::get_config,
             commands::start_app,
             commands::set_download_dir,
+            commands::exit_app,
             commands::set_nickname,
             commands::delete_message,
-            commands::fetch_link_preview,
+            commands::clear_messages,
+            commands::cancel_receive,
+            commands::download_file,
             commands::open_url,
             commands::get_self,
             commands::get_peers,

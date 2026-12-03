@@ -1,0 +1,198 @@
+package com.example.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.ui.theme.AvatarPalettes
+import com.example.ui.theme.HigShapes
+import com.example.ui.theme.OfflineSlate
+import com.example.ui.theme.OnlineGreen
+import kotlin.math.abs
+
+@Composable
+fun QqAvatar(
+    nickname: String,
+    seedKey: String,
+    platform: String,
+    isOnline: Boolean,
+    size: Dp = 50.dp,
+    showStatusDot: Boolean = true,
+    colorIndexOverride: Int? = null,
+    modifier: Modifier = Modifier,
+) {
+    val paletteIdx = colorIndexOverride?.let { abs(it) % AvatarPalettes.size }
+        ?: (abs(seedKey.hashCode()) % AvatarPalettes.size)
+    val (c1, _) = AvatarPalettes[paletteIdx]
+    val isDesktop = platform.contains("win", ignoreCase = true) ||
+        platform.contains("desktop", ignoreCase = true) ||
+        platform.contains("pc", ignoreCase = true)
+
+    Box(modifier = modifier.size(size)) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(CircleShape)
+                .background(c1),
+            contentAlignment = Alignment.Center,
+        ) {
+            val initial = nickname.trim().firstOrNull()?.uppercaseChar()?.toString()
+            if (isDesktop) {
+                Icon(
+                    imageVector = Icons.Filled.Computer,
+                    contentDescription = "Windows 桌面端头像",
+                    tint = Color.White,
+                    modifier = Modifier.size(size * 0.52f),
+                )
+            } else if (!initial.isNullOrBlank()) {
+                Text(
+                    text = initial,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (size.value * 0.4f).sp,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.Smartphone,
+                    contentDescription = "设备头像",
+                    tint = Color.White,
+                    modifier = Modifier.size(size * 0.52f),
+                )
+            }
+        }
+
+        if (showStatusDot) {
+            val dotSize = (size * 0.28f).coerceAtLeast(12.dp).coerceAtMost(16.dp)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 2.dp, y = 2.dp)
+                    .size(dotSize)
+                    .clip(CircleShape)
+                    .background(if (isOnline) OnlineGreen else OfflineSlate)
+                    .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+fun HigAlertDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    confirmEnabled: Boolean = true,
+    dismissText: String? = "取消",
+    content: @Composable () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.4f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedVisibility(
+                visible = true,
+                enter = fadeIn(animationSpec = spring(stiffness = 300f, dampingRatio = 0.6f)) +
+                    scaleIn(initialScale = 0.94f, animationSpec = spring(stiffness = 300f, dampingRatio = 0.6f)),
+                exit = fadeOut(animationSpec = spring(stiffness = 300f, dampingRatio = 0.6f)) +
+                    scaleOut(animationSpec = spring(stiffness = 300f, dampingRatio = 0.6f)),
+            ) {
+                Surface(
+                    shape = HigShapes.dialog,
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .padding(24.dp)
+                        .widthIn(max = 320.dp)
+                        .clickable(interactionSource = interactionSource, indication = null) {},
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                        content()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (dismissText != null) {
+                                TextButton(
+                                    onClick = onDismiss,
+                                    modifier = Modifier.weight(1f),
+                                    shape = HigShapes.control,
+                                ) {
+                                    Text(dismissText)
+                                }
+                            }
+                            Button(
+                                onClick = onConfirm,
+                                enabled = confirmEnabled,
+                                modifier = Modifier.weight(1f),
+                                shape = HigShapes.control,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                ),
+                            ) {
+                                Text(confirmText)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

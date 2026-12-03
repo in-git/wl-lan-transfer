@@ -1,0 +1,439 @@
+package com.example.network
+
+import android.content.Context
+import android.net.Uri
+import com.example.data.local.MessageDao
+import com.example.data.local.MessageEntity
+import com.example.data.local.PeerDao
+import com.example.data.local.PeerEntity
+import com.example.data.model.MessageDirection
+import com.example.data.model.MessageType
+import com.example.data.model.TextMessagePayload
+import com.example.data.model.TransferConstants
+import com.example.data.model.TransferStatus
+import com.example.data.prefs.UserProfile
+import com.example.util.FileHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import java.io.File
+import java.io.FileInputStream
+import java.net.URLEncoder
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+class LanTransferClient(
+    private val context: Context,
+    private val peerDao: PeerDao,
+    private val messageDao: MessageDao,
+    private val profileProvider: () -> UserProfile,
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .writeTimeout(5, TimeUnit.MINUTES)
+        .readTimeout(2, TimeUnit.MINUTES)
+        .build()
+
+    suspend fun sendTextMessage(peer: PeerEntity, content: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val profile = profileProvider()
+        val msgId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val message = MessageEntity(
+            messageId = msgId,
+            peerDeviceCode = peer.deviceCode,
+            direction = MessageDirection.OUTGOING.name,
+            messageType = MessageType.TEXT.name,
+            textContent = content,
+            transferStatus = TransferStatus.SENDING.name,
+            timestamp = now,
+        )
+        messageDao.upsertMessage(message)
+        peerDao.updateLastMessage(peer.deviceCode, content.replace("\n", " ").take(60), now, false)
+
+        val payload = TextMessagePayload(
+            messageId = msgId,
+            senderCode = profile.deviceCode,
+            senderName = profile.nickname.ifBlank { "Android" },
+            senderPlatform = "android",
+            content = content,
+            timestamp = now,
+        )
+
+        return@withContext try {
+            val body = json.encodeToString(TextMessagePayload.serializer(), payload)
+                .toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = Request.Builder()
+                .url("http://${peer.ipAddress}:${peer.httpPort}/api/message")
+                .post(body)
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    messageDao.finishTransfer(
+                        messageId = msgId,
+                        status = TransferStatus.COMPLETED.name,
+                        bytesTransferred = 0L,
+                        completedChunks = 1,
+                    )
+                    Result.success(Unit)
+                } else {
+                    val err = "HTTP ${response.code}"
+                    messageDao.finishTransfer(msgId, TransferStatus.FAILED.name, 0L, 0, errorMessage = err)
+                    Result.failure(IllegalStateException(err))
+                }
+            }
+        } catch (e: Exception) {
+            messageDao.finishTransfer(msgId, TransferStatus.FAILED.name, 0L, 0, errorMessage = e.message ?: "发送失败")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendUriFile(peer: PeerEntity, uri: Uri, overrideLocalPath: String? = null): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val meta = FileHelper.queryUriMeta(context.contentResolver, uri)
+            val isImage = FileHelper.isImageMimeOrExt(meta.mimeType, meta.displayName)
+            val msgId = UUID.randomUUID().toString()
+            val now = System.currentTimeMillis()
+
+            // Determine exact size (if ContentResolver couldn't report it, copy to cache first)
+            var resolvedSize = meta.sizeBytes
+            var workingFile: File? = overrideLocalPath?.let { File(it) }?.takeIf { it.exists() }
+            if (resolvedSize <= 0L && workingFile == null) {
+                val tempCopy = File(context.cacheDir, "outgoing_${msgId}_${meta.displayName}")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    tempCopy.outputStream().use { output ->
+                        input.copyTo(output, TransferConstants.IO_BUFFER_SIZE)
+                    }
+                }
+                if (tempCopy.exists()) {
+                    workingFile = tempCopy
+                    resolvedSize = tempCopy.length()
+                }
+            } else if (workingFile != null && resolvedSize <= 0L) {
+                resolvedSize = workingFile.length()
+            }
+
+            val isChunked = resolvedSize > TransferConstants.WHOLE_UPLOAD_THRESHOLD_BYTES
+            val totalChunks = if (isChunked) {
+                ((resolvedSize + TransferConstants.CHUNK_SIZE_BYTES - 1L) / TransferConstants.CHUNK_SIZE_BYTES).toInt()
+            } else {
+                1
+            }
+
+            val message = MessageEntity(
+                messageId = msgId,
+                peerDeviceCode = peer.deviceCode,
+                direction = MessageDirection.OUTGOING.name,
+                messageType = if (isImage) MessageType.IMAGE.name else MessageType.FILE.name,
+                fileName = meta.displayName,
+                fileSizeBytes = resolvedSize,
+                bytesTransferred = 0L,
+                mimeType = meta.mimeType,
+                localPath = workingFile?.absolutePath ?: uri.toString(),
+                transferStatus = TransferStatus.SENDING.name,
+                chunkCount = totalChunks,
+                completedChunks = 0,
+                timestamp = now,
+            )
+            messageDao.upsertMessage(message)
+
+            val preview = if (isImage) "[图片] ${meta.displayName}" else "[文件] ${meta.displayName}"
+            peerDao.updateLastMessage(peer.deviceCode, preview, now, false)
+
+            return@withContext try {
+                if (!isChunked) {
+                    uploadWholeFile(
+                        peer = peer,
+                        messageId = msgId,
+                        fileName = meta.displayName,
+                        fileSize = resolvedSize,
+                        mimeType = meta.mimeType,
+                        uri = uri,
+                        localFile = workingFile,
+                    )
+                } else {
+                    uploadChunkedFile(
+                        peer = peer,
+                        messageId = msgId,
+                        fileName = meta.displayName,
+                        fileSize = resolvedSize,
+                        totalChunks = totalChunks,
+                        mimeType = meta.mimeType,
+                        uri = uri,
+                        localFile = workingFile,
+                    )
+                }
+            } catch (e: Exception) {
+                messageDao.finishTransfer(
+                    messageId = msgId,
+                    status = TransferStatus.FAILED.name,
+                    bytesTransferred = 0L,
+                    completedChunks = 0,
+                    errorMessage = e.message ?: "发送失败",
+                )
+                Result.failure(e)
+            }
+        }
+
+    private suspend fun uploadWholeFile(
+        peer: PeerEntity,
+        messageId: String,
+        fileName: String,
+        fileSize: Long,
+        mimeType: String,
+        uri: Uri,
+        localFile: File?,
+    ): Result<Unit> {
+        val profile = profileProvider()
+        val mediaType = "application/octet-stream".toMediaType()
+        var lastTick = 0L
+
+        val requestBody = object : RequestBody() {
+            override fun contentType() = mediaType
+            override fun contentLength(): Long = fileSize
+
+            override fun writeTo(sink: BufferedSink) {
+                val stream = localFile?.let { FileInputStream(it) }
+                    ?: context.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("无法读取源文件")
+
+                stream.use { input ->
+                    val buf = ByteArray(TransferConstants.IO_BUFFER_SIZE)
+                    var sent = 0L
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read == -1) break
+                        sink.write(buf, 0, read)
+                        sent += read
+                        val tick = System.currentTimeMillis()
+                        if (tick - lastTick >= 150L || sent >= fileSize) {
+                            lastTick = tick
+                            kotlinx.coroutines.runBlocking {
+                                messageDao.updateTransferProgress(
+                                    messageId = messageId,
+                                    bytesTransferred = sent,
+                                    status = TransferStatus.SENDING.name,
+                                    completedChunks = 0,
+                                )
+                            }
+                        }
+                    }
+                    sink.flush()
+                }
+            }
+        }
+
+        val request = Request.Builder()
+            .url("http://${peer.ipAddress}:${peer.httpPort}/api/upload")
+            .header("X-File-Id", messageId)
+            .header("X-Message-Id", messageId)
+            .header("X-File-Name", encodeHeader(fileName))
+            .header("X-File-Size", fileSize.toString())
+            .header("X-Mime-Type", encodeHeader(mimeType))
+            .header("X-Sender-Code", encodeHeader(profile.deviceCode))
+            .header("X-Sender-Name", encodeHeader(profile.nickname.ifBlank { "Android" }))
+            .header("X-Sender-Platform", "android")
+            .post(requestBody)
+            .build()
+
+        return client.newCall(request).execute().use { response ->
+            if (response.isSuccessful) {
+                messageDao.finishTransfer(
+                    messageId = messageId,
+                    status = TransferStatus.COMPLETED.name,
+                    bytesTransferred = fileSize,
+                    completedChunks = 1,
+                )
+                Result.success(Unit)
+            } else {
+                val err = "HTTP ${response.code}"
+                messageDao.finishTransfer(messageId, TransferStatus.FAILED.name, 0L, 0, errorMessage = err)
+                Result.failure(IllegalStateException(err))
+            }
+        }
+    }
+
+    private suspend fun uploadChunkedFile(
+        peer: PeerEntity,
+        messageId: String,
+        fileName: String,
+        fileSize: Long,
+        totalChunks: Int,
+        mimeType: String,
+        uri: Uri,
+        localFile: File?,
+    ): Result<Unit> {
+        val profile = profileProvider()
+        val fileId = messageId
+        val chunkSize = TransferConstants.CHUNK_SIZE_BYTES
+        val mediaType = "application/octet-stream".toMediaType()
+
+        // Ensure we have a seekable source or sequential stream
+        val pfd = if (localFile == null) context.contentResolver.openFileDescriptor(uri, "r") else null
+        val fis = localFile?.let { FileInputStream(it) } ?: pfd?.let { FileInputStream(it.fileDescriptor) }
+        val sequentialStream = if (fis == null) context.contentResolver.openInputStream(uri) else null
+
+        try {
+            var totalSentBeforeChunk = 0L
+            for (chunkIndex in 0 until totalChunks) {
+                val offset = chunkIndex.toLong() * chunkSize
+                val currentChunkLen = minOf(chunkSize, fileSize - offset)
+
+                // Read current chunk into an 8MB max buffer only if sequential non-seekable; if seekable, stream directly via FileChannel!
+                val fallbackBytes: ByteArray? = if (fis == null && sequentialStream != null) {
+                    val arr = ByteArray(currentChunkLen.toInt())
+                    var readTotal = 0
+                    while (readTotal < arr.size) {
+                        val r = sequentialStream.read(arr, readTotal, arr.size - readTotal)
+                        if (r == -1) break
+                        readTotal += r
+                    }
+                    if (readTotal == arr.size) arr else arr.copyOf(readTotal)
+                } else {
+                    null
+                }
+
+                var attempt = 0
+                var chunkOk = false
+                var lastErr: Exception? = null
+
+                while (attempt < 3 && !chunkOk) {
+                    attempt++
+                    try {
+                        var lastTick = 0L
+                        val body = object : RequestBody() {
+                            override fun contentType() = mediaType
+                            override fun contentLength(): Long = fallbackBytes?.size?.toLong() ?: currentChunkLen
+
+                            override fun writeTo(sink: BufferedSink) {
+                                if (fallbackBytes != null) {
+                                    var pos = 0
+                                    while (pos < fallbackBytes.size) {
+                                        val step = minOf(TransferConstants.IO_BUFFER_SIZE, fallbackBytes.size - pos)
+                                        sink.write(fallbackBytes, pos, step)
+                                        pos += step
+                                        val tick = System.currentTimeMillis()
+                                        if (tick - lastTick >= 150L || pos == fallbackBytes.size) {
+                                            lastTick = tick
+                                            kotlinx.coroutines.runBlocking {
+                                                messageDao.updateTransferProgress(
+                                                    messageId = messageId,
+                                                    bytesTransferred = totalSentBeforeChunk + pos,
+                                                    status = TransferStatus.SENDING.name,
+                                                    completedChunks = chunkIndex,
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else if (fis != null) {
+                                    val channel = fis.channel
+                                    channel.position(offset)
+                                    val buf = ByteArray(TransferConstants.IO_BUFFER_SIZE)
+                                    val bb = java.nio.ByteBuffer.wrap(buf)
+                                    var chunkSent = 0L
+                                    while (chunkSent < currentChunkLen) {
+                                        bb.clear()
+                                        val maxToRead = minOf(buf.size.toLong(), currentChunkLen - chunkSent).toInt()
+                                        bb.limit(maxToRead)
+                                        val read = channel.read(bb)
+                                        if (read <= 0) break
+                                        sink.write(buf, 0, read)
+                                        chunkSent += read
+                                        val tick = System.currentTimeMillis()
+                                        if (tick - lastTick >= 150L || chunkSent >= currentChunkLen) {
+                                            lastTick = tick
+                                            kotlinx.coroutines.runBlocking {
+                                                messageDao.updateTransferProgress(
+                                                    messageId = messageId,
+                                                    bytesTransferred = totalSentBeforeChunk + chunkSent,
+                                                    status = TransferStatus.SENDING.name,
+                                                    completedChunks = chunkIndex,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                sink.flush()
+                            }
+                        }
+
+                        val request = Request.Builder()
+                            .url("http://${peer.ipAddress}:${peer.httpPort}/api/upload/chunk")
+                            .header("X-File-Id", fileId)
+                            .header("X-Message-Id", messageId)
+                            .header("X-File-Name", encodeHeader(fileName))
+                            .header("X-Total-Size", fileSize.toString())
+                            .header("X-Chunk-Index", chunkIndex.toString())
+                            .header("X-Total-Chunks", totalChunks.toString())
+                            .header("X-Chunk-Size", currentChunkLen.toString())
+                            .header("X-Mime-Type", encodeHeader(mimeType))
+                            .header("X-Sender-Code", encodeHeader(profile.deviceCode))
+                            .header("X-Sender-Name", encodeHeader(profile.nickname.ifBlank { "Android" }))
+                            .header("X-Sender-Platform", "android")
+                            .post(body)
+                            .build()
+
+                        client.newCall(request).execute().use { resp ->
+                            if (resp.isSuccessful) {
+                                chunkOk = true
+                            } else {
+                                lastErr = IllegalStateException("分片 ${chunkIndex + 1} 失败: HTTP ${resp.code}")
+                            }
+                        }
+                    } catch (e: Exception) {
+                        lastErr = e
+                    }
+                }
+
+                if (!chunkOk) {
+                    messageDao.finishTransfer(
+                        messageId = messageId,
+                        status = TransferStatus.FAILED.name,
+                        bytesTransferred = totalSentBeforeChunk,
+                        completedChunks = chunkIndex,
+                        errorMessage = lastErr?.message ?: "分片发送失败",
+                    )
+                    return Result.failure(lastErr ?: IllegalStateException("分片发送失败"))
+                }
+
+                totalSentBeforeChunk += currentChunkLen
+                messageDao.updateTransferProgress(
+                    messageId = messageId,
+                    bytesTransferred = totalSentBeforeChunk,
+                    status = TransferStatus.SENDING.name,
+                    completedChunks = chunkIndex + 1,
+                )
+            }
+
+            messageDao.finishTransfer(
+                messageId = messageId,
+                status = TransferStatus.COMPLETED.name,
+                bytesTransferred = fileSize,
+                completedChunks = totalChunks,
+            )
+            return Result.success(Unit)
+        } finally {
+            try { fis?.close() } catch (_: Exception) {}
+            try { pfd?.close() } catch (_: Exception) {}
+            try { sequentialStream?.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun encodeHeader(value: String): String {
+        return try {
+            URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        } catch (_: Exception) {
+            value
+        }
+    }
+}

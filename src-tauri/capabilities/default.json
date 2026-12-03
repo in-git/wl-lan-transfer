@@ -3,5 +3,15 @@
   "identifier": "default",
   "description": "文龙局域网传输主窗口默认权限",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:default", "core:window:allow-set-size"]
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "autostart:default",
+    "core:window:allow-set-size",
+    "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-set-always-on-top",
+    "core:window:allow-is-always-on-top",
+    "core:window:allow-start-dragging"
+  ]
 }

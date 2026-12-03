@@ -37,16 +37,6 @@ pub struct ChatMessage {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct LinkPreview {
-    pub url: String,
-    pub title: String,
-    pub description: String,
-    pub image: Option<String>,
-    pub site_name: String,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct SelfInfo {
     pub id: String,
     pub nickname: String,

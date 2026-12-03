@@ -273,6 +273,7 @@ async fn chunked_upload(
     if !init.status().is_success() {
         return Err(format!("对方拒绝接收：{}", init.status()));
     }
+    state.clear_upload_cancel(&message.id);
 
     let file = tokio::fs::File::open(path)
         .await
@@ -285,6 +286,9 @@ async fn chunked_upload(
         let mut sent: u64 = 0;
 
         loop {
+            if state.is_upload_cancelled(&message.id) {
+                return Err("对方已取消接收".to_string());
+            }
             let read = reader
                 .read(&mut buf)
                 .await

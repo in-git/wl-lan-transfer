@@ -1,0 +1,147 @@
+package com.example
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.example.service.LanForegroundService
+import com.example.ui.LanViewModel
+import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.OnboardingScreen
+import com.example.ui.theme.LanDropTheme
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object HomeRoute
+
+@Serializable
+data class ChatRoute(val deviceCode: String)
+
+class MainActivity : ComponentActivity() {
+
+    private var pendingPeerCodeFromIntent by mutableStateOf<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        pendingPeerCodeFromIntent = intent?.getStringExtra(LanForegroundService.EXTRA_PEER_CODE)
+
+        setContent {
+            LanDropTheme {
+                val viewModel: LanViewModel = viewModel()
+                val profile by viewModel.profile.collectAsStateWithLifecycle()
+
+                var notificationRequested by remember { mutableStateOf(false) }
+                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                ) { _ -> }
+
+                LaunchedEffect(profile.isOnboarded) {
+                    if (profile.isOnboarded) {
+                        viewModel.ensureServiceRunningIfOnboarded()
+                        if (!notificationRequested && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationRequested = true
+                            val granted = ContextCompat.checkSelfPermission(
+                                this@MainActivity,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (!granted) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                    }
+                }
+
+                when {
+                    profile.deviceCode.isEmpty() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .safeDrawingPadding(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+
+                    !profile.isOnboarded -> {
+                        OnboardingScreen(
+                            deviceCode = profile.deviceCode,
+                            onComplete = { nickname ->
+                                viewModel.completeOnboarding(nickname)
+                            },
+                        )
+                    }
+
+                    else -> {
+                        val navController = rememberNavController()
+
+                        LaunchedEffect(pendingPeerCodeFromIntent) {
+                            val peerCode = pendingPeerCodeFromIntent
+                            if (!peerCode.isNullOrBlank()) {
+                                pendingPeerCodeFromIntent = null
+                                navController.navigate(ChatRoute(peerCode)) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+
+                        NavHost(
+                            navController = navController,
+                            startDestination = HomeRoute,
+                        ) {
+                            composable<HomeRoute> {
+                                HomeScreen(
+                                    viewModel = viewModel,
+                                    onPeerClick = { peer ->
+                                        navController.navigate(ChatRoute(peer.deviceCode))
+                                    },
+                                )
+                            }
+                            composable<ChatRoute> { backStackEntry ->
+                                val route = backStackEntry.toRoute<ChatRoute>()
+                                ChatScreen(
+                                    peerDeviceCode = route.deviceCode,
+                                    viewModel = viewModel,
+                                    onBack = { navController.popBackStack() },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingPeerCodeFromIntent = intent.getStringExtra(LanForegroundService.EXTRA_PEER_CODE)
+    }
+}

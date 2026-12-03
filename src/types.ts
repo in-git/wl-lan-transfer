@@ -49,14 +49,6 @@ export interface ConfigOut {
   downloadDir: string
 }
 
-export interface LinkPreview {
-  url: string
-  title: string
-  description: string
-  image: string | null
-  siteName: string
-}
-
 export interface ConversationTarget {
   id: string
   name: string

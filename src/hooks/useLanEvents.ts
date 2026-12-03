@@ -8,6 +8,7 @@ interface LanEventsOptions {
   onPeers: (peers: Peer[]) => void
   onMessage: (message: ChatMessage) => void
   onRemoved: (id: string) => void
+  onCleared: (peerId: string) => void
   onTransfer: (event: TransferEvent) => void
   onNotice: (text: string) => void
   onDrop: (paths: string[]) => void
@@ -18,6 +19,7 @@ export function useLanEvents({
   onPeers,
   onMessage,
   onRemoved,
+  onCleared,
   onTransfer,
   onNotice,
   onDrop,
@@ -37,6 +39,9 @@ export function useLanEvents({
       const offRemoved = await listen<string>('message-removed', (event) =>
         onRemoved(event.payload),
       )
+      const offCleared = await listen<string>('messages-cleared', (event) =>
+        onCleared(event.payload),
+      )
       const offTransfer = await listen<TransferEvent>('transfer', (event) =>
         onTransfer(event.payload),
       )
@@ -46,11 +51,12 @@ export function useLanEvents({
         offPeers()
         offMessage()
         offRemoved()
+        offCleared()
         offTransfer()
         offNotice()
         return
       }
-      disposers.push(offPeers, offMessage, offRemoved, offTransfer, offNotice)
+      disposers.push(offPeers, offMessage, offRemoved, offCleared, offTransfer, offNotice)
 
       try {
         const offDrop = await getCurrentWebview().onDragDropEvent((event) => {
@@ -77,7 +83,7 @@ export function useLanEvents({
       disposed = true
       disposers.forEach((dispose) => dispose())
     }
-  }, [onDrop, onMessage, onNotice, onPeers, onRemoved, onTransfer])
+  }, [onCleared, onDrop, onMessage, onNotice, onPeers, onRemoved, onTransfer])
 
   return dragging
 }

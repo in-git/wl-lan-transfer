@@ -1,0 +1,168 @@
+package com.example.util
+
+import android.content.ContentResolver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import java.io.File
+import java.util.Locale
+
+data class UriFileMeta(
+    val displayName: String,
+    val sizeBytes: Long,
+    val mimeType: String,
+)
+
+object FileHelper {
+
+    private val allocationLock = Any()
+
+    fun getAppDownloadsDir(context: Context): File {
+        val externalDownloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        val dir = if (externalDownloads != null) {
+            File(externalDownloads, "LanDrop")
+        } else {
+            File(context.filesDir, "downloads")
+        }
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        return dir
+    }
+
+    fun getChunkTempDir(context: Context, fileId: String): File {
+        val sanitizedId = fileId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val dir = File(context.cacheDir, "chunk_tmp/$sanitizedId")
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        return dir
+    }
+
+    fun sanitizeFileName(rawName: String): String {
+        val base = rawName.substringAfterLast('/').substringAfterLast('\\').trim()
+        val cleaned = base.replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1F]"), "_")
+        return if (cleaned.isBlank() || cleaned == "." || cleaned == "..") {
+            "file_${System.currentTimeMillis()}"
+        } else {
+            cleaned
+        }
+    }
+
+    /**
+     * Allocates a unique destination file in [directory], automatically appending " (1)", " (2)", ...
+     * before the extension if a file with the same name already exists.
+     */
+    fun allocateUniqueFile(directory: File, desiredName: String): File = synchronized(allocationLock) {
+        if (!directory.exists()) {
+            directory.mkdirs()
+        }
+        val cleanName = sanitizeFileName(desiredName)
+        var candidate = File(directory, cleanName)
+        if (!candidate.exists()) {
+            candidate.createNewFile()
+            return candidate
+        }
+
+        val dotIndex = cleanName.lastIndexOf('.')
+        val (stem, ext) = if (dotIndex > 0 && dotIndex < cleanName.length - 1) {
+            cleanName.substring(0, dotIndex) to cleanName.substring(dotIndex)
+        } else {
+            cleanName to ""
+        }
+
+        var counter = 1
+        while (candidate.exists()) {
+            candidate = File(directory, "$stem ($counter)$ext")
+            counter++
+        }
+        candidate.createNewFile()
+        return candidate
+    }
+
+    fun queryUriMeta(contentResolver: ContentResolver, uri: Uri): UriFileMeta {
+        var name = "file_${System.currentTimeMillis()}"
+        var size = -1L
+
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (nameIndex >= 0) {
+                    cursor.getString(nameIndex)?.takeIf { it.isNotBlank() }?.let { name = it }
+                }
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                    size = cursor.getLong(sizeIndex)
+                }
+            }
+        }
+
+        if (size < 0L) {
+            contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                if (afd.length >= 0L) size = afd.length
+            }
+        }
+        if (size < 0L) {
+            size = 0L
+        }
+
+        val mime = contentResolver.getType(uri) ?: guessMimeType(name)
+        return UriFileMeta(
+            displayName = sanitizeFileName(name),
+            sizeBytes = size,
+            mimeType = mime,
+        )
+    }
+
+    fun guessMimeType(fileName: String): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (ext.isEmpty()) return "application/octet-stream"
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+    }
+
+    fun isImageMimeOrExt(mimeType: String, fileName: String): Boolean {
+        if (mimeType.startsWith("image/", ignoreCase = true)) return true
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif")
+    }
+
+    fun formatFileSize(bytes: Long): String {
+        if (bytes < 1024L) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
+        val mb = kb / 1024.0
+        if (mb < 1024.0) return String.format(Locale.US, "%.2f MB", mb)
+        val gb = mb / 1024.0
+        return String.format(Locale.US, "%.2f GB", gb)
+    }
+
+    fun createCameraTempUri(context: Context): Pair<Uri, File> {
+        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+        val file = File(dir, "IMG_${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        return uri to file
+    }
+
+    fun openLocalFile(context: Context, filePath: String, mimeType: String): Boolean {
+        return try {
+            val file = File(filePath)
+            if (!file.exists()) return false
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val resolvedMime = mimeType.ifBlank { guessMimeType(file.name) }
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, resolvedMime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(Intent.createChooser(intent, "打开文件").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+}

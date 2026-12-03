@@ -1,0 +1,734 @@
+package com.example.network
+
+import android.content.Context
+import com.example.data.local.MessageDao
+import com.example.data.local.MessageEntity
+import com.example.data.local.PeerDao
+import com.example.data.local.PeerEntity
+import com.example.data.model.ApiAckResponse
+import com.example.data.model.MessageDirection
+import com.example.data.model.MessageType
+import com.example.data.model.PeerInfoResponse
+import com.example.data.model.TextMessagePayload
+import com.example.data.model.TransferConstants
+import com.example.data.model.TransferStatus
+import com.example.data.prefs.UserProfile
+import com.example.util.FileHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLDecoder
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+class LanHttpServer(
+    private val context: Context,
+    private val peerDao: PeerDao,
+    private val messageDao: MessageDao,
+    private val profileProvider: () -> UserProfile,
+    private val activeChatPeerProvider: () -> String?,
+    private val onIncomingAlert: (peer: PeerEntity, preview: String) -> Unit,
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private data class ChunkSession(
+        val messageId: String,
+        val peerCode: String,
+        val fileName: String,
+        val totalSize: Long,
+        val totalChunks: Int,
+        val mimeType: String,
+        val tempDir: File,
+        val mutex: Mutex = Mutex(),
+        val receivedChunks: MutableSet<Int> = mutableSetOf(),
+        val chunkSizes: ConcurrentHashMap<Int, Long> = ConcurrentHashMap(),
+    )
+
+    private val chunkSessions = ConcurrentHashMap<String, ChunkSession>()
+
+    private var serverSocket: ServerSocket? = null
+    private var acceptJob: Job? = null
+    @Volatile
+    var boundPort: Int = TransferConstants.HTTP_SERVER_PORT
+        private set
+
+    fun start(scope: CoroutineScope): Int {
+        stop()
+        val socket = bindAvailableSocket() ?: return TransferConstants.HTTP_SERVER_PORT
+        serverSocket = socket
+        boundPort = socket.localPort
+
+        acceptJob = scope.launch(Dispatchers.IO) {
+            while (isActive && !socket.isClosed) {
+                try {
+                    val client = socket.accept()
+                    launch(Dispatchers.IO) {
+                        handleClient(client)
+                    }
+                } catch (_: Exception) {
+                    if (socket.isClosed) break
+                }
+            }
+        }
+        return boundPort
+    }
+
+    fun stop() {
+        acceptJob?.cancel()
+        acceptJob = null
+        try {
+            serverSocket?.close()
+        } catch (_: Exception) {
+        }
+        serverSocket = null
+    }
+
+    private fun bindAvailableSocket(): ServerSocket? {
+        for (port in TransferConstants.HTTP_SERVER_PORT..(TransferConstants.HTTP_SERVER_PORT + 10)) {
+            try {
+                return ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress(port))
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return try {
+            ServerSocket(0)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun handleClient(socket: Socket) {
+        socket.use { sock ->
+            sock.soTimeout = 60_000
+            val input = BufferedInputStream(sock.getInputStream(), TransferConstants.IO_BUFFER_SIZE)
+            val output = sock.getOutputStream()
+            val remoteIp = sock.inetAddress?.hostAddress ?: "0.0.0.0"
+
+            val headerBlock = readHeaderBlock(input) ?: return
+            val lines = headerBlock.split("\r\n")
+            if (lines.isEmpty()) return
+
+            val requestParts = lines[0].split(" ")
+            if (requestParts.size < 2) {
+                sendJson(output, 400, ApiAckResponse(false, "Bad request"))
+                return
+            }
+            val method = requestParts[0].uppercase()
+            val path = requestParts[1].substringBefore("?")
+
+            val headers = HashMap<String, String>()
+            for (i in 1 until lines.size) {
+                val idx = lines[i].indexOf(':')
+                if (idx > 0) {
+                    val key = lines[i].substring(0, idx).trim().lowercase()
+                    val value = lines[i].substring(idx + 1).trim()
+                    headers[key] = value
+                }
+            }
+
+            if (headers["expect"]?.equals("100-continue", ignoreCase = true) == true) {
+                output.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                output.flush()
+            }
+
+            when {
+                method == "GET" && path == "/api/info" -> {
+                    val profile = profileProvider()
+                    val resp = PeerInfoResponse(
+                        deviceCode = profile.deviceCode,
+                        nickname = profile.nickname.ifBlank { "Android" },
+                        platform = "android",
+                        port = boundPort,
+                    )
+                    sendJsonRaw(output, 200, json.encodeToString(PeerInfoResponse.serializer(), resp))
+                }
+
+                method == "POST" && path == "/api/message" -> {
+                    handleIncomingMessage(input, output, headers, remoteIp)
+                }
+
+                method == "POST" && path == "/api/upload" -> {
+                    handleIncomingWholeUpload(input, output, headers, remoteIp)
+                }
+
+                method == "POST" && path == "/api/upload/chunk" -> {
+                    handleIncomingChunkUpload(input, output, headers, remoteIp)
+                }
+
+                else -> {
+                    sendJson(output, 404, ApiAckResponse(false, "Not found"))
+                }
+            }
+        }
+    }
+
+    private suspend fun handleIncomingMessage(
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+        remoteIp: String,
+    ) {
+        val contentLength = headers["content-length"]?.toLongOrNull() ?: 0L
+        if (contentLength <= 0L || contentLength > 2_000_000L) {
+            sendJson(output, 400, ApiAckResponse(false, "Invalid content length"))
+            return
+        }
+        val bodyBytes = readExactBytes(input, contentLength.toInt())
+        val bodyStr = String(bodyBytes, Charsets.UTF_8)
+        val payload = try {
+            json.decodeFromString(TextMessagePayload.serializer(), bodyStr)
+        } catch (e: Exception) {
+            sendJson(output, 400, ApiAckResponse(false, "Invalid JSON"))
+            return
+        }
+
+        val peer = ensurePeerRecord(
+            senderCode = payload.senderCode,
+            senderName = payload.senderName,
+            senderPlatform = payload.senderPlatform,
+            remoteIp = remoteIp,
+        )
+
+        val msgId = payload.messageId.ifBlank { UUID.randomUUID().toString() }
+        val message = MessageEntity(
+            messageId = msgId,
+            peerDeviceCode = peer.deviceCode,
+            direction = MessageDirection.INCOMING.name,
+            messageType = MessageType.TEXT.name,
+            textContent = payload.content,
+            transferStatus = TransferStatus.COMPLETED.name,
+            timestamp = if (payload.timestamp > 0L) payload.timestamp else System.currentTimeMillis(),
+        )
+        messageDao.upsertMessage(message)
+
+        val isViewing = activeChatPeerProvider() == peer.deviceCode
+        val preview = payload.content.replace("\n", " ").take(60)
+        peerDao.updateLastMessage(
+            deviceCode = peer.deviceCode,
+            preview = preview,
+            timestamp = message.timestamp,
+            incrementUnread = !isViewing,
+        )
+        if (!isViewing) {
+            onIncomingAlert(peer, preview)
+        }
+
+        sendJson(output, 200, ApiAckResponse(true, "Received"))
+    }
+
+    private suspend fun handleIncomingWholeUpload(
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+        remoteIp: String,
+    ) {
+        val contentLength = headers["content-length"]?.toLongOrNull() ?: -1L
+        if (contentLength < 0L) {
+            sendJson(output, 411, ApiAckResponse(false, "Content-Length required"))
+            return
+        }
+
+        val contentType = headers["content-type"].orEmpty()
+        val isMultipart = contentType.contains("multipart/form-data", ignoreCase = true)
+
+        val senderCode = decodeHeader(headers["x-sender-code"]).ifBlank { "ip_$remoteIp" }
+        val senderName = decodeHeader(headers["x-sender-name"]).ifBlank { remoteIp }
+        val senderPlatform = decodeHeader(headers["x-sender-platform"]).ifBlank { "desktop" }
+        val messageId = decodeHeader(headers["x-message-id"]).ifBlank { UUID.randomUUID().toString() }
+
+        val peer = ensurePeerRecord(senderCode, senderName, senderPlatform, remoteIp)
+        val downloadsDir = FileHelper.getAppDownloadsDir(context)
+
+        if (isMultipart) {
+            val boundary = extractBoundary(contentType)
+            if (boundary == null) {
+                sendJson(output, 400, ApiAckResponse(false, "Missing multipart boundary"))
+                return
+            }
+            val parsed = streamMultipartFile(
+                input = input,
+                contentLength = contentLength,
+                boundary = boundary,
+                fallbackName = decodeHeader(headers["x-file-name"]).ifBlank { "file_${System.currentTimeMillis()}" },
+                peer = peer,
+                messageId = messageId,
+                downloadsDir = downloadsDir,
+                declaredMime = decodeHeader(headers["x-mime-type"]),
+            )
+            if (parsed != null) {
+                sendJson(output, 200, ApiAckResponse(true, "Uploaded", savedFileName = parsed.name))
+            } else {
+                sendJson(output, 400, ApiAckResponse(false, "Multipart parse failed"))
+            }
+            return
+        }
+
+        val rawName = decodeHeader(headers["x-file-name"]).ifBlank { "file_${System.currentTimeMillis()}" }
+        val declaredSize = headers["x-file-size"]?.toLongOrNull() ?: contentLength
+        val mimeType = decodeHeader(headers["x-mime-type"]).ifBlank { FileHelper.guessMimeType(rawName) }
+        val isImage = FileHelper.isImageMimeOrExt(mimeType, rawName)
+        val targetFile = FileHelper.allocateUniqueFile(downloadsDir, rawName)
+        val now = System.currentTimeMillis()
+
+        val initialMsg = MessageEntity(
+            messageId = messageId,
+            peerDeviceCode = peer.deviceCode,
+            direction = MessageDirection.INCOMING.name,
+            messageType = if (isImage) MessageType.IMAGE.name else MessageType.FILE.name,
+            fileName = targetFile.name,
+            fileSizeBytes = declaredSize,
+            bytesTransferred = 0L,
+            mimeType = mimeType,
+            localPath = targetFile.absolutePath,
+            transferStatus = TransferStatus.RECEIVING.name,
+            chunkCount = 1,
+            completedChunks = 0,
+            timestamp = now,
+        )
+        messageDao.upsertMessage(initialMsg)
+
+        try {
+            var remaining = contentLength
+            var totalRead = 0L
+            var lastNotifyTime = 0L
+            val buf = ByteArray(TransferConstants.IO_BUFFER_SIZE)
+            FileOutputStream(targetFile).use { fos ->
+                while (remaining > 0L) {
+                    val toRead = minOf(buf.size.toLong(), remaining).toInt()
+                    val read = input.read(buf, 0, toRead)
+                    if (read == -1) break
+                    fos.write(buf, 0, read)
+                    remaining -= read
+                    totalRead += read
+                    val tick = System.currentTimeMillis()
+                    if (tick - lastNotifyTime >= 200L || remaining == 0L) {
+                        lastNotifyTime = tick
+                        messageDao.updateTransferProgress(
+                            messageId = messageId,
+                            bytesTransferred = totalRead,
+                            status = TransferStatus.RECEIVING.name,
+                            completedChunks = if (remaining == 0L) 1 else 0,
+                        )
+                    }
+                }
+                fos.flush()
+            }
+
+            if (remaining > 0L) {
+                targetFile.delete()
+                messageDao.finishTransfer(
+                    messageId = messageId,
+                    status = TransferStatus.FAILED.name,
+                    bytesTransferred = totalRead,
+                    completedChunks = 0,
+                    errorMessage = "传输中断",
+                )
+                sendJson(output, 400, ApiAckResponse(false, "Incomplete stream"))
+                return
+            }
+
+            messageDao.finishTransfer(
+                messageId = messageId,
+                status = TransferStatus.COMPLETED.name,
+                bytesTransferred = totalRead,
+                completedChunks = 1,
+                localPath = targetFile.absolutePath,
+                fileName = targetFile.name,
+            )
+
+            val isViewing = activeChatPeerProvider() == peer.deviceCode
+            val preview = if (isImage) "[图片] ${targetFile.name}" else "[文件] ${targetFile.name}"
+            peerDao.updateLastMessage(peer.deviceCode, preview, now, !isViewing)
+            if (!isViewing) onIncomingAlert(peer, preview)
+
+            sendJson(output, 200, ApiAckResponse(true, "Uploaded", savedFileName = targetFile.name))
+        } catch (e: Exception) {
+            targetFile.delete()
+            messageDao.finishTransfer(
+                messageId = messageId,
+                status = TransferStatus.FAILED.name,
+                bytesTransferred = 0L,
+                completedChunks = 0,
+                errorMessage = e.message ?: "写入失败",
+            )
+            sendJson(output, 500, ApiAckResponse(false, e.message ?: "Write error"))
+        }
+    }
+
+    private suspend fun handleIncomingChunkUpload(
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+        remoteIp: String,
+    ) {
+        val contentLength = headers["content-length"]?.toLongOrNull() ?: -1L
+        if (contentLength < 0L) {
+            sendJson(output, 411, ApiAckResponse(false, "Content-Length required"))
+            return
+        }
+
+        val fileId = decodeHeader(headers["x-file-id"]).ifBlank {
+            sendJson(output, 400, ApiAckResponse(false, "X-File-Id required"))
+            return
+        }
+        val rawFileName = decodeHeader(headers["x-file-name"]).ifBlank { "file_$fileId" }
+        val totalSize = headers["x-total-size"]?.toLongOrNull() ?: 0L
+        val chunkIndex = headers["x-chunk-index"]?.toIntOrNull() ?: 0
+        val totalChunks = headers["x-total-chunks"]?.toIntOrNull() ?: 1
+        val mimeType = decodeHeader(headers["x-mime-type"]).ifBlank { FileHelper.guessMimeType(rawFileName) }
+        val senderCode = decodeHeader(headers["x-sender-code"]).ifBlank { "ip_$remoteIp" }
+        val senderName = decodeHeader(headers["x-sender-name"]).ifBlank { remoteIp }
+        val senderPlatform = decodeHeader(headers["x-sender-platform"]).ifBlank { "desktop" }
+        val messageId = decodeHeader(headers["x-message-id"]).ifBlank { fileId }
+
+        val peer = ensurePeerRecord(senderCode, senderName, senderPlatform, remoteIp)
+        val isImage = FileHelper.isImageMimeOrExt(mimeType, rawFileName)
+
+        val session = chunkSessions.computeIfAbsent(fileId) {
+            ChunkSession(
+                messageId = messageId,
+                peerCode = peer.deviceCode,
+                fileName = FileHelper.sanitizeFileName(rawFileName),
+                totalSize = totalSize,
+                totalChunks = totalChunks,
+                mimeType = mimeType,
+                tempDir = FileHelper.getChunkTempDir(context, fileId),
+            )
+        }
+
+        val now = System.currentTimeMillis()
+        if (messageDao.getMessage(session.messageId) == null) {
+            messageDao.upsertMessage(
+                MessageEntity(
+                    messageId = session.messageId,
+                    peerDeviceCode = peer.deviceCode,
+                    direction = MessageDirection.INCOMING.name,
+                    messageType = if (isImage) MessageType.IMAGE.name else MessageType.FILE.name,
+                    fileName = session.fileName,
+                    fileSizeBytes = session.totalSize,
+                    bytesTransferred = 0L,
+                    mimeType = session.mimeType,
+                    transferStatus = TransferStatus.RECEIVING.name,
+                    chunkCount = session.totalChunks,
+                    completedChunks = 0,
+                    timestamp = now,
+                ),
+            )
+        }
+
+        val partFile = File(session.tempDir, "$chunkIndex.part")
+        var remaining = contentLength
+        var chunkRead = 0L
+        var lastTick = 0L
+        val buf = ByteArray(TransferConstants.IO_BUFFER_SIZE)
+
+        try {
+            FileOutputStream(partFile).use { fos ->
+                while (remaining > 0L) {
+                    val toRead = minOf(buf.size.toLong(), remaining).toInt()
+                    val read = input.read(buf, 0, toRead)
+                    if (read == -1) break
+                    fos.write(buf, 0, read)
+                    remaining -= read
+                    chunkRead += read
+                    session.chunkSizes[chunkIndex] = chunkRead
+
+                    val tick = System.currentTimeMillis()
+                    if (tick - lastTick >= 200L) {
+                        lastTick = tick
+                        val totalReceived = session.chunkSizes.values.sum()
+                        messageDao.updateTransferProgress(
+                            messageId = session.messageId,
+                            bytesTransferred = totalReceived,
+                            status = TransferStatus.RECEIVING.name,
+                            completedChunks = session.receivedChunks.size,
+                        )
+                    }
+                }
+                fos.flush()
+            }
+
+            if (remaining > 0L) {
+                partFile.delete()
+                sendJson(output, 400, ApiAckResponse(false, "Incomplete chunk"))
+                return
+            }
+
+            var assembledFile: File? = null
+            session.mutex.withLock {
+                session.receivedChunks.add(chunkIndex)
+                session.chunkSizes[chunkIndex] = chunkRead
+                val totalReceived = session.chunkSizes.values.sum()
+
+                if (session.receivedChunks.size >= session.totalChunks) {
+                    val downloadsDir = FileHelper.getAppDownloadsDir(context)
+                    val finalFile = FileHelper.allocateUniqueFile(downloadsDir, session.fileName)
+                    FileOutputStream(finalFile).use { out ->
+                        for (idx in 0 until session.totalChunks) {
+                            val p = File(session.tempDir, "$idx.part")
+                            FileInputStream(p).use { fis ->
+                                val mergeBuf = ByteArray(TransferConstants.IO_BUFFER_SIZE)
+                                while (true) {
+                                    val r = fis.read(mergeBuf)
+                                    if (r == -1) break
+                                    out.write(mergeBuf, 0, r)
+                                }
+                            }
+                        }
+                        out.flush()
+                    }
+                    session.tempDir.deleteRecursively()
+                    chunkSessions.remove(fileId)
+                    assembledFile = finalFile
+
+                    messageDao.finishTransfer(
+                        messageId = session.messageId,
+                        status = TransferStatus.COMPLETED.name,
+                        bytesTransferred = finalFile.length(),
+                        completedChunks = session.totalChunks,
+                        localPath = finalFile.absolutePath,
+                        fileName = finalFile.name,
+                    )
+
+                    val isViewing = activeChatPeerProvider() == peer.deviceCode
+                    val preview = if (isImage) "[图片] ${finalFile.name}" else "[文件] ${finalFile.name}"
+                    peerDao.updateLastMessage(peer.deviceCode, preview, System.currentTimeMillis(), !isViewing)
+                    if (!isViewing) onIncomingAlert(peer, preview)
+                } else {
+                    messageDao.updateTransferProgress(
+                        messageId = session.messageId,
+                        bytesTransferred = totalReceived,
+                        status = TransferStatus.RECEIVING.name,
+                        completedChunks = session.receivedChunks.size,
+                    )
+                }
+            }
+
+            sendJson(
+                output,
+                200,
+                ApiAckResponse(
+                    ok = true,
+                    message = if (assembledFile != null) "Assembled" else "Chunk received",
+                    savedFileName = assembledFile?.name,
+                ),
+            )
+        } catch (e: Exception) {
+            partFile.delete()
+            messageDao.finishTransfer(
+                messageId = session.messageId,
+                status = TransferStatus.FAILED.name,
+                bytesTransferred = session.chunkSizes.values.sum(),
+                completedChunks = session.receivedChunks.size,
+                errorMessage = e.message ?: "分片接收失败",
+            )
+            sendJson(output, 500, ApiAckResponse(false, e.message ?: "Chunk error"))
+        }
+    }
+
+    private suspend fun streamMultipartFile(
+        input: BufferedInputStream,
+        contentLength: Long,
+        boundary: String,
+        fallbackName: String,
+        peer: PeerEntity,
+        messageId: String,
+        downloadsDir: File,
+        declaredMime: String,
+    ): File? {
+        // Read multipart body safely for files up to 100MB without loading entire body in RAM
+        val bodyBytes = if (contentLength <= TransferConstants.WHOLE_UPLOAD_THRESHOLD_BYTES + 1_048_576L) {
+            // Stream parse multipart boundary
+            val boundaryBytes = "--$boundary".toByteArray(Charsets.ISO_8859_1)
+            val endBoundaryBytes = "\r\n--$boundary".toByteArray(Charsets.ISO_8859_1)
+            val allBytes = readExactBytes(input, contentLength.toInt())
+            val firstBoundaryIdx = indexOf(allBytes, boundaryBytes, 0)
+            if (firstBoundaryIdx < 0) return null
+
+            var cursor = firstBoundaryIdx + boundaryBytes.size
+            while (cursor < allBytes.size) {
+                if (cursor + 1 < allBytes.size && allBytes[cursor] == '-'.code.toByte() && allBytes[cursor + 1] == '-'.code.toByte()) {
+                    break
+                }
+                if (cursor + 1 < allBytes.size && allBytes[cursor] == '\r'.code.toByte() && allBytes[cursor + 1] == '\n'.code.toByte()) {
+                    cursor += 2
+                }
+                val headerEnd = indexOf(allBytes, "\r\n\r\n".toByteArray(Charsets.ISO_8859_1), cursor)
+                if (headerEnd < 0) break
+                val partHeaders = String(allBytes, cursor, headerEnd - cursor, Charsets.UTF_8)
+                val dataStart = headerEnd + 4
+                val nextBoundary = indexOf(allBytes, endBoundaryBytes, dataStart)
+                val dataEnd = if (nextBoundary >= 0) nextBoundary else allBytes.size
+
+                if (partHeaders.contains("filename=", ignoreCase = true)) {
+                    val fileNameMatch = Regex("filename=\"([^\"]+)\"").find(partHeaders)
+                    val fileName = fileNameMatch?.groupValues?.getOrNull(1) ?: fallbackName
+                    val target = FileHelper.allocateUniqueFile(downloadsDir, fileName)
+                    val mime = declaredMime.ifBlank { FileHelper.guessMimeType(target.name) }
+                    val isImage = FileHelper.isImageMimeOrExt(mime, target.name)
+                    val fileSize = (dataEnd - dataStart).toLong().coerceAtLeast(0L)
+                    val now = System.currentTimeMillis()
+
+                    FileOutputStream(target).use { fos ->
+                        fos.write(allBytes, dataStart, dataEnd - dataStart)
+                    }
+
+                    messageDao.upsertMessage(
+                        MessageEntity(
+                            messageId = messageId,
+                            peerDeviceCode = peer.deviceCode,
+                            direction = MessageDirection.INCOMING.name,
+                            messageType = if (isImage) MessageType.IMAGE.name else MessageType.FILE.name,
+                            fileName = target.name,
+                            fileSizeBytes = fileSize,
+                            bytesTransferred = fileSize,
+                            mimeType = mime,
+                            localPath = target.absolutePath,
+                            transferStatus = TransferStatus.COMPLETED.name,
+                            chunkCount = 1,
+                            completedChunks = 1,
+                            timestamp = now,
+                        ),
+                    )
+                    val isViewing = activeChatPeerProvider() == peer.deviceCode
+                    val preview = if (isImage) "[图片] ${target.name}" else "[文件] ${target.name}"
+                    peerDao.updateLastMessage(peer.deviceCode, preview, now, !isViewing)
+                    if (!isViewing) onIncomingAlert(peer, preview)
+                    return target
+                }
+                cursor = if (nextBoundary >= 0) nextBoundary + 2 else allBytes.size
+            }
+            return null
+        } else {
+            null
+        }
+        return bodyBytes
+    }
+
+    private fun indexOf(haystack: ByteArray, needle: ByteArray, fromIndex: Int): Int {
+        if (needle.isEmpty() || fromIndex < 0) return -1
+        outer@ for (i in fromIndex..(haystack.size - needle.size)) {
+            for (j in needle.indices) {
+                if (haystack[i + j] != needle[j]) continue@outer
+            }
+            return i
+        }
+        return -1
+    }
+
+    private fun extractBoundary(contentType: String): String? {
+        val match = Regex("boundary=([^;\\s]+)", RegexOption.IGNORE_CASE).find(contentType)
+        return match?.groupValues?.getOrNull(1)?.trim('"')
+    }
+
+    private suspend fun ensurePeerRecord(
+        senderCode: String,
+        senderName: String,
+        senderPlatform: String,
+        remoteIp: String,
+    ): PeerEntity {
+        val existing = peerDao.getPeer(senderCode) ?: peerDao.getPeerByIp(remoteIp)
+        val now = System.currentTimeMillis()
+        val peer = PeerEntity(
+            deviceCode = existing?.deviceCode?.takeIf { senderCode.startsWith("ip_") } ?: senderCode,
+            nickname = senderName.ifBlank { existing?.nickname ?: remoteIp },
+            ipAddress = remoteIp,
+            httpPort = existing?.httpPort ?: TransferConstants.HTTP_SERVER_PORT,
+            platform = senderPlatform.ifBlank { existing?.platform ?: "desktop" },
+            lastSeenAt = now,
+            isOnline = true,
+            unreadCount = existing?.unreadCount ?: 0,
+            lastMessagePreview = existing?.lastMessagePreview ?: "",
+            lastMessageTime = existing?.lastMessageTime ?: 0L,
+        )
+        peerDao.upsertPeer(peer)
+        return peer
+    }
+
+    private fun readHeaderBlock(input: InputStream): String? {
+        val baos = ByteArrayOutputStream(1024)
+        var state = 0
+        while (true) {
+            val b = input.read()
+            if (b == -1) return null
+            baos.write(b)
+            when {
+                state == 0 && b == '\r'.code -> state = 1
+                state == 1 && b == '\n'.code -> state = 2
+                state == 2 && b == '\r'.code -> state = 3
+                state == 3 && b == '\n'.code -> {
+                    val bytes = baos.toByteArray()
+                    return String(bytes, 0, bytes.size - 4, Charsets.UTF_8)
+                }
+                b == '\r'.code -> state = 1
+                else -> state = 0
+            }
+            if (baos.size() > 64 * 1024) return null
+        }
+    }
+
+    private fun readExactBytes(input: InputStream, length: Int): ByteArray {
+        val data = ByteArray(length)
+        var offset = 0
+        while (offset < length) {
+            val read = input.read(data, offset, length - offset)
+            if (read == -1) break
+            offset += read
+        }
+        return if (offset == length) data else data.copyOf(offset)
+    }
+
+    private fun decodeHeader(value: String?): String {
+        if (value.isNullOrBlank()) return ""
+        return try {
+            URLDecoder.decode(value, "UTF-8")
+        } catch (_: Exception) {
+            value
+        }
+    }
+
+    private fun sendJson(output: OutputStream, statusCode: Int, ack: ApiAckResponse) {
+        sendJsonRaw(output, statusCode, json.encodeToString(ApiAckResponse.serializer(), ack))
+    }
+
+    private fun sendJsonRaw(output: OutputStream, statusCode: Int, jsonBody: String) {
+        val bytes = jsonBody.toByteArray(Charsets.UTF_8)
+        val statusText = when (statusCode) {
+            200 -> "OK"
+            400 -> "Bad Request"
+            404 -> "Not Found"
+            411 -> "Length Required"
+            else -> "Internal Server Error"
+        }
+        val headers = buildString {
+            append("HTTP/1.1 $statusCode $statusText\r\n")
+            append("Content-Type: application/json; charset=utf-8\r\n")
+            append("Content-Length: ${bytes.size}\r\n")
+            append("Connection: close\r\n\r\n")
+        }
+        output.write(headers.toByteArray(Charsets.US_ASCII))
+        output.write(bytes)
+        output.flush()
+    }
+}

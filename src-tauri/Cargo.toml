@@ -1,6 +1,6 @@
 [package]
 name = "lanlink"
-version = "0.1.2"
+version = "0.1.21"
 description = "文龙局域网传输"
 authors = ["wuwenlong"]
 edition = "2021"
@@ -28,6 +28,11 @@ base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"
 if-addrs = "0.13"
+tauri-plugin-autostart = "2.7.0"
+tauri-plugin-single-instance = "2.5.5"
+
+[profile.dev]
+debug = 0
 
 [profile.release]
 panic = "abort"

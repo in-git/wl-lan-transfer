@@ -1,0 +1,117 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PeerDao {
+    @Query(
+        """
+        SELECT * FROM peers
+        ORDER BY isOnline DESC,
+                 CASE WHEN lastMessageTime > 0 THEN 0 ELSE 1 END ASC,
+                 lastMessageTime DESC,
+                 lastSeenAt DESC
+        """
+    )
+    fun observeAllPeers(): Flow<List<PeerEntity>>
+
+    @Query("SELECT * FROM peers WHERE deviceCode = :deviceCode LIMIT 1")
+    fun observePeer(deviceCode: String): Flow<PeerEntity?>
+
+    @Query("SELECT * FROM peers WHERE deviceCode = :deviceCode LIMIT 1")
+    suspend fun getPeer(deviceCode: String): PeerEntity?
+
+    @Query("SELECT * FROM peers WHERE ipAddress = :ipAddress LIMIT 1")
+    suspend fun getPeerByIp(ipAddress: String): PeerEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPeer(peer: PeerEntity)
+
+    @Query(
+        """
+        UPDATE peers
+        SET isOnline = 0
+        WHERE isOnline = 1 AND lastSeenAt < :cutoffTime
+        """
+    )
+    suspend fun markStalePeersOffline(cutoffTime: Long)
+
+    @Query("UPDATE peers SET isOnline = 0")
+    suspend fun markAllOffline()
+
+    @Query("UPDATE peers SET unreadCount = 0 WHERE deviceCode = :deviceCode")
+    suspend fun clearUnreadCount(deviceCode: String)
+
+    @Query(
+        """
+        UPDATE peers
+        SET lastMessagePreview = :preview,
+            lastMessageTime = :timestamp,
+            unreadCount = CASE WHEN :incrementUnread THEN unreadCount + 1 ELSE unreadCount END
+        WHERE deviceCode = :deviceCode
+        """
+    )
+    suspend fun updateLastMessage(
+        deviceCode: String,
+        preview: String,
+        timestamp: Long,
+        incrementUnread: Boolean,
+    )
+}
+
+@Dao
+interface MessageDao {
+    @Query("SELECT * FROM messages WHERE peerDeviceCode = :peerDeviceCode ORDER BY timestamp ASC")
+    fun observeMessagesForPeer(peerDeviceCode: String): Flow<List<MessageEntity>>
+
+    @Query("SELECT * FROM messages WHERE messageId = :messageId LIMIT 1")
+    suspend fun getMessage(messageId: String): MessageEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMessage(message: MessageEntity)
+
+    @Query(
+        """
+        UPDATE messages
+        SET bytesTransferred = :bytesTransferred,
+            transferStatus = :status,
+            completedChunks = :completedChunks
+        WHERE messageId = :messageId
+        """
+    )
+    suspend fun updateTransferProgress(
+        messageId: String,
+        bytesTransferred: Long,
+        status: String,
+        completedChunks: Int,
+    )
+
+    @Query(
+        """
+        UPDATE messages
+        SET transferStatus = :status,
+            bytesTransferred = :bytesTransferred,
+            completedChunks = :completedChunks,
+            localPath = COALESCE(:localPath, localPath),
+            fileName = COALESCE(:fileName, fileName),
+            errorMessage = :errorMessage
+        WHERE messageId = :messageId
+        """
+    )
+    suspend fun finishTransfer(
+        messageId: String,
+        status: String,
+        bytesTransferred: Long,
+        completedChunks: Int,
+        localPath: String? = null,
+        fileName: String? = null,
+        errorMessage: String? = null,
+    )
+
+    @Query("DELETE FROM messages WHERE peerDeviceCode = :peerDeviceCode")
+    suspend fun clearChat(peerDeviceCode: String)
+}

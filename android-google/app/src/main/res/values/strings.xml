@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">局域快传</string>
+    <string name="onboarding_title">局域快传</string>
+    <string name="onboarding_nickname_label">昵称</string>
+    <string name="onboarding_device_code_label">设备码</string>
+    <string name="onboarding_start_button">开始使用</string>
+    <string name="home_search_placeholder">搜索设备</string>
+    <string name="status_online">在线</string>
+    <string name="status_offline">离线</string>
+    <string name="service_running">后台常驻发现中</string>
+    <string name="service_stopped">后台服务已暂停</string>
+    <string name="notification_channel_service">局域网常驻服务</string>
+    <string name="notification_channel_messages">新消息与文件接收</string>
+</resources>

@@ -1,6 +1,6 @@
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 pub fn setup(app: &AppHandle) {
     let show = MenuItem::with_id(app, "tray-show", "显示窗口", true, None::<&str>);
@@ -55,8 +55,4 @@ pub fn toggle_window(app: &AppHandle) {
             show_window(app);
         }
     }
-}
-
-pub fn notify_hidden(app: &AppHandle) {
-    let _ = app.emit("notice", "窗口已收起到托盘，点击托盘图标可重新打开");
 }

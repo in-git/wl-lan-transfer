@@ -4,6 +4,7 @@ import EmptyState from './components/EmptyState'
 import NicknameScreen from './components/NicknameScreen'
 import SettingsSheet from './components/SettingsSheet'
 import Sidebar from './components/Sidebar'
+import TitleBar from './components/TitleBar'
 import { TooltipProvider } from './components/ui/tooltip'
 import { deviceCode } from './lib/device'
 import { useLanLink } from './hooks/useLanLink'
@@ -15,15 +16,32 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   if (!lan.self) {
+    const configured = Boolean(lan.prefill.trim())
+    if (!lan.configReady || (configured && lan.starting)) {
+      return (
+        <TooltipProvider delayDuration={180}>
+          <div className="app-frame">
+            <TitleBar />
+            <div className="app-loading">
+              <div className="app-loading-mark" />
+              <span>正在进入…</span>
+            </div>
+          </div>
+        </TooltipProvider>
+      )
+    }
     return (
       <TooltipProvider delayDuration={180}>
-        <NicknameScreen
-          initialNickname={lan.prefill}
-          initialDownloadDir={lan.prefillDownloadDir}
-          busy={lan.starting}
-          configReady={lan.configReady}
-          onSubmit={(nickname, downloadDir) => void lan.start(nickname, downloadDir)}
-        />
+        <div className="app-frame">
+          <TitleBar />
+          <NicknameScreen
+            initialNickname={lan.prefill}
+            initialDownloadDir={lan.prefillDownloadDir}
+            busy={lan.starting}
+            configReady={lan.configReady}
+            onSubmit={(nickname, downloadDir) => void lan.start(nickname, downloadDir)}
+          />
+        </div>
       </TooltipProvider>
     )
   }
@@ -32,7 +50,9 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={180}>
-    <div className={`app-shell${lan.activePeer ? ' chat-open' : ''}`}>
+    <div className="app-frame">
+      <TitleBar />
+      <div className={`app-shell${lan.activePeer ? ' chat-open' : ''}`}>
       <Sidebar
         self={lan.self}
         peers={lan.peers}
@@ -58,6 +78,10 @@ export default function App() {
             onReveal={lan.revealFile}
             onOpenDownloadDir={lan.openDownloadDir}
             onOpenUrl={lan.openUrl}
+            onDelete={lan.deleteMessage}
+            onDownload={lan.downloadFile}
+            onCancelReceive={lan.cancelReceive}
+            onClear={lan.clearMessages}
           />
         ) : (
           <EmptyState />
@@ -81,6 +105,7 @@ export default function App() {
           lan.openDownloadDir()
         }}
       />
+      </div>
     </div>
     </TooltipProvider>
   )

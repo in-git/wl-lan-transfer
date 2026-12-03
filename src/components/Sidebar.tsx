@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import Avatar from './Avatar'
 import { IconRefresh, IconSearch, IconSettings } from './Icons'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { deviceCode } from '../lib/device'
 import type { Peer, SelfInfo } from '../types'
 
@@ -34,27 +35,41 @@ export default function Sidebar({
   })
   const widthRef = useRef(width)
   const drag = useRef<{ x: number; width: number } | null>(null)
+  const stopDragRef = useRef<(() => void) | null>(null)
   const folderName = self.downloadDir.split(/[\\/]/).filter(Boolean).pop() || '接收目录'
   const myCode = deviceCode(self.id)
 
-  const beginResize = (event: PointerEvent<HTMLDivElement>) => {
-    event.currentTarget.setPointerCapture(event.pointerId)
+  useEffect(() => () => stopDragRef.current?.(), [])
+
+  const beginResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
     drag.current = { x: event.clientX, width: widthRef.current }
     document.body.classList.add('sidebar-resizing')
-  }
 
-  const moveResize = (event: PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return
-    const next = Math.max(240, Math.min(480, drag.current.width + event.clientX - drag.current.x))
-    widthRef.current = next
-    setWidth(next)
-  }
-
-  const endResize = () => {
-    if (!drag.current) return
-    drag.current = null
-    document.body.classList.remove('sidebar-resizing')
-    localStorage.setItem(WIDTH_KEY, String(Math.round(widthRef.current)))
+    const move = (nativeEvent: PointerEvent) => {
+      if (!drag.current) return
+      const next = Math.max(
+        240,
+        Math.min(480, drag.current.width + nativeEvent.clientX - drag.current.x),
+      )
+      widthRef.current = next
+      setWidth(next)
+    }
+    const stop = () => {
+      if (!drag.current) return
+      drag.current = null
+      document.body.classList.remove('sidebar-resizing')
+      localStorage.setItem(WIDTH_KEY, String(Math.round(widthRef.current)))
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+      stopDragRef.current = null
+    }
+    stopDragRef.current = stop
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
   }
 
   const filteredPeers = useMemo(() => {
@@ -85,17 +100,15 @@ export default function Sidebar({
         className="sidebar-resizer"
         title="拖动调整侧边栏宽度"
         onPointerDown={beginResize}
-        onPointerMove={moveResize}
-        onPointerUp={endResize}
-        onPointerCancel={endResize}
       />
       <div className="profile">
         <Avatar name={self.nickname} size={46} status="online" />
         <div className="profile-main">
           <div className="profile-name">{self.nickname}</div>
-          <div className="profile-sub">
+          <div className="profile-sub" title={`${self.ip}:${self.httpPort}`}>
             <span className="online-dot" />
-            在线 · <code className="device-chip" title={self.id}>{myCode}</code>
+            <span className="profile-sub-text">在线 · {self.ip}:{self.httpPort}</span>
+            <code className="device-chip" title={self.id}>{myCode}</code>
           </div>
         </div>
       </div>
@@ -113,9 +126,14 @@ export default function Sidebar({
         <span>
           在线设备 <em>{peers.length}</em>
         </span>
-        <button className="mini-btn" title="重新扫描" onClick={onRefresh}>
-          <IconRefresh size={14} />
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button className="mini-btn" aria-label="重新扫描" onClick={onRefresh}>
+              <IconRefresh size={14} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>重新扫描</TooltipContent>
+        </Tooltip>
       </div>
 
       <div className="peer-list">
@@ -136,7 +154,8 @@ export default function Sidebar({
                 </div>
                 <div className="peer-sub">
                   <span className="online-dot" />
-                  {peer.ip} · <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
+                  <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
+                  <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
                 </div>
               </div>
             </div>
@@ -180,15 +199,20 @@ export default function Sidebar({
       </div>
 
       <div className="sidebar-footer">
-        <button className="sidebar-settings" title="设置昵称、设备信息与接收目录" onClick={onOpenSettings}>
-          <span className="sidebar-settings-icon">
-            <IconSettings size={18} />
-          </span>
-          <span className="sidebar-settings-text">
-            <span className="sidebar-settings-title">设置</span>
-            <span className="sidebar-settings-sub">{folderName}</span>
-          </span>
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button className="sidebar-settings" aria-label="打开设置" onClick={onOpenSettings}>
+              <span className="sidebar-settings-icon">
+                <IconSettings size={18} />
+              </span>
+              <span className="sidebar-settings-text">
+                <span className="sidebar-settings-title">设置</span>
+                <span className="sidebar-settings-sub">{folderName}</span>
+              </span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>设置</TooltipContent>
+        </Tooltip>
       </div>
     </aside>
   )

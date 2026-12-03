@@ -1,7 +1,0 @@
-#!/usr/bin/env sh
-# LanLink Android Gradle wrapper
-if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
-    echo "[ERROR] gradle-wrapper.jar missing. Download first."
-    exit 1
-fi
-exec java -Xmx2048m -Dorg.gradle.appname=gradlew -classpath "gradle/wrapper/gradle-wrapper.jar" org.gradle.wrapper.GradleWrapperMain "$@"

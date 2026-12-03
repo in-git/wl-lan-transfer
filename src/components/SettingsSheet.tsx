@@ -1,7 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { open as pickDirectory } from '@tauri-apps/plugin-dialog'
-import { Bell, HardDrive, Settings2, X } from 'lucide-react'
+import {
+  disable as disableAutostart,
+  enable as enableAutostart,
+  isEnabled as isAutostartEnabled,
+} from '@tauri-apps/plugin-autostart'
+import { Bell, HardDrive, Moon, Search, Settings2, X } from 'lucide-react'
+import Avatar from './Avatar'
 import { Button } from './ui/button'
 import { Card } from './ui/card'
 import { Input } from './ui/input'
@@ -16,10 +22,16 @@ const isAndroid = /Android/i.test(navigator.userAgent)
 
 type PageKey = 'general' | 'notification' | 'storage'
 
-const NAV: { key: PageKey; label: string; icon: typeof Settings2 }[] = [
-  { key: 'general', label: '通用', icon: Settings2 },
-  { key: 'notification', label: '消息通知', icon: Bell },
-  { key: 'storage', label: '存储管理', icon: HardDrive },
+const NAV: {
+  key: PageKey
+  label: string
+  desc: string
+  count: string
+  icon: typeof Settings2
+}[] = [
+  { key: 'general', label: '通用', desc: '昵称 · 设备码 · 启动方式', count: '4', icon: Settings2 },
+  { key: 'notification', label: '消息通知', desc: '提示音 · 任务栏提醒', count: '2', icon: Bell },
+  { key: 'storage', label: '存储管理', desc: '接收目录 · 打开文件夹', count: '2', icon: HardDrive },
 ]
 
 const TITLES: Record<PageKey, string> = {
@@ -54,6 +66,9 @@ export default function SettingsSheet({
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const [sound, setSound] = useState(isSoundEnabled)
+  const [autoStart, setAutoStart] = useState(false)
+  const [initialAutoStart, setInitialAutoStart] = useState(false)
+  const [navKeyword, setNavKeyword] = useState('')
 
   useEffect(() => {
     if (open) {
@@ -62,6 +77,15 @@ export default function SettingsSheet({
       setError('')
       setCopied(false)
       setSound(isSoundEnabled())
+      isAutostartEnabled()
+        .then((value) => {
+          setAutoStart(value)
+          setInitialAutoStart(value)
+        })
+        .catch(() => {
+          setAutoStart(false)
+          setInitialAutoStart(false)
+        })
     }
   }, [open, downloadDir, nickname])
 
@@ -100,6 +124,11 @@ export default function SettingsSheet({
     }
   }
 
+  const filteredNav = NAV.filter((item) => {
+    const key = navKeyword.trim().toLowerCase()
+    return !key || item.label.toLowerCase().includes(key) || item.desc.toLowerCase().includes(key)
+  })
+
   const save = async () => {
     if (!name.trim()) {
       setError('昵称不能为空')
@@ -120,6 +149,11 @@ export default function SettingsSheet({
     setError('')
     try {
       await onSave(path.trim(), name.trim())
+      if (autoStart !== initialAutoStart) {
+        if (autoStart) await enableAutostart()
+        else await disableAutostart()
+        setInitialAutoStart(autoStart)
+      }
       onClose()
     } catch (err) {
       setError(String(err))
@@ -159,18 +193,64 @@ export default function SettingsSheet({
             transition={SWIFTUI_SMOOTH}
           >
             <aside className="settings-nav">
-              <div className="settings-nav-title">设置</div>
-              <nav>
+              <div className="settings-nav-profile">
+                <Avatar name={nickname} size={44} status="online" />
+                <div className="settings-nav-profile-copy">
+                  <div className="settings-nav-profile-name">
+                    {nickname} <span>({deviceCode})</span>
+                  </div>
+                  <div className="settings-nav-profile-sub">局域网设备 · 在线</div>
+                </div>
+                <Moon size={16} className="settings-nav-moon" />
+              </div>
+
+              <div className="settings-nav-shortcuts">
                 {NAV.map(({ key, label, icon: Icon }) => (
+                  <Tooltip key={key}>
+                    <TooltipTrigger asChild>
+                      <button
+                        className={`settings-nav-shortcut${page === key ? ' active' : ''}`}
+                        aria-label={label}
+                        onClick={() => setPage(key)}
+                      >
+                        <Icon size={17} />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>{label}</TooltipContent>
+                  </Tooltip>
+                ))}
+              </div>
+
+              <div className="settings-nav-search">
+                <Search size={14} />
+                <input
+                  value={navKeyword}
+                  placeholder="搜索设置"
+                  aria-label="搜索设置"
+                  onChange={(event) => setNavKeyword(event.target.value)}
+                />
+              </div>
+
+              <nav className="settings-nav-list">
+                {filteredNav.map(({ key, label, desc, count, icon: Icon }) => (
                   <button
                     key={key}
                     className={`settings-nav-item${page === key ? ' active' : ''}`}
                     onClick={() => setPage(key)}
                   >
-                    <Icon size={17} />
-                    <span>{label}</span>
+                    <span className={`settings-nav-avatar nav-${key}`}>
+                      <Icon size={20} />
+                    </span>
+                    <span className="settings-nav-copy">
+                      <span className="settings-nav-label">{label}</span>
+                      <span className="settings-nav-desc">{desc}</span>
+                    </span>
+                    <span className="settings-nav-count">{count}</span>
                   </button>
                 ))}
+                {filteredNav.length === 0 && (
+                  <div className="settings-nav-empty">没有匹配的设置项</div>
+                )}
               </nav>
             </aside>
 
@@ -220,6 +300,20 @@ export default function SettingsSheet({
                         '启动方式',
                         '已设置昵称时自动进入主界面',
                         <span className="settings-readonly">自动进入</span>,
+                      )}
+                      {!isAndroid && (
+                        <>
+                          <Separator />
+                          {row(
+                            '开机启动',
+                            '登录系统后自动运行应用',
+                            <Switch
+                              checked={autoStart}
+                              aria-label="开机启动"
+                              onCheckedChange={setAutoStart}
+                            />,
+                          )}
+                        </>
                       )}
                     </Card>
                   </>
@@ -289,10 +383,14 @@ export default function SettingsSheet({
               </div>
 
               <footer className="settings-page-footer">
-                <Button variant="outline" onClick={onClose}>
+                <Button className="settings-footer-btn" variant="outline" onClick={onClose}>
                   取消
                 </Button>
-                <Button disabled={saving} onClick={() => void save()}>
+                <Button
+                  className="settings-footer-btn settings-apply-btn"
+                  disabled={saving}
+                  onClick={() => void save()}
+                >
                   {saving ? '保存中…' : '应用'}
                 </Button>
               </footer>

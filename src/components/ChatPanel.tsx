@@ -1,9 +1,23 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { Trash2 } from 'lucide-react'
 import Avatar from './Avatar'
+import FileGroupItem from './FileGroupItem'
 import MessageItem from './MessageItem'
 import { IconBack, IconFolder, IconPaperclip, IconSend } from './Icons'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog'
 import { Button } from './ui/button'
 import { Textarea } from './ui/textarea'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
+import { groupFileMessages } from '../lib/conversations'
 import type { ChatMessage, ConversationTarget, SelfInfo } from '../types'
 
 const HEIGHT_KEY = 'lanlink.composerHeight'
@@ -21,6 +35,10 @@ interface ChatPanelProps {
   onReveal: (path: string) => void
   onOpenDownloadDir: () => void
   onOpenUrl: (url: string) => void
+  onDelete: (id: string, peerId: string, recall: boolean) => void
+  onDownload: (path: string) => void
+  onCancelReceive: (id: string, peerId: string) => void
+  onClear: (peerId: string) => void
 }
 
 export default function ChatPanel({
@@ -35,8 +53,13 @@ export default function ChatPanel({
   onReveal,
   onOpenDownloadDir,
   onOpenUrl,
+  onDelete,
+  onDownload,
+  onCancelReceive,
+  onClear,
 }: ChatPanelProps) {
   const [text, setText] = useState('')
+  const [clearOpen, setClearOpen] = useState(false)
   const [composerHeight, setComposerHeight] = useState(() => {
     const saved = Number(localStorage.getItem(HEIGHT_KEY))
     return Number.isFinite(saved) && saved >= MIN_HEIGHT ? Math.min(saved, 360) : 120
@@ -44,6 +67,7 @@ export default function ChatPanel({
   const scrollRef = useRef<HTMLDivElement>(null)
   const heightRef = useRef(composerHeight)
   const drag = useRef<{ y: number; height: number } | null>(null)
+  const stopDragRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     setText('')
@@ -66,10 +90,14 @@ export default function ChatPanel({
       }
     }
     window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      stopDragRef.current?.()
+    }
   }, [])
 
   const canSend = peer.online && text.trim().length > 0
+  const messageGroups = groupFileMessages(messages)
 
   const submit = () => {
     const value = text.trim()
@@ -78,49 +106,81 @@ export default function ChatPanel({
     onSendText(value)
   }
 
-  const beginResize = (event: PointerEvent<HTMLDivElement>) => {
-    event.currentTarget.setPointerCapture(event.pointerId)
+  const beginResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
     drag.current = { y: event.clientY, height: heightRef.current }
     document.body.classList.add('composer-resizing')
-  }
 
-  const moveResize = (event: PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return
-    const limit = Math.min(360, Math.max(MIN_HEIGHT, window.innerHeight * 0.6))
-    const next = Math.max(
-      MIN_HEIGHT,
-      Math.min(limit, drag.current.height + drag.current.y - event.clientY),
-    )
-    heightRef.current = next
-    setComposerHeight(next)
-  }
-
-  const endResize = () => {
-    if (!drag.current) return
-    drag.current = null
-    document.body.classList.remove('composer-resizing')
-    localStorage.setItem(HEIGHT_KEY, String(Math.round(heightRef.current)))
+    const move = (nativeEvent: PointerEvent) => {
+      if (!drag.current) return
+      const limit = Math.min(360, Math.max(MIN_HEIGHT, window.innerHeight * 0.6))
+      const next = Math.max(
+        MIN_HEIGHT,
+        Math.min(limit, drag.current.height + drag.current.y - nativeEvent.clientY),
+      )
+      heightRef.current = next
+      setComposerHeight(next)
+    }
+    const stop = () => {
+      if (!drag.current) return
+      drag.current = null
+      document.body.classList.remove('composer-resizing')
+      localStorage.setItem(HEIGHT_KEY, String(Math.round(heightRef.current)))
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+      stopDragRef.current = null
+    }
+    stopDragRef.current = stop
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
   }
 
   return (
     <section className="chat-panel">
       <header className="chat-header">
-        <Button variant="ghost" size="icon" className="chat-back" aria-label="返回设备列表" onClick={onBack}>
-          <IconBack size={22} />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" className="chat-back" aria-label="返回设备列表" onClick={onBack}>
+              <IconBack size={22} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>返回</TooltipContent>
+        </Tooltip>
         <div className="chat-peer">
           <Avatar name={peer.name} size={42} status={peer.online ? 'online' : 'offline'} />
           <div>
             <div className="chat-peer-name">{peer.name}</div>
             <div className="chat-peer-sub">
-              {peer.online ? `在线 · ${peer.ip}:${peer.port}` : '离线 · 仅可查看历史消息'}
+              {peer.online ? `在线 · IP ${peer.ip}:${peer.port}` : '离线 · 仅可查看历史消息'}
             </div>
           </div>
         </div>
         <div className="chat-actions">
-          <Button variant="ghost" size="icon" aria-label="打开接收目录" onClick={onOpenDownloadDir}>
-            <IconFolder size={17} />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="清空当前会话记录"
+                disabled={!messages.length}
+                onClick={() => setClearOpen(true)}
+              >
+                <Trash2 size={17} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>清空记录</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="打开接收目录" onClick={onOpenDownloadDir}>
+                <IconFolder size={17} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>接收目录</TooltipContent>
+          </Tooltip>
         </div>
       </header>
 
@@ -131,16 +191,30 @@ export default function ChatPanel({
             <span>发送第一句话，或直接把文件拖进窗口</span>
           </div>
         ) : (
-          messages.map((message) => (
-            <MessageItem
-              key={message.id}
-              message={message}
-              selfName={self.nickname}
-              onOpen={onOpen}
-              onReveal={onReveal}
-              onOpenUrl={onOpenUrl}
-            />
-          ))
+          messageGroups.map((group, index) =>
+            Array.isArray(group) ? (
+              <FileGroupItem
+                key={group[0].id}
+                files={group}
+                selfName={self.nickname}
+                onOpen={onOpen}
+                onReveal={onReveal}
+                onDownload={onDownload}
+              />
+            ) : (
+              <MessageItem
+                key={group.id ?? index}
+                message={group}
+                selfName={self.nickname}
+                onOpen={onOpen}
+                onReveal={onReveal}
+                onOpenUrl={onOpenUrl}
+                onDelete={onDelete}
+                onDownload={onDownload}
+                onCancelReceive={onCancelReceive}
+              />
+            ),
+          )
         )}
         {dragging && (
           <div className="drop-overlay">
@@ -157,25 +231,32 @@ export default function ChatPanel({
           className="composer-resizer"
           title="上下拖动调整输入框高度"
           onPointerDown={beginResize}
-          onPointerMove={moveResize}
-          onPointerUp={endResize}
-          onPointerCancel={endResize}
         >
           <span />
         </div>
         <div className="composer-toolbar">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="发送文件"
-            onClick={onPickFiles}
-            disabled={!peer.online}
-          >
-            <IconPaperclip size={17} />
-          </Button>
-          <Button variant="ghost" size="icon" aria-label="接收目录" onClick={onOpenDownloadDir}>
-            <IconFolder size={17} />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="发送文件"
+                onClick={onPickFiles}
+                disabled={!peer.online}
+              >
+                <IconPaperclip size={17} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>发送文件</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="接收目录" onClick={onOpenDownloadDir}>
+                <IconFolder size={17} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>接收目录</TooltipContent>
+          </Tooltip>
           {!peer.online && <span className="offline-tip">对方已离线，暂时无法发送</span>}
         </div>
         <div className="composer-row">
@@ -193,18 +274,46 @@ export default function ChatPanel({
                 }
               }}
             />
-            <Button
-              className="send-btn"
-              size="icon"
-              disabled={!canSend}
-              aria-label="发送"
-              onClick={submit}
-            >
-              <IconSend size={19} />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  className="send-btn"
+                  size="icon"
+                  disabled={!canSend}
+                  aria-label="发送"
+                  onClick={submit}
+                >
+                  <IconSend size={19} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>发送</TooltipContent>
+            </Tooltip>
           </div>
         </div>
       </footer>
+
+      <AlertDialog open={clearOpen} onOpenChange={setClearOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>清空聊天记录？</AlertDialogTitle>
+            <AlertDialogDescription>
+              将删除与「{peer.name}」的全部聊天记录，此操作不可恢复。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="settings-footer-btn"
+              onClick={() => {
+                onClear(peer.id)
+                setClearOpen(false)
+              }}
+            >
+              清空
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   )
 }

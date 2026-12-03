@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Mutex, RwLock};
@@ -18,6 +18,7 @@ pub struct AppState {
     pub download_dir: RwLock<PathBuf>,
     pub started: AtomicBool,
     pub history: History,
+    pub upload_cancels: Mutex<HashSet<String>>,
 }
 
 impl AppState {
@@ -38,7 +39,20 @@ impl AppState {
             download_dir: RwLock::new(download_dir),
             started: AtomicBool::new(false),
             history,
+            upload_cancels: Mutex::new(HashSet::new()),
         }
+    }
+
+    pub fn mark_upload_cancelled(&self, id: &str) {
+        self.upload_cancels.lock().unwrap().insert(id.to_string());
+    }
+
+    pub fn is_upload_cancelled(&self, id: &str) -> bool {
+        self.upload_cancels.lock().unwrap().contains(id)
+    }
+
+    pub fn clear_upload_cancel(&self, id: &str) {
+        self.upload_cancels.lock().unwrap().remove(id);
     }
 
     pub fn nickname(&self) -> String {

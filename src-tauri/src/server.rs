@@ -92,6 +92,7 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/upload/chunk", post(upload_chunk))
         .route("/api/upload/complete", post(upload_complete))
         .route("/api/upload/abort", post(upload_abort))
+        .route("/api/upload/cancel", post(cancel_upload))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(cors)
         .with_state(ctx)
@@ -397,6 +398,17 @@ async fn upload_init(
         },
     );
 
+    let notice = transfer_notice(
+        &message,
+        format!(
+            "正在接收大文件「{}」 · {:.1} MB，可在文件卡片中取消接收",
+            file_name,
+            meta.size as f64 / 1024.0 / 1024.0
+        ),
+    );
+    ctx.state.history.upsert(notice.clone());
+    let _ = ctx.app.emit("chat-message", &notice);
+
     let mut uploads = ctx.uploads.lock().await;
     if let Some(old) = uploads.remove(&id) {
         let _ = tokio::fs::remove_file(&old.temp_path).await;
@@ -430,6 +442,9 @@ async fn upload_chunk(
         .unwrap_or(0);
     if body.is_empty() {
         return Err((StatusCode::BAD_REQUEST, "分片内容为空".to_string()));
+    }
+    if ctx.state.is_upload_cancelled(&id) {
+        return Err((StatusCode::CONFLICT, "对方已取消接收".to_string()));
     }
 
     let mut uploads = ctx.uploads.lock().await;
@@ -504,6 +519,9 @@ async fn upload_complete(
     let id = header_str(&headers, "x-lan-upload-id")
         .ok_or((StatusCode::BAD_REQUEST, "缺少上传 ID".to_string()))?
         .to_string();
+    if ctx.state.is_upload_cancelled(&id) {
+        return Err((StatusCode::CONFLICT, "对方已取消接收".to_string()));
+    }
 
     let session = {
         ctx.uploads.lock().await.remove(&id)
@@ -525,6 +543,14 @@ async fn upload_complete(
     message.file_size = Some(session.received);
     ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &message);
+
+    let notice = transfer_notice(
+        &message,
+        format!("已接收文件「{}」", message.file_name.clone().unwrap_or_default()),
+    );
+    ctx.state.history.upsert(notice.clone());
+    let _ = ctx.app.emit("chat-message", &notice);
+
     let _ = ctx.app.emit(
         "transfer",
         TransferEvent {
@@ -559,9 +585,41 @@ async fn upload_abort(State(ctx): State<Ctx>, headers: HeaderMap) -> Json<Value>
             message.status = "failed".to_string();
             ctx.state.history.upsert(message.clone());
             let _ = ctx.app.emit("chat-message", &message);
+            let notice_id = notice_id(&message.id);
+            ctx.state.history.remove(&notice_id);
+            let _ = ctx.app.emit("message-removed", &notice_id);
         }
     }
     Json(json!({ "ok": true }))
+}
+
+/// 发送方通知：接收方主动取消了本次传输
+async fn cancel_upload(
+    State(ctx): State<Ctx>,
+    Json(action): Json<MessageAction>,
+) -> Json<Value> {
+    ctx.state.mark_upload_cancelled(&action.id);
+    Json(json!({ "ok": true }))
+}
+
+fn notice_id(id: &str) -> String {
+    format!("{id}-notice")
+}
+
+fn transfer_notice(message: &ChatMessage, text: String) -> ChatMessage {
+    ChatMessage {
+        id: notice_id(&message.id),
+        peer_id: message.peer_id.clone(),
+        peer_name: message.peer_name.clone(),
+        direction: "in".to_string(),
+        kind: "text".to_string(),
+        text: Some(text),
+        file_name: None,
+        file_size: None,
+        file_path: None,
+        status: "done".to_string(),
+        ts: message.ts,
+    }
 }
 
 fn part_path(final_path: &PathBuf) -> PathBuf {
