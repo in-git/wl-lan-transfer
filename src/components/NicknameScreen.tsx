@@ -73,7 +73,7 @@ export default function NicknameScreen({
           }}
         >
           <label className="field-label" htmlFor="nickname">
-            你的昵称
+            昵称
           </label>
           <Input
             id="nickname"
@@ -101,10 +101,8 @@ export default function NicknameScreen({
               <IconFolder size={17} />
             </Button>
           </div>
-          <p className="nickname-hint">对方发送的文件会保存在这个目录中，之后可在设置里修改</p>
-
           <Button className="primary-btn" type="submit" disabled={!nickname.trim() || !downloadDir.trim() || busy}>
-            {busy ? '正在启动…' : '完成设置并进入'}
+            {busy ? '正在启动…' : '登入'}
           </Button>
         </form>
       </Card>
