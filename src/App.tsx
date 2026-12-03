@@ -51,7 +51,7 @@ export default function App() {
   return (
     <TooltipProvider delayDuration={180}>
     <div className="app-frame">
-      <TitleBar />
+      {!settingsOpen && <TitleBar />}
       <div className={`app-shell${lan.activePeer ? ' chat-open' : ''}`}>
       <Sidebar
         self={lan.self}

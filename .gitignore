@@ -5,3 +5,8 @@ dist-ssr
 src-tauri/target
 src-tauri/gen
 .DS_Store
+
+# 构建产物与本地工具缓存
+release/
+.playwright-cli/
+.trae-html-share-packages/
