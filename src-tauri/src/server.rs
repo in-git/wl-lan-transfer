@@ -3,8 +3,9 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::body::{Body, Bytes};
+use axum::extract::{DefaultBodyLimit, Path, Request, State};
+use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -93,9 +94,36 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/upload/complete", post(upload_complete))
         .route("/api/upload/abort", post(upload_abort))
         .route("/api/upload/cancel", post(cancel_upload))
+        .route("/api/share/{name}", get(shared_file))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(cors)
         .with_state(ctx)
+}
+
+/// 手机扫码后可下载已分享的文件
+async fn shared_file(State(ctx): State<Ctx>, Path(name): Path<String>) -> Response {
+    if name.is_empty() || name.contains('/') || name.contains('\\') || name == "." || name == ".." {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let path = ctx.state.data_dir.join("share").join(&name);
+    let Ok(bytes) = tokio::fs::read(&path).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let safe_name: String = name
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    Response::builder()
+        .header(CONTENT_TYPE, "application/octet-stream")
+        .header(CONTENT_DISPOSITION, format!("attachment; filename=\"{safe_name}\""))
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
 async fn index(State(ctx): State<Ctx>) -> Json<Value> {

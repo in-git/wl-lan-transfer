@@ -34,9 +34,6 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
     val isServiceRunning: StateFlow<Boolean> = engine.isRunning
     val localIps: StateFlow<List<String>> = engine.localIps
 
-    private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
-
     private val _peerFilter = MutableStateFlow(PeerFilter.ALL)
     val peerFilter: StateFlow<PeerFilter> = _peerFilter.asStateFlow()
 
@@ -48,12 +45,10 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
 
     val filteredPeers: StateFlow<List<PeerEntity>> = combine(
         allPeers,
-        _searchQuery,
         _peerFilter,
-    ) { peers, query, filter ->
-        val q = query.trim().lowercase()
+    ) { peers, filter ->
         peers.filter { peer ->
-            val matchesFilter = when (filter) {
+            when (filter) {
                 PeerFilter.ALL -> true
                 PeerFilter.ONLINE_ONLY -> peer.isOnline
                 PeerFilter.DESKTOP_ONLY -> peer.platform.contains("win", ignoreCase = true) ||
@@ -61,21 +56,12 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
                     peer.platform.contains("pc", ignoreCase = true)
                 PeerFilter.ANDROID_ONLY -> peer.platform.contains("android", ignoreCase = true)
             }
-            val matchesQuery = q.isEmpty() ||
-                peer.nickname.lowercase().contains(q) ||
-                peer.ipAddress.lowercase().contains(q) ||
-                peer.deviceCode.lowercase().contains(q)
-            matchesFilter && matchesQuery
         }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList(),
     )
-
-    fun updateSearchQuery(query: String) {
-        _searchQuery.value = query
-    }
 
     fun updateFilter(filter: PeerFilter) {
         _peerFilter.value = filter

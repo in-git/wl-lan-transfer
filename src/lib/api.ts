@@ -16,6 +16,7 @@ export const api = {
   cancelReceive: (id: string, peerId: string) =>
     invoke<void>('cancel_receive', { id, peerId }),
   downloadFile: (path: string) => invoke<string>('download_file', { path }),
+  prepareFileShare: (path: string) => invoke<string>('prepare_file_share', { path }),
   openUrl: (url: string) =>
     isAndroid
       ? Promise.resolve(window.open(url, '_blank', 'noopener,noreferrer'))

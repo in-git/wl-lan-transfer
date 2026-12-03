@@ -42,6 +42,47 @@ pub fn set_download_dir(
     Ok(util::self_info(&inner))
 }
 
+/// 将文件复制到可分享目录，返回手机可访问的局域网 URL
+#[tauri::command]
+pub fn prepare_file_share(
+    path: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<String, String> {
+    let source = PathBuf::from(&path);
+    if !source.is_file() {
+        return Err("文件已不存在".to_string());
+    }
+    let inner = state.inner().clone();
+    let share_dir = inner.data_dir.join("share");
+    std::fs::create_dir_all(&share_dir).map_err(|err| format!("无法创建分享目录：{err}"))?;
+
+    let original = source
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| "file".to_string());
+    let safe: String = original
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let token = format!("{}-{}", uuid::Uuid::new_v4().simple(), safe);
+    let target = share_dir.join(&token);
+    std::fs::copy(&source, &target).map_err(|err| format!("准备分享文件失败：{err}"))?;
+
+    let port = inner.http_port.load(Ordering::SeqCst);
+    Ok(format!(
+        "http://{}:{}/api/share/{}",
+        util::primary_ip(),
+        port,
+        urlencoding::encode(&token)
+    ))
+}
+
 /// 从界面退出整个应用
 #[tauri::command]
 pub fn exit_app(app: AppHandle) {

@@ -1,6 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import Avatar from './Avatar'
 import { IconRefresh, IconSearch, IconSettings } from './Icons'
+import { Button } from './ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { deviceCode } from '../lib/device'
 import type { Peer, SelfInfo } from '../types'
@@ -72,6 +80,12 @@ export default function Sidebar({
     window.addEventListener('pointercancel', stop)
   }
 
+  const openPeerOnKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>, peerId: string) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    onOpen(peerId)
+  }
+
   const filteredPeers = useMemo(() => {
     const key = keyword.trim().toLowerCase()
     if (!key) return peers
@@ -102,12 +116,15 @@ export default function Sidebar({
         onPointerDown={beginResize}
       />
       <div className="profile">
-        <Avatar name={self.nickname} size={46} status="online" />
+        <Avatar name={self.nickname} size={48} status="online" />
         <div className="profile-main">
-          <div className="profile-name">{self.nickname}</div>
+          <div className="profile-name" title={self.nickname}>{self.nickname}</div>
           <div className="profile-sub" title={`${self.ip}:${self.httpPort}`}>
             <span className="online-dot" />
             <span className="profile-sub-text">在线 · {self.ip}:{self.httpPort}</span>
+          </div>
+          <div className="profile-code">
+            <span className="profile-code-label">设备码</span>
             <code className="device-chip" title={self.id}>{myCode}</code>
           </div>
         </div>
@@ -128,9 +145,15 @@ export default function Sidebar({
         </span>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button className="mini-btn" aria-label="重新扫描" onClick={onRefresh}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="mini-btn"
+              aria-label="重新扫描"
+              onClick={onRefresh}
+            >
               <IconRefresh size={14} />
-            </button>
+            </Button>
           </TooltipTrigger>
           <TooltipContent>重新扫描</TooltipContent>
         </Tooltip>
@@ -143,8 +166,12 @@ export default function Sidebar({
             <div
               key={peer.id}
               className={`peer-item ${activePeerId === peer.id ? 'active' : ''}`}
+              role="button"
+              tabIndex={0}
+              aria-current={activePeerId === peer.id}
               onClick={() => onOpen(peer.id)}
               onDoubleClick={() => onOpen(peer.id)}
+              onKeyDown={(event) => openPeerOnKeyDown(event, peer.id)}
             >
               <Avatar name={peer.nickname} size={42} status="online" />
               <div className="peer-info">
@@ -155,7 +182,9 @@ export default function Sidebar({
                 <div className="peer-sub">
                   <span className="online-dot" />
                   <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
-                  <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
+                </div>
+                <div className="peer-code">
+                  设备码 <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
                 </div>
               </div>
             </div>
@@ -163,7 +192,7 @@ export default function Sidebar({
         })}
 
         {filteredPeers.length === 0 && peers.length === 0 && (
-          <div className="list-hint">正在扫描局域网设备…</div>
+          <div className="list-hint">暂无设备</div>
         )}
         {filteredPeers.length === 0 && peers.length > 0 && (
           <div className="list-hint">没有匹配的在线设备</div>
@@ -178,8 +207,12 @@ export default function Sidebar({
                 <div
                   key={item.id}
                   className={`peer-item offline ${activePeerId === item.id ? 'active' : ''}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-current={activePeerId === item.id}
                   onClick={() => onOpen(item.id)}
                   onDoubleClick={() => onOpen(item.id)}
+                  onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
                 >
                   <Avatar name={item.name} size={42} status="offline" />
                   <div className="peer-info">

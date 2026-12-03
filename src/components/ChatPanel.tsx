@@ -184,7 +184,7 @@ export default function ChatPanel({
         </div>
       </header>
 
-      <div className="messages" ref={scrollRef}>
+      <div className="messages" ref={scrollRef} role="log" aria-label={`与 ${peer.name} 的聊天记录`}>
         {messages.length === 0 ? (
           <div className="chat-empty">
             <p>还没有消息</p>
@@ -303,7 +303,6 @@ export default function ChatPanel({
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
-              className="settings-footer-btn"
               onClick={() => {
                 onClear(peer.id)
                 setClearOpen(false)

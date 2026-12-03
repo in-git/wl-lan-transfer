@@ -64,6 +64,7 @@ pub fn run() {
             commands::clear_messages,
             commands::cancel_receive,
             commands::download_file,
+            commands::prepare_file_share,
             commands::open_url,
             commands::get_self,
             commands::get_peers,

@@ -6,14 +6,16 @@ import {
   enable as enableAutostart,
   isEnabled as isAutostartEnabled,
 } from '@tauri-apps/plugin-autostart'
-import { Bell, HardDrive, Moon, Search, Settings2, X } from 'lucide-react'
-import Avatar from './Avatar'
-import { Button } from './ui/button'
-import { Card } from './ui/card'
-import { Input } from './ui/input'
-import { Separator } from './ui/separator'
-import { Switch } from './ui/switch'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
+import {
+  Button,
+  Card,
+  CardBody,
+  Divider,
+  Input,
+  Switch,
+  Tooltip,
+} from '@heroui/react'
+import { Bell, HardDrive, Settings2, X } from 'lucide-react'
 import { IconCheck, IconCopy, IconFolder } from './Icons'
 import { isSoundEnabled, setSoundEnabled } from '../lib/sound'
 
@@ -22,16 +24,10 @@ const isAndroid = /Android/i.test(navigator.userAgent)
 
 type PageKey = 'general' | 'notification' | 'storage'
 
-const NAV: {
-  key: PageKey
-  label: string
-  desc: string
-  count: string
-  icon: typeof Settings2
-}[] = [
-  { key: 'general', label: '通用', desc: '昵称 · 设备码 · 启动方式', count: '4', icon: Settings2 },
-  { key: 'notification', label: '消息通知', desc: '提示音 · 任务栏提醒', count: '2', icon: Bell },
-  { key: 'storage', label: '存储管理', desc: '接收目录 · 打开文件夹', count: '2', icon: HardDrive },
+const NAV: { key: PageKey; label: string; icon: typeof Settings2 }[] = [
+  { key: 'general', label: '通用', icon: Settings2 },
+  { key: 'notification', label: '消息通知', icon: Bell },
+  { key: 'storage', label: '存储管理', icon: HardDrive },
 ]
 
 const TITLES: Record<PageKey, string> = {
@@ -48,6 +44,39 @@ interface SettingsSheetProps {
   onClose: () => void
   onSave: (path: string, nickname: string) => Promise<void>
   onOpenDir: () => void
+}
+
+function SettingRow({
+  label,
+  hint,
+  children,
+}: {
+  label: string
+  hint?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="flex min-h-[56px] items-center justify-between gap-4 px-4 py-2">
+      <div className="min-w-0">
+        <div className="text-sm font-medium text-foreground">{label}</div>
+        {hint && <div className="mt-0.5 text-xs leading-5 text-[var(--label-2)]">{hint}</div>}
+      </div>
+      <div className="flex shrink-0 items-center justify-end">{children}</div>
+    </div>
+  )
+}
+
+function SettingsCard({ children }: { children: ReactNode }) {
+  return (
+    <Card
+      shadow="none"
+      radius="lg"
+      className="border border-border bg-card text-foreground"
+      classNames={{ base: 'settings-card' }}
+    >
+      <CardBody className="gap-0 p-0">{children}</CardBody>
+    </Card>
+  )
 }
 
 export default function SettingsSheet({
@@ -68,7 +97,6 @@ export default function SettingsSheet({
   const [sound, setSound] = useState(isSoundEnabled)
   const [autoStart, setAutoStart] = useState(false)
   const [initialAutoStart, setInitialAutoStart] = useState(false)
-  const [navKeyword, setNavKeyword] = useState('')
 
   useEffect(() => {
     if (open) {
@@ -124,11 +152,6 @@ export default function SettingsSheet({
     }
   }
 
-  const filteredNav = NAV.filter((item) => {
-    const key = navKeyword.trim().toLowerCase()
-    return !key || item.label.toLowerCase().includes(key) || item.desc.toLowerCase().includes(key)
-  })
-
   const save = async () => {
     if (!name.trim()) {
       setError('昵称不能为空')
@@ -162,16 +185,6 @@ export default function SettingsSheet({
     }
   }
 
-  const row = (label: string, hint: string, control: ReactNode) => (
-    <div className="settings-row">
-      <div className="settings-row-copy">
-        <div className="settings-row-title">{label}</div>
-        <div className="settings-row-hint">{hint}</div>
-      </div>
-      <div className="settings-row-control">{control}</div>
-    </div>
-  )
-
   return (
     <AnimatePresence>
       {open && (
@@ -193,189 +206,170 @@ export default function SettingsSheet({
             transition={SWIFTUI_SMOOTH}
           >
             <aside className="settings-nav">
-              <div className="settings-nav-profile">
-                <Avatar name={nickname} size={44} status="online" />
-                <div className="settings-nav-profile-copy">
-                  <div className="settings-nav-profile-name">
-                    {nickname} <span>({deviceCode})</span>
-                  </div>
-                  <div className="settings-nav-profile-sub">局域网设备 · 在线</div>
-                </div>
-                <Moon size={16} className="settings-nav-moon" />
-              </div>
-
-              <div className="settings-nav-shortcuts">
+              <nav className="settings-nav-list" aria-label="设置分类">
                 {NAV.map(({ key, label, icon: Icon }) => (
-                  <Tooltip key={key}>
-                    <TooltipTrigger asChild>
-                      <button
-                        className={`settings-nav-shortcut${page === key ? ' active' : ''}`}
-                        aria-label={label}
-                        onClick={() => setPage(key)}
-                      >
-                        <Icon size={17} />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent>{label}</TooltipContent>
-                  </Tooltip>
-                ))}
-              </div>
-
-              <div className="settings-nav-search">
-                <Search size={14} />
-                <input
-                  value={navKeyword}
-                  placeholder="搜索设置"
-                  aria-label="搜索设置"
-                  onChange={(event) => setNavKeyword(event.target.value)}
-                />
-              </div>
-
-              <nav className="settings-nav-list">
-                {filteredNav.map(({ key, label, desc, count, icon: Icon }) => (
                   <button
                     key={key}
                     className={`settings-nav-item${page === key ? ' active' : ''}`}
+                    aria-current={page === key ? 'page' : undefined}
                     onClick={() => setPage(key)}
                   >
-                    <span className={`settings-nav-avatar nav-${key}`}>
-                      <Icon size={20} />
+                    <span className="settings-nav-icon">
+                      <Icon size={17} />
                     </span>
-                    <span className="settings-nav-copy">
-                      <span className="settings-nav-label">{label}</span>
-                      <span className="settings-nav-desc">{desc}</span>
-                    </span>
-                    <span className="settings-nav-count">{count}</span>
+                    <span className="settings-nav-label">{label}</span>
                   </button>
                 ))}
-                {filteredNav.length === 0 && (
-                  <div className="settings-nav-empty">没有匹配的设置项</div>
-                )}
               </nav>
             </aside>
 
             <div className="settings-main">
               <header className="settings-page-head">
                 <h1>{TITLES[page]}</h1>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label="关闭设置" onClick={onClose}>
-                      <X size={18} />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>关闭</TooltipContent>
+                <Tooltip content="关闭" placement="left" size="sm">
+                  <Button
+                    isIconOnly
+                    variant="light"
+                    radius="md"
+                    aria-label="关闭设置"
+                    onPress={onClose}
+                  >
+                    <X size={18} />
+                  </Button>
                 </Tooltip>
               </header>
 
               <div className="settings-page-body">
                 {page === 'general' && (
                   <>
-                    <h2 className="settings-section-title">隐私</h2>
-                    <Card className="settings-card">
-                      {row(
-                        '显示昵称',
-                        '局域网内的其他设备会看到这个名字',
+                    <h2 className="settings-section-title">设备信息</h2>
+                    <SettingsCard>
+                      <SettingRow label="显示昵称" hint="局域网内的其他设备会看到这个名字">
                         <Input
+                          aria-label="显示昵称"
+                          size="sm"
+                          radius="md"
+                          variant="bordered"
                           className="w-52"
                           value={name}
                           maxLength={16}
-                          aria-label="显示昵称"
-                          onChange={(event) => setName(event.target.value)}
-                        />,
-                      )}
-                      <Separator />
-                      {row(
-                        '本机设备码',
-                        '用于确认和区分局域网中的不同设备',
-                        <div className="settings-inline">
+                          onValueChange={setName}
+                          classNames={{
+                            inputWrapper: 'h-9 min-h-9 border-border bg-card',
+                            input: 'text-sm',
+                          }}
+                        />
+                      </SettingRow>
+                      <Divider className="settings-divider" />
+                      <SettingRow label="本机设备码" hint="用于确认和区分局域网中的不同设备">
+                        <div className="flex items-center gap-2">
                           <code className="device-code">{deviceCode}</code>
-                          <Button variant="outline" size="sm" onClick={() => void copyCode()}>
+                          <Button
+                            size="sm"
+                            variant="bordered"
+                            radius="md"
+                            className="settings-outline-btn"
+                            onPress={() => void copyCode()}
+                          >
                             {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
                             {copied ? '已复制' : '复制'}
                           </Button>
-                        </div>,
-                      )}
-                      <Separator />
-                      {row(
-                        '启动方式',
-                        '已设置昵称时自动进入主界面',
-                        <span className="settings-readonly">自动进入</span>,
-                      )}
+                        </div>
+                      </SettingRow>
+                      <Divider className="settings-divider" />
+                      <SettingRow label="启动方式" hint="已设置昵称时自动进入主界面">
+                        <span className="settings-readonly">自动进入</span>
+                      </SettingRow>
                       {!isAndroid && (
                         <>
-                          <Separator />
-                          {row(
-                            '开机启动',
-                            '登录系统后自动运行应用',
+                          <Divider className="settings-divider" />
+                          <SettingRow label="开机启动" hint="登录系统后自动运行应用">
                             <Switch
-                              checked={autoStart}
+                              size="sm"
+                              color="primary"
                               aria-label="开机启动"
-                              onCheckedChange={setAutoStart}
-                            />,
-                          )}
+                              isSelected={autoStart}
+                              onValueChange={setAutoStart}
+                            />
+                          </SettingRow>
                         </>
                       )}
-                    </Card>
+                    </SettingsCard>
                   </>
                 )}
 
                 {page === 'notification' && (
                   <>
                     <h2 className="settings-section-title">消息提醒</h2>
-                    <Card className="settings-card">
-                      {row(
-                        '消息声音',
-                        '收到其他设备消息时播放轻柔提示音',
+                    <SettingsCard>
+                      <SettingRow label="消息声音" hint="收到其他设备消息时播放轻柔提示音">
                         <Switch
-                          checked={sound}
-                          onCheckedChange={(value) => {
+                          size="sm"
+                          color="primary"
+                          isSelected={sound}
+                          onValueChange={(value) => {
                             setSound(value)
                             setSoundEnabled(value)
                           }}
-                        />,
-                      )}
-                      <Separator />
-                      {row(
-                        '任务栏提醒',
-                        '窗口未聚焦时闪烁任务栏图标',
-                        <span className="settings-readonly">已启用</span>,
-                      )}
-                    </Card>
+                        />
+                      </SettingRow>
+                      <Divider className="settings-divider" />
+                      <SettingRow label="任务栏提醒" hint="窗口未聚焦时闪烁任务栏图标">
+                        <span className="settings-readonly">已启用</span>
+                      </SettingRow>
+                    </SettingsCard>
                   </>
                 )}
 
                 {page === 'storage' && (
                   <>
                     <h2 className="settings-section-title">存储管理</h2>
-                    <Card className="settings-card">
-                      {row(
-                        '上传文件保存位置',
-                        '对方发送的文件会保存到这里，修改后立即生效',
-                        <div className="settings-inline">
+                    <SettingsCard>
+                      <SettingRow
+                        label="上传文件保存位置"
+                        hint="对方发送的文件会保存到这里，修改后立即生效"
+                      >
+                        <div className="flex items-center gap-2">
                           <Input
+                            aria-label="上传文件保存位置"
+                            size="sm"
+                            radius="md"
+                            variant="bordered"
                             className="w-72"
                             value={path}
-                            spellCheck={false}
-                            aria-label="上传文件保存位置"
-                            onChange={(event) => setPath(event.target.value)}
+                            onValueChange={setPath}
+                            classNames={{
+                              inputWrapper: 'h-9 min-h-9 border-border bg-card',
+                              input: 'text-sm',
+                            }}
                           />
                           {!isAndroid && (
-                            <Button variant="outline" size="sm" onClick={() => void chooseFolder()}>
+                            <Button
+                              size="sm"
+                              variant="bordered"
+                              radius="md"
+                              className="settings-outline-btn"
+                              onPress={() => void chooseFolder()}
+                            >
                               <IconFolder size={14} />
                               选择
                             </Button>
                           )}
-                        </div>,
-                      )}
-                      <Separator />
-                      {row(
-                        '打开接收目录',
-                        '在系统文件管理器中查看已接收的文件',
-                        <Button variant="outline" size="sm" onClick={onOpenDir}>
+                        </div>
+                      </SettingRow>
+                      <Divider className="settings-divider" />
+                      <SettingRow label="打开接收目录" hint="在系统文件管理器中查看已接收的文件">
+                        <Button
+                          size="sm"
+                          variant="bordered"
+                          radius="md"
+                          className="settings-outline-btn"
+                          onPress={onOpenDir}
+                        >
                           打开
-                        </Button>,
-                      )}
-                    </Card>
+                        </Button>
+                      </SettingRow>
+                    </SettingsCard>
                   </>
                 )}
 
@@ -383,15 +377,22 @@ export default function SettingsSheet({
               </div>
 
               <footer className="settings-page-footer">
-                <Button className="settings-footer-btn" variant="outline" onClick={onClose}>
+                <Button
+                  variant="bordered"
+                  radius="md"
+                  className="settings-footer-btn settings-outline-btn"
+                  onPress={onClose}
+                >
                   取消
                 </Button>
                 <Button
+                  color="primary"
+                  radius="md"
+                  isLoading={saving}
                   className="settings-footer-btn settings-apply-btn"
-                  disabled={saving}
-                  onClick={() => void save()}
+                  onPress={() => void save()}
                 >
-                  {saving ? '保存中…' : '应用'}
+                  应用
                 </Button>
               </footer>
             </div>

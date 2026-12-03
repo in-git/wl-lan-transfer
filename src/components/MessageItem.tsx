@@ -1,5 +1,17 @@
-import { Copy, Download, Trash2, Undo2 } from 'lucide-react'
+import { useState } from 'react'
+import {
+  Ban,
+  Copy,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  QrCode,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
 import Avatar from './Avatar'
+import QrCodeModal from './QrCodeModal'
+import { Button } from './ui/button'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -53,8 +65,13 @@ export default function MessageItem({
   const isOut = message.direction === 'out'
   const displayName = isOut ? selfName : message.peerName
   const time = formatTime(message.ts)
+  const [qrOpen, setQrOpen] = useState(false)
+  const isFile = message.kind !== 'text'
+  const isReceiving = isFile && !isOut && (message.status === 'receiving' || message.status === 'sending')
 
-  const copyValue = message.text ?? message.filePath ?? message.fileName ?? ''
+  const copyValue = isFile
+    ? `${message.fileName ?? ''}\n${message.filePath ?? ''}`.trim()
+    : message.text ?? ''
 
   const copy = async () => {
     if (!copyValue) return
@@ -76,30 +93,65 @@ export default function MessageItem({
     <ContextMenuContent>
       <ContextMenuItem disabled={!copyValue} onSelect={() => void copy()}>
         <Copy size={14} />
-        复制
+        {isFile ? '复制文件信息' : '复制文本'}
       </ContextMenuItem>
-      {message.kind !== 'text' && (
-        <ContextMenuItem
-          disabled={!message.filePath}
-          onSelect={() => {
-            if (message.filePath) onDownload(message.filePath)
-          }}
-        >
-          <Download size={14} />
-          下载
-        </ContextMenuItem>
+
+      {isFile && (
+        <>
+          <ContextMenuItem
+            disabled={!message.filePath}
+            onSelect={() => {
+              if (message.filePath) onOpen(message.filePath)
+            }}
+          >
+            <ExternalLink size={14} />
+            打开文件
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={!message.filePath}
+            onSelect={() => {
+              if (message.filePath) onReveal(message.filePath)
+            }}
+          >
+            <FolderOpen size={14} />
+            所在文件夹
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={!message.filePath}
+            onSelect={() => {
+              if (message.filePath) onDownload(message.filePath)
+            }}
+          >
+            <Download size={14} />
+            下载
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={!message.filePath}
+            onSelect={() => setQrOpen(true)}
+          >
+            <QrCode size={14} />
+            二维码
+          </ContextMenuItem>
+          {isReceiving && (
+            <ContextMenuItem
+              destructive
+              onSelect={() => onCancelReceive(message.id, message.peerId)}
+            >
+              <Ban size={14} />
+              取消接收
+            </ContextMenuItem>
+          )}
+        </>
       )}
-      {(isOut || message.kind !== 'text') && <ContextMenuSeparator />}
+
+      <ContextMenuSeparator />
       {isOut && (
         <ContextMenuItem onSelect={() => onDelete(message.id, message.peerId, true)}>
           <Undo2 size={14} />
           撤回
         </ContextMenuItem>
       )}
-      <ContextMenuItem
-        destructive
-        onSelect={() => onDelete(message.id, message.peerId, false)}
-      >
+      <ContextMenuItem destructive onSelect={() => onDelete(message.id, message.peerId, false)}>
         <Trash2 size={14} />
         删除
       </ContextMenuItem>
@@ -109,6 +161,7 @@ export default function MessageItem({
   if (message.kind === 'text') {
     const parts = parseLinkText(message.text ?? '')
     return (
+      <>
       <ContextMenu>
         <ContextMenuTrigger asChild>
       <div className={`msg-row ${isOut ? 'out' : 'in'}`}>
@@ -144,6 +197,13 @@ export default function MessageItem({
         </ContextMenuTrigger>
         {menu}
       </ContextMenu>
+      <QrCodeModal
+        open={qrOpen}
+        path={message.filePath ?? null}
+        title={message.fileName ?? '文件'}
+        onClose={() => setQrOpen(false)}
+      />
+      </>
     )
   }
 
@@ -169,6 +229,7 @@ export default function MessageItem({
   const kind = fileKind(message.fileName)
 
   return (
+    <>
     <ContextMenu>
       <ContextMenuTrigger asChild>
     <div className={`msg-row ${isOut ? 'out' : 'in'}`}>
@@ -196,18 +257,34 @@ export default function MessageItem({
               )}
               {inProgress && !isOut && (
                 <div className="file-actions">
-                  <button
-                    className="cancel-receive"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="file-text-btn destructive"
                     onClick={() => onCancelReceive(message.id, message.peerId)}
                   >
                     取消接收
-                  </button>
+                  </Button>
                 </div>
               )}
               {!inProgress && message.filePath && (
                 <div className="file-actions">
-                  <button onClick={() => onOpen(message.filePath as string)}>打开</button>
-                  <button onClick={() => onReveal(message.filePath as string)}>打开文件夹</button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="file-text-btn"
+                    onClick={() => onOpen(message.filePath as string)}
+                  >
+                    打开
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="file-text-btn"
+                    onClick={() => onReveal(message.filePath as string)}
+                  >
+                    打开文件夹
+                  </Button>
                 </div>
               )}
             </div>
@@ -219,5 +296,12 @@ export default function MessageItem({
       </ContextMenuTrigger>
       {menu}
     </ContextMenu>
+    <QrCodeModal
+      open={qrOpen}
+      path={message.filePath ?? null}
+      title={message.fileName ?? '文件'}
+      onClose={() => setQrOpen(false)}
+    />
+    </>
   )
 }

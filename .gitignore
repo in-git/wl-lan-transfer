@@ -4,6 +4,4 @@ dist-ssr
 *.local
 src-tauri/target
 src-tauri/gen
-release
-/android/app/build/
 .DS_Store

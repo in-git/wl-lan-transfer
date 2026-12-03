@@ -1,95 +1,109 @@
 import * as React from 'react'
-import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
+import {
+  Button as HeroButton,
+  Modal as HeroModal,
+  ModalContent as HeroModalContent,
+  ModalFooter as HeroModalFooter,
+} from '@heroui/react'
 import { cn } from '../../lib/utils'
-import { buttonVariants } from './button'
 
-const AlertDialog = AlertDialogPrimitive.Root
-const AlertDialogTrigger = AlertDialogPrimitive.Trigger
-const AlertDialogPortal = AlertDialogPrimitive.Portal
+const AlertDialogContext = React.createContext<{ close: () => void }>({ close: () => {} })
 
-const AlertDialogOverlay = React.forwardRef<
-  React.ElementRef<typeof AlertDialogPrimitive.Overlay>,
-  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
-  <AlertDialogPrimitive.Overlay
-    ref={ref}
-    className={cn('fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm', className)}
-    {...props}
-  />
-))
-AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName
+function AlertDialog({
+  open,
+  onOpenChange,
+  children,
+}: {
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  children?: React.ReactNode
+}) {
+  const close = () => onOpenChange?.(false)
+  return (
+    <AlertDialogContext.Provider value={{ close }}>
+      <HeroModal
+        isOpen={Boolean(open)}
+        onOpenChange={onOpenChange}
+        placement="center"
+        size="sm"
+        classNames={{ base: 'border border-divider bg-card shadow-xl' }}
+      >
+        {children}
+      </HeroModal>
+    </AlertDialogContext.Provider>
+  )
+}
 
-const AlertDialogContent = React.forwardRef<
-  React.ElementRef<typeof AlertDialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
->(({ className, ...props }, ref) => (
-  <AlertDialogPortal>
-    <AlertDialogOverlay />
-    <AlertDialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        'fixed left-1/2 top-1/2 z-[101] w-[min(420px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card p-6 text-foreground shadow-xl',
-        className,
-      )}
-      {...props}
-    />
-  </AlertDialogPortal>
-))
-AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName
+const AlertDialogTrigger = ({ children }: { children?: React.ReactNode }) => <>{children}</>
+
+const AlertDialogContent = ({
+  className,
+  children,
+}: React.HTMLAttributes<HTMLDivElement>) => (
+  <HeroModalContent className={cn('p-6', className)}>{children}</HeroModalContent>
+)
 
 const AlertDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn('flex flex-col gap-2 text-left', className)} {...props} />
 )
-AlertDialogHeader.displayName = 'AlertDialogHeader'
 
 const AlertDialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('mt-6 flex justify-end gap-2', className)} {...props} />
+  <HeroModalFooter className={cn('mt-6 flex justify-end gap-2 p-0', className)} {...props} />
 )
-AlertDialogFooter.displayName = 'AlertDialogFooter'
 
-const AlertDialogTitle = React.forwardRef<
-  React.ElementRef<typeof AlertDialogPrimitive.Title>,
-  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Title>
->(({ className, ...props }, ref) => (
-  <AlertDialogPrimitive.Title ref={ref} className={cn('text-base font-semibold', className)} {...props} />
-))
-AlertDialogTitle.displayName = AlertDialogPrimitive.Title.displayName
+const AlertDialogTitle = ({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) => (
+  <h2 className={cn('text-base font-semibold', className)} {...props} />
+)
 
-const AlertDialogDescription = React.forwardRef<
-  React.ElementRef<typeof AlertDialogPrimitive.Description>,
-  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Description>
->(({ className, ...props }, ref) => (
-  <AlertDialogPrimitive.Description
-    ref={ref}
-    className={cn('text-sm text-muted-foreground', className)}
-    {...props}
-  />
-))
-AlertDialogDescription.displayName = AlertDialogPrimitive.Description.displayName
+const AlertDialogDescription = ({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) => (
+  <p className={cn('text-sm text-muted-foreground', className)} {...props} />
+)
 
 const AlertDialogCancel = React.forwardRef<
-  React.ElementRef<typeof AlertDialogPrimitive.Cancel>,
-  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Cancel>
->(({ className, ...props }, ref) => (
-  <AlertDialogPrimitive.Cancel
-    ref={ref}
-    className={cn(buttonVariants({ variant: 'outline' }), className)}
-    {...props}
-  />
-))
-AlertDialogCancel.displayName = AlertDialogPrimitive.Cancel.displayName
+  HTMLButtonElement,
+  React.ButtonHTMLAttributes<HTMLButtonElement>
+>(({ className, onClick, ...props }, ref) => {
+  const { close } = React.useContext(AlertDialogContext)
+  return (
+    <HeroButton
+      ref={ref}
+      color="primary"
+      variant="solid"
+      className={cn('settings-footer-btn', className)}
+      onPress={() => {
+        close()
+      }}
+      onClick={(event) => {
+        onClick?.(event as unknown as React.MouseEvent<HTMLButtonElement>)
+      }}
+      {...(props as Record<string, unknown>)}
+    />
+  )
+})
+AlertDialogCancel.displayName = 'AlertDialogCancel'
 
 const AlertDialogAction = React.forwardRef<
-  React.ElementRef<typeof AlertDialogPrimitive.Action>,
-  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Action>
->(({ className, ...props }, ref) => (
-  <AlertDialogPrimitive.Action
-    ref={ref}
-    className={cn(buttonVariants({ variant: 'default' }), className)}
-    {...props}
-  />
-))
-AlertDialogAction.displayName = AlertDialogPrimitive.Action.displayName
+  HTMLButtonElement,
+  React.ButtonHTMLAttributes<HTMLButtonElement>
+>(({ className, onClick, ...props }, ref) => {
+  const { close } = React.useContext(AlertDialogContext)
+  return (
+    <HeroButton
+      ref={ref}
+      color="danger"
+      variant="light"
+      className={cn('settings-footer-btn', className)}
+      onPress={() => {
+        close()
+      }}
+      onClick={(event) => {
+        onClick?.(event as unknown as React.MouseEvent<HTMLButtonElement>)
+      }}
+      {...(props as Record<string, unknown>)}
+    />
+  )
+})
+AlertDialogAction.displayName = 'AlertDialogAction'
 
 export {
   AlertDialog,

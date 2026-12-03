@@ -19,7 +19,12 @@ export function useWindowSize() {
     let timer: number | null = null
 
     const boot = async () => {
-      const win = getCurrentWindow()
+      let win
+      try {
+        win = getCurrentWindow()
+      } catch {
+        return
+      }
       try {
         const raw = localStorage.getItem(SIZE_KEY)
         if (raw) {

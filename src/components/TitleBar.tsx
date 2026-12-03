@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react'
-import { getCurrentWindow } from '@tauri-apps/api/window'
+import { getCurrentWindow, type Window } from '@tauri-apps/api/window'
 import { api } from '../lib/api'
+
+function safeWindow(): Window | null {
+  try {
+    return getCurrentWindow()
+  } catch {
+    return null
+  }
+}
 import { Minus, Pin, PinOff, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
@@ -9,8 +17,9 @@ export default function TitleBar() {
 
   useEffect(() => {
     let alive = true
-    getCurrentWindow()
-      .isAlwaysOnTop()
+    const win = safeWindow()
+    win
+      ?.isAlwaysOnTop()
       .then((value) => {
         if (alive) setPinned(value)
       })
@@ -21,9 +30,11 @@ export default function TitleBar() {
   }, [])
 
   const togglePin = async () => {
+    const win = safeWindow()
+    if (!win) return
     const next = !pinned
     try {
-      await getCurrentWindow().setAlwaysOnTop(next)
+      await win.setAlwaysOnTop(next)
       setPinned(next)
     } catch {
       // 权限不可用时保持原状态
@@ -31,7 +42,11 @@ export default function TitleBar() {
   }
 
   const close = () => {
-    void api.exitApp()
+    try {
+      void Promise.resolve(api.exitApp()).catch(() => {})
+    } catch {
+      // 非 Tauri 环境下忽略
+    }
   }
 
   return (
@@ -48,7 +63,7 @@ export default function TitleBar() {
               aria-label="最小化窗口"
               onMouseDown={(event) => event.stopPropagation()}
               onClick={() => {
-                getCurrentWindow().minimize().catch(() => {})
+                safeWindow()?.minimize().catch(() => {})
               }}
             >
               <Minus size={15} />

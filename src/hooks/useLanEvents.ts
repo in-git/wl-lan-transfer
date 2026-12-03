@@ -31,49 +31,53 @@ export function useLanEvents({
     const disposers: Array<() => void> = []
 
     const setup = async () => {
-      const offPeers = await listen<Peer[]>('peers-updated', (event) => onPeers(event.payload))
-      const offMessage = await listen<ChatMessage>('chat-message', (event) => {
-        if (event.payload.direction === 'in') playIncomingSound()
-        onMessage(event.payload)
-      })
-      const offRemoved = await listen<string>('message-removed', (event) =>
-        onRemoved(event.payload),
-      )
-      const offCleared = await listen<string>('messages-cleared', (event) =>
-        onCleared(event.payload),
-      )
-      const offTransfer = await listen<TransferEvent>('transfer', (event) =>
-        onTransfer(event.payload),
-      )
-      const offNotice = await listen<string>('notice', (event) => onNotice(event.payload))
-
-      if (disposed) {
-        offPeers()
-        offMessage()
-        offRemoved()
-        offCleared()
-        offTransfer()
-        offNotice()
-        return
-      }
-      disposers.push(offPeers, offMessage, offRemoved, offCleared, offTransfer, offNotice)
-
       try {
-        const offDrop = await getCurrentWebview().onDragDropEvent((event) => {
-          const payload = event.payload
-          if (payload.type === 'enter' || payload.type === 'over') {
-            setDragging(true)
-          } else if (payload.type === 'leave') {
-            setDragging(false)
-          } else if (payload.type === 'drop') {
-            setDragging(false)
-            if (payload.paths.length > 0) onDrop(payload.paths)
-          }
+        const offPeers = await listen<Peer[]>('peers-updated', (event) => onPeers(event.payload))
+        const offMessage = await listen<ChatMessage>('chat-message', (event) => {
+          if (event.payload.direction === 'in') playIncomingSound()
+          onMessage(event.payload)
         })
-        if (disposed) offDrop()
-        else disposers.push(offDrop)
+        const offRemoved = await listen<string>('message-removed', (event) =>
+          onRemoved(event.payload),
+        )
+        const offCleared = await listen<string>('messages-cleared', (event) =>
+          onCleared(event.payload),
+        )
+        const offTransfer = await listen<TransferEvent>('transfer', (event) =>
+          onTransfer(event.payload),
+        )
+        const offNotice = await listen<string>('notice', (event) => onNotice(event.payload))
+
+        if (disposed) {
+          offPeers()
+          offMessage()
+          offRemoved()
+          offCleared()
+          offTransfer()
+          offNotice()
+          return
+        }
+        disposers.push(offPeers, offMessage, offRemoved, offCleared, offTransfer, offNotice)
+
+        try {
+          const offDrop = await getCurrentWebview().onDragDropEvent((event) => {
+            const payload = event.payload
+            if (payload.type === 'enter' || payload.type === 'over') {
+              setDragging(true)
+            } else if (payload.type === 'leave') {
+              setDragging(false)
+            } else if (payload.type === 'drop') {
+              setDragging(false)
+              if (payload.paths.length > 0) onDrop(payload.paths)
+            }
+          })
+          if (disposed) offDrop()
+          else disposers.push(offDrop)
+        } catch {
+          // 拖拽不可用时忽略，仍可通过「发送文件」按钮选择文件
+        }
       } catch {
-        // 拖拽不可用时忽略，仍可通过「发送文件」按钮选择文件
+        // 非 Tauri 环境下事件不可用，保持界面可展示
       }
     }
 

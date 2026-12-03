@@ -4,7 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.Image
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,12 +36,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -51,14 +54,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,7 +90,6 @@ fun HomeScreen(
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
     val filteredPeers by viewModel.filteredPeers.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val currentFilter by viewModel.peerFilter.collectAsStateWithLifecycle()
     val isServiceRunning by viewModel.isServiceRunning.collectAsStateWithLifecycle()
     val localIps by viewModel.localIps.collectAsStateWithLifecycle()
@@ -203,16 +207,9 @@ fun HomeScreen(
                             }
                         }
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                            .align(Alignment.BottomCenter),
-                    )
                 }
 
-                // 搜索栏 + 分段筛选
+                // 分段筛选
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -220,47 +217,6 @@ fun HomeScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { viewModel.updateSearchQuery(it) },
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.home_search_placeholder),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Filled.Search,
-                                contentDescription = "搜索",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                                    Icon(
-                                        Icons.Filled.Clear,
-                                        contentDescription = "清空搜索",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = HigShapes.control,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("home_search_input"),
-                    )
-
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = HigShapes.control,
@@ -296,7 +252,6 @@ fun HomeScreen(
                 // Peer List or Empty State
                 if (filteredPeers.isEmpty()) {
                     EmptyDiscoveryState(
-                        hasSearchQuery = searchQuery.isNotBlank() || allPeers.isNotEmpty(),
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -521,7 +476,6 @@ private fun QqPeerCard(
 
 @Composable
 private fun EmptyDiscoveryState(
-    hasSearchQuery: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -529,19 +483,77 @@ private fun EmptyDiscoveryState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_empty_radar),
-            contentDescription = "局域网扫描雷达",
-            modifier = Modifier
-                .size(160.dp)
-                .clip(HigShapes.card),
-            contentScale = ContentScale.Crop,
-        )
+        ScanningRadarIcon()
         Spacer(Modifier.height(16.dp))
         Text(
-            text = if (hasSearchQuery) "没有找到匹配的设备" else "正在扫描设备…",
+            text = "暂无设备",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ScanningRadarIcon(
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 160.dp,
+) {
+    val transition = rememberInfiniteTransition(label = "radar")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = LinearEasing),
+        ),
+        label = "radar_rotation",
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+        ),
+        label = "radar_pulse",
+    )
+    val primary = MaterialTheme.colorScheme.primary
+    val ringColor = primary.copy(alpha = 0.18f)
+
+    Canvas(modifier = modifier.size(iconSize)) {
+        val radius = size.minDimension / 2f
+        val radarCenter = center
+
+        // 同心扫描圈
+        for (i in 1..3) {
+            drawCircle(
+                color = ringColor,
+                radius = radius * i / 3f,
+                center = radarCenter,
+                style = Stroke(width = 2f),
+            )
+        }
+
+        // 旋转扫描扇形
+        rotate(degrees = rotation, pivot = radarCenter) {
+            drawArc(
+                brush = Brush.sweepGradient(
+                    colors = listOf(Color.Transparent, primary.copy(alpha = 0.45f)),
+                    center = radarCenter,
+                ),
+                startAngle = 0f,
+                sweepAngle = 90f,
+                useCenter = true,
+            )
+        }
+
+        // 中心点
+        drawCircle(color = primary, radius = 6f, center = radarCenter)
+
+        // 扩散脉冲
+        drawCircle(
+            color = primary.copy(alpha = (1f - pulse) * 0.35f),
+            radius = radius * pulse,
+            center = radarCenter,
+            style = Stroke(width = 3f),
         )
     }
 }
