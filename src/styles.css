@@ -30,6 +30,11 @@
   --fill: rgba(118, 118, 128, 0.08);
   --fill-strong: rgba(118, 118, 128, 0.14);
   --separator: rgba(60, 60, 67, 0.12);
+  --settings-bg: #f7f7f8;
+  --settings-sidebar: #f5f5f5;
+  --settings-selected: #e5e5e5;
+  --settings-card: #ffffff;
+  --settings-divider: #ededf0;
   --accent: #007aff;
   --accent-soft: rgba(0, 122, 255, 0.1);
   --green: #34c759;
@@ -77,6 +82,11 @@
     --fill: rgba(118, 118, 128, 0.16);
     --fill-strong: rgba(118, 118, 128, 0.26);
     --separator: rgba(84, 84, 88, 0.48);
+    --settings-bg: #1f1f22;
+    --settings-sidebar: #2c2c2e;
+    --settings-selected: #3a3a3c;
+    --settings-card: #1c1c1e;
+    --settings-divider: #3a3a3c;
     --accent: #0a84ff;
     --accent-soft: rgba(10, 132, 255, 0.16);
     --green: #30d158;
@@ -2391,16 +2401,16 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 .settings-nav {
-  width: 220px;
+  width: 200px;
   flex: none;
   align-self: stretch;
   height: 100%;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 12px 8px;
+  padding: 16px 8px;
   overflow-y: auto;
-  background: var(--fill);
+  background: var(--settings-sidebar);
   border-right: 1px solid var(--separator);
 }
 
@@ -2428,7 +2438,7 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 .settings-nav-item.active {
-  background: var(--fill-strong);
+  background: var(--settings-selected);
 }
 
 .settings-nav-icon {
@@ -2449,10 +2459,14 @@ body.sidebar-resizing .sidebar-resizer::after {
   flex: 1;
   min-width: 0;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.settings-nav-item.active .settings-nav-label {
+  font-weight: 600;
 }
 
 .settings-main {
@@ -2467,18 +2481,19 @@ body.sidebar-resizing .sidebar-resizer::after {
 
 .settings-page-head {
   flex: none;
-  height: 56px;
+  height: 60px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
-  background: transparent;
+  padding: 0 24px 0 36px;
+  border-bottom: 1px solid var(--settings-divider);
+  background: var(--settings-bg);
 }
 
 .settings-page-head h1 {
   margin: 0;
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.2px;
 }
 
@@ -2486,30 +2501,36 @@ body.sidebar-resizing .sidebar-resizer::after {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px 20px 20px;
-  background: var(--system-bg);
+  padding: 24px 20px;
+  background: var(--settings-bg);
 }
 
 .settings-section-title {
-  margin: 0 0 8px;
-  font-size: 14px;
-  font-weight: 600;
+  margin: 0 0 12px 16px;
+  font-size: 15px;
+  font-weight: 700;
   color: var(--label);
 }
 
 .settings-card {
-  border: 1px solid var(--separator);
-  border-radius: 12px;
+  margin-bottom: 24px;
+  border: 1px solid var(--settings-divider);
+  border-radius: 10px;
   overflow: hidden;
-  background: var(--panel);
+  background: var(--settings-card);
   box-shadow: none;
+}
+
+.settings-card .settings-divider {
+  margin: 0 16px;
+  background: var(--settings-divider);
 }
 
 .settings-outline-btn {
   min-height: 32px;
-  border-radius: 8px;
-  border-color: var(--separator);
-  background: var(--panel);
+  border-radius: 6px;
+  border-color: var(--settings-divider);
+  background: var(--settings-card);
   color: var(--label);
   font-weight: 400;
 }
@@ -2519,7 +2540,8 @@ body.sidebar-resizing .sidebar-resizer::after {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px;
+  min-height: 56px;
+  padding: 12px 16px;
 }
 
 .settings-row-copy {
@@ -2528,11 +2550,11 @@ body.sidebar-resizing .sidebar-resizer::after {
 
 .settings-row-title {
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .settings-row-hint {
-  margin-top: 4px;
+  margin-top: 2px;
   font-size: 12px;
   line-height: 1.5;
   color: var(--label-2);
@@ -2567,8 +2589,8 @@ body.sidebar-resizing .sidebar-resizer::after {
   justify-content: flex-end;
   gap: 8px;
   padding: 12px 20px;
-  border-top: 1px solid var(--separator);
-  background: var(--system-bg);
+  border-top: 1px solid var(--settings-divider);
+  background: var(--settings-bg);
 }
 
 .settings-footer-btn {

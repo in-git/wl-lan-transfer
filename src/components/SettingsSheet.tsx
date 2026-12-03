@@ -56,12 +56,12 @@ function SettingRow({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-[56px] items-center justify-between gap-4 px-4 py-2">
-      <div className="min-w-0">
-        <div className="text-sm font-medium text-foreground">{label}</div>
-        {hint && <div className="mt-0.5 text-xs leading-5 text-[var(--label-2)]">{hint}</div>}
+    <div className="settings-row">
+      <div className="settings-row-copy">
+        <div className="settings-row-title">{label}</div>
+        {hint && <div className="settings-row-hint">{hint}</div>}
       </div>
-      <div className="flex shrink-0 items-center justify-end">{children}</div>
+      <div className="settings-row-control">{children}</div>
     </div>
   )
 }
@@ -255,7 +255,7 @@ export default function SettingsSheet({
                           maxLength={16}
                           onValueChange={setName}
                           classNames={{
-                            inputWrapper: 'h-9 min-h-9 border-border bg-card',
+                            inputWrapper: 'h-8 min-h-8 border-border bg-card',
                             input: 'text-sm',
                           }}
                         />
@@ -339,7 +339,7 @@ export default function SettingsSheet({
                             value={path}
                             onValueChange={setPath}
                             classNames={{
-                              inputWrapper: 'h-9 min-h-9 border-border bg-card',
+                              inputWrapper: 'h-8 min-h-8 border-border bg-card',
                               input: 'text-sm',
                             }}
                           />
