@@ -37,6 +37,15 @@ impl History {
         self.save(&messages);
     }
 
+    pub fn remove(&self, id: &str) {
+        let mut messages = self.messages.lock().unwrap();
+        let before = messages.len();
+        messages.retain(|message| message.id != id);
+        if messages.len() != before {
+            self.save(&messages);
+        }
+    }
+
     fn save(&self, messages: &[ChatMessage]) {
         let Ok(raw) = serde_json::to_string(messages) else {
             return;

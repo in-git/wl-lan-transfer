@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import type { ChatMessage, Peer, TransferEvent } from '../types'
+import { playIncomingSound } from '../lib/sound'
 
 interface LanEventsOptions {
   onPeers: (peers: Peer[]) => void
   onMessage: (message: ChatMessage) => void
+  onRemoved: (id: string) => void
   onTransfer: (event: TransferEvent) => void
   onNotice: (text: string) => void
   onDrop: (paths: string[]) => void
@@ -15,6 +17,7 @@ interface LanEventsOptions {
 export function useLanEvents({
   onPeers,
   onMessage,
+  onRemoved,
   onTransfer,
   onNotice,
   onDrop,
@@ -27,8 +30,12 @@ export function useLanEvents({
 
     const setup = async () => {
       const offPeers = await listen<Peer[]>('peers-updated', (event) => onPeers(event.payload))
-      const offMessage = await listen<ChatMessage>('chat-message', (event) =>
-        onMessage(event.payload),
+      const offMessage = await listen<ChatMessage>('chat-message', (event) => {
+        if (event.payload.direction === 'in') playIncomingSound()
+        onMessage(event.payload)
+      })
+      const offRemoved = await listen<string>('message-removed', (event) =>
+        onRemoved(event.payload),
       )
       const offTransfer = await listen<TransferEvent>('transfer', (event) =>
         onTransfer(event.payload),
@@ -38,11 +45,12 @@ export function useLanEvents({
       if (disposed) {
         offPeers()
         offMessage()
+        offRemoved()
         offTransfer()
         offNotice()
         return
       }
-      disposers.push(offPeers, offMessage, offTransfer, offNotice)
+      disposers.push(offPeers, offMessage, offRemoved, offTransfer, offNotice)
 
       try {
         const offDrop = await getCurrentWebview().onDragDropEvent((event) => {
@@ -69,7 +77,7 @@ export function useLanEvents({
       disposed = true
       disposers.forEach((dispose) => dispose())
     }
-  }, [onDrop, onMessage, onNotice, onPeers, onTransfer])
+  }, [onDrop, onMessage, onNotice, onPeers, onRemoved, onTransfer])
 
   return dragging
 }

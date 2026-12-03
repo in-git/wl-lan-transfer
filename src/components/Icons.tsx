@@ -43,6 +43,14 @@ export function IconPaperclip({ size = 18, className }: IconProps) {
   )
 }
 
+export function IconBack({ size = 20, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="m15 18-6-6 6-6" />
+    </svg>
+  )
+}
+
 export function IconFolder({ size = 18, className }: IconProps) {
   return (
     <svg {...base(size, className)}>
@@ -152,6 +160,71 @@ export function IconRadar({ size = 64, className }: IconProps) {
       <path d="M12 12 18.5 5.5" />
       <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
       <circle cx="17" cy="8" r="1.2" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+export function IconSettings({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.2 2.2-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-3.1v-.2A1.7 1.7 0 0 0 10.5 19a1.7 1.7 0 0 0-1.9.3l-.1.1-2.2-2.2.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H5v-3.1h.2A1.7 1.7 0 0 0 6.8 10a1.7 1.7 0 0 0-.3-1.9l-.1-.1 2.2-2.2.1.1a1.7 1.7 0 0 0 1.9.3H11a1.7 1.7 0 0 0 1-1.6V4.5h3.1v.2A1.7 1.7 0 0 0 16.1 6.3a1.7 1.7 0 0 0 1.9-.3l.1-.1 2.2 2.2-.1.1a1.7 1.7 0 0 0-.3 1.9V11a1.7 1.7 0 0 0 1.6 1h.2v3.1h-.2a1.7 1.7 0 0 0-1.6 1Z" />
+    </svg>
+  )
+}
+
+export function IconLink({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7" />
+      <path d="M14 10.5a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 19.2l1.7-1.7" />
+    </svg>
+  )
+}
+
+export function IconExternal({ size = 14, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M13 5h6v6" />
+      <path d="M19 5 10 14" />
+      <path d="M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4" />
+    </svg>
+  )
+}
+
+export function IconUser({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+    </svg>
+  )
+}
+
+export function IconDevice({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <rect x="7" y="3" width="10" height="18" rx="2.5" />
+      <path d="M11 18h2" />
+    </svg>
+  )
+}
+
+export function IconTrash({ size = 14, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M4 7h16" />
+      <path d="M9 7V4h6v3" />
+      <path d="M6 7l1 13h10l1-13" />
+    </svg>
+  )
+}
+
+export function IconUndo({ size = 14, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M4 9h10a5 5 0 0 1 0 10H9" />
+      <path d="m8 5-4 4 4 4" />
     </svg>
   )
 }

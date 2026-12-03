@@ -46,6 +46,15 @@ export interface SelfInfo {
 export interface ConfigOut {
   selfId: string
   nickname: string
+  downloadDir: string
+}
+
+export interface LinkPreview {
+  url: string
+  title: string
+  description: string
+  image: string | null
+  siteName: string
 }
 
 export interface ConversationTarget {

@@ -20,21 +20,18 @@ export function useLanLink() {
   const [activePeerId, setActivePeerId] = useState<string | null>(null)
   const [unread, setUnread] = useState<Record<string, number>>({})
   const [prefill, setPrefill] = useState('')
+  const [prefillDownloadDir, setPrefillDownloadDir] = useState('')
+  const [configReady, setConfigReady] = useState(false)
   const [starting, setStarting] = useState(false)
 
   const activeRef = useRef<string | null>(null)
+  const autoStarted = useRef(false)
+  const startingRef = useRef(false)
   const { toast, showToast } = useToast()
 
   useEffect(() => {
     activeRef.current = activePeerId
   }, [activePeerId])
-
-  useEffect(() => {
-    api
-      .getConfig()
-      .then((config) => setPrefill(config.nickname || ''))
-      .catch(() => {})
-  }, [])
 
   const upsertMessage = useCallback((message: ChatMessage) => {
     setByPeer((prev) => ({
@@ -86,6 +83,19 @@ export function useLanLink() {
     })
   }, [])
 
+  const handleRemoved = useCallback((id: string) => {
+    setByPeer((prev) => {
+      const next: typeof prev = {}
+      let changed = false
+      for (const [peerId, list] of Object.entries(prev)) {
+        const filtered = list.filter((message) => message.id !== id)
+        if (filtered.length !== list.length) changed = true
+        next[peerId] = filtered
+      }
+      return changed ? next : prev
+    })
+  }, [])
+
   const handleDrop = useCallback(
     (paths: string[]) => {
       const peerId = activeRef.current
@@ -101,16 +111,19 @@ export function useLanLink() {
   const dragging = useLanEvents({
     onPeers: setPeers,
     onMessage: handleIncoming,
+    onRemoved: handleRemoved,
     onTransfer: handleTransfer,
     onNotice: showToast,
     onDrop: handleDrop,
   })
 
   const start = useCallback(
-    async (nickname: string) => {
+    async (nickname: string, downloadDir?: string) => {
+      if (startingRef.current) return
+      startingRef.current = true
       setStarting(true)
       try {
-        const info = await api.startApp(nickname)
+        const info = await api.startApp(nickname, downloadDir)
         const [peerList, history] = await Promise.all([api.getPeers(), api.getHistory()])
         setSelf(info)
         setPeers(peerList)
@@ -118,15 +131,44 @@ export function useLanLink() {
       } catch (err) {
         showToast(String(err))
       } finally {
+        startingRef.current = false
         setStarting(false)
       }
     },
     [showToast],
   )
 
+  useEffect(() => {
+    let alive = true
+    api
+      .getConfig()
+      .then((config) => {
+        if (!alive) return
+        const nickname = config.nickname.trim()
+        setPrefill(nickname)
+        setPrefillDownloadDir(config.downloadDir || '')
+        setConfigReady(true)
+        if (nickname && !autoStarted.current) {
+          autoStarted.current = true
+          void start(nickname)
+        }
+      })
+      .catch(() => {
+        if (alive) setConfigReady(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [start])
+
   const openChat = useCallback((peerId: string) => {
     setActivePeerId(peerId)
     setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
+  }, [])
+
+  const closeChat = useCallback(() => {
+    activeRef.current = null
+    setActivePeerId(null)
   }, [])
 
   const refreshPeers = useCallback(async () => {
@@ -144,6 +186,7 @@ export function useLanLink() {
       try {
         const message = await api.sendText(peerId, text)
         upsertMessage(message)
+        if (message.kind === 'file') showToast('超长文本已转为文件发送')
       } catch (err) {
         showToast(String(err))
       }
@@ -186,6 +229,40 @@ export function useLanLink() {
     api.openPath(self.downloadDir).catch(() => showToast('接收目录不存在'))
   }, [self, showToast])
 
+  const setDownloadDir = useCallback(
+    async (path: string) => {
+      const info = await api.setDownloadDir(path)
+      setSelf(info)
+      showToast('上传文件保存位置已更新')
+    },
+    [showToast],
+  )
+
+  const setNickname = useCallback(
+    async (nickname: string) => {
+      const info = await api.setNickname(nickname)
+      setSelf(info)
+      showToast('昵称已更新')
+    },
+    [showToast],
+  )
+
+  const deleteMessage = useCallback(
+    async (id: string, peerId: string, recall: boolean) => {
+      try {
+        await api.deleteMessage(id, peerId, recall)
+        handleRemoved(id)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [handleRemoved, showToast],
+  )
+
+  const openUrl = useCallback((url: string) => {
+    api.openUrl(url).catch(() => window.open(url, '_blank', 'noopener,noreferrer'))
+  }, [])
+
   const offline = useMemo(() => buildOfflineConversations(peers, byPeer), [peers, byPeer])
 
   const activePeer = useMemo(
@@ -207,11 +284,18 @@ export function useLanLink() {
     activePeer,
     start,
     openChat,
+    closeChat,
     refreshPeers,
     sendText,
     pickFiles,
     openFile,
     revealFile,
     openDownloadDir,
+    setDownloadDir,
+    setNickname,
+    deleteMessage,
+    openUrl,
+    prefillDownloadDir,
+    configReady,
   }
 }

@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import Avatar from './Avatar'
-import { IconRefresh, IconSearch } from './Icons'
+import { IconRefresh, IconSearch, IconSettings } from './Icons'
+import { deviceCode } from '../lib/device'
 import type { Peer, SelfInfo } from '../types'
+
+const WIDTH_KEY = 'lanlink.sidebarWidth'
 
 interface SidebarProps {
   self: SelfInfo
@@ -11,6 +14,7 @@ interface SidebarProps {
   unread: Record<string, number>
   onOpen: (peerId: string) => void
   onRefresh: () => void
+  onOpenSettings: () => void
 }
 
 export default function Sidebar({
@@ -21,15 +25,46 @@ export default function Sidebar({
   unread,
   onOpen,
   onRefresh,
+  onOpenSettings,
 }: SidebarProps) {
   const [keyword, setKeyword] = useState('')
+  const [width, setWidth] = useState(() => {
+    const saved = Number(localStorage.getItem(WIDTH_KEY))
+    return Number.isFinite(saved) && saved >= 240 ? Math.min(saved, 480) : 304
+  })
+  const widthRef = useRef(width)
+  const drag = useRef<{ x: number; width: number } | null>(null)
+  const folderName = self.downloadDir.split(/[\\/]/).filter(Boolean).pop() || '接收目录'
+  const myCode = deviceCode(self.id)
+
+  const beginResize = (event: PointerEvent<HTMLDivElement>) => {
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drag.current = { x: event.clientX, width: widthRef.current }
+    document.body.classList.add('sidebar-resizing')
+  }
+
+  const moveResize = (event: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return
+    const next = Math.max(240, Math.min(480, drag.current.width + event.clientX - drag.current.x))
+    widthRef.current = next
+    setWidth(next)
+  }
+
+  const endResize = () => {
+    if (!drag.current) return
+    drag.current = null
+    document.body.classList.remove('sidebar-resizing')
+    localStorage.setItem(WIDTH_KEY, String(Math.round(widthRef.current)))
+  }
 
   const filteredPeers = useMemo(() => {
     const key = keyword.trim().toLowerCase()
     if (!key) return peers
     return peers.filter(
       (peer) =>
-        peer.nickname.toLowerCase().includes(key) || peer.ip.toLowerCase().includes(key),
+        peer.nickname.toLowerCase().includes(key) ||
+        peer.ip.toLowerCase().includes(key) ||
+        deviceCode(peer.id).toLowerCase().includes(key),
     )
   }, [peers, keyword])
 
@@ -37,19 +72,30 @@ export default function Sidebar({
     const key = keyword.trim().toLowerCase()
     if (!key) return offline
     return offline.filter(
-      (item) => item.name.toLowerCase().includes(key) || item.id.toLowerCase().includes(key),
+      (item) =>
+        item.name.toLowerCase().includes(key) ||
+        item.id.toLowerCase().includes(key) ||
+        deviceCode(item.id).toLowerCase().includes(key),
     )
   }, [offline, keyword])
 
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" style={{ width }}>
+      <div
+        className="sidebar-resizer"
+        title="拖动调整侧边栏宽度"
+        onPointerDown={beginResize}
+        onPointerMove={moveResize}
+        onPointerUp={endResize}
+        onPointerCancel={endResize}
+      />
       <div className="profile">
         <Avatar name={self.nickname} size={46} status="online" />
         <div className="profile-main">
           <div className="profile-name">{self.nickname}</div>
           <div className="profile-sub">
             <span className="online-dot" />
-            在线 · {self.ip}
+            在线 · <code className="device-chip" title={self.id}>{myCode}</code>
           </div>
         </div>
       </div>
@@ -58,7 +104,7 @@ export default function Sidebar({
         <IconSearch size={15} />
         <input
           value={keyword}
-          placeholder="搜索设备昵称或 IP"
+          placeholder="搜索昵称、设备码或 IP"
           onChange={(event) => setKeyword(event.target.value)}
         />
       </div>
@@ -90,7 +136,7 @@ export default function Sidebar({
                 </div>
                 <div className="peer-sub">
                   <span className="online-dot" />
-                  {peer.ip}
+                  {peer.ip} · <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
                 </div>
               </div>
             </div>
@@ -122,13 +168,27 @@ export default function Sidebar({
                       <span className="peer-name">{item.name}</span>
                       {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
                     </div>
-                    <div className="peer-sub">离线 · 仅可查看历史</div>
+                    <div className="peer-sub">
+                      离线 · <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
+                    </div>
                   </div>
                 </div>
               )
             })}
           </>
         )}
+      </div>
+
+      <div className="sidebar-footer">
+        <button className="sidebar-settings" title="设置昵称、设备信息与接收目录" onClick={onOpenSettings}>
+          <span className="sidebar-settings-icon">
+            <IconSettings size={18} />
+          </span>
+          <span className="sidebar-settings-text">
+            <span className="sidebar-settings-title">设置</span>
+            <span className="sidebar-settings-sub">{folderName}</span>
+          </span>
+        </button>
       </div>
     </aside>
   )

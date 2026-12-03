@@ -18,11 +18,12 @@ use tower_http::cors::{Any, CorsLayer};
 
 use crate::discovery;
 use crate::model::{
-    ChatMessage, IncomingText, Peer, SelfInfo, SendRequest, TransferEvent, UploadMeta, APP_TAG,
+    ChatMessage, IncomingText, MessageAction, Peer, SelfInfo, SendRequest, TransferEvent,
+    UploadMeta, APP_TAG,
 };
 use crate::sender;
 use crate::state::AppState;
-use crate::util::{app_version, now_ms, self_info, unique_path};
+use crate::util::{app_version, notify_incoming, now_ms, self_info, unique_path};
 
 #[derive(Clone)]
 struct Ctx {
@@ -85,6 +86,7 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/send/text", post(api_send_text))
         .route("/api/send/file", post(api_send_file))
         .route("/api/message", post(receive_text))
+        .route("/api/message/remove", post(remove_message))
         .route("/api/upload", post(receive_file))
         .route("/api/upload/init", post(upload_init))
         .route("/api/upload/chunk", post(upload_chunk))
@@ -186,6 +188,18 @@ async fn receive_text(State(ctx): State<Ctx>, Json(payload): Json<IncomingText>)
 
     ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &message);
+    notify_incoming(&ctx.app);
+    Json(json!({ "ok": true }))
+}
+
+/// 收到对方撤回/删除的消息后，同步删除本地记录
+async fn remove_message(
+    State(ctx): State<Ctx>,
+    Json(payload): Json<MessageAction>,
+) -> Json<Value> {
+    ensure_peer(&ctx, &payload.from, &payload.from_name, &payload.from_ip);
+    ctx.state.history.remove(&payload.id);
+    let _ = ctx.app.emit("message-removed", &payload.id);
     Json(json!({ "ok": true }))
 }
 
@@ -195,7 +209,7 @@ async fn receive_file(State(ctx): State<Ctx>, req: Request) -> Response {
     ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
 
     let file_name = meta.file_name.clone();
-    let target = unique_path(&ctx.state.download_dir, &file_name);
+    let target = unique_path(ctx.state.download_dir.read().unwrap().as_path(), &file_name);
     let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
 
     let mut message = ChatMessage {
@@ -337,7 +351,7 @@ async fn upload_init(
     } else {
         meta.file_name.clone()
     };
-    let final_path = unique_path(&ctx.state.download_dir, &file_name);
+    let final_path = unique_path(ctx.state.download_dir.read().unwrap().as_path(), &file_name);
     let temp_path = part_path(&final_path);
     tokio::fs::File::create(&temp_path)
         .await

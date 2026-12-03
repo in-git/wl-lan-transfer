@@ -5,8 +5,10 @@ mod model;
 mod sender;
 mod server;
 mod state;
+mod tray;
 mod util;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::Manager;
@@ -17,25 +19,48 @@ use crate::state::AppState;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+                crate::tray::notify_hidden(window.app_handle());
+            }
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             let data_dir = handle.path().app_data_dir().expect("无法获取应用数据目录");
             std::fs::create_dir_all(&data_dir)?;
 
             let config = util::load_config(&data_dir);
-            let download_dir = dirs::download_dir()
+            let fallback_dir = dirs::download_dir()
                 .unwrap_or_else(|| data_dir.clone())
                 .join("文龙局域网传输");
+            let mut download_dir = config
+                .download_dir
+                .as_deref()
+                .filter(|path| !path.trim().is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| fallback_dir.clone());
+            if let Err(err) = std::fs::create_dir_all(&download_dir) {
+                eprintln!("配置的接收目录不可用 {:?}：{}", download_dir, err);
+                download_dir = fallback_dir;
+            }
             std::fs::create_dir_all(&download_dir)?;
 
             let history = History::load(data_dir.join("history.json"));
             let state = Arc::new(AppState::new(config, data_dir, download_dir, history));
             app.manage(state);
+            crate::tray::setup(&handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
             commands::start_app,
+            commands::set_download_dir,
+            commands::set_nickname,
+            commands::delete_message,
+            commands::fetch_link_preview,
+            commands::open_url,
             commands::get_self,
             commands::get_peers,
             commands::get_history,

@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">文龙局域网传输</string>
+    <string name="notification_channel">LanLink Service</string>
+</resources>

@@ -30,15 +30,7 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
                 if state.is_started() {
                     let nickname = state.nickname();
                     if !nickname.is_empty() {
-                        let announce = Announce {
-                            app: APP_TAG.to_string(),
-                            v: 1,
-                            id: state.self_id.clone(),
-                            nickname,
-                            ip: primary_ip(),
-                            port: state.http_port.load(Ordering::SeqCst),
-                            ts: now_ms(),
-                        };
+                        let announce = announcement(&state);
                         if let Ok(buf) = serde_json::to_vec(&announce) {
                             for addr in broadcast_addrs() {
                                 let _ = socket.send_to(&buf, (addr, state.udp_port)).await;
@@ -131,6 +123,31 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
                 }
             }
             Err(_) => sleep(Duration::from_millis(500)).await,
+        }
+    }
+}
+
+fn announcement(state: &Arc<AppState>) -> Announce {
+    Announce {
+        app: APP_TAG.to_string(),
+        v: 1,
+        id: state.self_id.clone(),
+        nickname: state.nickname(),
+        ip: primary_ip(),
+        port: state.http_port.load(Ordering::SeqCst),
+        ts: now_ms(),
+    }
+}
+
+/// 昵称变化后立即广播一次，其他设备无需等待下一轮
+pub async fn announce_now(state: &Arc<AppState>) {
+    let Ok(socket) = UdpSocket::bind(("0.0.0.0", 0)).await else {
+        return;
+    };
+    let _ = socket.set_broadcast(true);
+    if let Ok(buf) = serde_json::to_vec(&announcement(state)) {
+        for addr in broadcast_addrs() {
+            let _ = socket.send_to(&buf, (addr, state.udp_port)).await;
         }
     }
 }

@@ -15,7 +15,7 @@ pub struct AppState {
     pub peers: Mutex<HashMap<String, Peer>>,
     pub client: reqwest::Client,
     pub data_dir: PathBuf,
-    pub download_dir: PathBuf,
+    pub download_dir: RwLock<PathBuf>,
     pub started: AtomicBool,
     pub history: History,
 }
@@ -35,7 +35,7 @@ impl AppState {
             peers: Mutex::new(HashMap::new()),
             client,
             data_dir,
-            download_dir,
+            download_dir: RwLock::new(download_dir),
             started: AtomicBool::new(false),
             history,
         }

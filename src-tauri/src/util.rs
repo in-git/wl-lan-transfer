@@ -2,14 +2,28 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use tauri::{AppHandle, Manager, UserAttentionType};
+
 use crate::model::SelfInfo;
 use crate::state::AppState;
+
+/// 收到新消息时，在窗口未聚焦的情况下闪烁任务栏图标
+pub fn notify_incoming(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        if window.is_focused().unwrap_or(true) {
+            return;
+        }
+        let _ = window.request_user_attention(Some(UserAttentionType::Informational));
+    }
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
     pub self_id: String,
     pub nickname: String,
+    #[serde(default)]
+    pub download_dir: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -17,6 +31,7 @@ pub struct Config {
 pub struct ConfigOut {
     pub self_id: String,
     pub nickname: String,
+    pub download_dir: String,
 }
 
 pub fn now_ms() -> i64 {
@@ -39,6 +54,7 @@ pub fn load_config(data_dir: &Path) -> Config {
     Config {
         self_id: uuid::Uuid::new_v4().to_string(),
         nickname: String::new(),
+        download_dir: None,
     }
 }
 
@@ -46,6 +62,7 @@ pub fn save_config(state: &AppState, nickname: &str) {
     let cfg = Config {
         self_id: state.self_id.clone(),
         nickname: nickname.to_string(),
+        download_dir: Some(state.download_dir.read().unwrap().to_string_lossy().to_string()),
     };
     if let Ok(raw) = serde_json::to_string_pretty(&cfg) {
         let _ = std::fs::write(state.data_dir.join("config.json"), raw);
@@ -136,12 +153,12 @@ pub fn self_info(state: &AppState) -> SelfInfo {
         ip: primary_ip(),
         http_port: port,
         api_base: format!("http://127.0.0.1:{port}/api"),
-        download_dir: state.download_dir.to_string_lossy().to_string(),
+        download_dir: state.download_dir.read().unwrap().to_string_lossy().to_string(),
     }
 }
 
 pub fn app_version() -> &'static str {
-    "0.1.0"
+    "0.1.2"
 }
 
 pub fn open_path(path: &str) {
@@ -158,6 +175,23 @@ pub fn open_path(path: &str) {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    }
+}
+
+pub fn open_url(url: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", url])
+            .spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg(url).spawn();
+    }
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(url).spawn();
     }
 }
 
