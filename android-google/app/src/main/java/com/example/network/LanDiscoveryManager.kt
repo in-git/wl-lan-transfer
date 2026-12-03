@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import com.example.data.local.PeerDao
 import com.example.data.local.PeerEntity
+import com.example.data.model.DesktopDiscoveryPacket
 import com.example.data.model.DiscoveryPacket
 import com.example.data.model.PeerInfoResponse
 import com.example.data.model.TransferConstants
@@ -42,8 +43,10 @@ class LanDiscoveryManager(
 
     private var broadcastJob: Job? = null
     private var listenJob: Job? = null
+    private var desktopListenJob: Job? = null
     private var watchdogJob: Job? = null
     private var receiveSocket: DatagramSocket? = null
+    private var desktopReceiveSocket: DatagramSocket? = null
     private var multicastLock: WifiManager.MulticastLock? = null
 
     fun start(scope: CoroutineScope) {
@@ -58,13 +61,24 @@ class LanDiscoveryManager(
                     onLocalIpsUpdated(NetworkUtils.getLocalIpv4Addresses())
                     val profile = profileProvider()
                     if (profile.isOnboarded && profile.deviceCode.length == 9) {
+                        val nickname = profile.nickname.ifBlank { "Android-${profile.deviceCode.takeLast(4)}" }
+                        val httpPort = httpPortProvider()
                         val packet = DiscoveryPacket(
                             deviceCode = profile.deviceCode,
-                            nickname = profile.nickname.ifBlank { "Android-${profile.deviceCode.takeLast(4)}" },
+                            nickname = nickname,
                             platform = "android",
-                            port = httpPortProvider(),
+                            port = httpPort,
                         )
                         val bytes = json.encodeToString(DiscoveryPacket.serializer(), packet)
+                            .toByteArray(Charsets.UTF_8)
+                        val desktopPacket = DesktopDiscoveryPacket(
+                            id = profile.deviceCode,
+                            nickname = nickname,
+                            ip = "",
+                            port = httpPort,
+                            ts = System.currentTimeMillis(),
+                        )
+                        val desktopBytes = json.encodeToString(DesktopDiscoveryPacket.serializer(), desktopPacket)
                             .toByteArray(Charsets.UTF_8)
                         for (target in NetworkUtils.getBroadcastAddresses()) {
                             try {
@@ -75,6 +89,16 @@ class LanDiscoveryManager(
                                     TransferConstants.UDP_DISCOVERY_PORT,
                                 )
                                 sendSocket.send(datagram)
+                            } catch (_: Exception) {
+                            }
+                            try {
+                                val desktopDatagram = DatagramPacket(
+                                    desktopBytes,
+                                    desktopBytes.size,
+                                    target,
+                                    TransferConstants.DESKTOP_UDP_DISCOVERY_PORT,
+                                )
+                                sendSocket.send(desktopDatagram)
                             } catch (_: Exception) {
                             }
                         }
@@ -134,6 +158,51 @@ class LanDiscoveryManager(
             }
         }
 
+        desktopListenJob = scope.launch(Dispatchers.IO) {
+            try {
+                val socket = DatagramSocket(null).apply {
+                    reuseAddress = true
+                    broadcast = true
+                    soTimeout = 2000
+                    bind(InetSocketAddress(TransferConstants.DESKTOP_UDP_DISCOVERY_PORT))
+                }
+                desktopReceiveSocket = socket
+                val buffer = ByteArray(4096)
+                while (isActive && !socket.isClosed) {
+                    try {
+                        val datagram = DatagramPacket(buffer, buffer.size)
+                        socket.receive(datagram)
+                        val raw = String(datagram.data, datagram.offset, datagram.length, Charsets.UTF_8)
+                        val remoteIp = datagram.address?.hostAddress ?: continue
+                        val parsed = json.decodeFromString(DesktopDiscoveryPacket.serializer(), raw)
+                        if (parsed.app != "lanlink" || parsed.id.isBlank() || parsed.id == profileProvider().deviceCode) {
+                            continue
+                        }
+                        val existing = peerDao.getPeer(parsed.id)
+                        val now = System.currentTimeMillis()
+                        peerDao.upsertPeer(
+                            PeerEntity(
+                                deviceCode = parsed.id,
+                                nickname = parsed.nickname.ifBlank { "Desktop-${parsed.id.takeLast(4)}" },
+                                ipAddress = remoteIp,
+                                httpPort = if (parsed.port > 0) parsed.port else TransferConstants.DESKTOP_HTTP_PORT,
+                                platform = "desktop",
+                                lastSeenAt = now,
+                                isOnline = true,
+                                unreadCount = existing?.unreadCount ?: 0,
+                                lastMessagePreview = existing?.lastMessagePreview ?: "",
+                                lastMessageTime = existing?.lastMessageTime ?: 0L,
+                            )
+                        )
+                    } catch (_: SocketTimeoutException) {
+                        // Normal timeout to allow checking isActive
+                    } catch (_: Exception) {
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
         watchdogJob = scope.launch(Dispatchers.IO) {
             while (isActive) {
                 delay(2_000L)
@@ -149,15 +218,22 @@ class LanDiscoveryManager(
     fun stop() {
         broadcastJob?.cancel()
         listenJob?.cancel()
+        desktopListenJob?.cancel()
         watchdogJob?.cancel()
         broadcastJob = null
         listenJob = null
+        desktopListenJob = null
         watchdogJob = null
         try {
             receiveSocket?.close()
         } catch (_: Exception) {
         }
+        try {
+            desktopReceiveSocket?.close()
+        } catch (_: Exception) {
+        }
         receiveSocket = null
+        desktopReceiveSocket = null
         releaseMulticastLock()
     }
 

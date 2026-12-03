@@ -68,6 +68,7 @@ class LanTransferClient(
             senderPlatform = "android",
             content = content,
             timestamp = now,
+            fromIp = NetworkUtils.getLocalIpv4Addresses().firstOrNull().orEmpty(),
         )
 
         return@withContext try {

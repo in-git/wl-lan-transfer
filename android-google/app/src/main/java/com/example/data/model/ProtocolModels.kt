@@ -5,6 +5,8 @@ import kotlinx.serialization.Serializable
 object TransferConstants {
     const val UDP_DISCOVERY_PORT = 18889
     const val HTTP_SERVER_PORT = 18888
+    const val DESKTOP_UDP_DISCOVERY_PORT = 47810
+    const val DESKTOP_HTTP_PORT = 47811
     const val HEARTBEAT_INTERVAL_MS = 2_000L
     const val PEER_OFFLINE_TIMEOUT_MS = 12_000L
     const val WHOLE_UPLOAD_THRESHOLD_BYTES = 100L * 1024L * 1024L // 100 MB
@@ -42,11 +44,32 @@ data class DiscoveryPacket(
 )
 
 @Serializable
+data class DesktopDiscoveryPacket(
+    val app: String = "lanlink",
+    val v: Int = 1,
+    val id: String,
+    val nickname: String,
+    val ip: String = "",
+    val port: Int = TransferConstants.DESKTOP_HTTP_PORT,
+    val ts: Long = 0,
+)
+
+@Serializable
 data class PeerInfoResponse(
     val deviceCode: String,
     val nickname: String,
     val platform: String,
     val port: Int,
+)
+
+@Serializable
+data class DesktopTextPayload(
+    val id: String = "",
+    val from: String = "",
+    val fromName: String = "",
+    val fromIp: String = "",
+    val text: String = "",
+    val ts: Long = 0L,
 )
 
 @Serializable
@@ -57,6 +80,7 @@ data class TextMessagePayload(
     val senderPlatform: String = "android",
     val content: String,
     val timestamp: Long,
+    val fromIp: String = "",
 )
 
 @Serializable

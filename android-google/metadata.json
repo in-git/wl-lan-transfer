@@ -1,5 +1,5 @@
 {
-  "name": "局域快传",
+  "name": "文龙局域快传App",
   "description": "局域网自动发现与 QQ 风格实时聊天文件传输应用，支持与 Windows 桌面端双向互通",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

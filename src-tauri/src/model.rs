@@ -73,11 +73,17 @@ pub struct Announce {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IncomingText {
+    #[serde(default, alias = "messageId")]
     pub id: String,
+    #[serde(default, alias = "senderCode")]
     pub from: String,
+    #[serde(default, alias = "senderName")]
     pub from_name: String,
+    #[serde(default)]
     pub from_ip: String,
+    #[serde(default, alias = "content")]
     pub text: String,
+    #[serde(default, alias = "timestamp")]
     pub ts: i64,
 }
 

@@ -6,6 +6,7 @@ import com.example.data.local.MessageEntity
 import com.example.data.local.PeerDao
 import com.example.data.local.PeerEntity
 import com.example.data.model.ApiAckResponse
+import com.example.data.model.DesktopTextPayload
 import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
 import com.example.data.model.PeerInfoResponse
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -197,7 +199,7 @@ class LanHttpServer(
         val bodyBytes = readExactBytes(input, contentLength.toInt())
         val bodyStr = String(bodyBytes, Charsets.UTF_8)
         val payload = try {
-            json.decodeFromString(TextMessagePayload.serializer(), bodyStr)
+            parseIncomingText(bodyStr, remoteIp)
         } catch (e: Exception) {
             sendJson(output, 400, ApiAckResponse(false, "Invalid JSON"))
             return
@@ -640,6 +642,24 @@ class LanHttpServer(
     private fun extractBoundary(contentType: String): String? {
         val match = Regex("boundary=([^;\\s]+)", RegexOption.IGNORE_CASE).find(contentType)
         return match?.groupValues?.getOrNull(1)?.trim('"')
+    }
+
+    private fun parseIncomingText(raw: String, remoteIp: String): TextMessagePayload {
+        val obj = json.parseToJsonElement(raw).jsonObject
+        if (obj.containsKey("text") || obj.containsKey("from")) {
+            val desktop = json.decodeFromString(DesktopTextPayload.serializer(), raw)
+            if (desktop.text.isBlank()) error("empty text")
+            return TextMessagePayload(
+                messageId = desktop.id.ifBlank { UUID.randomUUID().toString() },
+                senderCode = desktop.from.ifBlank { "ip_$remoteIp" },
+                senderName = desktop.fromName.ifBlank { remoteIp },
+                senderPlatform = "desktop",
+                content = desktop.text,
+                timestamp = desktop.ts,
+                fromIp = desktop.fromIp.ifBlank { remoteIp },
+            )
+        }
+        return json.decodeFromString(TextMessagePayload.serializer(), raw)
     }
 
     private suspend fun ensurePeerRecord(

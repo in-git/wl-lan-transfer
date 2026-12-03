@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { confirm, open as pickDirectory } from '@tauri-apps/plugin-dialog'
-import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   disable as disableAutostart,
   enable as enableAutostart,
@@ -11,7 +10,6 @@ import {
   Check,
   Copy,
   Info,
-  Minus,
   RotateCcw,
   SlidersHorizontal,
   X,
@@ -34,18 +32,6 @@ const NAV: { key: PageKey; label: string; icon: typeof SlidersHorizontal }[] = [
 const TITLES: Record<PageKey, string> = {
   general: '通用',
   about: '关于',
-}
-
-function safeWindow() {
-  try {
-    return getCurrentWindow()
-  } catch {
-    return null
-  }
-}
-
-const minimizeWindow = () => {
-  void safeWindow()?.minimize().catch(() => {})
 }
 
 interface SettingsSheetProps {
@@ -351,15 +337,6 @@ export default function SettingsSheet({
             transition={SWIFTUI_SMOOTH}
           >
             <div className="qq-window-controls">
-              <button
-                type="button"
-                className="qq-window-btn"
-                aria-label="最小化窗口"
-                onMouseDown={(event) => event.stopPropagation()}
-                onClick={minimizeWindow}
-              >
-                <Minus size={14} />
-              </button>
               <button
                 type="button"
                 className="qq-window-btn close"

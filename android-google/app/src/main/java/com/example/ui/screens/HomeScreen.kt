@@ -4,11 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -33,11 +35,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -46,6 +50,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -270,11 +276,20 @@ fun HomeScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(filteredPeers, key = { it.deviceCode }) { peer ->
-                            QqPeerCard(
-                                peer = peer,
-                                onClick = { onPeerClick(peer) },
-                            )
+                        itemsIndexed(filteredPeers, key = { _, peer -> peer.deviceCode }) { index, peer ->
+                            Column {
+                                QqPeerCard(
+                                    peer = peer,
+                                    onClick = { onPeerClick(peer) },
+                                )
+                                if (index < filteredPeers.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 68.dp, end = 12.dp),
+                                        thickness = 0.5.dp,
+                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                    )
+                                }
+                            }
                         }
                         item {
                             Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
@@ -326,151 +341,131 @@ private fun PeerFilterChip(
 private fun QqPeerCard(
     peer: PeerEntity,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val isDesktop = peer.platform.contains("win", true) ||
         peer.platform.contains("desktop", true) ||
         peer.platform.contains("pc", true)
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val enterProgress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enterProgress.animateTo(1f, animationSpec = spring(stiffness = 300f, dampingRatio = 0.6f))
+    }
 
-    Surface(
-        shape = HigShapes.card,
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 0.dp,
-        modifier = Modifier
+    Row(
+        modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), HigShapes.card)
+            .height(76.dp)
+            .clip(HigShapes.card)
+            .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
+            .graphicsLayer {
+                alpha = enterProgress.value
+                translationY = (1f - enterProgress.value) * 8f
+            }
             .testTag("peer_card_${peer.deviceCode}"),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            QqAvatar(
-                nickname = peer.nickname,
-                seedKey = peer.deviceCode,
-                platform = peer.platform,
-                isOnline = peer.isOnline,
-                size = 48.dp,
-            )
+        Spacer(Modifier.width(12.dp))
+        QqAvatar(
+            nickname = peer.nickname,
+            seedKey = peer.deviceCode,
+            platform = peer.platform,
+            isOnline = peer.isOnline,
+            showStatusDot = false,
+            size = 44.dp,
+        )
+        Spacer(Modifier.width(12.dp))
 
-            Spacer(Modifier.width(12.dp))
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = peer.nickname.ifBlank { "未命名设备" },
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = HigShapes.control,
                 ) {
                     Text(
-                        text = peer.nickname,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = HigShapes.control,
-                    ) {
-                        Text(
-                            text = if (isDesktop) "Windows" else "Android",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-
-                if (peer.lastMessagePreview.isNotBlank()) {
-                    Text(
-                        text = peer.lastMessagePreview,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "码 ${peer.deviceCode}",
+                        text = if (isDesktop) "Windows" else "Android",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                    )
-                    Text(
-                        text = "·",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = peer.ipAddress,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
             }
+            Spacer(Modifier.height(4.dp))
+            val subtitle = if (peer.lastMessagePreview.isNotBlank()) {
+                peer.lastMessagePreview.replace("\n", " ")
+            } else {
+                "码 ${peer.deviceCode.takeLast(6)} · ${peer.ipAddress}"
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
 
-            Spacer(Modifier.width(8.dp))
-
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val displayTime = if (peer.lastMessageTime > 0L) peer.lastMessageTime else peer.lastSeenAt
-                Text(
-                    text = timeFormat.format(Date(displayTime)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Surface(
-                        color = if (peer.isOnline) {
-                            OnlineGreen.copy(alpha = 0.14f)
-                        } else {
-                            OfflineSlate.copy(alpha = 0.16f)
-                        },
-                        shape = HigShapes.control,
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            val displayTime = if (peer.lastMessageTime > 0L) peer.lastMessageTime else peer.lastSeenAt
+            Text(
+                text = timeFormat.format(Date(displayTime)),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (peer.isOnline) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(OnlineGreen),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.status_online),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OnlineGreen,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.status_offline),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OfflineSlate,
+                    )
+                }
+                if (peer.unreadCount > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(DangerRed),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = stringResource(if (peer.isOnline) R.string.status_online else R.string.status_offline),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (peer.isOnline) OnlineGreen else OfflineSlate,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            text = if (peer.unreadCount > 99) "99+" else peer.unreadCount.toString(),
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
                         )
-                    }
-
-                    if (peer.unreadCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .clip(HigShapes.control)
-                                .background(DangerRed)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (peer.unreadCount > 99) "99+" else peer.unreadCount.toString(),
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
                     }
                 }
             }
         }
+        Spacer(Modifier.width(12.dp))
     }
 }
 

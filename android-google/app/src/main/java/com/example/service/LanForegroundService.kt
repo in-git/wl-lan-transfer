@@ -100,9 +100,9 @@ class LanForegroundService : Service() {
         )
 
         val title = if (nickname.isNotBlank()) {
-            "局域快传 · $nickname"
+            "文龙局域快传App · $nickname"
         } else {
-            "局域快传后台服务运行中"
+            "文龙局域快传App后台服务运行中"
         }
         val text = "设备码 ${deviceCode.ifBlank { "生成中" }} · 在线设备 $onlineCount 台 · 持续接收消息与文件"
 
