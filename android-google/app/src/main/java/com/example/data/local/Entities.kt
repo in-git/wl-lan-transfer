@@ -26,7 +26,7 @@ data class MessageEntity(
     @PrimaryKey val messageId: String,
     val peerDeviceCode: String,
     val direction: String, // OUTGOING | INCOMING
-    val messageType: String, // TEXT | IMAGE | FILE
+    val messageType: String, // TEXT | IMAGE | VIDEO | FILE
     val textContent: String = "",
     val fileName: String = "",
     val fileSizeBytes: Long = 0L,

@@ -239,9 +239,7 @@ class LanHttpServer(
             timestamp = message.timestamp,
             incrementUnread = !isViewing,
         )
-        if (!isViewing) {
-            onIncomingAlert(peer, preview)
-        }
+        onIncomingAlert(peer, preview)
 
         sendJson(output, 200, ApiAckResponse(true, "Received"))
     }
@@ -297,6 +295,7 @@ class LanHttpServer(
         val declaredSize = headers["x-file-size"]?.toLongOrNull() ?: contentLength
         val mimeType = decodeHeader(headers["x-mime-type"]).ifBlank { FileHelper.guessMimeType(rawName) }
         val isImage = FileHelper.isImageMimeOrExt(mimeType, rawName)
+        val isVideo = FileHelper.isVideoMimeOrExt(mimeType, rawName)
         val targetFile = FileHelper.allocateUniqueFile(downloadsDir, rawName)
         val now = System.currentTimeMillis()
 
@@ -304,7 +303,11 @@ class LanHttpServer(
             messageId = messageId,
             peerDeviceCode = peer.deviceCode,
             direction = MessageDirection.INCOMING.name,
-            messageType = if (isImage) MessageType.IMAGE.name else MessageType.FILE.name,
+            messageType = when {
+                isImage -> MessageType.IMAGE.name
+                isVideo -> MessageType.VIDEO.name
+                else -> MessageType.FILE.name
+            },
             fileName = targetFile.name,
             fileSizeBytes = declaredSize,
             bytesTransferred = 0L,
@@ -367,9 +370,13 @@ class LanHttpServer(
             )
 
             val isViewing = activeChatPeerProvider() == peer.deviceCode
-            val preview = if (isImage) "[图片] ${targetFile.name}" else "[文件] ${targetFile.name}"
+            val preview = when {
+                isImage -> "[图片] ${targetFile.name}"
+                isVideo -> "[视频] ${targetFile.name}"
+                else -> "[文件] ${targetFile.name}"
+            }
             peerDao.updateLastMessage(peer.deviceCode, preview, now, !isViewing)
-            if (!isViewing) onIncomingAlert(peer, preview)
+            onIncomingAlert(peer, preview)
 
             sendJson(output, 200, ApiAckResponse(true, "Uploaded", savedFileName = targetFile.name))
         } catch (e: Exception) {
@@ -413,6 +420,7 @@ class LanHttpServer(
 
         val peer = ensurePeerRecord(senderCode, senderName, senderPlatform, remoteIp)
         val isImage = FileHelper.isImageMimeOrExt(mimeType, rawFileName)
+        val isVideo = FileHelper.isVideoMimeOrExt(mimeType, rawFileName)
 
         val session = chunkSessions.computeIfAbsent(fileId) {
             ChunkSession(
@@ -433,7 +441,11 @@ class LanHttpServer(
                     messageId = session.messageId,
                     peerDeviceCode = peer.deviceCode,
                     direction = MessageDirection.INCOMING.name,
-                    messageType = if (isImage) MessageType.IMAGE.name else MessageType.FILE.name,
+                    messageType = when {
+                        isImage -> MessageType.IMAGE.name
+                        isVideo -> MessageType.VIDEO.name
+                        else -> MessageType.FILE.name
+                    },
                     fileName = session.fileName,
                     fileSizeBytes = session.totalSize,
                     bytesTransferred = 0L,
@@ -521,9 +533,13 @@ class LanHttpServer(
                     )
 
                     val isViewing = activeChatPeerProvider() == peer.deviceCode
-                    val preview = if (isImage) "[图片] ${finalFile.name}" else "[文件] ${finalFile.name}"
+                    val preview = when {
+                        isImage -> "[图片] ${finalFile.name}"
+                        isVideo -> "[视频] ${finalFile.name}"
+                        else -> "[文件] ${finalFile.name}"
+                    }
                     peerDao.updateLastMessage(peer.deviceCode, preview, System.currentTimeMillis(), !isViewing)
-                    if (!isViewing) onIncomingAlert(peer, preview)
+                    onIncomingAlert(peer, preview)
                 } else {
                     messageDao.updateTransferProgress(
                         messageId = session.messageId,
@@ -596,6 +612,7 @@ class LanHttpServer(
                     val target = FileHelper.allocateUniqueFile(downloadsDir, fileName)
                     val mime = declaredMime.ifBlank { FileHelper.guessMimeType(target.name) }
                     val isImage = FileHelper.isImageMimeOrExt(mime, target.name)
+                    val isVideo = FileHelper.isVideoMimeOrExt(mime, target.name)
                     val fileSize = (dataEnd - dataStart).toLong().coerceAtLeast(0L)
                     val now = System.currentTimeMillis()
 
@@ -608,7 +625,11 @@ class LanHttpServer(
                             messageId = messageId,
                             peerDeviceCode = peer.deviceCode,
                             direction = MessageDirection.INCOMING.name,
-                            messageType = if (isImage) MessageType.IMAGE.name else MessageType.FILE.name,
+                            messageType = when {
+                                isImage -> MessageType.IMAGE.name
+                                isVideo -> MessageType.VIDEO.name
+                                else -> MessageType.FILE.name
+                            },
                             fileName = target.name,
                             fileSizeBytes = fileSize,
                             bytesTransferred = fileSize,
@@ -621,9 +642,13 @@ class LanHttpServer(
                         ),
                     )
                     val isViewing = activeChatPeerProvider() == peer.deviceCode
-                    val preview = if (isImage) "[图片] ${target.name}" else "[文件] ${target.name}"
+                    val preview = when {
+                        isImage -> "[图片] ${target.name}"
+                        isVideo -> "[视频] ${target.name}"
+                        else -> "[文件] ${target.name}"
+                    }
                     peerDao.updateLastMessage(peer.deviceCode, preview, now, !isViewing)
-                    if (!isViewing) onIncomingAlert(peer, preview)
+                    onIncomingAlert(peer, preview)
                     return target
                 }
                 cursor = if (nextBoundary >= 0) nextBoundary + 2 else allBytes.size

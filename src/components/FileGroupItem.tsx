@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronDown, Copy, Download, ExternalLink, FolderOpen, QrCode } from 'lucide-react'
+import { ChevronDown, Copy, Download, ExternalLink, FolderOpen, LayoutGrid, List, QrCode, Trash2, Undo2 } from 'lucide-react'
 import Avatar from './Avatar'
+import FilePreviewModal, { FilePreviewTile } from './FilePreview'
 import QrCodeModal from './QrCodeModal'
 import { Button } from './ui/button'
 import {
@@ -13,6 +14,7 @@ import {
 } from './ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { fileExt, formatSize, formatTime } from '../lib/format'
+import { useMissingFiles } from '../hooks/useMissingFiles'
 import type { ChatMessage } from '../types'
 
 const SWIFTUI_SMOOTH = { type: 'spring' as const, stiffness: 300, damping: 20 }
@@ -23,6 +25,7 @@ interface FileGroupItemProps {
   onOpen: (path: string) => void
   onReveal: (path: string) => void
   onDownload: (path: string) => void
+  onDelete: (id: string, peerId: string, recall: boolean) => void
 }
 
 export default function FileGroupItem({
@@ -31,14 +34,21 @@ export default function FileGroupItem({
   onOpen,
   onReveal,
   onDownload,
+  onDelete,
 }: FileGroupItemProps) {
   const [expanded, setExpanded] = useState(false)
+  const [view, setView] = useState<'list' | 'grid'>('list')
   const [qrPath, setQrPath] = useState<string | null>(null)
+  const [previewFile, setPreviewFile] = useState<ChatMessage | null>(null)
   const first = files[0]
   const isOut = first.direction === 'out'
   const displayName = isOut ? selfName : first.peerName
   const total = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
   const done = files.filter((file) => file.status === 'done').length
+  const missingFiles = useMissingFiles(files.map((file) => file.filePath ?? ''))
+  const missingCount = files.filter(
+    (file) => file.filePath && missingFiles.has(file.filePath),
+  ).length
 
   const copyInfo = () => {
     const text = files
@@ -54,13 +64,20 @@ export default function FileGroupItem({
         复制文件信息
       </ContextMenuItem>
       <ContextMenuItem
-        disabled={!first.filePath}
-        onSelect={() => first.filePath && onDownload(first.filePath)}
+        disabled={!first.filePath || (Boolean(first.filePath) && missingFiles.has(first.filePath!))}
+        onSelect={() => {
+          if (first.filePath && !missingFiles.has(first.filePath)) onDownload(first.filePath)
+        }}
       >
         <Download size={14} />
         下载第一个
       </ContextMenuItem>
-      <ContextMenuItem disabled={!first.filePath} onSelect={() => setQrPath(first.filePath ?? null)}>
+      <ContextMenuItem
+        disabled={!first.filePath || (Boolean(first.filePath) && missingFiles.has(first.filePath!))}
+        onSelect={() => {
+          if (first.filePath && !missingFiles.has(first.filePath)) setQrPath(first.filePath)
+        }}
+      >
         <QrCode size={14} />
         二维码
       </ContextMenuItem>
@@ -83,55 +100,98 @@ export default function FileGroupItem({
           {displayName} · {formatTime(first.ts)}
         </div>
         <div className={`file-group${isOut ? ' out' : ''}`}>
-          <button
-            className="file-group-head"
-            aria-expanded={expanded}
-            aria-controls={`file-group-list-${first.id}`}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            <span className="file-group-icon">
-              <FolderOpen size={22} />
-            </span>
-            <span className="file-group-copy">
-              <span className="file-group-title">
-                {files.length} 个文件 · {formatSize(total)}
+          <div className="file-group-head">
+            <button
+              type="button"
+              className="file-group-open"
+              aria-expanded={expanded}
+              aria-controls={`file-group-list-${first.id}`}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              <span className="file-group-icon">
+                <FolderOpen size={22} />
               </span>
-              <span className="file-group-sub">
-                {done}/{files.length} 已完成 · 点击展开
+              <span className="file-group-copy">
+                <span className="file-group-title">
+                  {files.length} 个文件 · {formatSize(total)}
+                </span>
+                <span className="file-group-sub">
+                  {done}/{files.length} 已完成{missingCount > 0 ? ` · ${missingCount} 个文件已失效` : ''} · 点击展开
+                </span>
               </span>
-            </span>
-            {first.filePath && (
+              <motion.span
+                className="file-group-chevron"
+                animate={{ rotate: expanded ? 180 : 0 }}
+                transition={SWIFTUI_SMOOTH}
+              >
+                <ChevronDown size={16} />
+              </motion.span>
+            </button>
+            <div className="file-group-head-actions">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    className="file-group-folder"
-                    aria-label="所在文件夹"
+                    className="file-group-view-btn"
+                    aria-label="列表视图"
+                    aria-pressed={view === 'list'}
                     onClick={(event) => {
                       event.stopPropagation()
-                      onReveal(first.filePath as string)
+                      setView('list')
+                      setExpanded(true)
                     }}
                   >
-                    <FolderOpen size={15} />
+                    <List size={15} />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>所在文件夹</TooltipContent>
+                <TooltipContent>列表视图</TooltipContent>
               </Tooltip>
-            )}
-            <motion.span
-              className="file-group-chevron"
-              animate={{ rotate: expanded ? 180 : 0 }}
-              transition={SWIFTUI_SMOOTH}
-            >
-              <ChevronDown size={16} />
-            </motion.span>
-          </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="file-group-view-btn"
+                    aria-label="网格视图"
+                    aria-pressed={view === 'grid'}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      setView('grid')
+                      setExpanded(true)
+                    }}
+                  >
+                    <LayoutGrid size={15} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>网格视图</TooltipContent>
+              </Tooltip>
+              {first.filePath && !missingFiles.has(first.filePath) && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="file-group-folder"
+                      aria-label="所在文件夹"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onReveal(first.filePath as string)
+                      }}
+                    >
+                      <FolderOpen size={15} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>所在文件夹</TooltipContent>
+                </Tooltip>
+              )}
+            </div>
+          </div>
 
           <AnimatePresence initial={false}>
             {expanded && (
               <motion.div
-                className="file-group-list"
+                className={`file-group-list ${view === 'grid' ? 'grid' : 'list'}`}
                 id={`file-group-list-${first.id}`}
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: 'auto', opacity: 1 }}
@@ -139,17 +199,29 @@ export default function FileGroupItem({
                 transition={SWIFTUI_SMOOTH}
               >
                 {files.map((file) => {
-                  const status =
-                    file.status === 'done'
+                  const missing = Boolean(file.filePath && missingFiles.has(file.filePath))
+                  const status = missing
+                    ? '文件已失效'
+                    : file.status === 'done'
                       ? '已完成'
                       : file.status === 'failed'
                         ? '失败'
                         : file.direction === 'out'
                           ? '发送中'
                           : '接收中'
+                  const canPreview = Boolean(file.filePath && !missing)
                   return (
-                    <div className="file-group-row" key={file.id}>
-                      <span className="file-group-ext">{fileExt(file.fileName)}</span>
+                    <div className={`file-group-row${view === 'grid' ? ' grid' : ''}`} key={file.id}>
+                      {canPreview ? (
+                        <FilePreviewTile
+                          path={file.filePath as string}
+                          fileName={file.fileName}
+                          className="file-group-preview"
+                          onPreview={() => setPreviewFile(file)}
+                        />
+                      ) : (
+                        <span className="file-group-ext grid">{fileExt(file.fileName)}</span>
+                      )}
                       <span className="file-group-detail">
                         <span className="file-group-name" title={file.fileName ?? ''}>
                           {file.fileName ?? '未命名文件'}
@@ -162,7 +234,7 @@ export default function FileGroupItem({
                         </span>
                       </span>
                       <span className="file-group-actions">
-                        {file.filePath && (
+                        {file.filePath && !missing && (
                           <>
                             <Tooltip>
                               <TooltipTrigger asChild>
@@ -176,19 +248,6 @@ export default function FileGroupItem({
                                 </Button>
                               </TooltipTrigger>
                               <TooltipContent>打开</TooltipContent>
-                            </Tooltip>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={`查看 ${file.fileName} 所在文件夹`}
-                                  onClick={() => onReveal(file.filePath as string)}
-                                >
-                                  <FolderOpen size={14} />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>所在文件夹</TooltipContent>
                             </Tooltip>
                             <Tooltip>
                               <TooltipTrigger asChild>
@@ -218,6 +277,34 @@ export default function FileGroupItem({
                             </Tooltip>
                           </>
                         )}
+                        {file.direction === 'out' && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`撤回 ${file.fileName}`}
+                                onClick={() => onDelete(file.id, file.peerId, true)}
+                              >
+                                <Undo2 size={14} />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>撤回</TooltipContent>
+                          </Tooltip>
+                        )}
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`删除 ${file.fileName}`}
+                              onClick={() => onDelete(file.id, file.peerId, false)}
+                            >
+                              <Trash2 size={14} />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>删除</TooltipContent>
+                        </Tooltip>
                       </span>
                     </div>
                   )
@@ -236,6 +323,14 @@ export default function FileGroupItem({
       path={qrPath}
       title={files.find((file) => file.filePath === qrPath)?.fileName ?? '文件'}
       onClose={() => setQrPath(null)}
+    />
+    <FilePreviewModal
+      open={Boolean(previewFile)}
+      path={previewFile?.filePath ?? null}
+      fileName={previewFile?.fileName}
+      fileSize={previewFile?.fileSize}
+      onClose={() => setPreviewFile(null)}
+      onOpen={onOpen}
     />
     </>
   )

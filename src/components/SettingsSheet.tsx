@@ -20,7 +20,7 @@ import { version as APP_VERSION } from '../../package.json'
 const SWIFTUI_SMOOTH = { type: 'spring' as const, stiffness: 300, damping: 20 }
 const isAndroid = /Android/i.test(navigator.userAgent)
 
-const APP_NAME = '局域快传'
+const APP_NAME = '文龙局域网传输'
 
 type PageKey = 'general' | 'about'
 
@@ -143,6 +143,7 @@ export default function SettingsSheet({
       if (typeof selected === 'string') {
         setPath(selected)
         setError('')
+        await saveSettings(selected, name)
       }
     } catch (err) {
       setError(String(err))
@@ -221,7 +222,7 @@ export default function SettingsSheet({
               value={path}
               disabled={saving}
               onChange={(event) => setPath(event.target.value)}
-              onBlur={() => void saveSettings()}
+              onBlur={(event) => void saveSettings(event.currentTarget.value, name)}
             />
             {!isAndroid && (
               <button type="button" className="qq-outline-btn" onClick={() => void chooseFolder()}>
@@ -261,7 +262,7 @@ export default function SettingsSheet({
             maxLength={16}
             disabled={saving}
             onChange={(event) => setName(event.target.value)}
-            onBlur={() => void saveSettings()}
+            onBlur={(event) => void saveSettings(path, event.currentTarget.value)}
           />
         </QqRow>
         {!isAndroid && (

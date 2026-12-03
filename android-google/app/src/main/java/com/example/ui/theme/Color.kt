@@ -18,7 +18,8 @@ val DarkOutline = Color(0xFF38383A)
 val DarkTextPrimary = Color(0xFFFFFFFF)
 val DarkTextSecondary = Color(0xFF98989D)
 
-// 系统强调色
+// 与 PC 端一致的企业蓝
+val EnterpriseBlue = Color(0xFF0099FF)
 val QqPrimary = Color(0xFF007AFF)
 val QqPrimaryDark = Color(0xFF0A84FF)
 val QqCyan = Color(0xFF30B0C7)
@@ -29,12 +30,3 @@ val OnlineGreen = Color(0xFF34C759)
 val OfflineSlate = Color(0xFF8E8E93)
 val DangerRed = Color(0xFFFF3B30)
 val WarningAmber = Color(0xFFFF9500)
-
-val AvatarPalettes: List<Pair<Color, Color>> = listOf(
-    Color(0xFF007AFF) to Color(0xFF5AC8FA),
-    Color(0xFF5856D6) to Color(0xFFAF52DE),
-    Color(0xFF34C759) to Color(0xFF30B0C7),
-    Color(0xFFFF9500) to Color(0xFFFF3B30),
-    Color(0xFFFF2D55) to Color(0xFFFF6482),
-    Color(0xFF5AC8FA) to Color(0xFF007AFF),
-)

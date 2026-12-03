@@ -22,6 +22,7 @@ enum class MessageDirection {
 enum class MessageType {
     TEXT,
     IMAGE,
+    VIDEO,
     FILE,
 }
 

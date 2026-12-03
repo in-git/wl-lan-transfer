@@ -37,6 +37,7 @@ interface ChatPanelProps {
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onDownload: (path: string) => void
   onCancelReceive: (id: string, peerId: string) => void
+  onSetSendPaused: (id: string, paused: boolean) => void
   onClear: (peerId: string) => void
 }
 
@@ -55,6 +56,7 @@ export default function ChatPanel({
   onDelete,
   onDownload,
   onCancelReceive,
+  onSetSendPaused,
   onClear,
 }: ChatPanelProps) {
   const [text, setText] = useState('')
@@ -204,6 +206,7 @@ export default function ChatPanel({
                 onOpen={onOpen}
                 onReveal={onReveal}
                 onDownload={onDownload}
+                onDelete={onDelete}
               />
             ) : (
               <MessageItem
@@ -216,6 +219,7 @@ export default function ChatPanel({
                 onDelete={onDelete}
                 onDownload={onDownload}
                 onCancelReceive={onCancelReceive}
+                onSetSendPaused={onSetSendPaused}
               />
             ),
           )

@@ -66,6 +66,12 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = emptyList(),
     )
 
+    val recentFiles: StateFlow<List<MessageEntity>> = engine.observeRecentFiles().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+    )
+
     val filteredPeers: StateFlow<List<PeerEntity>> = combine(
         allPeers,
         _peerFilter,
@@ -210,6 +216,12 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
     fun updateNickname(nickname: String) {
         viewModelScope.launch {
             engine.updateNickname(nickname)
+        }
+    }
+
+    fun setMessageSoundEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            engine.updateMessageSoundEnabled(enabled)
         }
     }
 

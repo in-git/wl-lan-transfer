@@ -82,6 +82,7 @@ export default function App() {
             onDelete={lan.deleteMessage}
             onDownload={lan.downloadFile}
             onCancelReceive={lan.cancelReceive}
+            onSetSendPaused={lan.setSendPaused}
             onClear={lan.clearMessages}
           />
         ) : (

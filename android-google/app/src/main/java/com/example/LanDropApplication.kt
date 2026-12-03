@@ -36,13 +36,24 @@ class LanDropApplication : Application() {
                 description = "收到局域网好友新消息或文件时提醒"
             }
 
+            val silentMessageChannel = NotificationChannel(
+                CHANNEL_MESSAGES_SILENT,
+                "${getString(R.string.notification_channel_messages)} · 静音",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "关闭提示音后接收局域网好友新消息或文件"
+                setSound(null, null)
+            }
+
             manager.createNotificationChannel(serviceChannel)
             manager.createNotificationChannel(messageChannel)
+            manager.createNotificationChannel(silentMessageChannel)
         }
     }
 
     companion object {
         const val CHANNEL_SERVICE = "landrop_foreground_service"
         const val CHANNEL_MESSAGES = "landrop_incoming_messages"
+        const val CHANNEL_MESSAGES_SILENT = "landrop_incoming_messages_silent"
     }
 }

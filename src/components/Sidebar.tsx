@@ -202,7 +202,6 @@ export default function Sidebar({
                   {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
                 </div>
                 <div className="peer-sub">
-                  <span className="online-dot" />
                   <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
                 </div>
                 <div className="peer-code">

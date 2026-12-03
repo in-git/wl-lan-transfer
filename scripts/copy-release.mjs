@@ -7,8 +7,12 @@ const targetDir = process.env.CARGO_TARGET_DIR
   ? resolve(process.env.CARGO_TARGET_DIR)
   : join(root, 'src-tauri', 'target')
 const source = join(targetDir, 'release', 'lanlink.exe')
-const releaseDir = join(root, 'release')
-const destination = join(releaseDir, 'wenlong-lan-taransfer.exe')
+const releaseDir = join(root, 'release', 'pc')
+const version = JSON.parse(
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  await (await import('node:fs/promises')).readFile(join(root, 'package.json'), 'utf8'),
+).version
+const destination = join(releaseDir, `wenlong-lan-taransfer-${version}.exe`)
 
 if (!existsSync(source)) {
   throw new Error(`未找到构建产物：${source}`)

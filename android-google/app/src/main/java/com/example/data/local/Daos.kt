@@ -14,7 +14,7 @@ interface PeerDao {
         ORDER BY isOnline DESC,
                  CASE WHEN lastMessageTime > 0 THEN 0 ELSE 1 END ASC,
                  lastMessageTime DESC,
-                 lastSeenAt DESC
+                 deviceCode ASC
         """
     )
     fun observeAllPeers(): Flow<List<PeerEntity>>
@@ -70,6 +70,16 @@ interface MessageDao {
 
     @Query("SELECT * FROM messages WHERE messageId = :messageId LIMIT 1")
     suspend fun getMessage(messageId: String): MessageEntity?
+
+    @Query(
+        """
+        SELECT * FROM messages
+        WHERE messageType IN ('IMAGE', 'VIDEO', 'FILE')
+        ORDER BY timestamp DESC
+        LIMIT 200
+        """
+    )
+    fun observeRecentFiles(): Flow<List<MessageEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMessage(message: MessageEntity)

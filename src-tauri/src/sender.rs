@@ -6,7 +6,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::io::AsyncReadExt;
 
 use crate::model::{ChatMessage, IncomingText, Peer, TransferEvent, UploadMeta};
-use crate::state::AppState;
+use crate::state::{AppState, SendControl};
 use crate::util::{now_ms, primary_ip};
 
 /// 发送文本消息
@@ -100,16 +100,19 @@ pub fn start_send_file(
         ts: now_ms(),
     };
 
+    state.clear_upload_cancel(&message.id);
     state.history.upsert(message.clone());
     let _ = app.emit("chat-message", &message);
     emit_transfer(app, &message, size, 0, "sending");
+
+    let control = state.register_send_control(&message.id);
 
     let app = app.clone();
     let state = state.clone();
     let peer = peer.clone();
     let message_for_task = message.clone();
     tauri::async_runtime::spawn(async move {
-        run_upload(app, state, peer, path, message_for_task, size).await;
+        run_upload(app, state, peer, path, message_for_task, size, control).await;
     });
 
     Ok(message)
@@ -122,8 +125,21 @@ async fn run_upload(
     path: PathBuf,
     mut message: ChatMessage,
     size: u64,
+    control: Arc<SendControl>,
 ) {
-    match upload(app.clone(), &state, &peer, &path, &message, size).await {
+    let result = upload(
+        app.clone(),
+        &state,
+        &peer,
+        &path,
+        &message,
+        size,
+        control.clone(),
+    )
+    .await;
+    control.finish();
+    state.remove_send_control(&message.id);
+    match result {
         Ok(()) => {
             message.status = "done".to_string();
             state.history.upsert(message.clone());
@@ -171,11 +187,16 @@ async fn upload(
     path: &PathBuf,
     message: &ChatMessage,
     size: u64,
+    control: Arc<SendControl>,
 ) -> Result<(), String> {
+    control.wait_if_paused().await;
+    if state.is_upload_cancelled(&message.id) {
+        return Err("对方已取消接收".to_string());
+    }
     if size > SINGLE_UPLOAD_LIMIT {
-        chunked_upload(app, state, peer, path, message, size).await
+        chunked_upload(app, state, peer, path, message, size, control).await
     } else {
-        single_upload(app, state, peer, path, message, size).await
+        single_upload(app, state, peer, path, message, size, control).await
     }
 }
 
@@ -186,6 +207,7 @@ async fn single_upload(
     path: &PathBuf,
     message: &ChatMessage,
     size: u64,
+    control: Arc<SendControl>,
 ) -> Result<(), String> {
     let file = tokio::fs::File::open(path)
         .await
@@ -205,6 +227,7 @@ async fn single_upload(
 
     let app_for_stream = app.clone();
     let message_for_stream = message.clone();
+    let state_for_stream = state.clone();
     let mut last_emit = 0u64;
 
     let stream = async_stream::stream! {
@@ -212,6 +235,14 @@ async fn single_upload(
         let mut buf = vec![0u8; 128 * 1024];
         let mut sent = 0u64;
         loop {
+            control.wait_if_paused().await;
+            if state_for_stream.is_upload_cancelled(&message_for_stream.id) {
+                yield Err(std::io::Error::new(
+                    std::io::ErrorKind::Interrupted,
+                    "对方已取消接收",
+                ));
+                break;
+            }
             match reader.read(&mut buf).await {
                 Ok(0) => break,
                 Ok(n) => {
@@ -275,6 +306,7 @@ async fn chunked_upload(
     path: &PathBuf,
     message: &ChatMessage,
     size: u64,
+    control: Arc<SendControl>,
 ) -> Result<(), String> {
     let base = format!("http://{}:{}/api/upload", peer.ip, peer.port);
     let meta = UploadMeta {
@@ -297,7 +329,6 @@ async fn chunked_upload(
     if !init.status().is_success() {
         return Err(format!("对方拒绝接收：{}", init.status()));
     }
-    state.clear_upload_cancel(&message.id);
 
     let file = tokio::fs::File::open(path)
         .await
@@ -314,6 +345,7 @@ async fn chunked_upload(
         let mut sent: u64 = 0;
 
         loop {
+            control.wait_if_paused().await;
             if state.is_upload_cancelled(&message.id) {
                 return Err("对方已取消接收".to_string());
             }
@@ -321,6 +353,10 @@ async fn chunked_upload(
             // 否则实际分片数与 x-total-chunks 不一致，安卓端会提前合并出损坏文件。
             let mut filled = 0usize;
             while filled < CHUNK_SIZE {
+                control.wait_if_paused().await;
+                if state.is_upload_cancelled(&message.id) {
+                    return Err("对方已取消接收".to_string());
+                }
                 let read = reader
                     .read(&mut buf[filled..])
                     .await
@@ -332,6 +368,10 @@ async fn chunked_upload(
             }
             if filled == 0 {
                 break;
+            }
+            control.wait_if_paused().await;
+            if state.is_upload_cancelled(&message.id) {
+                return Err("对方已取消接收".to_string());
             }
             let chunk = bytes::Bytes::copy_from_slice(&buf[..filled]);
             let resp = state
@@ -373,6 +413,10 @@ async fn chunked_upload(
             );
         }
 
+        control.wait_if_paused().await;
+        if state.is_upload_cancelled(&message.id) {
+            return Err("对方已取消接收".to_string());
+        }
         let complete = state
             .client
             .post(format!("{base}/complete"))

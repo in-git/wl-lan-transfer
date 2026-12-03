@@ -17,6 +17,15 @@ data class UriFileMeta(
     val mimeType: String,
 )
 
+enum class FileCategory(val label: String) {
+    ALL("全部"),
+    IMAGE("图片"),
+    VIDEO("视频"),
+    DOCUMENT("文档"),
+    ARCHIVE("压缩包"),
+    OTHER("其他"),
+}
+
 object FileHelper {
 
     private val allocationLock = Any()
@@ -130,6 +139,52 @@ object FileHelper {
         return ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif")
     }
 
+    fun isVideoMimeOrExt(mimeType: String, fileName: String): Boolean {
+        if (mimeType.startsWith("video/", ignoreCase = true)) return true
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return ext in setOf("mp4", "mkv", "avi", "mov", "webm", "m4v", "3gp", "mpeg", "mpg", "ts")
+    }
+
+    fun fileCategory(messageType: String, mimeType: String, fileName: String): FileCategory {
+        if (messageType.equals("IMAGE", ignoreCase = true) || isImageMimeOrExt(mimeType, fileName)) {
+            return FileCategory.IMAGE
+        }
+        if (messageType.equals("VIDEO", ignoreCase = true) || isVideoMimeOrExt(mimeType, fileName)) {
+            return FileCategory.VIDEO
+        }
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (ext in setOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "iso", "jar")) {
+            return FileCategory.ARCHIVE
+        }
+        if (mimeType.startsWith("text/", ignoreCase = true) ||
+            mimeType.equals("application/pdf", ignoreCase = true) ||
+            ext in setOf(
+                "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+                "txt", "md", "csv", "rtf", "epub", "pages", "numbers", "key",
+            )
+        ) {
+            return FileCategory.DOCUMENT
+        }
+        return FileCategory.OTHER
+    }
+
+    fun localFileUri(context: Context, filePath: String): Uri? = try {
+        when {
+            filePath.startsWith("content://", ignoreCase = true) ||
+                filePath.startsWith("file://", ignoreCase = true) -> Uri.parse(filePath)
+            else -> {
+                val file = File(filePath)
+                if (file.exists()) {
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                } else {
+                    null
+                }
+            }
+        }
+    } catch (_: Exception) {
+        null
+    }
+
     fun formatFileSize(bytes: Long): String {
         if (bytes < 1024L) return "$bytes B"
         val kb = bytes / 1024.0
@@ -149,10 +204,11 @@ object FileHelper {
 
     fun openLocalFile(context: Context, filePath: String, mimeType: String): Boolean {
         return try {
-            val file = File(filePath)
-            if (!file.exists()) return false
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val resolvedMime = mimeType.ifBlank { guessMimeType(file.name) }
+            val uri = localFileUri(context, filePath) ?: return false
+            val resolvedMime = mimeType.ifBlank {
+                context.contentResolver.getType(uri)
+                    ?: guessMimeType(filePath.substringAfterLast('/').substringBefore('?'))
+            }
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, resolvedMime)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

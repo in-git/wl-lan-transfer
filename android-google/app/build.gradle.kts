@@ -1,3 +1,4 @@
+import com.android.build.api.variant.impl.VariantOutputImpl
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
 plugins {
@@ -9,6 +10,13 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val appVersionName = "1.2.19"
+val appVersionCode = 22
+
+base {
+  archivesName.set("lan-transfer-$appVersionName-$appVersionCode")
+}
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -17,8 +25,8 @@ android {
     applicationId = "com.aistudio.landrop.k7m9qx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 14
-    versionName = "1.2.11"
+    versionCode = appVersionCode
+    versionName = appVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -71,12 +79,22 @@ android {
   }
 }
 
+
+
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+}
+
+androidComponents {
+  onVariants(selector().withBuildType("debug")) { variant ->
+    variant.outputs.forEach { output ->
+      (output as VariantOutputImpl).outputFileName = "lan-transfer-$appVersionName-$appVersionCode-debug.apk"
+    }
+  }
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

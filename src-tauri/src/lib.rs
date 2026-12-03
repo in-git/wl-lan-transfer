@@ -74,6 +74,7 @@ pub fn run() {
             commands::clear_messages,
             commands::cancel_receive,
             commands::download_file,
+            commands::file_exists,
             commands::prepare_file_share,
             commands::open_url,
             commands::get_self,
@@ -81,6 +82,7 @@ pub fn run() {
             commands::get_history,
             commands::send_text,
             commands::send_files,
+            commands::set_send_paused,
             commands::reveal_in_folder,
             commands::open_path,
         ])

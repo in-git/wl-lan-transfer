@@ -2,20 +2,20 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.widget.MediaController
 import android.widget.Toast
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,31 +34,31 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -71,13 +71,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
@@ -90,9 +96,11 @@ import com.example.data.model.MessageType
 import com.example.data.model.TransferStatus
 import com.example.network.NetworkUtils
 import com.example.ui.LanViewModel
+import com.example.ui.components.CompactTextField
 import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.QqAvatar
 import com.example.ui.theme.DangerRed
+import com.example.ui.theme.EnterpriseBlue
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.MonoFamily
 import com.example.ui.theme.OnlineGreen
@@ -102,6 +110,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ChatScreen(
@@ -110,14 +120,16 @@ fun ChatScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val peer by viewModel.observePeer(peerDeviceCode).collectAsStateWithLifecycle(initialValue = null)
+    val profile by viewModel.profile.collectAsStateWithLifecycle()
     val messages by viewModel.observeMessages(peerDeviceCode).collectAsStateWithLifecycle(initialValue = emptyList())
 
     var inputText by rememberSaveable { mutableStateOf("") }
-    val controlSize = 36.dp
-    var showAttachTray by rememberSaveable { mutableStateOf(false) }
     var showPeerInfoDialog by rememberSaveable { mutableStateOf(false) }
     var previewImageModel by remember { mutableStateOf<Any?>(null) }
+    var previewVideoModel by remember { mutableStateOf<Any?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
 
@@ -136,29 +148,24 @@ fun ChatScreen(
         }
     }
 
-    // Multi-select album photos (Zero-permission Photo Picker)
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20),
     ) { uris ->
         val targetPeer = peer ?: return@rememberLauncherForActivityResult
         if (uris.isNotEmpty()) {
             viewModel.sendUris(targetPeer, uris)
-            showAttachTray = false
         }
     }
 
-    // Multi-select arbitrary files (SAF OpenMultipleDocuments)
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         val targetPeer = peer ?: return@rememberLauncherForActivityResult
         if (uris.isNotEmpty()) {
             viewModel.sendUris(targetPeer, uris)
-            showAttachTray = false
         }
     }
 
-    // Camera capture
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
     ) { success ->
@@ -168,7 +175,6 @@ fun ChatScreen(
         if (success && targetPeer != null && uri != null) {
             val overrides = if (file != null) mapOf(uri to file.absolutePath) else emptyMap()
             viewModel.sendUris(targetPeer, listOf(uri), overrides)
-            showAttachTray = false
         }
         pendingCameraUri = null
         pendingCameraFile = null
@@ -201,126 +207,121 @@ fun ChatScreen(
                     .fillMaxSize()
                     .imePadding(),
             ) {
-                // 导航栏：标题居中 + 发丝分隔线
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 0.dp,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                    ) {
-                        IconButton(
-                            onClick = onBack,
+                    Column {
+                        Row(
                             modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .minimumInteractiveComponentSize()
-                                .testTag("chat_back_button"),
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "返回",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(horizontal = 48.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                QqAvatar(
-                                    nickname = peer?.nickname ?: peerDeviceCode,
-                                    seedKey = peerDeviceCode,
-                                    platform = peer?.platform ?: "android",
-                                    isOnline = peer?.isOnline == true,
-                                    size = 24.dp,
-                                    showStatusDot = false,
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.testTag("chat_back_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "返回",
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                 )
-                                Spacer(Modifier.width(8.dp))
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 4.dp),
+                            ) {
                                 Text(
                                     text = peer?.nickname ?: "设备 ${NetworkUtils.formatDeviceCode(peerDeviceCode)}",
                                     style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                Text(
+                                    text = if (peer?.isOnline == true) {
+                                        "在线 · ${peer?.ipAddress}"
+                                    } else {
+                                        "离线 · ${peer?.ipAddress ?: "等待心跳"}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (peer?.isOnline == true) {
+                                        OnlineGreen
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
                             }
-                            Text(
-                                text = if (peer?.isOnline == true) {
-                                    "在线 · ${peer?.ipAddress}"
-                                } else {
-                                    "离线 · ${peer?.ipAddress ?: "等待心跳"}"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (peer?.isOnline == true) {
-                                    OnlineGreen
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
 
-                        IconButton(
-                            onClick = { showPeerInfoDialog = true },
+                            IconButton(onClick = { showPeerInfoDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Menu,
+                                    contentDescription = "设备与保存目录详情",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .minimumInteractiveComponentSize(),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Info,
-                                contentDescription = "设备与保存目录详情",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
-                    )
-                }
-
-                // Messages List
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(messages, key = { it.messageId }) { msg ->
-                        MessageRow(
-                            message = msg,
-                            onImageClick = { model -> previewImageModel = model },
-                            onFileClick = { fileMsg ->
-                                if (fileMsg.localPath.isNotBlank() &&
-                                    fileMsg.transferStatus == TransferStatus.COMPLETED.name
-                                ) {
-                                    val opened = FileHelper.openLocalFile(
-                                        context = context,
-                                        filePath = fileMsg.localPath,
-                                        mimeType = fileMsg.mimeType,
-                                    )
-                                    if (!opened) {
-                                        Toast.makeText(
-                                            context,
-                                            "文件已保存在下载目录：${fileMsg.localPath}",
-                                            Toast.LENGTH_LONG,
-                                        ).show()
-                                    }
-                                }
-                            },
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)),
                         )
                     }
                 }
 
-                // Bottom Composer + Attachment Panel
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectTapGestures {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                            }
+                        },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    itemsIndexed(messages, key = { _, message -> message.messageId }) { index, msg ->
+                        Column {
+                            val previousTimestamp = messages.getOrNull(index - 1)?.timestamp
+                            if (previousTimestamp == null || msg.timestamp - previousTimestamp >= 5 * 60 * 1000L) {
+                                ChatTimeHeader(timestamp = msg.timestamp)
+                            }
+                            MessageRow(
+                                message = msg,
+                                peer = peer,
+                                ownNickname = profile.nickname,
+                                onImageClick = { model -> previewImageModel = model },
+                                onVideoClick = { model -> previewVideoModel = model },
+                                onFileClick = { fileMsg ->
+                                    if (fileMsg.localPath.isNotBlank() &&
+                                        fileMsg.transferStatus == TransferStatus.COMPLETED.name
+                                    ) {
+                                        val opened = FileHelper.openLocalFile(
+                                            context = context,
+                                            filePath = fileMsg.localPath,
+                                            mimeType = fileMsg.mimeType,
+                                        )
+                                        if (!opened) {
+                                            Toast.makeText(
+                                                context,
+                                                "文件已保存在下载目录：${fileMsg.localPath}",
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 0.dp,
@@ -334,135 +335,97 @@ fun ChatScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(1.dp)
-                                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)),
                         )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.Bottom,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconButton(
-                                onClick = { showAttachTray = !showAttachTray },
-                                modifier = Modifier
-                                    .size(controlSize)
-                                    .clip(CircleShape)
-                                    .testTag("attach_toggle_button"),
-                            ) {
-                                Icon(
-                                    imageVector = if (showAttachTray) Icons.Filled.Close else Icons.Filled.Add,
-                                    contentDescription = "展开图片与文件菜单",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-
-                            OutlinedTextField(
+                            CompactTextField(
                                 value = inputText,
                                 onValueChange = { inputText = it },
-                                placeholder = { Text("输入消息…", style = MaterialTheme.typography.bodySmall) },
-                                singleLine = true,
-                                shape = HigShapes.control,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    focusedBorderColor = Color.Transparent,
-                                    unfocusedBorderColor = Color.Transparent,
-                                ),
+                                placeholder = "输入消息…",
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(controlSize)
                                     .testTag("chat_message_input"),
                             )
 
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(10.dp))
 
                             val canSend = inputText.isNotBlank() && peer != null
-                            IconButton(
+                            Button(
                                 onClick = {
-                                    val target = peer ?: return@IconButton
+                                    val target = peer ?: return@Button
                                     val content = inputText
                                     inputText = ""
                                     viewModel.sendText(target, content)
                                 },
                                 enabled = canSend,
+                                shape = HigShapes.control,
+                                contentPadding = PaddingValues(0.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EnterpriseBlue,
+                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                ),
                                 modifier = Modifier
-                                    .size(controlSize)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    )
+                                    .width(64.dp)
+                                    .height(40.dp)
                                     .testTag("send_text_button"),
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = "发送文本消息",
-                                    tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
+                                Text(
+                                    text = "发送",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium,
                                 )
                             }
                         }
 
-                        AnimatedVisibility(
-                            visible = showAttachTray,
-                            enter = fadeIn(animationSpec = spring(stiffness = 300f, dampingRatio = 0.6f)) +
-                                slideInVertically(
-                                    animationSpec = spring(stiffness = 300f, dampingRatio = 0.6f),
-                                    initialOffsetY = { it / 2 },
-                                ),
-                            exit = fadeOut(animationSpec = spring(stiffness = 300f, dampingRatio = 0.6f)) +
-                                slideOutVertically(
-                                    animationSpec = spring(stiffness = 300f, dampingRatio = 0.6f),
-                                    targetOffsetY = { it / 2 },
-                                ),
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                            ) {
-                                AttachOptionButton(
-                                    icon = Icons.Filled.PhotoLibrary,
-                                    label = "相册图片(多选)",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    testTag = "pick_photos_button",
-                                    onClick = {
-                                        photoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                        )
-                                    },
-                                )
-                                AttachOptionButton(
-                                    icon = Icons.Filled.CameraAlt,
-                                    label = "拍照发送",
-                                    tint = OnlineGreen,
-                                    testTag = "take_photo_button",
-                                    onClick = {
-                                        val hasPermission = ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.CAMERA,
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                        if (hasPermission) {
-                                            val (uri, file) = FileHelper.createCameraTempUri(context)
-                                            pendingCameraUri = uri
-                                            pendingCameraFile = file
-                                            takePictureLauncher.launch(uri)
-                                        } else {
-                                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                        }
-                                    },
-                                )
-                                AttachOptionButton(
-                                    icon = Icons.AutoMirrored.Filled.InsertDriveFile,
-                                    label = "任意文件(多选)",
-                                    tint = QqCyan,
-                                    testTag = "pick_files_button",
-                                    onClick = {
-                                        filePickerLauncher.launch(arrayOf("*/*"))
-                                    },
-                                )
-                            }
+                            AttachOptionButton(
+                                icon = Icons.Filled.PhotoLibrary,
+                                label = "相册",
+                                testTag = "pick_photos_button",
+                                onClick = {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+                                    )
+                                },
+                            )
+                            AttachOptionButton(
+                                icon = Icons.Filled.CameraAlt,
+                                label = "拍照",
+                                testTag = "take_photo_button",
+                                onClick = {
+                                    val hasPermission = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.CAMERA,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (hasPermission) {
+                                        val (uri, file) = FileHelper.createCameraTempUri(context)
+                                        pendingCameraUri = uri
+                                        pendingCameraFile = file
+                                        takePictureLauncher.launch(uri)
+                                    } else {
+                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                    }
+                                },
+                            )
+                            AttachOptionButton(
+                                icon = Icons.AutoMirrored.Filled.InsertDriveFile,
+                                label = "文件",
+                                testTag = "pick_files_button",
+                                onClick = {
+                                    filePickerLauncher.launch(arrayOf("*/*"))
+                                },
+                            )
                         }
                     }
                 }
@@ -501,7 +464,7 @@ fun ChatScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.92f))
+                    .background(Color.Black.copy(alpha = 0.94f))
                     .clickable { previewImageModel = null },
                 contentAlignment = Alignment.Center,
             ) {
@@ -511,19 +474,104 @@ fun ChatScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit,
                 )
-                IconButton(
+                PreviewCloseButton(
                     onClick = { previewImageModel = null },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(16.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.5f)),
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = "关闭预览", tint = Color.White)
-                }
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
             }
+        }
+    }
+
+    previewVideoModel?.let { model ->
+        VideoPreviewDialog(
+            model = model,
+            onDismiss = { previewVideoModel = null },
+        )
+    }
+}
+
+@Composable
+private fun ChatTimeHeader(timestamp: Long) {
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    Text(
+        text = timeFormat.format(Date(timestamp)),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+private fun PreviewCloseButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(16.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.5f)),
+    ) {
+        Icon(Icons.Filled.Close, contentDescription = "关闭预览", tint = Color.White)
+    }
+}
+
+@Composable
+private fun VideoPreviewDialog(
+    model: Any,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val videoView = remember(model) { VideoView(context) }
+
+    DisposableEffect(videoView) {
+        onDispose {
+            videoView.stopPlayback()
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            AndroidView(
+                factory = {
+                    videoView.apply {
+                        val mediaController = MediaController(context)
+                        setMediaController(mediaController)
+                        mediaController.setAnchorView(videoView)
+                        setOnPreparedListener {
+                            videoView.start()
+                            mediaController.show()
+                        }
+                        setOnErrorListener { _, _, _ ->
+                            Toast.makeText(context, "视频无法播放", Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                            true
+                        }
+                        when (model) {
+                            is Uri -> setVideoURI(model)
+                            is File -> setVideoPath(model.absolutePath)
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            PreviewCloseButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
         }
     }
 }
@@ -532,7 +580,6 @@ fun ChatScreen(
 private fun AttachOptionButton(
     icon: ImageVector,
     label: String,
-    tint: Color,
     testTag: String,
     onClick: () -> Unit,
 ) {
@@ -541,28 +588,20 @@ private fun AttachOptionButton(
         modifier = Modifier
             .clip(HigShapes.control)
             .clickable(onClick = onClick)
-            .padding(8.dp)
+            .padding(horizontal = 24.dp, vertical = 6.dp)
             .testTag(testTag),
     ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(HigShapes.control)
-                .background(tint.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(24.dp),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(26.dp),
+        )
+        Spacer(Modifier.height(2.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -570,61 +609,101 @@ private fun AttachOptionButton(
 @Composable
 private fun MessageRow(
     message: MessageEntity,
+    peer: PeerEntity?,
+    ownNickname: String,
     onImageClick: (Any) -> Unit,
+    onVideoClick: (Any) -> Unit,
     onFileClick: (MessageEntity) -> Unit,
 ) {
     val isOutgoing = message.direction == MessageDirection.OUTGOING.name
-    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: "设备"
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isOutgoing) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top,
     ) {
+        if (!isOutgoing) {
+            QqAvatar(
+                nickname = peerNickname,
+                platform = peer?.platform ?: "android",
+                isOnline = peer?.isOnline == true,
+                size = 40.dp,
+                showStatusDot = false,
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+
         Column(
             horizontalAlignment = if (isOutgoing) Alignment.End else Alignment.Start,
             modifier = Modifier.widthIn(max = 288.dp),
         ) {
-            when (message.messageType) {
-                MessageType.TEXT.name -> TextBubble(message = message, isOutgoing = isOutgoing)
-                MessageType.IMAGE.name -> ImageBubble(
-                    message = message,
-                    isOutgoing = isOutgoing,
-                    onClick = onImageClick,
-                )
-                else -> FileBubble(
-                    message = message,
-                    isOutgoing = isOutgoing,
-                    onClick = { onFileClick(message) },
-                )
-            }
-
+            Text(
+                text = if (isOutgoing) ownNickname.ifBlank { "我" } else peerNickname,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
             Spacer(Modifier.height(4.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = timeFormat.format(Date(message.timestamp)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                )
-                if (isOutgoing && message.messageType == MessageType.TEXT.name) {
-                    val statusLabel = when (message.transferStatus) {
-                        TransferStatus.SENDING.name -> "发送中"
-                        TransferStatus.FAILED.name -> "失败"
-                        else -> "已发送"
-                    }
-                    Text(
-                        text = statusLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (message.transferStatus == TransferStatus.FAILED.name) {
-                            DangerRed
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                        },
+
+            val isVideo = message.messageType == MessageType.VIDEO.name ||
+                FileHelper.isVideoMimeOrExt(message.mimeType, message.fileName)
+            val isImage = message.messageType == MessageType.IMAGE.name ||
+                FileHelper.isImageMimeOrExt(message.mimeType, message.fileName)
+            when {
+                message.messageType == MessageType.TEXT.name -> {
+                    TextBubble(message = message, isOutgoing = isOutgoing)
+                }
+                isVideo -> {
+                    VideoBubble(
+                        message = message,
+                        isOutgoing = isOutgoing,
+                        onClick = onVideoClick,
+                    )
+                }
+                isImage -> {
+                    ImageBubble(
+                        message = message,
+                        isOutgoing = isOutgoing,
+                        onClick = onImageClick,
+                    )
+                }
+                else -> {
+                    FileBubble(
+                        message = message,
+                        isOutgoing = isOutgoing,
+                        onClick = { onFileClick(message) },
                     )
                 }
             }
+
+            if (isOutgoing && message.messageType == MessageType.TEXT.name &&
+                (message.transferStatus == TransferStatus.SENDING.name || message.transferStatus == TransferStatus.FAILED.name)
+            ) {
+                Text(
+                    text = if (message.transferStatus == TransferStatus.FAILED.name) "发送失败" else "发送中",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (message.transferStatus == TransferStatus.FAILED.name) {
+                        DangerRed
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(top = 4.dp, end = 4.dp),
+                )
+            }
+        }
+
+        if (isOutgoing) {
+            Spacer(Modifier.width(8.dp))
+            QqAvatar(
+                nickname = ownNickname.ifBlank { "我" },
+                platform = "android",
+                isOnline = true,
+                size = 40.dp,
+                showStatusDot = false,
+            )
         }
     }
 }
@@ -634,33 +713,35 @@ private fun TextBubble(
     message: MessageEntity,
     isOutgoing: Boolean,
 ) {
-    if (isOutgoing) {
-        Box(
-            modifier = Modifier
-                .clip(HigShapes.card)
-                .background(MaterialTheme.colorScheme.primary)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            Text(
-                text = message.textContent,
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.White,
-            )
-        }
+    val shape = if (isOutgoing) {
+        RoundedCornerShape(topStart = 16.dp, topEnd = 5.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
     } else {
-        Surface(
-            shape = HigShapes.card,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shadowElevation = 0.dp,
-        ) {
-            Text(
-                text = message.textContent,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            )
-        }
+        RoundedCornerShape(topStart = 5.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
     }
+    Surface(
+        shape = shape,
+        color = if (isOutgoing) EnterpriseBlue else MaterialTheme.colorScheme.surface,
+        shadowElevation = 0.dp,
+    ) {
+        Text(
+            text = message.textContent,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (isOutgoing) Color.White else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+    }
+}
+
+private fun messageLocalModel(message: MessageEntity): Any? {
+    return when {
+        message.localPath.startsWith("content://") -> Uri.parse(message.localPath)
+        message.localPath.isNotBlank() && File(message.localPath).exists() -> File(message.localPath)
+        else -> null
+    }
+}
+
+private fun canPreviewMedia(message: MessageEntity, isOutgoing: Boolean, model: Any?): Boolean {
+    return model != null && (isOutgoing || message.transferStatus == TransferStatus.COMPLETED.name)
 }
 
 @Composable
@@ -669,13 +750,8 @@ private fun ImageBubble(
     isOutgoing: Boolean,
     onClick: (Any) -> Unit,
 ) {
-    val model: Any? = remember(message.localPath) {
-        when {
-            message.localPath.startsWith("content://") -> Uri.parse(message.localPath)
-            message.localPath.isNotBlank() && File(message.localPath).exists() -> File(message.localPath)
-            else -> null
-        }
-    }
+    val model: Any? = remember(message.localPath) { messageLocalModel(message) }
+    val canPreview = canPreviewMedia(message, isOutgoing, model)
     val inProgress = message.transferStatus == TransferStatus.SENDING.name ||
         message.transferStatus == TransferStatus.RECEIVING.name
     val progress = if (message.fileSizeBytes > 0L) {
@@ -689,7 +765,7 @@ private fun ImageBubble(
         modifier = Modifier
             .clip(HigShapes.card)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f), HigShapes.card)
-            .clickable(enabled = model != null) { model?.let(onClick) },
+            .clickable(enabled = canPreview) { model?.let(onClick) },
     ) {
         Column(modifier = Modifier.width(224.dp)) {
             Box(
@@ -699,7 +775,7 @@ private fun ImageBubble(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                if (model != null) {
+                if (canPreview) {
                     AsyncImage(
                         model = model,
                         contentDescription = message.fileName,
@@ -735,7 +811,133 @@ private fun ImageBubble(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TransferStatusRow(message = message, isOutgoing = isOutgoing)
+                TransferStatusRow(
+                    message = message,
+                    isOutgoing = isOutgoing,
+                    completedIncomingText = "点击预览",
+                )
+                if (inProgress) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(HigShapes.control),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoBubble(
+    message: MessageEntity,
+    isOutgoing: Boolean,
+    onClick: (Any) -> Unit,
+) {
+    val context = LocalContext.current
+    val model: Any? = remember(message.localPath) { messageLocalModel(message) }
+    val canPreview = canPreviewMedia(message, isOutgoing, model)
+    var thumbnail by remember(model) { mutableStateOf<Bitmap?>(null) }
+    val inProgress = message.transferStatus == TransferStatus.SENDING.name ||
+        message.transferStatus == TransferStatus.RECEIVING.name
+    val progress = if (message.fileSizeBytes > 0L) {
+        (message.bytesTransferred.toFloat() / message.fileSizeBytes.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    LaunchedEffect(model, canPreview) {
+        thumbnail = null
+        if (!canPreview || model == null) return@LaunchedEffect
+        thumbnail = withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                when (model) {
+                    is Uri -> retriever.setDataSource(context, model)
+                    is File -> retriever.setDataSource(model.absolutePath)
+                }
+                retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } catch (_: Exception) {
+                null
+            } finally {
+                retriever.release()
+            }
+        }
+    }
+
+    Surface(
+        shape = HigShapes.card,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 0.dp,
+        modifier = Modifier
+            .clip(HigShapes.card)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f), HigShapes.card)
+            .clickable(enabled = canPreview) { model?.let(onClick) }
+            .testTag("video_bubble_${message.messageId}"),
+    ) {
+        Column(modifier = Modifier.width(224.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(168.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                thumbnail?.let { bitmap ->
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = message.fileName,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                if (thumbnail == null) {
+                    Icon(
+                        imageVector = Icons.Filled.Videocam,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.58f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "播放视频",
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+                Surface(
+                    color = Color.Black.copy(alpha = 0.58f),
+                    shape = HigShapes.control,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp),
+                ) {
+                    Text(
+                        text = FileHelper.formatFileSize(message.fileSizeBytes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TransferStatusRow(
+                    message = message,
+                    isOutgoing = isOutgoing,
+                    completedIncomingText = "点击播放",
+                )
                 if (inProgress) {
                     LinearProgressIndicator(
                         progress = { progress },
@@ -833,6 +1035,7 @@ private fun FileBubble(
 private fun TransferStatusRow(
     message: MessageEntity,
     isOutgoing: Boolean,
+    completedIncomingText: String = "点击打开",
 ) {
     val pct = if (message.fileSizeBytes > 0L) {
         ((message.bytesTransferred * 100L) / message.fileSizeBytes).toInt().coerceIn(0, 100)
@@ -858,7 +1061,7 @@ private fun TransferStatusRow(
             null,
         )
         TransferStatus.COMPLETED.name -> Triple(
-            if (isOutgoing) "已发送" else "点击打开",
+            if (isOutgoing) "已发送" else completedIncomingText,
             OnlineGreen,
             Icons.Filled.CheckCircle,
         )

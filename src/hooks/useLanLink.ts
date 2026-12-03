@@ -43,7 +43,13 @@ export function useLanLink() {
   const sendFilesTo = useCallback(
     async (peerId: string, paths: string[]) => {
       try {
-        const messages = await api.sendFiles(peerId, paths)
+        const checks = await Promise.all(
+          paths.map(async (path) => [path, await api.fileExists(path).catch(() => false)] as const),
+        )
+        const valid = checks.filter(([, exists]) => exists).map(([path]) => path)
+        if (valid.length < paths.length) showToast('文件已经失效')
+        if (valid.length === 0) return
+        const messages = await api.sendFiles(peerId, valid)
         messages.forEach(upsertMessage)
       } catch (err) {
         showToast(String(err))
@@ -218,14 +224,30 @@ export function useLanLink() {
 
   const openFile = useCallback(
     (path: string) => {
-      api.openPath(path).catch(() => showToast('文件不存在或已被移动'))
+      void api.fileExists(path)
+        .then((exists) => {
+          if (!exists) {
+            showToast('文件已经失效')
+            return
+          }
+          return api.openPath(path).catch(() => showToast('文件已经失效'))
+        })
+        .catch(() => showToast('文件已经失效'))
     },
     [showToast],
   )
 
   const revealFile = useCallback(
     (path: string) => {
-      api.revealInFolder(path).catch(() => showToast('文件不存在或已被移动'))
+      void api.fileExists(path)
+        .then((exists) => {
+          if (!exists) {
+            showToast('文件已经失效')
+            return
+          }
+          return api.revealInFolder(path).catch(() => showToast('文件已经失效'))
+        })
+        .catch(() => showToast('文件已经失效'))
     },
     [showToast],
   )
@@ -303,6 +325,10 @@ export function useLanLink() {
   const downloadFile = useCallback(
     async (path: string) => {
       try {
+        if (!(await api.fileExists(path))) {
+          showToast('文件已经失效')
+          return
+        }
         const saved = await api.downloadFile(path)
         showToast(`已保存到接收目录：${saved.split(/[\\/]/).pop()}`)
       } catch (err) {
@@ -324,6 +350,17 @@ export function useLanLink() {
       }
     },
     [handleRemoved, showToast],
+  )
+
+  const setSendPaused = useCallback(
+    async (id: string, paused: boolean) => {
+      try {
+        await api.setSendPaused(id, paused)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
   )
 
   const openUrl = useCallback((url: string) => {
@@ -366,6 +403,7 @@ export function useLanLink() {
     deleteOfflineConversation,
     downloadFile,
     cancelReceive,
+    setSendPaused,
     openUrl,
     prefillDownloadDir,
     configReady,

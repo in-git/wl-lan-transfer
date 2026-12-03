@@ -31,7 +31,11 @@ export default function QrCodeModal({ open, path, title, onClose }: QrCodeModalP
     setUrl('')
     setError('')
     api
-      .prepareFileShare(path)
+      .fileExists(path)
+      .then((exists) => {
+        if (!exists) return Promise.reject(new Error('文件已经失效'))
+        return api.prepareFileShare(path)
+      })
       .then(async (shareUrl) => {
         const dataUrl = await QRCode.toDataURL(shareUrl, {
           width: 260,
@@ -44,7 +48,7 @@ export default function QrCodeModal({ open, path, title, onClose }: QrCodeModalP
         }
       })
       .catch((err) => {
-        if (alive) setError(String(err))
+        if (alive) setError(err instanceof Error ? err.message : String(err))
       })
     return () => {
       alive = false

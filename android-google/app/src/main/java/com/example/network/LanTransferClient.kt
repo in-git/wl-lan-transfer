@@ -109,6 +109,7 @@ class LanTransferClient(
         withContext(Dispatchers.IO) {
             val meta = FileHelper.queryUriMeta(context.contentResolver, uri)
             val isImage = FileHelper.isImageMimeOrExt(meta.mimeType, meta.displayName)
+            val isVideo = FileHelper.isVideoMimeOrExt(meta.mimeType, meta.displayName)
             val msgId = UUID.randomUUID().toString()
             val now = System.currentTimeMillis()
 
@@ -141,7 +142,11 @@ class LanTransferClient(
                 messageId = msgId,
                 peerDeviceCode = peer.deviceCode,
                 direction = MessageDirection.OUTGOING.name,
-                messageType = if (isImage) MessageType.IMAGE.name else MessageType.FILE.name,
+                messageType = when {
+                    isImage -> MessageType.IMAGE.name
+                    isVideo -> MessageType.VIDEO.name
+                    else -> MessageType.FILE.name
+                },
                 fileName = meta.displayName,
                 fileSizeBytes = resolvedSize,
                 bytesTransferred = 0L,
@@ -154,7 +159,11 @@ class LanTransferClient(
             )
             messageDao.upsertMessage(message)
 
-            val preview = if (isImage) "[图片] ${meta.displayName}" else "[文件] ${meta.displayName}"
+            val preview = when {
+                isImage -> "[图片] ${meta.displayName}"
+                isVideo -> "[视频] ${meta.displayName}"
+                else -> "[文件] ${meta.displayName}"
+            }
             peerDao.updateLastMessage(peer.deviceCode, preview, now, false)
 
             return@withContext try {

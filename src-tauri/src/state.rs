@@ -1,11 +1,71 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
-use std::sync::{Mutex, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
+
+use tokio::sync::Notify;
 
 use crate::history::History;
 use crate::model::Peer;
 use crate::util::Config;
+
+struct SendControlState {
+    paused: bool,
+    finished: bool,
+}
+
+pub struct SendControl {
+    state: Mutex<SendControlState>,
+    notify: Notify,
+}
+
+impl SendControl {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(SendControlState {
+                paused: false,
+                finished: false,
+            }),
+            notify: Notify::new(),
+        }
+    }
+
+    pub async fn wait_if_paused(&self) {
+        loop {
+            let notified = self.notify.notified();
+            if !self.state.lock().unwrap().paused {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    pub fn set_paused(&self, paused: bool) -> Result<(), String> {
+        let mut state = self.state.lock().unwrap();
+        if state.finished {
+            return Err("传输已结束".to_string());
+        }
+        state.paused = paused;
+        drop(state);
+        if !paused {
+            self.notify.notify_one();
+        }
+        Ok(())
+    }
+
+    pub fn wake(&self) {
+        self.state.lock().unwrap().paused = false;
+        self.notify.notify_one();
+    }
+
+    pub fn finish(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.finished = true;
+        state.paused = false;
+        drop(state);
+        self.notify.notify_one();
+    }
+}
 
 pub struct AppState {
     pub self_id: String,
@@ -19,6 +79,7 @@ pub struct AppState {
     pub started: AtomicBool,
     pub history: History,
     pub upload_cancels: Mutex<HashSet<String>>,
+    send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
 }
 
 impl AppState {
@@ -40,6 +101,7 @@ impl AppState {
             started: AtomicBool::new(false),
             history,
             upload_cancels: Mutex::new(HashSet::new()),
+            send_controls: Mutex::new(HashMap::new()),
         }
     }
 
@@ -55,11 +117,60 @@ impl AppState {
         self.upload_cancels.lock().unwrap().remove(id);
     }
 
+    pub fn register_send_control(&self, id: &str) -> Arc<SendControl> {
+        let control = Arc::new(SendControl::new());
+        self.send_controls
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), control.clone());
+        control
+    }
+
+    pub fn send_control(&self, id: &str) -> Option<Arc<SendControl>> {
+        self.send_controls.lock().unwrap().get(id).cloned()
+    }
+
+    pub fn remove_send_control(&self, id: &str) {
+        self.send_controls.lock().unwrap().remove(id);
+    }
+
     pub fn nickname(&self) -> String {
         self.nickname.read().unwrap().clone()
     }
 
     pub fn is_started(&self) -> bool {
         self.started.load(Ordering::SeqCst)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SendControl;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn paused_send_waits_until_resumed() {
+        let control = Arc::new(SendControl::new());
+        control.set_paused(true).unwrap();
+        let waiting = {
+            let control = control.clone();
+            tokio::spawn(async move { control.wait_if_paused().await })
+        };
+        tokio::task::yield_now().await;
+        assert!(!waiting.is_finished());
+
+        control.set_paused(false).unwrap();
+        tokio::time::timeout(Duration::from_secs(1), waiting)
+            .await
+            .expect("恢复后必须唤醒发送任务")
+            .unwrap();
+    }
+
+    #[test]
+    fn finished_send_rejects_pause() {
+        let control = SendControl::new();
+        control.finish();
+        assert!(control.set_paused(true).is_err());
     }
 }

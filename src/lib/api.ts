@@ -17,6 +17,8 @@ export const api = {
   cancelReceive: (id: string, peerId: string) =>
     invoke<void>('cancel_receive', { id, peerId }),
   downloadFile: (path: string) => invoke<string>('download_file', { path }),
+  fileExists: (path: string) =>
+    isAndroid ? Promise.resolve(true) : invoke<boolean>('file_exists', { path }),
   prepareFileShare: (path: string) => invoke<string>('prepare_file_share', { path }),
   openUrl: (url: string) =>
     isAndroid
@@ -29,6 +31,8 @@ export const api = {
     invoke<ChatMessage>('send_text', { peerId, text }),
   sendFiles: (peerId: string, paths: string[]) =>
     invoke<ChatMessage[]>('send_files', { peerId, paths }),
+  setSendPaused: (id: string, paused: boolean) =>
+    invoke<void>('set_send_paused', { id, paused }),
   revealInFolder: (path: string) => invoke<void>('reveal_in_folder', { path }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
 }

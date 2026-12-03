@@ -7,13 +7,13 @@ use tauri::{AppHandle, Manager, UserAttentionType};
 use crate::model::SelfInfo;
 use crate::state::AppState;
 
-/// 收到新消息时，在窗口未聚焦的情况下闪烁任务栏图标
+/// 收到新消息时，闪烁托盘图标与桌面/任务栏图标，提醒接收方查看
 pub fn notify_incoming(app: &AppHandle) {
+    crate::tray::flash(app);
     if let Some(window) = app.get_webview_window("main") {
-        if window.is_focused().unwrap_or(true) {
-            return;
+        if !window.is_focused().unwrap_or(true) {
+            let _ = window.request_user_attention(Some(UserAttentionType::Critical));
         }
-        let _ = window.request_user_attention(Some(UserAttentionType::Informational));
     }
 }
 
@@ -167,15 +167,31 @@ pub fn self_info(state: &AppState) -> SelfInfo {
 }
 
 pub fn app_version() -> &'static str {
-    "0.1.40"
+    "0.1.46"
 }
 
 pub fn open_path(path: &str) {
     #[cfg(target_os = "windows")]
     {
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", path])
-            .spawn();
+        use windows::core::PCWSTR;
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+        let operation: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+        let file: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+        let result = unsafe {
+            ShellExecuteW(
+                None,
+                PCWSTR(operation.as_ptr()),
+                PCWSTR(file.as_ptr()),
+                None::<&PCWSTR>,
+                None::<&PCWSTR>,
+                SW_SHOWNORMAL,
+            )
+        };
+        if (result.0 as isize) <= 32 {
+            eprintln!("无法打开文件 {path}：ShellExecuteW 返回 {}", result.0 as isize);
+        }
     }
     #[cfg(target_os = "macos")]
     {

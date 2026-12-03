@@ -10,15 +10,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,16 +33,25 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.example.data.local.PeerEntity
 import com.example.service.LanForegroundService
 import com.example.ui.LanViewModel
+import com.example.ui.components.MainBottomBar
+import com.example.ui.components.MainTab
 import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.DevicesScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OnboardingScreen
+import com.example.ui.screens.RecentFilesScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.LanDropTheme
 import kotlinx.serialization.Serializable
 
 @Serializable
 data object HomeRoute
+
+@Serializable
+data object SettingsRoute
 
 @Serializable
 data class ChatRoute(val deviceCode: String)
@@ -117,11 +130,22 @@ class MainActivity : ComponentActivity() {
                             startDestination = HomeRoute,
                         ) {
                             composable<HomeRoute> {
-                                HomeScreen(
+                                MainShell(
                                     viewModel = viewModel,
                                     onPeerClick = { peer ->
                                         navController.navigate(ChatRoute(peer.deviceCode))
                                     },
+                                    onSettingsClick = {
+                                        navController.navigate(SettingsRoute) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                )
+                            }
+                            composable<SettingsRoute> {
+                                SettingsScreen(
+                                    viewModel = viewModel,
+                                    onBack = { navController.popBackStack() },
                                 )
                             }
                             composable<ChatRoute> { backStackEntry ->
@@ -143,5 +167,46 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingPeerCodeFromIntent = intent.getStringExtra(LanForegroundService.EXTRA_PEER_CODE)
+    }
+}
+
+@Composable
+private fun MainShell(
+    viewModel: LanViewModel,
+    onPeerClick: (PeerEntity) -> Unit,
+    onSettingsClick: () -> Unit,
+) {
+    var selectedTab by rememberSaveable { mutableStateOf(MainTab.MESSAGES) }
+    val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
+    val unreadCount = allPeers.sumOf { it.unreadCount }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            when (selectedTab) {
+                MainTab.MESSAGES -> HomeScreen(
+                    viewModel = viewModel,
+                    onPeerClick = onPeerClick,
+                    onSettingsClick = onSettingsClick,
+                )
+
+                MainTab.DEVICES -> DevicesScreen(
+                    viewModel = viewModel,
+                    onPeerClick = onPeerClick,
+                )
+
+                MainTab.RECENT -> RecentFilesScreen(
+                    viewModel = viewModel,
+                )
+            }
+        }
+        MainBottomBar(
+            selected = selectedTab,
+            onSelect = { selectedTab = it },
+            unreadCount = unreadCount,
+        )
     }
 }

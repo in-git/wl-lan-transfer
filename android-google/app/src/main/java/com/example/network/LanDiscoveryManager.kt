@@ -187,7 +187,7 @@ class LanDiscoveryManager(
                                 nickname = parsed.nickname.ifBlank { "Desktop-${parsed.id.takeLast(4)}" },
                                 ipAddress = remoteIp,
                                 httpPort = if (parsed.port > 0) parsed.port else TransferConstants.DESKTOP_HTTP_PORT,
-                                platform = "desktop",
+                                platform = parsed.platform.ifBlank { existing?.platform ?: "desktop" },
                                 lastSeenAt = now,
                                 isOnline = true,
                                 unreadCount = existing?.unreadCount ?: 0,

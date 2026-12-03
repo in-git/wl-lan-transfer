@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { convertFileSrc } from '@tauri-apps/api/core'
 import {
   Ban,
   Copy,
@@ -10,6 +11,7 @@ import {
   Undo2,
 } from 'lucide-react'
 import Avatar from './Avatar'
+import FilePreviewModal, { FilePreviewTile } from './FilePreview'
 import QrCodeModal from './QrCodeModal'
 import { Button } from './ui/button'
 import {
@@ -29,6 +31,7 @@ import {
 } from './Icons'
 import { fileExt, fileKind, formatSize, formatTime } from '../lib/format'
 import { parseLinkText } from '../lib/linkPreview'
+import { useMissingFiles } from '../hooks/useMissingFiles'
 import type { ChatMessage } from '../types'
 
 interface MessageItemProps {
@@ -40,6 +43,7 @@ interface MessageItemProps {
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onDownload: (path: string) => void
   onCancelReceive: (id: string, peerId: string) => void
+  onSetSendPaused: (id: string, paused: boolean) => void
 }
 
 function KindIcon({ kind }: { kind: string }) {
@@ -61,13 +65,21 @@ export default function MessageItem({
   onDelete,
   onDownload,
   onCancelReceive,
+  onSetSendPaused,
 }: MessageItemProps) {
   const isOut = message.direction === 'out'
   const displayName = isOut ? selfName : message.peerName
   const time = formatTime(message.ts)
   const [qrOpen, setQrOpen] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [imageLoadFailed, setImageLoadFailed] = useState(false)
+
+  useEffect(() => setImageLoadFailed(false), [message.filePath])
+
   const isFile = message.kind !== 'text'
   const isReceiving = isFile && !isOut && (message.status === 'receiving' || message.status === 'sending')
+  const missingFiles = useMissingFiles(message.filePath ? [message.filePath] : [])
+  const missing = Boolean(message.filePath && missingFiles.has(message.filePath))
 
   const copyValue = isFile
     ? `${message.fileName ?? ''}\n${message.filePath ?? ''}`.trim()
@@ -99,35 +111,37 @@ export default function MessageItem({
       {isFile && (
         <>
           <ContextMenuItem
-            disabled={!message.filePath}
+            disabled={!message.filePath || missing}
             onSelect={() => {
-              if (message.filePath) onOpen(message.filePath)
+              if (message.filePath && !missing) onOpen(message.filePath)
             }}
           >
             <ExternalLink size={14} />
             打开文件
           </ContextMenuItem>
           <ContextMenuItem
-            disabled={!message.filePath}
+            disabled={!message.filePath || missing}
             onSelect={() => {
-              if (message.filePath) onReveal(message.filePath)
+              if (message.filePath && !missing) onReveal(message.filePath)
             }}
           >
             <FolderOpen size={14} />
             所在文件夹
           </ContextMenuItem>
           <ContextMenuItem
-            disabled={!message.filePath}
+            disabled={!message.filePath || missing}
             onSelect={() => {
-              if (message.filePath) onDownload(message.filePath)
+              if (message.filePath && !missing) onDownload(message.filePath)
             }}
           >
             <Download size={14} />
             下载
           </ContextMenuItem>
           <ContextMenuItem
-            disabled={!message.filePath}
-            onSelect={() => setQrOpen(true)}
+            disabled={!message.filePath || missing}
+            onSelect={() => {
+              if (!missing) setQrOpen(true)
+            }}
           >
             <QrCode size={14} />
             二维码
@@ -215,18 +229,24 @@ export default function MessageItem({
       : message.status === 'done'
         ? 100
         : 0
-  const inProgress = message.status === 'sending' || message.status === 'receiving'
-  const statusText =
-    message.status === 'done'
+  const inProgress = message.status === 'sending' || message.status === 'receiving' || message.status === 'paused'
+  const statusText = missing
+    ? '文件已失效'
+    : message.status === 'done'
       ? '传输完成'
       : message.status === 'failed'
         ? isOut
           ? '发送失败'
           : '接收失败'
-        : message.status === 'sending'
-          ? `正在发送 · ${percent}%`
-          : `正在接收 · ${percent}%`
+        : message.status === 'paused'
+          ? `已暂停 · ${percent}%`
+          : message.status === 'sending'
+            ? `正在发送 · ${percent}%`
+            : `正在接收 · ${percent}%`
   const kind = fileKind(message.fileName)
+  const canPreview = Boolean(message.filePath && !missing)
+  const imageOnly =
+    kind === 'image' && canPreview && message.status === 'done' && !imageLoadFailed
 
   return (
     <>
@@ -239,57 +259,129 @@ export default function MessageItem({
           {displayName} · {time}
         </div>
         <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
-          <div className={`file-card kind-${kind}`}>
-            <div className="file-icon">
-              <KindIcon kind={kind} />
-            </div>
-            <div className="file-main">
-              <div className="file-name" title={message.fileName ?? ''}>
-                {message.fileName ?? '未命名文件'}
+          {imageOnly ? (
+            <div
+              className="chat-image-only"
+              role="button"
+              tabIndex={0}
+              aria-label="预览图片"
+              onClick={() => setPreviewOpen(true)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  if (event.target !== event.currentTarget) return
+                  event.preventDefault()
+                  setPreviewOpen(true)
+                }
+              }}
+            >
+              <img
+                className="chat-image"
+                src={convertFileSrc(message.filePath as string)}
+                alt={message.fileName ?? '图片'}
+                draggable={false}
+                onError={() => setImageLoadFailed(true)}
+              />
+              <div className="chat-image-actions">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="chat-image-action"
+                  aria-label="下载"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onDownload(message.filePath as string)
+                  }}
+                >
+                  <Download size={15} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="chat-image-action"
+                  aria-label="二维码"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setQrOpen(true)
+                  }}
+                >
+                  <QrCode size={15} />
+                </Button>
               </div>
-              <div className={`file-sub ${message.status}`}>
-                {formatSize(size)} · {statusText}
-              </div>
-              {inProgress && (
-                <div className="progress">
-                  <span style={{ width: `${percent}%` }} />
-                </div>
-              )}
-              {inProgress && !isOut && (
-                <div className="file-actions">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="file-text-btn destructive"
-                    onClick={() => onCancelReceive(message.id, message.peerId)}
-                  >
-                    取消接收
-                  </Button>
-                </div>
-              )}
-              {!inProgress && message.filePath && (
-                <div className="file-actions">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="file-text-btn"
-                    onClick={() => onOpen(message.filePath as string)}
-                  >
-                    打开
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="file-text-btn"
-                    onClick={() => onReveal(message.filePath as string)}
-                  >
-                    打开文件夹
-                  </Button>
-                </div>
-              )}
             </div>
-            <div className="file-ext">{fileExt(message.fileName)}</div>
-          </div>
+          ) : (
+            <div className={`file-card kind-${kind}${canPreview ? ' with-preview' : ''}`}>
+              {canPreview ? (
+                <FilePreviewTile
+                  path={message.filePath as string}
+                  fileName={message.fileName}
+                  className="file-card-preview"
+                  onPreview={() => setPreviewOpen(true)}
+                />
+              ) : (
+                <div className="file-icon">
+                  <KindIcon kind={kind} />
+                </div>
+              )}
+              <div className="file-main">
+                <div className="file-name" title={message.fileName ?? ''}>
+                  {message.fileName ?? '未命名文件'}
+                </div>
+                <div className={`file-sub ${message.status}`}>
+                  {formatSize(size)} · {statusText}
+                </div>
+                {inProgress && (
+                  <div className="progress">
+                    <span style={{ width: `${percent}%` }} />
+                  </div>
+                )}
+                {isOut && (message.status === 'sending' || message.status === 'paused') && (
+                  <div className="file-actions">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="file-text-btn"
+                      onClick={() => onSetSendPaused(message.id, message.status !== 'paused')}
+                    >
+                      {message.status === 'paused' ? '继续发送' : '暂停发送'}
+                    </Button>
+                  </div>
+                )}
+                {inProgress && !isOut && (
+                  <div className="file-actions">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="file-text-btn destructive"
+                      onClick={() => onCancelReceive(message.id, message.peerId)}
+                    >
+                      取消接收
+                    </Button>
+                  </div>
+                )}
+                {!inProgress && message.filePath && !missing && (
+                  <div className="file-actions">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="file-text-btn"
+                      onClick={() => onOpen(message.filePath as string)}
+                    >
+                      打开
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="file-text-btn"
+                      onClick={() => onReveal(message.filePath as string)}
+                    >
+                      打开文件夹
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <div className="file-ext">{fileExt(message.fileName)}</div>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -301,6 +393,14 @@ export default function MessageItem({
       path={message.filePath ?? null}
       title={message.fileName ?? '文件'}
       onClose={() => setQrOpen(false)}
+    />
+    <FilePreviewModal
+      open={previewOpen}
+      path={message.filePath ?? null}
+      fileName={message.fileName}
+      fileSize={message.fileSize}
+      onClose={() => setPreviewOpen(false)}
+      onOpen={onOpen}
     />
     </>
   )

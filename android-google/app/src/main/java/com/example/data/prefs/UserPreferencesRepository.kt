@@ -20,6 +20,7 @@ data class UserProfile(
     val nickname: String,
     val isOnboarded: Boolean,
     val avatarColorIndex: Int,
+    val messageSoundEnabled: Boolean,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -29,6 +30,7 @@ class UserPreferencesRepository(private val context: Context) {
         val NICKNAME = stringPreferencesKey("nickname")
         val IS_ONBOARDED = booleanPreferencesKey("is_onboarded")
         val AVATAR_COLOR_INDEX = intPreferencesKey("avatar_color_index")
+        val MESSAGE_SOUND_ENABLED = booleanPreferencesKey("message_sound_enabled")
     }
 
     val userProfileFlow: Flow<UserProfile> = context.dataStore.data.map { prefs ->
@@ -37,6 +39,7 @@ class UserPreferencesRepository(private val context: Context) {
             nickname = prefs[Keys.NICKNAME].orEmpty(),
             isOnboarded = prefs[Keys.IS_ONBOARDED] ?: false,
             avatarColorIndex = prefs[Keys.AVATAR_COLOR_INDEX] ?: 0,
+            messageSoundEnabled = prefs[Keys.MESSAGE_SOUND_ENABLED] ?: true,
         )
     }
 
@@ -73,6 +76,12 @@ class UserPreferencesRepository(private val context: Context) {
         if (trimmed.isEmpty()) return
         context.dataStore.edit { prefs ->
             prefs[Keys.NICKNAME] = trimmed
+        }
+    }
+
+    suspend fun updateMessageSoundEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.MESSAGE_SOUND_ENABLED] = enabled
         }
     }
 }

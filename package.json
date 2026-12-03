@@ -1,7 +1,7 @@
 {
   "name": "lanlink",
   "private": true,
-  "version": "0.1.40",
+  "version": "0.1.46",
   "type": "module",
   "description": "文龙局域网传输 - 局域网文件传输桌面应用",
   "scripts": {
@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "build:exe": "tauri build --no-bundle && node scripts/copy-release.mjs"
+    "build:exe": "tauri build --no-bundle && node scripts/copy-release.mjs",
+    "build:apk": "cd android-google && gradle assembleDebug --no-daemon && cd .. && node scripts/copy-android-release.mjs"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.2.1",

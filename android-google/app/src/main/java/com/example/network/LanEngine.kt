@@ -1,6 +1,7 @@
 package com.example.network
 
 import android.content.Context
+import android.media.RingtoneManager
 import android.net.Uri
 import com.example.data.local.AppDatabase
 import com.example.data.local.MessageEntity
@@ -32,6 +33,12 @@ class LanEngine(context: Context) {
     val peerDao = database.peerDao()
     val messageDao = database.messageDao()
     val prefs = UserPreferencesRepository(appContext)
+    private val incomingRingtone by lazy {
+        RingtoneManager.getRingtone(
+            appContext,
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+        )
+    }
 
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -41,6 +48,7 @@ class LanEngine(context: Context) {
         nickname = "",
         isOnboarded = false,
         avatarColorIndex = 0,
+        messageSoundEnabled = true,
     )
 
     private val _profileFlow = MutableStateFlow(currentProfile)
@@ -119,6 +127,18 @@ class LanEngine(context: Context) {
         }
     }
 
+    @Synchronized
+    fun playIncomingSound() {
+        if (!currentProfile.messageSoundEnabled) return
+        try {
+            incomingRingtone?.let { ringtone ->
+                if (ringtone.isPlaying) ringtone.stop()
+                ringtone.play()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     fun setActiveChatPeer(deviceCode: String?) {
         _activeChatPeerCode.value = deviceCode
         if (deviceCode != null) {
@@ -134,6 +154,8 @@ class LanEngine(context: Context) {
 
     fun observeMessages(deviceCode: String): Flow<List<MessageEntity>> =
         messageDao.observeMessagesForPeer(deviceCode)
+
+    fun observeRecentFiles(): Flow<List<MessageEntity>> = messageDao.observeRecentFiles()
 
     fun sendText(peer: PeerEntity, content: String) {
         val trimmed = content.trim()
@@ -162,5 +184,9 @@ class LanEngine(context: Context) {
 
     suspend fun updateNickname(nickname: String) {
         prefs.updateNickname(nickname)
+    }
+
+    suspend fun updateMessageSoundEnabled(enabled: Boolean) {
+        prefs.updateMessageSoundEnabled(enabled)
     }
 }

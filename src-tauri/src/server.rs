@@ -273,6 +273,7 @@ async fn receive_file(
 
     ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &message);
+    notify_incoming(&ctx.app);
     let _ = ctx.app.emit(
         "transfer",
         TransferEvent {
@@ -426,6 +427,7 @@ async fn begin_upload(
 
     ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &message);
+    notify_incoming(&ctx.app);
     let _ = ctx.app.emit(
         "transfer",
         TransferEvent {
@@ -438,17 +440,6 @@ async fn begin_upload(
             status: "receiving".to_string(),
         },
     );
-
-    let notice = transfer_notice(
-        &message,
-        format!(
-            "正在接收大文件「{}」 · {:.1} MB，可在文件卡片中取消接收",
-            file_name,
-            meta.size as f64 / 1024.0 / 1024.0
-        ),
-    );
-    ctx.state.history.upsert(notice.clone());
-    let _ = ctx.app.emit("chat-message", &notice);
 
     let mut uploads = ctx.uploads.lock().await;
     if let Some(old) = uploads.remove(&id) {
@@ -598,13 +589,6 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
     ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &message);
 
-    let notice = transfer_notice(
-        &message,
-        format!("已接收文件「{}」", message.file_name.clone().unwrap_or_default()),
-    );
-    ctx.state.history.upsert(notice.clone());
-    let _ = ctx.app.emit("chat-message", &notice);
-
     let _ = ctx.app.emit(
         "transfer",
         TransferEvent {
@@ -672,27 +656,14 @@ async fn cancel_upload(
     Json(action): Json<MessageAction>,
 ) -> Json<Value> {
     ctx.state.mark_upload_cancelled(&action.id);
+    if let Some(control) = ctx.state.send_control(&action.id) {
+        control.wake();
+    }
     Json(json!({ "ok": true }))
 }
 
 fn notice_id(id: &str) -> String {
     format!("{id}-notice")
-}
-
-fn transfer_notice(message: &ChatMessage, text: String) -> ChatMessage {
-    ChatMessage {
-        id: notice_id(&message.id),
-        peer_id: message.peer_id.clone(),
-        peer_name: message.peer_name.clone(),
-        direction: "in".to_string(),
-        kind: "text".to_string(),
-        text: Some(text),
-        file_name: None,
-        file_size: None,
-        file_path: None,
-        status: "done".to_string(),
-        ts: message.ts,
-    }
 }
 
 fn part_path(final_path: &PathBuf) -> PathBuf {

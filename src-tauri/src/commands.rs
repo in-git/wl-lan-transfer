@@ -83,6 +83,12 @@ pub fn prepare_file_share(
     ))
 }
 
+/// 检查聊天中的文件是否仍然存在，失效文件由界面提示“文件已失效”
+#[tauri::command]
+pub fn file_exists(path: String) -> bool {
+    PathBuf::from(path).is_file()
+}
+
 /// 从界面退出整个应用
 #[tauri::command]
 pub fn exit_app(app: AppHandle) {
@@ -352,6 +358,36 @@ pub fn send_files(
         )?);
     }
     Ok(messages)
+}
+
+#[tauri::command]
+pub fn set_send_paused(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    paused: bool,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let mut message = inner
+        .history
+        .all()
+        .into_iter()
+        .find(|message| message.id == id)
+        .ok_or_else(|| "发送任务不存在".to_string())?;
+    if message.direction != "out" || message.kind == "text" {
+        return Err("该消息不是文件发送任务".to_string());
+    }
+    if message.status != "sending" && message.status != "paused" {
+        return Err("传输已结束".to_string());
+    }
+    let control = inner
+        .send_control(&id)
+        .ok_or_else(|| "传输已结束".to_string())?;
+    control.set_paused(paused)?;
+    message.status = if paused { "paused" } else { "sending" }.to_string();
+    inner.history.upsert(message.clone());
+    let _ = app.emit("chat-message", &message);
+    Ok(())
 }
 
 #[tauri::command]
