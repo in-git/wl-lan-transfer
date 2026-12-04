@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.PeerEntity
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigDangerRed as DangerRed
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -99,7 +100,7 @@ fun DeviceList(
                         start = if (style == DeviceListStyle.Conversation) 76.dp else 68.dp,
                     ),
                     thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                    color = BorderColor,
                 )
             }
         }

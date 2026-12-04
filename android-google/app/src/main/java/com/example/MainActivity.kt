@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.RequestPermission(),
                 ) { _ -> }
 
-                LaunchedEffect(profile.isOnboarded) {
+                LaunchedEffect(profile.isOnboarded, profile.backgroundServiceEnabled) {
                     if (profile.isOnboarded) {
                         viewModel.ensureServiceRunningIfOnboarded()
                         if (!notificationRequested && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.HigMono
 
@@ -109,7 +110,7 @@ fun OnboardingScreen(
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), HigShapes.card),
+                    .border(1.dp, BorderColor, HigShapes.card),
             ) {
                 Row(
                     modifier = Modifier

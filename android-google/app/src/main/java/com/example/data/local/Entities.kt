@@ -38,4 +38,5 @@ data class MessageEntity(
     val completedChunks: Int = 0,
     val errorMessage: String? = null,
     val timestamp: Long = System.currentTimeMillis(),
+    val isImportant: Boolean = false,
 )

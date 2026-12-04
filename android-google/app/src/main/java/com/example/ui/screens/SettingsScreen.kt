@@ -61,6 +61,7 @@ import com.example.ui.LanViewModel
 import com.example.ui.UpdateUiState
 import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.QqAvatar
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.update.AppUpdateInfo
 
@@ -151,7 +152,7 @@ fun SettingsScreen(
                     }
                     HorizontalDivider(
                         thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                        color = BorderColor,
                     )
                 }
 
@@ -283,6 +284,33 @@ fun SettingsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "后台运行",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "保持局域网发现与文件接收在后台持续运行",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Switch(
+                                    checked = profile.backgroundServiceEnabled,
+                                    onCheckedChange = viewModel::setBackgroundServiceEnabled,
+                                    modifier = Modifier.testTag("background_service_switch"),
+                                )
+                            }
+                            SettingsDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
                                     .clickable(enabled = updateState !is UpdateUiState.Downloading) {
                                         viewModel.checkForUpdates()
                                     }
@@ -321,19 +349,8 @@ fun SettingsScreen(
                                 label = "应用名称",
                                 value = stringResource(R.string.app_name),
                             )
-                            SettingsDivider()
-                            SettingsInfoRow(
-                                label = "当前版本",
-                                value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                            )
                         }
                     }
-                    Text(
-                        text = "更新包由局域网内在线 PC 提供",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
                 }
             }
         }
@@ -412,12 +429,12 @@ private fun SettingsDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(start = 16.dp),
         thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+        color = BorderColor,
     )
 }
 
 private fun updateStatusText(state: UpdateUiState): String = when (state) {
-    UpdateUiState.Idle -> "当前版本 ${BuildConfig.VERSION_NAME}"
+    UpdateUiState.Idle -> "检查是否有新版本"
     is UpdateUiState.Checking -> "正在检查更新…"
     is UpdateUiState.Available -> "发现新版本 ${state.info.manifest.versionName}"
     is UpdateUiState.Downloading -> state.progress?.let { "正在下载 $it%" } ?: "正在下载更新包…"

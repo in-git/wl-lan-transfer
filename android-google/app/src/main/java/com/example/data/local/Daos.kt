@@ -71,6 +71,15 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE messageId = :messageId LIMIT 1")
     suspend fun getMessage(messageId: String): MessageEntity?
 
+    @Query("SELECT * FROM messages WHERE peerDeviceCode = :peerDeviceCode ORDER BY timestamp DESC LIMIT 1")
+    suspend fun getLastMessageForPeer(peerDeviceCode: String): MessageEntity?
+
+    @Query("DELETE FROM messages WHERE messageId = :messageId")
+    suspend fun deleteMessage(messageId: String)
+
+    @Query("UPDATE messages SET isImportant = :important WHERE messageId = :messageId")
+    suspend fun setMessageImportant(messageId: String, important: Boolean)
+
     @Query(
         """
         SELECT * FROM messages

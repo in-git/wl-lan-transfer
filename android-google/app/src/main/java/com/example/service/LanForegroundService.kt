@@ -103,9 +103,9 @@ class LanForegroundService : Service() {
         )
 
         val title = if (nickname.isNotBlank()) {
-            "文龙局域快传App · $nickname"
+            "文龙局域网传输 · $nickname"
         } else {
-            "文龙局域快传App后台服务运行中"
+            "文龙局域网传输后台服务运行中"
         }
         val text = "设备码 ${deviceCode.ifBlank { "生成中" }} · 在线设备 $onlineCount 台 · 持续接收消息与文件"
 
@@ -160,6 +160,7 @@ class LanForegroundService : Service() {
     override fun onDestroy() {
         observersJob?.cancel()
         serviceScope.cancel()
+        engine.stopNetworking()
         super.onDestroy()
     }
 
@@ -175,6 +176,10 @@ class LanForegroundService : Service() {
                 action = ACTION_START
             }
             ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, LanForegroundService::class.java))
         }
     }
 }

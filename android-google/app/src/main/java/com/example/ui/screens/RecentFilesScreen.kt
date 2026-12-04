@@ -61,6 +61,7 @@ import coil.compose.AsyncImage
 import com.example.data.local.MessageEntity
 import com.example.ui.LanViewModel
 import com.example.ui.components.WeChatTopBar
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.util.FileCategory
 import com.example.util.FileHelper
@@ -212,7 +213,7 @@ fun RecentFilesScreen(
                                 HorizontalDivider(
                                     modifier = Modifier.padding(start = 68.dp),
                                     thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                    color = BorderColor,
                                 )
                             }
                         }

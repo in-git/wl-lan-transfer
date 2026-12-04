@@ -72,6 +72,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -148,7 +149,7 @@ private fun AlbumPickerScreen(
             .background(MaterialTheme.colorScheme.surface),
     ) {
         AlbumHeader(onDismiss = onDismiss)
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
 
         Box(
             modifier = Modifier
@@ -425,7 +426,7 @@ private fun AlbumBottomBar(
             .background(Color.White)
             .navigationBarsPadding(),
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
         Row(
             modifier = Modifier
                 .fillMaxWidth()

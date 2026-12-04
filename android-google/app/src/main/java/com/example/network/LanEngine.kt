@@ -6,6 +6,7 @@ import android.net.Uri
 import com.example.data.local.AppDatabase
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerEntity
+import com.example.data.model.MessageType
 import com.example.data.model.TransferConstants
 import com.example.data.prefs.UserPreferencesRepository
 import com.example.data.prefs.UserProfile
@@ -49,6 +50,7 @@ class LanEngine(context: Context) {
         isOnboarded = false,
         avatarColorIndex = 0,
         messageSoundEnabled = true,
+        backgroundServiceEnabled = true,
     )
 
     private val _profileFlow = MutableStateFlow(currentProfile)
@@ -174,6 +176,31 @@ class LanEngine(context: Context) {
         }
     }
 
+    fun deleteMessage(peerDeviceCode: String, messageId: String) {
+        engineScope.launch {
+            messageDao.deleteMessage(messageId)
+            val last = messageDao.getLastMessageForPeer(peerDeviceCode)
+            if (last != null) {
+                peerDao.updateLastMessage(peerDeviceCode, messagePreview(last), last.timestamp, false)
+            } else {
+                peerDao.updateLastMessage(peerDeviceCode, "", 0L, false)
+            }
+        }
+    }
+
+    fun setMessageImportant(messageId: String, important: Boolean) {
+        engineScope.launch {
+            messageDao.setMessageImportant(messageId, important)
+        }
+    }
+
+    private fun messagePreview(message: MessageEntity): String = when (message.messageType) {
+        MessageType.TEXT.name -> message.textContent.replace("\n", " ").take(60)
+        MessageType.IMAGE.name -> "[图片] ${message.fileName}".take(60)
+        MessageType.VIDEO.name -> "[视频] ${message.fileName}".take(60)
+        else -> "[文件] ${message.fileName}".take(60)
+    }
+
     suspend fun probePeerByIp(ip: String, port: Int = TransferConstants.HTTP_SERVER_PORT): Result<PeerEntity> {
         return discoveryManager.probePeerByIp(ip, port)
     }
@@ -188,5 +215,9 @@ class LanEngine(context: Context) {
 
     suspend fun updateMessageSoundEnabled(enabled: Boolean) {
         prefs.updateMessageSoundEnabled(enabled)
+    }
+
+    suspend fun updateBackgroundServiceEnabled(enabled: Boolean) {
+        prefs.updateBackgroundServiceEnabled(enabled)
     }
 }

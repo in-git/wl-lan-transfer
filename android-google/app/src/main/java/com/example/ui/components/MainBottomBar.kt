@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigDangerRed as DangerRed
 
 enum class MainTab(val label: String, val icon: ImageVector) {
@@ -54,7 +55,7 @@ fun MainBottomBar(
     ) {
         HorizontalDivider(
             thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            color = BorderColor,
         )
         Row(modifier = Modifier.fillMaxWidth().height(56.dp)) {
             MainTab.entries.forEach { tab ->

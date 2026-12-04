@@ -1,11 +1,15 @@
 package com.example.util
 
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
@@ -24,6 +28,12 @@ enum class FileCategory(val label: String) {
     DOCUMENT("文档"),
     ARCHIVE("压缩包"),
     OTHER("其他"),
+}
+
+enum class ApkInstallResult {
+    STARTED,
+    NEED_PERMISSION,
+    FAILED,
 }
 
 object FileHelper {
@@ -221,4 +231,83 @@ object FileHelper {
             false
         }
     }
+
+    fun isApk(mimeType: String, fileName: String): Boolean {
+        if (mimeType.equals(APK_MIME_TYPE, ignoreCase = true)) return true
+        return fileName.substringAfterLast('.', "").equals("apk", ignoreCase = true)
+    }
+
+    fun installApk(context: Context, filePath: String): ApkInstallResult {
+        return try {
+            val uri = when {
+                filePath.startsWith("content://", ignoreCase = true) -> Uri.parse(filePath)
+                filePath.startsWith("file://", ignoreCase = true) -> Uri.parse(filePath)
+                else -> {
+                    val file = File(filePath)
+                    if (!file.exists()) return ApkInstallResult.FAILED
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !context.packageManager.canRequestPackageInstalls()
+            ) {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+                return ApkInstallResult.NEED_PERMISSION
+            }
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, APK_MIME_TYPE)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            ApkInstallResult.STARTED
+        } catch (_: Exception) {
+            ApkInstallResult.FAILED
+        }
+    }
+
+    fun saveImageToGallery(context: Context, filePath: String, displayName: String): Boolean {
+        val source = localFileUri(context, filePath) ?: return false
+        val mime = context.contentResolver.getType(source)
+            ?.takeIf { it.startsWith("image/", ignoreCase = true) }
+            ?: guessMimeType(displayName).takeIf { it.startsWith("image/", ignoreCase = true) }
+            ?: "image/jpeg"
+        val name = sanitizeFileName(displayName).ifBlank { "IMG_${System.currentTimeMillis()}.jpg" }
+
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, mime)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_PICTURES}/文龙局域网传输",
+                )
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val resolver = context.contentResolver
+        val target = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+        return try {
+            resolver.openInputStream(source)?.use { input ->
+                resolver.openOutputStream(target)?.use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(target, values, null, null)
+            }
+            true
+        } catch (_: Exception) {
+            resolver.delete(target, null, null)
+            false
+        }
+    }
+
+    private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 }

@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { AlignLeft, ChevronDown, ChevronUp, Trash2, Type, X } from 'lucide-react'
-import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import Avatar from '../../components/Avatar'
@@ -23,6 +22,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/too
 import { api } from '../../lib/api'
 import { groupFileMessages } from '../../lib/conversations'
 import { fileExt, fileKind, formatSize } from '../../lib/format'
+import { handlePasteFiles, type PendingFile } from './paste-files'
 import type { ChatMessage, ConversationTarget, DropRequest, SelfInfo } from '../../types'
 
 const HEIGHT_KEY = 'lanlink.composerHeight'

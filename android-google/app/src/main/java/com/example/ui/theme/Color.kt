@@ -32,6 +32,9 @@ val HigDarkLabel3 = Color(0xFF98989D)           // --label-3
 val HigAccentLight = Color(0xFF007AFF)          // --accent 浅
 val HigAccentDark = Color(0xFF0A84FF)           // --accent 深
 
+// 边框/分割线统一颜色
+val BorderColor = Color(0xFFEEEEEE)
+
 // 功能色
 val HigOnlineGreen = Color(0xFF30D158)          // iOS 系统绿
 val HigOfflineGray = Color(0xFF8E8E93)          // iOS 中灰

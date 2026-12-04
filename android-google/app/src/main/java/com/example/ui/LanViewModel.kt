@@ -225,8 +225,22 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setBackgroundServiceEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            engine.updateBackgroundServiceEnabled(enabled)
+            if (enabled) {
+                LanForegroundService.start(app)
+            } else {
+                LanForegroundService.stop(app)
+            }
+        }
+    }
+
     fun ensureServiceRunningIfOnboarded() {
-        if (profile.value.isOnboarded && !isServiceRunning.value) {
+        if (profile.value.isOnboarded &&
+            profile.value.backgroundServiceEnabled &&
+            !isServiceRunning.value
+        ) {
             LanForegroundService.start(app)
         }
     }
@@ -246,5 +260,13 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
 
     fun sendUris(peer: PeerEntity, uris: List<Uri>, overrideLocalPaths: Map<Uri, String> = emptyMap()) {
         engine.sendUris(peer, uris, overrideLocalPaths)
+    }
+
+    fun deleteMessage(message: MessageEntity) {
+        engine.deleteMessage(message.peerDeviceCode, message.messageId)
+    }
+
+    fun toggleMessageImportant(message: MessageEntity) {
+        engine.setMessageImportant(message.messageId, !message.isImportant)
     }
 }

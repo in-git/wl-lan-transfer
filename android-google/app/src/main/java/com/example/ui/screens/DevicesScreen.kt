@@ -65,7 +65,7 @@ fun DevicesScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            WeChatTopBar(title = "通讯录")
+            WeChatTopBar(title = "设备")
 
             Row(
                 modifier = Modifier

@@ -1,0 +1,135 @@
+import { invoke } from '@tauri-apps/api/core'
+import { api } from '../../lib/api'
+import { fileExt, fileKind } from '../../lib/format'
+
+const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'heic', 'heif', 'ico'])
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  svg: 'image/svg+xml',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  ico: 'image/x-icon',
+}
+
+const readFileAsDataUrl = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error ?? new Error('读取图片失败'))
+    reader.readAsDataURL(file)
+  })
+
+const isImageFile = (file: File): boolean =>
+  file.type.startsWith('image/') || IMAGE_EXTS.has(fileExt(file.name).toLowerCase())
+
+const normalizeImageDataUrl = (dataUrl: string, file: File): string => {
+  if (dataUrl.startsWith('data:image/')) return dataUrl
+  const mime = IMAGE_MIME_BY_EXT[fileExt(file.name).toLowerCase()] ?? 'image/png'
+  return dataUrl.replace(/^data:[^,]*/, `data:${mime}`)
+}
+
+export interface PendingFile {
+  path: string
+  name: string
+  size?: number
+  kind: string
+  ext: string
+  isImage: boolean
+  thumbSrc?: string
+}
+
+export interface PasteFilesOptions {
+  clipboard: DataTransfer | null
+  online: boolean
+  expectedPeerId: string
+  beginPaste: () => void
+  endPaste: () => void
+  buildPending: (paths: string[]) => Promise<PendingFile[]>
+  appendPending: (files: PendingFile[], peerId: string) => void
+  showToast?: (message: string) => void
+}
+
+/** 收集剪贴板里的图片项；items 和 files 可能指向同一图片，按 size+type+name 去重 */
+function collectImageFiles(clipboard: DataTransfer): File[] {
+  const items = Array.from(clipboard.items)
+  const clipboardFiles = Array.from(clipboard.files ?? [])
+  const imageFiles: File[] = []
+  const imageKeys = new Set<string>()
+  const tryAdd = (file: File | null | undefined) => {
+    if (!file || !isImageFile(file)) return
+    const key = `${file.size}|${file.type}|${file.name}`
+    if (imageKeys.has(key)) return
+    imageKeys.add(key)
+    imageFiles.push(file)
+  }
+  for (const item of items) {
+    if (item.kind === 'file') tryAdd(item.getAsFile())
+  }
+  for (const file of clipboardFiles) tryAdd(file)
+  return imageFiles
+}
+
+function hasFileItems(clipboard: DataTransfer): boolean {
+  return (
+    Array.from(clipboard.items).some((item) => item.kind === 'file') ||
+    Array.from(clipboard.files ?? []).length > 0
+  )
+}
+
+/**
+ * 处理剪贴板中的文件：图片落盘后加入待发送区，普通文件读取系统剪贴板路径后加入待发送区。
+ * 返回 true 表示事件已消费，调用方应 preventDefault 且不要再插入纯文本。
+ */
+export function handlePasteFiles(options: PasteFilesOptions): boolean {
+  const { clipboard, online, expectedPeerId, beginPaste, endPaste, buildPending, appendPending, showToast } = options
+  if (!clipboard) return false
+
+  const imageFiles = collectImageFiles(clipboard)
+  const files = hasFileItems(clipboard)
+
+  if (imageFiles.length === 0 && !files) return false
+
+  // 有文件但已离线：拦截掉，避免浏览器把图片直接插入编辑区
+  if (!online) return true
+
+  beginPaste()
+  void (async () => {
+    try {
+      if (imageFiles.length > 0) {
+        const results = await Promise.allSettled(
+          imageFiles.map(async (file) => {
+            const dataUrl = normalizeImageDataUrl(await readFileAsDataUrl(file), file)
+            return api.saveClipboardImage(dataUrl)
+          }),
+        )
+        const saved = results.flatMap((result) =>
+          result.status === 'fulfilled' ? [result.value] : [],
+        )
+        const failed = results.length - saved.length
+        if (failed) showToast?.(`${failed} 张图片粘贴失败`)
+        appendPending(await buildPending(saved), expectedPeerId)
+        return
+      }
+
+      const paths = await Promise.race([
+        invoke<string[]>('clipboard_files'),
+        new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error('读取剪贴板超时')), 1200),
+        ),
+      ])
+      if (paths?.length) appendPending(await buildPending(paths), expectedPeerId)
+    } catch (err) {
+      if (imageFiles.length > 0) showToast?.(`粘贴图片失败：${String(err)}`)
+      // 普通文件读取失败通常是剪贴板里没有 CF_HDROP，静默忽略
+    } finally {
+      endPaste()
+    }
+  })()
+
+  return true
+}
