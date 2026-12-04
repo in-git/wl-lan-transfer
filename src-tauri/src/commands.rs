@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::model::{ChatMessage, HistoryPage, MessageAction, PcUpdateInfo, Peer, SelfInfo};
 use crate::state::AppState;
@@ -16,6 +16,33 @@ pub fn get_config(state: State<'_, Arc<AppState>>) -> ConfigOut {
         nickname: state.nickname(),
         download_dir: state.download_dir.read().unwrap().to_string_lossy().to_string(),
     }
+}
+
+/// 把透明拖放窗口移动到主窗口上方并显示，用于接管原生文件拖放
+#[tauri::command]
+pub fn show_drop_window(app: AppHandle) -> Result<(), String> {
+    let main = app
+        .get_webview_window("main")
+        .ok_or_else(|| "主窗口不存在".to_string())?;
+    let drop = app
+        .get_webview_window("drop-catcher")
+        .ok_or_else(|| "拖放窗口不存在".to_string())?;
+    if let Ok(position) = main.outer_position() {
+        let _ = drop.set_position(position);
+    }
+    if let Ok(size) = main.outer_size() {
+        let _ = drop.set_size(size);
+    }
+    drop.show().map_err(|err| err.to_string())
+}
+
+/// 隐藏透明拖放窗口，让主窗口的 H5 交互恢复
+#[tauri::command]
+pub fn hide_drop_window(app: AppHandle) -> Result<(), String> {
+    let drop = app
+        .get_webview_window("drop-catcher")
+        .ok_or_else(|| "拖放窗口不存在".to_string())?;
+    drop.hide().map_err(|err| err.to_string())
 }
 
 /// 修改接收目录，新传输立即生效并写入配置
@@ -87,6 +114,14 @@ pub fn prepare_file_share(
 #[tauri::command]
 pub fn file_exists(path: String) -> bool {
     PathBuf::from(path).is_file()
+}
+
+#[tauri::command]
+pub fn file_size(path: String) -> Option<u64> {
+    PathBuf::from(path)
+        .metadata()
+        .ok()
+        .and_then(|m| if m.is_file() { Some(m.len()) } else { None })
 }
 
 /// 从界面退出整个应用
@@ -463,8 +498,8 @@ pub fn set_send_paused(
         .ok_or_else(|| "传输已结束".to_string())?;
     control.set_paused(paused)?;
     message.status = if paused { "paused" } else { "sending" }.to_string();
-    inner.history.upsert(message.clone());
-    let _ = app.emit("chat-message", &message);
+    let stored = inner.history.upsert(message.clone());
+    let _ = app.emit("chat-message", &stored);
     Ok(())
 }
 
@@ -554,7 +589,9 @@ pub fn save_clipboard_image(
         .to_ascii_lowercase();
     let ext = match raw_ext.as_str() {
         "jpeg" => "jpg",
-        "png" | "jpg" | "gif" | "webp" | "bmp" => raw_ext.as_str(),
+        "svg+xml" => "svg",
+        "x-icon" => "ico",
+        "png" | "jpg" | "gif" | "webp" | "bmp" | "svg" | "heic" | "heif" | "ico" => raw_ext.as_str(),
         _ => "png",
     };
 

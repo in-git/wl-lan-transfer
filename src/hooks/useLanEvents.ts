@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
-import { getCurrentWebview } from '@tauri-apps/api/webview'
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import type { ChatMessage, Peer, TransferEvent } from '../types'
+import { api } from '../lib/api'
 import { playIncomingSound } from '../lib/sound'
+
+const isDesktop = !/Android/i.test(navigator.userAgent)
 
 interface LanEventsOptions {
   onPeers: (peers: Peer[]) => void
@@ -14,7 +17,7 @@ interface LanEventsOptions {
   onDrop: (paths: string[]) => void
 }
 
-/** 订阅后端事件与窗口文件拖拽，返回当前是否正在拖拽文件 */
+/** 订阅后端事件；主窗口用 H5 拖拽检测外部文件，透明窗口负责拿到真实路径 */
 export function useLanEvents({
   onPeers,
   onMessage,
@@ -29,6 +32,10 @@ export function useLanEvents({
   useEffect(() => {
     let disposed = false
     const disposers: Array<() => void> = []
+
+    const hideDropWindow = () => {
+      if (isDesktop) void api.hideDropWindow().catch(() => {})
+    }
 
     const setup = async () => {
       try {
@@ -47,12 +54,16 @@ export function useLanEvents({
           onTransfer(event.payload),
         )
         const offNotice = await listen<string>('notice', (event) => onNotice(event.payload))
-        // Windows 端由自定义 drop target 解析图片/虚拟文件后转发本地路径
-        const offExternalDrag = await listen<string>('external-drag', (event) =>
-          setDragging(event.payload === 'enter'),
-        )
+
+        // Windows 自定义 drop target 挂在透明捕获窗口上，解析虚拟文件/位图后转发路径
+        const offExternalDrag = await listen<string>('external-drag', (event) => {
+          const entering = event.payload === 'enter'
+          setDragging(entering)
+          if (!entering) hideDropWindow()
+        })
         const offExternalDrop = await listen<{ paths?: string[] }>('external-drop', (event) => {
           setDragging(false)
+          hideDropWindow()
           const paths = event.payload?.paths ?? []
           if (paths.length > 0) onDrop(paths)
         })
@@ -79,22 +90,47 @@ export function useLanEvents({
           offExternalDrop,
         )
 
+        if (!isDesktop) return
+
+        // H5 拖拽只负责识别外部文件并唤起透明捕获窗口；内部拖拽走自定义 MIME，不会触发
+        const onDragEnter = (event: DragEvent) => {
+          if (!event.dataTransfer?.types.includes('Files')) return
+          setDragging(true)
+          void api.showDropWindow().catch(() => {})
+        }
+        const onDragOver = (event: DragEvent) => {
+          if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+        }
+        window.addEventListener('dragenter', onDragEnter)
+        window.addEventListener('dragover', onDragOver)
+        if (disposed) {
+          window.removeEventListener('dragenter', onDragEnter)
+          window.removeEventListener('dragover', onDragOver)
+        } else {
+          disposers.push(() => window.removeEventListener('dragenter', onDragEnter))
+          disposers.push(() => window.removeEventListener('dragover', onDragOver))
+        }
+
         try {
-          const offDrop = await getCurrentWebview().onDragDropEvent((event) => {
+          const dropWindow = await WebviewWindow.getByLabel('drop-catcher')
+          if (!dropWindow) return
+          const offDrop = await dropWindow.onDragDropEvent((event) => {
             const payload = event.payload
             if (payload.type === 'enter' || payload.type === 'over') {
               setDragging(true)
             } else if (payload.type === 'leave') {
               setDragging(false)
+              hideDropWindow()
             } else if (payload.type === 'drop') {
               setDragging(false)
+              hideDropWindow()
               if (payload.paths.length > 0) onDrop(payload.paths)
             }
           })
           if (disposed) offDrop()
           else disposers.push(offDrop)
         } catch {
-          // 拖拽不可用时忽略，仍可通过「发送文件」按钮选择文件
+          // 非 Windows 或拖拽不可用时忽略，仍可通过「发送文件」按钮选择文件
         }
       } catch {
         // 非 Tauri 环境下事件不可用，保持界面可展示

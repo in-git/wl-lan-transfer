@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Mutex;
 
 use std::collections::BTreeMap;
@@ -9,18 +10,40 @@ use crate::model::{ChatMessage, HistoryPage};
 pub struct History {
     path: PathBuf,
     messages: Mutex<Vec<ChatMessage>>,
+    /// 本机下一条消息的单调序号，仅存在于内存中
+    next_seq: AtomicI64,
 }
 
 impl History {
     pub fn load(path: PathBuf) -> Self {
-        let messages = std::fs::read_to_string(&path)
+        let mut messages: Vec<ChatMessage> = std::fs::read_to_string(&path)
             .ok()
             .and_then(|raw| serde_json::from_str::<Vec<ChatMessage>>(&raw).ok())
             .unwrap_or_default();
-        Self {
+        let mut needs_save = false;
+        messages.sort_by_key(|message| (message.seq, message.ts));
+        let mut next_seq = 1i64;
+        for (index, message) in messages.iter_mut().enumerate() {
+            if message.seq <= 0 {
+                message.seq = index as i64 + 1;
+                needs_save = true;
+            }
+            if message.sender_ts == 0 {
+                message.sender_ts = message.ts;
+                needs_save = true;
+            }
+            next_seq = next_seq.max(message.seq + 1);
+        }
+        let history = Self {
             path,
             messages: Mutex::new(messages),
+            next_seq: AtomicI64::new(next_seq),
+        };
+        if needs_save {
+            let messages = history.messages.lock().unwrap();
+            history.save(&messages);
         }
+        history
     }
 
     pub fn all(&self) -> Vec<ChatMessage> {
@@ -33,7 +56,7 @@ impl History {
         let mut latest: BTreeMap<String, ChatMessage> = BTreeMap::new();
         for message in messages.iter() {
             match latest.get_mut(&message.peer_id) {
-                Some(current) if current.ts <= message.ts => *current = message.clone(),
+                Some(current) if current.seq <= message.seq => *current = message.clone(),
                 Some(_) => {}
                 None => {
                     latest.insert(message.peer_id.clone(), message.clone());
@@ -43,7 +66,7 @@ impl History {
         latest.into_values().collect()
     }
 
-    /// 按游标分页读取单个会话的记录：before_id 之前的 limit 条，结果按时间升序
+    /// 按游标分页读取单个会话的记录：before_id 之前的 limit 条，结果按本机写入顺序升序
     pub fn page(&self, peer_id: &str, before_id: Option<&str>, limit: usize) -> HistoryPage {
         let messages = self.messages.lock().unwrap();
         let mut list: Vec<ChatMessage> = messages
@@ -51,7 +74,7 @@ impl History {
             .filter(|message| message.peer_id == peer_id)
             .cloned()
             .collect();
-        list.sort_by_key(|message| message.ts);
+        list.sort_by_key(|message| (message.seq, message.ts));
 
         let end = match before_id {
             Some(id) => list
@@ -67,16 +90,34 @@ impl History {
         }
     }
 
-    /// 同 id 的消息会被覆盖（用于更新传输状态）
-    pub fn upsert(&self, message: ChatMessage) {
+    /// 同 id 的消息会被覆盖（用于更新传输状态），序号只在首次写入时分配。
+    /// 返回实际写入的消息副本（seq 已正确赋值）。
+    pub fn upsert(&self, message: ChatMessage) -> ChatMessage {
         let mut messages = self.messages.lock().unwrap();
+        let mut stored = message.clone();
         if let Some(existing) = messages.iter_mut().find(|m| m.id == message.id) {
-            *existing = message;
+            stored.seq = existing.seq;
+            if stored.sender_ts == 0 && existing.sender_ts != 0 {
+                stored.sender_ts = existing.sender_ts;
+            }
+            *existing = stored.clone();
         } else {
-            messages.push(message);
+            if stored.seq <= 0 {
+                stored.seq = self.next_seq.load(Ordering::SeqCst);
+                self.next_seq.store(stored.seq + 1, Ordering::SeqCst);
+            } else {
+                let current = self.next_seq.load(Ordering::SeqCst);
+                self.next_seq
+                    .store(current.max(stored.seq + 1), Ordering::SeqCst);
+            }
+            if stored.sender_ts == 0 {
+                stored.sender_ts = stored.ts;
+            }
+            messages.push(stored.clone());
         }
-        messages.sort_by_key(|m| m.ts);
+        messages.sort_by_key(|m| (m.seq, m.ts));
         self.save(&messages);
+        stored
     }
 
     /// 设置消息的重要标记，只修改目标字段，避免整条覆盖丢失其他状态
@@ -93,7 +134,7 @@ impl History {
         true
     }
 
-    /// 全部已标记的重要文件消息，按时间倒序
+    /// 全部已标记的重要文件消息，按本机写入顺序倒序
     pub fn starred_files(&self) -> Vec<ChatMessage> {
         let mut messages: Vec<ChatMessage> = self
             .messages
@@ -103,7 +144,7 @@ impl History {
             .filter(|message| message.kind == "file" && message.starred)
             .cloned()
             .collect();
-        messages.sort_by_key(|message| std::cmp::Reverse(message.ts));
+        messages.sort_by_key(|message| std::cmp::Reverse((message.seq, message.ts)));
         messages
     }
 

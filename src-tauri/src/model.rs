@@ -38,7 +38,14 @@ pub struct ChatMessage {
     pub file_path: Option<String>,
     /// "sending" | "receiving" | "done" | "failed"
     pub status: String,
+    /// 本机创建/接收时刻，作为本机排序的时间锚点
     pub ts: i64,
+    /// 本机写入顺序的单调序号，排序主键，不受系统时钟跳变影响
+    #[serde(default)]
+    pub seq: i64,
+    /// 发送方时间戳，仅用于展示，不参与排序
+    #[serde(default)]
+    pub sender_ts: i64,
     /// 是否标记为重要文件
     #[serde(default)]
     pub starred: bool,

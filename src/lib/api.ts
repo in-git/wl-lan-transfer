@@ -26,6 +26,7 @@ export const api = {
     invoke<string>('save_clipboard_image', { dataUrl }),
   fileExists: (path: string) =>
     isAndroid ? Promise.resolve(true) : invoke<boolean>('file_exists', { path }),
+  fileSize: (path: string) => invoke<number | null>('file_size', { path }),
   prepareFileShare: (path: string) => invoke<string>('prepare_file_share', { path }),
   openUrl: (url: string) =>
     isAndroid
@@ -46,6 +47,8 @@ export const api = {
   revealInFolder: (path: string) => invoke<void>('reveal_in_folder', { path }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
   startNativeDrag: (path: string) => invoke<void>('start_native_drag', { path }),
+  showDropWindow: () => invoke<void>('show_drop_window'),
+  hideDropWindow: () => invoke<void>('hide_drop_window'),
   checkUpdate: () => invoke<PcUpdateInfo | null>('check_update'),
   installUpdate: (info: PcUpdateInfo) => invoke<void>('install_update', { info }),
 }

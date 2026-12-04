@@ -55,8 +55,13 @@ pub fn run() {
             config.download_dir = Some(download_dir.to_string_lossy().to_string());
 
             let history = History::load(data_dir.join("history.json"));
-            let state = Arc::new(AppState::new(config, data_dir, download_dir, history));
+            let state = Arc::new(AppState::new(config, data_dir.clone(), download_dir, history));
             app.manage(state);
+
+            // 把 exe 旁边的 pc-update.json + exe 发布到 share 目录，
+            // 让局域网其他 PC（以及本机自更新）能通过 /api/share/ 拉到更新
+            publish_update_files(&data_dir);
+
             crate::tray::setup(&handle);
             #[cfg(target_os = "windows")]
             crate::drop_target::install(app.handle().clone());
@@ -66,6 +71,9 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // 关闭窗口时收到托盘，而不是退出程序；通过托盘菜单"退出程序"真正退出
                 api.prevent_close();
+                if let Some(drop) = window.app_handle().get_webview_window("drop-catcher") {
+                    let _ = drop.hide();
+                }
                 let _ = window.hide();
             }
         })
@@ -84,6 +92,7 @@ pub fn run() {
             commands::download_file,
             commands::save_file_as,
             commands::file_exists,
+            commands::file_size,
             commands::prepare_file_share,
             commands::open_url,
             commands::get_self,
@@ -101,7 +110,68 @@ pub fn run() {
             commands::start_native_drag,
             commands::clipboard_files,
             commands::save_clipboard_image,
+            commands::show_drop_window,
+            commands::hide_drop_window,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+/// 把 exe 所在目录旁边的 `pc-update.json` 及其引用的 exe 发布到 `data_dir/share/`，
+/// 让局域网其他 PC 以及本机自更新都能通过 `/api/share/` 拉到更新清单。
+/// 如果 exe 目录旁边没有 pc-update.json（开发时常见），则安静跳过。
+fn publish_update_files(data_dir: &std::path::Path) {
+    let exe_dir = match std::env::current_exe() {
+        Ok(exe) => match exe.parent() {
+            Some(dir) => dir.to_path_buf(),
+            None => return,
+        },
+        Err(_) => return,
+    };
+
+    let manifest_src = exe_dir.join("pc-update.json");
+    if !manifest_src.is_file() {
+        return;
+    }
+
+    let share_dir = data_dir.join("share");
+    if let Err(err) = std::fs::create_dir_all(&share_dir) {
+        eprintln!("[lanlink] 创建 share 目录失败: {err}");
+        return;
+    }
+
+    // 复制 pc-update.json 到 share
+    let manifest_dst = share_dir.join("pc-update.json");
+    if let Err(err) = std::fs::copy(&manifest_src, &manifest_dst) {
+        eprintln!("[lanlink] 发布 pc-update.json 失败: {err}");
+        return;
+    }
+
+    // 解析 json 拿到 exe_url，再把 exe 也复制过去
+    let body = match std::fs::read_to_string(&manifest_src) {
+        Ok(b) => b,
+        Err(_) => return,
+    };
+    let value: serde_json::Value = match serde_json::from_str(&body) {
+        Ok(v) => v,
+        Err(_) => return,
+    };
+    let Some(exe_name) = value.get("exe_url").and_then(|v| v.as_str()) else {
+        return;
+    };
+    let exe_src = exe_dir.join(exe_name);
+    if !exe_src.is_file() {
+        eprintln!("[lanlink] 发布清单已就位，但 exe 不存在: {}", exe_src.display());
+        return;
+    }
+    let exe_dst = share_dir.join(exe_name);
+    if let Err(err) = std::fs::copy(&exe_src, &exe_dst) {
+        eprintln!("[lanlink] 发布 exe 失败: {err}");
+        return;
+    }
+    eprintln!(
+        "[lanlink] 更新清单已发布: {} + {}",
+        manifest_dst.display(),
+        exe_dst.display()
+    );
 }

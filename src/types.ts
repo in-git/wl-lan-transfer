@@ -20,7 +20,12 @@ export interface ChatMessage {
   fileSize?: number | null
   filePath?: string | null
   status: MessageStatus
+  /** 本机创建/接收时刻，排序锚点 */
   ts: number
+  /** 本机写入顺序的单调序号，排序主键 */
+  seq: number
+  /** 发送方时间戳，仅用于展示 */
+  senderTs?: number
   /** 是否标记为重要文件 */
   starred?: boolean
   /** 仅前端使用：本次传输已完成的字节数 */
@@ -64,6 +69,13 @@ export interface ConversationTarget {
 export interface HistoryPage {
   messages: ChatMessage[]
   hasMore: boolean
+}
+
+/** 外部拖入文件后，交给聊天输入框加入待发送区的请求 */
+export interface DropRequest {
+  id: number
+  peerId: string
+  paths: string[]
 }
 
 export interface PcUpdateInfo {

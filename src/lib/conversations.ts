@@ -12,7 +12,7 @@ export function mergeMessage(
   } else {
     list.push(message)
   }
-  list.sort((a, b) => a.ts - b.ts)
+  list.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
   return list
 }
 
@@ -23,7 +23,9 @@ export function groupHistory(history: ChatMessage[]): Record<string, ChatMessage
     if (!grouped[message.peerId]) grouped[message.peerId] = []
     grouped[message.peerId].push(message)
   }
-  Object.values(grouped).forEach((list) => list.sort((a, b) => a.ts - b.ts))
+  Object.values(grouped).forEach((list) =>
+    list.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts),
+  )
   return grouped
 }
 

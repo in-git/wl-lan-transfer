@@ -259,6 +259,7 @@ class LanTransferClient(
             .header("X-Sender-Code", encodeHeader(profile.deviceCode))
             .header("X-Sender-Name", encodeHeader(profile.nickname.ifBlank { "Android" }))
             .header("X-Sender-Platform", "android")
+            .header("X-Timestamp", System.currentTimeMillis().toString())
             .post(requestBody)
             .build()
 
@@ -396,6 +397,7 @@ class LanTransferClient(
                             .header("X-Sender-Code", encodeHeader(profile.deviceCode))
                             .header("X-Sender-Name", encodeHeader(profile.nickname.ifBlank { "Android" }))
                             .header("X-Sender-Platform", "android")
+                            .header("X-Timestamp", System.currentTimeMillis().toString())
                             .post(body)
                             .build()
 

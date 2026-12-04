@@ -88,6 +88,7 @@ export default function App() {
             loadingMore={lan.loadingMore}
             onLoadMore={lan.loadMoreMessages}
             dragging={lan.dragging}
+            dropRequest={lan.dropRequest}
             onBack={() => {
               lan.closeChat()
               setImportantOpen(false)

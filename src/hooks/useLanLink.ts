@@ -9,7 +9,7 @@ import {
   mergeMessage,
   resolveActivePeer,
 } from '../lib/conversations'
-import type { ChatMessage, Peer, SelfInfo, TransferEvent } from '../types'
+import type { ChatMessage, DropRequest, Peer, SelfInfo, TransferEvent } from '../types'
 import { useLanEvents } from './useLanEvents'
 import { useToast } from './useToast'
 
@@ -30,12 +30,14 @@ export function useLanLink() {
   const [prefillDownloadDir, setPrefillDownloadDir] = useState('')
   const [configReady, setConfigReady] = useState(false)
   const [starting, setStarting] = useState(false)
+  const [dropRequest, setDropRequest] = useState<DropRequest | null>(null)
 
   const activeRef = useRef<string | null>(null)
   const pagePeerRef = useRef<string | null>(null)
   const loadingPageRef = useRef(false)
   const autoStarted = useRef(false)
   const startingRef = useRef(false)
+  const dropRequestIdRef = useRef(0)
   const { toast, showToast } = useToast()
 
   useEffect(() => {
@@ -150,9 +152,10 @@ export function useLanLink() {
         showToast('请先双击左侧设备打开聊天窗口')
         return
       }
-      void sendFilesTo(peerId, paths)
+      dropRequestIdRef.current += 1
+      setDropRequest({ id: dropRequestIdRef.current, peerId, paths })
     },
-    [sendFilesTo, showToast],
+    [showToast],
   )
 
   const dragging = useLanEvents({
@@ -229,7 +232,7 @@ export function useLanLink() {
           for (const message of page.messages) {
             if (!ids.has(message.id)) merged.push(message)
           }
-          merged.sort((a, b) => a.ts - b.ts)
+          merged.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
           return merged
         })
         setHasMore(page.hasMore)
@@ -259,6 +262,7 @@ export function useLanLink() {
       pagePeerRef.current = peerId
       setChatMessages([])
       setHasMore(false)
+      setDropRequest(null)
       void loadPage(peerId, null, false)
     },
     [loadPage],
@@ -270,6 +274,7 @@ export function useLanLink() {
     setActivePeerId(null)
     setChatMessages([])
     setHasMore(false)
+    setDropRequest(null)
   }, [])
 
   const refreshPeers = useCallback(async () => {
@@ -570,6 +575,7 @@ export function useLanLink() {
     prefill,
     starting,
     dragging,
+    dropRequest,
     toast,
     offline,
     activePeer,

@@ -227,7 +227,8 @@ class LanHttpServer(
             messageType = MessageType.TEXT.name,
             textContent = payload.content,
             transferStatus = TransferStatus.COMPLETED.name,
-            timestamp = if (payload.timestamp > 0L) payload.timestamp else System.currentTimeMillis(),
+            // 排序以本机接收时刻为准，避免对端时钟偏差影响本地顺序
+            timestamp = System.currentTimeMillis(),
         )
         messageDao.upsertMessage(message)
 

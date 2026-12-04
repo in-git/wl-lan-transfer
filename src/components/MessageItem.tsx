@@ -63,7 +63,7 @@ export default function MessageItem({
 }: MessageItemProps) {
   const isOut = message.direction === 'out'
   const displayName = isOut ? selfName : message.peerName
-  const time = formatTime(message.ts)
+  const time = formatTime(message.senderTs || message.ts)
   const [qrOpen, setQrOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [imageLoadFailed, setImageLoadFailed] = useState(false)

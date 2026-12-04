@@ -1649,7 +1649,6 @@ a:focus-visible {
 
 .file-group-name {
   font-size: 12px;
-  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2078,25 +2077,19 @@ a:focus-visible {
   background: rgba(255, 59, 48, 0.1);
 }
 
-/* composer 待发送预览区 —— 悬浮在 composer 顶部 */
+/* composer 待发送预览区 —— 悬浮在 composer 顶部，无卡片外壳 */
 .composer-previews {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(100% + 6px);
+  left: 4px;
+  right: 4px;
+  bottom: calc(100% + 2px);
   display: flex;
+  align-items: flex-end;
   gap: 6px;
-  padding: 8px;
-  background: var(--surface);
-  border: 1px solid var(--separator);
-  border-radius: 10px;
-  box-shadow: 0 2px 16px rgba(0,0,0,0.12);
+  padding: 4px 6px;
   z-index: 10;
   overflow-x: auto;
-  max-width: calc(100% - 24px);
-}
-.dark .composer-previews {
-  box-shadow: 0 2px 20px rgba(0,0,0,0.5);
+  max-width: calc(100% - 8px);
 }
 .composer-previews::-webkit-scrollbar {
   height: 4px;
@@ -2106,7 +2099,29 @@ a:focus-visible {
   border-radius: 99px;
 }
 
-/* 悬浮缩略图项 —— 84x84 卡片，无阴影 */
+/* 收起按钮 */
+.previews-collapse-btn {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--separator);
+  background: var(--surface);
+  color: var(--label-2);
+  cursor: pointer;
+  padding: 0;
+  transition: background 120ms, color 120ms;
+  align-self: center;
+}
+.previews-collapse-btn:hover {
+  background: var(--fill);
+  color: var(--label-1);
+}
+
+/* 悬浮缩略图项 */
 .pending-thumb-item {
   position: relative;
   flex: none;
@@ -2139,12 +2154,42 @@ a:focus-visible {
   flex-direction: column;
   gap: 2px;
 }
-.pending-ext {
-  font-size: 9px;
+
+/* 文件类型预览：上下结构，图标在上，文件名在下，大小左上角 */
+.pending-file-tile {
+  width: 84px;
+  height: 84px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--separator);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px;
+  position: relative;
+  overflow: hidden;
+}
+.pending-file-size {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
   color: var(--label-3);
+  line-height: 1;
+}
+.pending-file-name {
+  width: 100%;
+  font-size: 10px;
+  color: var(--label-2);
+  text-align: center;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 绝对定位的删除按钮 */
@@ -2171,6 +2216,10 @@ a:focus-visible {
 /* 旧版 pending 样式 —— 已废弃，保留防闪 */
 .pending-item {
   display: none;
+}
+/* 当前待发送缩略图同时带 pending-item，需恢复显示并横向并排 */
+.pending-item.pending-thumb-item {
+  display: block;
 }
 
 .file-ext {
@@ -2335,10 +2384,16 @@ a:focus-visible {
   cursor: not-allowed;
 }
 
-.send-btn {
+.composer-actions {
   position: absolute;
   right: 12px;
   bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.send-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2361,6 +2416,34 @@ a:focus-visible {
 }
 
 .send-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.send-attach-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
+  background: #f8f8f8;
+  color: var(--label-2);
+  transition: transform 200ms var(--spring), opacity 160ms var(--spring), background 160ms var(--spring), color 160ms var(--spring);
+}
+
+.send-attach-btn:hover:not(:disabled) {
+  transform: scale(1.06);
+  background: #ececec;
+  color: var(--accent);
+}
+
+.send-attach-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.send-attach-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
@@ -4896,6 +4979,16 @@ body.sidebar-resizing .sidebar-resizer::after {
 
 .send-btn:active:not(:disabled) {
   transform: translateY(1px);
+}
+
+.send-attach-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: #e5e5ea;
+}
+
+.send-attach-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--accent);
 }
 
 /* ---------- 空状态 ---------- */

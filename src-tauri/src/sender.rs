@@ -20,6 +20,7 @@ pub async fn send_text(
         return Err("尚未获取对方端口，请稍后再试".to_string());
     }
 
+    let ts = now_ms();
     let message = ChatMessage {
         id: uuid::Uuid::new_v4().to_string(),
         peer_id: peer.id.clone(),
@@ -31,7 +32,9 @@ pub async fn send_text(
         file_size: None,
         file_path: None,
         status: "done".to_string(),
-        ts: now_ms(),
+        ts,
+        seq: 0,
+        sender_ts: ts,
         starred: false,
     };
 
@@ -47,20 +50,20 @@ pub async fn send_text(
     let url = format!("http://{}:{}/api/message", peer.ip, peer.port);
     match state.client.post(url).json(&payload).send().await {
         Ok(resp) if resp.status().is_success() => {
-            state.history.upsert(message.clone());
-            let _ = app.emit("chat-message", &message);
-            Ok(message)
+            let stored = state.history.upsert(message.clone());
+            let _ = app.emit("chat-message", &stored);
+            Ok(stored)
         }
         Ok(resp) => {
             let failed = mark_failed(&message);
-            state.history.upsert(failed.clone());
-            let _ = app.emit("chat-message", &failed);
+            let stored = state.history.upsert(failed.clone());
+            let _ = app.emit("chat-message", &stored);
             Err(format!("发送失败，对方返回 {}", resp.status()))
         }
         Err(err) => {
             let failed = mark_failed(&message);
-            state.history.upsert(failed.clone());
-            let _ = app.emit("chat-message", &failed);
+            let stored = state.history.upsert(failed.clone());
+            let _ = app.emit("chat-message", &stored);
             Err(format!("无法连接对方设备：{err}"))
         }
     }
@@ -87,6 +90,7 @@ pub fn start_send_file(
         .unwrap_or("未命名文件")
         .to_string();
 
+    let ts = now_ms();
     let message = ChatMessage {
         id: uuid::Uuid::new_v4().to_string(),
         peer_id: peer.id.clone(),
@@ -98,26 +102,28 @@ pub fn start_send_file(
         file_size: Some(size),
         file_path: Some(path.to_string_lossy().to_string()),
         status: "sending".to_string(),
-        ts: now_ms(),
+        ts,
+        seq: 0,
+        sender_ts: ts,
         starred: false,
     };
 
     state.clear_upload_cancel(&message.id);
-    state.history.upsert(message.clone());
-    let _ = app.emit("chat-message", &message);
-    emit_transfer(app, &message, size, 0, "sending");
+    let stored = state.history.upsert(message.clone());
+    let _ = app.emit("chat-message", &stored);
+    emit_transfer(app, &stored, size, 0, "sending");
 
-    let control = state.register_send_control(&message.id);
+    let control = state.register_send_control(&stored.id);
 
     let app = app.clone();
     let state = state.clone();
     let peer = peer.clone();
-    let message_for_task = message.clone();
+    let message_for_task = stored.clone();
     tauri::async_runtime::spawn(async move {
         run_upload(app, state, peer, path, message_for_task, size, control).await;
     });
 
-    Ok(message)
+    Ok(stored)
 }
 
 async fn run_upload(
@@ -144,20 +150,20 @@ async fn run_upload(
     match result {
         Ok(()) => {
             message.status = "done".to_string();
-            state.history.upsert(message.clone());
-            let _ = app.emit("chat-message", &message);
-            emit_transfer(&app, &message, size, size, "done");
+            let stored = state.history.upsert(message.clone());
+            let _ = app.emit("chat-message", &stored);
+            emit_transfer(&app, &stored, size, size, "done");
         }
         Err(err) => {
             message.status = "failed".to_string();
-            state.history.upsert(message.clone());
-            let _ = app.emit("chat-message", &message);
-            emit_transfer(&app, &message, size, 0, "failed");
+            let stored = state.history.upsert(message.clone());
+            let _ = app.emit("chat-message", &stored);
+            emit_transfer(&app, &stored, size, 0, "failed");
             let _ = app.emit(
                 "notice",
                 format!(
                     "「{}」发送失败：{err}",
-                    message.file_name.clone().unwrap_or_default()
+                    stored.file_name.clone().unwrap_or_default()
                 ),
             );
         }

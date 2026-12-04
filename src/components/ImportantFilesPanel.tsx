@@ -52,7 +52,7 @@ export default function ImportantFilesPanel({
                   <div className="important-meta">
                     <span>{formatSize(file.fileSize)}</span>
                     <span>·</span>
-                    <span>{formatTime(file.ts)}</span>
+                    <span>{formatTime(file.senderTs || file.ts)}</span>
                     <span>·</span>
                     <span>{file.peerName}</span>
                     <span>·</span>

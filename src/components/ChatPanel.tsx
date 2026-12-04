@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
@@ -7,7 +7,7 @@ import Avatar from './Avatar'
 import FileGroupItem from './FileGroupItem'
 import MessageItem from './MessageItem'
 import FileTypeIcon from './FileTypeIcon'
-import { IconBack, IconFolder, IconPaperclip, IconSend } from './Icons'
+import { IconBack, IconPaperclip, IconSend } from './Icons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,8 +22,8 @@ import { Button } from './ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { api } from '../lib/api'
 import { groupFileMessages } from '../lib/conversations'
-import { fileExt, fileKind } from '../lib/format'
-import type { ChatMessage, ConversationTarget, SelfInfo } from '../types'
+import { fileExt, fileKind, formatSize } from '../lib/format'
+import type { ChatMessage, ConversationTarget, DropRequest, SelfInfo } from '../types'
 
 const HEIGHT_KEY = 'lanlink.composerHeight'
 const MIN_HEIGHT = 120
@@ -37,6 +37,38 @@ const readFileAsDataUrl = (file: File): Promise<string> =>
     reader.onerror = () => reject(reader.error ?? new Error('读取图片失败'))
     reader.readAsDataURL(file)
   })
+
+const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'heic', 'heif', 'ico'])
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  svg: 'image/svg+xml',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  ico: 'image/x-icon',
+}
+
+const isImageFile = (file: File): boolean =>
+  file.type.startsWith('image/') || IMAGE_EXTS.has(fileExt(file.name).toLowerCase())
+
+const normalizeImageDataUrl = (dataUrl: string, file: File): string => {
+  if (dataUrl.startsWith('data:image/')) return dataUrl
+  const mime = IMAGE_MIME_BY_EXT[fileExt(file.name).toLowerCase()] ?? 'image/png'
+  return dataUrl.replace(/^data:[^,]*/, `data:${mime}`)
+}
+
+const normalizeLocalPath = (value: string): string => {
+  if (!value.toLowerCase().startsWith('file:///')) return value
+  try {
+    return decodeURIComponent(value.slice(8)).replace(/^\/([A-Za-z]:)/, '$1')
+  } catch {
+    return value.slice(8)
+  }
+}
 
 interface PendingFile {
   path: string
@@ -56,6 +88,7 @@ interface ChatPanelProps {
   loadingMore: boolean
   onLoadMore: () => void
   dragging: boolean
+  dropRequest?: DropRequest | null
   onBack: () => void
   onSendText: (text: string) => void
   onPickFiles: () => void
@@ -84,6 +117,7 @@ export default function ChatPanel({
   loadingMore,
   onLoadMore,
   dragging,
+  dropRequest,
   onBack,
   onSendText,
   onPickFiles,
@@ -106,6 +140,9 @@ export default function ChatPanel({
   const [text, setText] = useState('')
   const [clearOpen, setClearOpen] = useState(false)
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([])
+  const [failedThumbs, setFailedThumbs] = useState<Set<string>>(new Set())
+  const [pastePreparing, setPastePreparing] = useState(false)
+  const [previewsCollapsed, setPreviewsCollapsed] = useState(false)
   const [composerHeight, setComposerHeight] = useState(() => {
     const saved = Number(localStorage.getItem(HEIGHT_KEY))
     return Number.isFinite(saved) && saved >= MIN_HEIGHT ? Math.min(saved, 360) : DEFAULT_HEIGHT
@@ -114,6 +151,12 @@ export default function ChatPanel({
   const heightRef = useRef(composerHeight)
   const drag = useRef<{ y: number; height: number } | null>(null)
   const stopDragRef = useRef<(() => void) | null>(null)
+  const pendingFilesRef = useRef<PendingFile[]>([])
+  const peerIdRef = useRef(peer.id)
+  const pastePreparingRef = useRef(0)
+  const handledDropIdRef = useRef(0)
+  peerIdRef.current = peer.id
+  pendingFilesRef.current = pendingFiles
 
   const restoreRef = useRef<{ top: number; height: number } | null>(null)
   const lastTailRef = useRef<{ peerId: string; id: string | undefined } | null>(null)
@@ -121,6 +164,10 @@ export default function ChatPanel({
   useEffect(() => {
     setText('')
     setPendingFiles([])
+    pendingFilesRef.current = []
+    setFailedThumbs(new Set())
+    pastePreparingRef.current = 0
+    setPastePreparing(false)
     restoreRef.current = null
     const el = scrollRef.current
     if (!el) return
@@ -179,23 +226,30 @@ export default function ChatPanel({
     }
   }, [])
 
-  const canSend = peer.online && text.trim().length > 0
-  const canSendPending = peer.online && pendingFiles.length > 0
+  const canSend = peer.online && !pastePreparing && text.trim().length > 0
+  const canSendPending = peer.online && !pastePreparing && pendingFiles.length > 0
   const messageGroups = groupFileMessages(messages)
 
   const buildPending = async (paths: string[]): Promise<PendingFile[]> => {
-    const seen = new Set(pendingFiles.map((f) => f.path))
+    const seen = new Set(pendingFilesRef.current.map((f) => f.path))
     const added: PendingFile[] = []
-    for (const p of paths) {
+    for (const rawPath of paths) {
+      const p = normalizeLocalPath(rawPath)
       if (seen.has(p)) continue
       seen.add(p)
       const name = p.split(/[\\/]/).pop() ?? p
       const ext = fileExt(name).toLowerCase()
       const kind = fileKind(name)
       const isImage = kind === 'image'
+      let size: number | undefined
+      try {
+        const s = await api.fileSize(p)
+        if (s != null) size = s
+      } catch { /* ignore */ }
       added.push({
         path: p,
         name,
+        size,
         kind,
         ext,
         isImage,
@@ -205,35 +259,87 @@ export default function ChatPanel({
     return added
   }
 
+  const beginPaste = () => {
+    pastePreparingRef.current += 1
+    setPastePreparing(true)
+  }
+
+  const endPaste = () => {
+    pastePreparingRef.current = Math.max(0, pastePreparingRef.current - 1)
+    if (pastePreparingRef.current === 0) setPastePreparing(false)
+  }
+
+  const appendPending = (incoming: PendingFile[], expectedPeerId: string) => {
+    if (!incoming.length || peerIdRef.current !== expectedPeerId) return
+    setPendingFiles((prev) => {
+      const seen = new Set(prev.map((f) => f.path))
+      const added = incoming.filter((f) => {
+        if (seen.has(f.path)) return false
+        seen.add(f.path)
+        return true
+      })
+      if (!added.length) return prev
+      const next = [...prev, ...added]
+      pendingFilesRef.current = next
+      return next
+    })
+  }
+
+  useEffect(() => {
+    if (!dropRequest || dropRequest.id === handledDropIdRef.current) return
+    if (dropRequest.peerId !== peer.id) return
+    handledDropIdRef.current = dropRequest.id
+    void (async () => {
+      const added = await buildPending(dropRequest.paths)
+      appendPending(added, dropRequest.peerId)
+      if (added.length > 0) onShowToast?.(`已添加 ${added.length} 个文件到待发送`)
+    })()
+  }, [dropRequest, peer.id, onShowToast, buildPending, appendPending])
+
   const pickAndPreview = async () => {
     if (!peer.online) return
+    const expectedPeerId = peer.id
+    beginPaste()
     try {
       const selected = await open({ multiple: true, title: '选择要发送的文件' })
       if (!selected) return
       const paths = Array.isArray(selected) ? selected : [selected]
       const added = await buildPending(paths)
-      if (added.length) setPendingFiles((prev) => [...prev, ...added])
+      appendPending(added, expectedPeerId)
     } catch (err) {
       onShowToast?.(String(err))
+    } finally {
+      endPaste()
     }
   }
 
   const submit = () => {
     const value = text.trim()
-    if (!value || !peer.online) return
+    if (pastePreparing || !value || !peer.online) return
     setText('')
     onSendText(value)
   }
 
   const submitPending = () => {
-    if (!canSendPending) return
+    if (pastePreparing || !canSendPending) return
     const paths = pendingFiles.map((f) => f.path)
     setPendingFiles([])
+    pendingFilesRef.current = []
     onSendFiles(peer.id, paths)
   }
 
   const removePending = (path: string) => {
-    setPendingFiles((prev) => prev.filter((f) => f.path !== path))
+    setPendingFiles((prev) => {
+      const next = prev.filter((f) => f.path !== path)
+      pendingFilesRef.current = next
+      return next
+    })
+    setFailedThumbs((prev) => {
+      if (!prev.has(path)) return prev
+      const next = new Set(prev)
+      next.delete(path)
+      return next
+    })
   }
 
   const beginResize = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -372,7 +478,7 @@ export default function ChatPanel({
           <div className="drop-overlay">
             <div>
               <IconPaperclip size={28} />
-              <span>松开鼠标，发送到 {peer.name}</span>
+              <span>松开鼠标，添加到待发送区</span>
             </div>
           </div>
         )}
@@ -381,14 +487,32 @@ export default function ChatPanel({
       <footer className="composer" style={{ height: composerHeight, minHeight: MIN_HEIGHT }}>
         {pendingFiles.length > 0 && (
           <div className="composer-previews" role="list" aria-label="待发送文件预览">
-            {pendingFiles.map((pf) => (
+            <button
+              type="button"
+              className="previews-collapse-btn"
+              aria-label={previewsCollapsed ? '展开预览' : '收起预览'}
+              onClick={() => setPreviewsCollapsed((v) => !v)}
+              title={previewsCollapsed ? '展开预览' : '收起预览'}
+            >
+              {previewsCollapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+            {!previewsCollapsed && pendingFiles.map((pf) => (
               <div key={pf.path} className="pending-item pending-thumb-item" role="listitem" title={pf.name}>
-                {pf.isImage && pf.thumbSrc ? (
-                  <img className="pending-thumb-img" src={pf.thumbSrc} alt={pf.name} />
+                {pf.isImage && pf.thumbSrc && !failedThumbs.has(pf.path) ? (
+                  <img
+                    className="pending-thumb-img"
+                    src={pf.thumbSrc}
+                    alt={pf.name}
+                    draggable={false}
+                    onError={() => setFailedThumbs((prev) => new Set(prev).add(pf.path))}
+                  />
                 ) : (
-                  <div className="pending-thumb-img pending-thumb-generic">
-                    <FileTypeIcon fileName={pf.name} size={22} />
-                    <span className="pending-ext">{pf.ext.toUpperCase()}</span>
+                  <div className="pending-file-tile">
+                    {pf.size != null && (
+                      <span className="pending-file-size">{formatSize(pf.size)}</span>
+                    )}
+                    <FileTypeIcon fileName={pf.name} size={28} />
+                    <span className="pending-file-name">{pf.name}</span>
                   </div>
                 )}
                 <Button
@@ -411,32 +535,6 @@ export default function ChatPanel({
         >
           <span />
         </div>
-        <div className="composer-toolbar">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="composer-tool-btn"
-                aria-label="发送文件"
-                onClick={pickAndPreview}
-                disabled={!peer.online}
-              >
-                <IconPaperclip size={17} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>发送文件</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon-sm" className="composer-tool-btn" aria-label="接收目录" onClick={onOpenDownloadDir}>
-                <IconFolder size={17} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>接收目录</TooltipContent>
-          </Tooltip>
-          {!peer.online && <span className="offline-tip">对方已离线，暂时无法发送</span>}
-        </div>
         <div className="composer-row">
           <div className="textarea-wrap">
             <textarea
@@ -451,36 +549,67 @@ export default function ChatPanel({
                 const clipboard = event.clipboardData
                 if (!clipboard) return
                 const items = Array.from(clipboard.items)
+                const clipboardFiles = Array.from(clipboard.files ?? [])
 
-                // 剪贴板里直接是图片（截图等）：同步阻止默认粘贴，保存到本地后加入待发送预览
-                const imageItem = items.find(
-                  (item) => item.kind === 'file' && item.type.startsWith('image/'),
-                )
-                if (imageItem) {
+                // 截图工具可能只给 File/Blob 而不声明 item.type，这里同时按 MIME 和扩展名识别图片。
+                // 注意：clipboard.items 和 clipboard.files 可能对同一图片产生不同 File 引用，
+                // 所以按 size+type 去重而不是引用去重。
+                const imageFiles: File[] = []
+                const imageKeys = new Set<string>()
+                const tryAddImage = (file: File | null | undefined) => {
+                  if (!file) return
+                  if (!isImageFile(file)) return
+                  const key = `${file.size}|${file.type}|${file.name}`
+                  if (imageKeys.has(key)) return
+                  imageKeys.add(key)
+                  imageFiles.push(file)
+                }
+                for (const item of items) {
+                  if (item.kind !== 'file') continue
+                  tryAddImage(item.getAsFile())
+                }
+                for (const file of clipboardFiles) {
+                  tryAddImage(file)
+                }
+
+                if (imageFiles.length) {
                   event.preventDefault()
                   if (!peer.online) return
-                  const file = imageItem.getAsFile()
-                  if (!file) return
+                  const expectedPeerId = peer.id
+                  beginPaste()
                   void (async () => {
                     try {
-                      const dataUrl = await readFileAsDataUrl(file)
-                      const saved = await api.saveClipboardImage(dataUrl)
-                      const added = await buildPending([saved])
-                      if (added.length) setPendingFiles((prev) => [...prev, ...added])
+                      const results = await Promise.allSettled(
+                        imageFiles.map(async (file) => {
+                          const dataUrl = normalizeImageDataUrl(await readFileAsDataUrl(file), file)
+                          return api.saveClipboardImage(dataUrl)
+                        }),
+                      )
+                      const saved = results.flatMap((result) =>
+                        result.status === 'fulfilled' ? [result.value] : [],
+                      )
+                      const failed = results.length - saved.length
+                      if (failed) onShowToast?.(`${failed} 张图片粘贴失败`)
+                      const added = await buildPending(saved)
+                      appendPending(added, expectedPeerId)
                     } catch (err) {
                       onShowToast?.(`粘贴图片失败：${String(err)}`)
+                    } finally {
+                      endPaste()
                     }
                   })()
                   return
                 }
 
-                // 剪贴板里是文件列表：同步阻止路径文本进入输入框
-                if (items.some((item) => item.kind === 'file')) event.preventDefault()
+                // 只有剪贴板里确实有文件项时才读路径列表，纯文本粘贴不再启动 PowerShell。
+                const hasFileItems =
+                  items.some((item) => item.kind === 'file') || clipboardFiles.length > 0
+                if (!hasFileItems) return
+                event.preventDefault()
+                if (!peer.online) return
 
-                const text = clipboard.getData('text/plain')
-                if (text && !peer.online) return
-
-                // 仅在没有图片时才读剪贴板文件列表，避免 PowerShell 读取大图片导致窗口卡死
+                const expectedPeerId = peer.id
+                beginPaste()
                 void (async () => {
                   try {
                     const paths = await Promise.race([
@@ -491,40 +620,62 @@ export default function ChatPanel({
                     ])
                     if (paths?.length) {
                       const added = await buildPending(paths)
-                      if (added.length) setPendingFiles((prev) => [...prev, ...added])
+                      appendPending(added, expectedPeerId)
                     }
                   } catch {
                     /* 忽略，剪贴板里没文件 */
+                  } finally {
+                    endPaste()
                   }
                 })()
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault()
+                  if (pastePreparing) {
+                    onShowToast?.('图片正在准备，请稍候')
+                    return
+                  }
                   if (pendingFiles.length > 0) submitPending()
                   else submit()
                 }
               }}
             />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  className="send-btn"
-                  size="icon"
-                  disabled={!(canSend || canSendPending)}
-                  aria-label={canSendPending ? `发送 ${pendingFiles.length} 个文件` : '发送'}
-                  onClick={() => {
-                    if (canSendPending) submitPending()
-                    else submit()
-                  }}
-                >
-                  <IconSend size={19} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {canSendPending ? `发送 ${pendingFiles.length} 个文件` : canSend ? '发送' : '无法发送'}
-              </TooltipContent>
-            </Tooltip>
+            <div className="composer-actions">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    className="send-attach-btn"
+                    size="icon"
+                    aria-label="发送文件"
+                    onClick={pickAndPreview}
+                    disabled={!peer.online}
+                  >
+                    <IconPaperclip size={19} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>发送文件</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    className="send-btn"
+                    size="icon"
+                    disabled={!(canSend || canSendPending)}
+                    aria-label={canSendPending ? `发送 ${pendingFiles.length} 个文件` : '发送'}
+                    onClick={() => {
+                      if (canSendPending) submitPending()
+                      else submit()
+                    }}
+                  >
+                    <IconSend size={19} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {canSendPending ? `发送 ${pendingFiles.length} 个文件` : canSend ? '发送' : '无法发送'}
+                </TooltipContent>
+              </Tooltip>
+            </div>
           </div>
         </div>
       </footer>

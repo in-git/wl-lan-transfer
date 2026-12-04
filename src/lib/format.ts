@@ -29,7 +29,7 @@ export function formatTime(ts: number): string {
 export type FileKind = 'image' | 'video' | 'audio' | 'archive' | 'code' | 'doc' | 'file'
 
 const KIND_MAP: Record<string, FileKind> = {
-  png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', bmp: 'image', svg: 'image', heic: 'image',
+  png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', bmp: 'image', svg: 'image', heic: 'image', heif: 'image', ico: 'image',
   mp4: 'video', mkv: 'video', mov: 'video', avi: 'video', flv: 'video', wmv: 'video', webm: 'video', m4v: 'video',
   mp3: 'audio', wav: 'audio', flac: 'audio', aac: 'audio', m4a: 'audio', ogg: 'audio',
   zip: 'archive', rar: 'archive', '7z': 'archive', tar: 'archive', gz: 'archive', iso: 'archive',

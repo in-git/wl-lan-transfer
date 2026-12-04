@@ -59,19 +59,19 @@ function Bump-PC {
   $pkgPath = Join-Path $root 'package.json'
   Write-Host "  file: package.json"
 
-  $j = Get-Content -Raw -Encoding UTF8 $pkgPath | ConvertFrom-Json
-  $oldVer = $j.version
-  if ($oldVer -match '^(\d+)\.(\d+)\.(\d+)$') {
+  $content = [System.IO.File]::ReadAllText($pkgPath)
+
+  if ($content -match '"version"\s*:\s*"(\d+)\.(\d+)\.(\d+)"') {
     $major = [int]$matches[1]; $minor = [int]$matches[2]; $patch = [int]$matches[3]
+    $oldVer = "$major.$minor.$patch"
     $newVer = "$major.$minor.$($patch + 1)"
-    $j.version = $newVer
-    $out = $j | ConvertTo-Json -Depth 10
-    [System.IO.File]::WriteAllText($pkgPath, $out + "`n", $utf8NoBom)
+    $content = [regex]::Replace($content, '"version"\s*:\s*"\d+\.\d+\.\d+"', "`"version`": `"$newVer`"")
+    [System.IO.File]::WriteAllText($pkgPath, $content, $utf8NoBom)
     Write-Host "  version: $oldVer -> $newVer"
     Write-Host '  [OK] PC version bumped'
     return $true
   } else {
-    Write-Host "  [SKIP] Cannot parse version: $oldVer"
+    Write-Host '  [SKIP] version field not found'
     return $false
   }
 }

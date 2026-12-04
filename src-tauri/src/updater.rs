@@ -21,8 +21,8 @@ pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateI
     };
 
     let mut seen = HashSet::new();
-    let mut last_error = "未发现在线的电脑设备".to_string();
-    let mut found_other = false;
+    let mut last_error: Option<String> = None;
+    let mut saw_manifest = false;
 
     for peer in peers {
         if peer.port == 0 || peer.id == state.self_id || !seen.insert(peer.ip.clone()) {
@@ -31,7 +31,6 @@ pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateI
         if !is_pc(&peer.platform) {
             continue;
         }
-        found_other = true;
 
         let manifest_url = format!(
             "http://{}:{}/api/share/{}",
@@ -39,26 +38,30 @@ pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateI
         );
         match fetch_manifest(state, &manifest_url).await {
             Ok(Some(info)) => return Ok(Some(info)),
-            Ok(None) => return Ok(None),
-            Err(err) => last_error = err,
+            // 该设备没有清单，或清单里的版本不比当前新：继续检查其他设备
+            Ok(None) => saw_manifest = true,
+            Err(err) => last_error = Some(err),
         }
     }
 
-    // 回退：从本机 HTTP server 拉取
-    // 本机也在 share 目录放了 pc-update.json + exe，自己能给自己提供更新
-    if !found_other {
-        let port = state.http_port.load(std::sync::atomic::Ordering::Relaxed);
-        if port > 0 {
-            let self_url = format!("http://127.0.0.1:{}/api/share/{}", port, MANIFEST_NAME);
-            match fetch_manifest(state, &self_url).await {
-                Ok(Some(info)) => return Ok(Some(info)),
-                Ok(None) => return Ok(None),
-                Err(err) => last_error = err,
-            }
+    // 无论是否发现其他电脑，最后都回退到本机 HTTP server。
+    // 本机也在 share 目录放了 pc-update.json + exe，自己能给自己提供更新。
+    let port = state.http_port.load(std::sync::atomic::Ordering::Relaxed);
+    if port > 0 {
+        let self_url = format!("http://127.0.0.1:{}/api/share/{}", port, MANIFEST_NAME);
+        match fetch_manifest(state, &self_url).await {
+            Ok(Some(info)) => return Ok(Some(info)),
+            Ok(None) => saw_manifest = true,
+            Err(err) => last_error = Some(err),
         }
     }
 
-    Err(last_error)
+    // 404 表示"没有更新清单"，不是错误；只有真正读取/解析失败才报错。
+    if saw_manifest {
+        Ok(None)
+    } else {
+        Err(last_error.unwrap_or_else(|| "未发现在线的电脑设备".to_string()))
+    }
 }
 
 /// 下载更新包、校验哈希，并安排退出后替换当前 exe 再自动重启
@@ -138,8 +141,13 @@ async fn fetch_manifest(state: &Arc<AppState>, url: &str) -> Result<Option<PcUpd
         .send()
         .await
         .map_err(|err| format!("无法读取更新清单：{err}"))?;
-    if !response.status().is_success() {
-        return Err(format!("更新清单返回 HTTP {}", response.status()));
+    let status = response.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        // 对端没有发布更新清单，属于"暂无更新"，不应显示成检查失败
+        return Ok(None);
+    }
+    if !status.is_success() {
+        return Err(format!("更新清单返回 HTTP {}", status));
     }
     let body = response
         .text()

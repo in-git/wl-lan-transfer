@@ -32,28 +32,40 @@ if "%CHOICE%"=="1" (
     goto :eof
 )
 
-set "FAIL=0"
+:: ---- Step 1: Bump source versions ----
+echo.
+echo [Step 1/4] Bumping source versions...
+set "PS_BUMP=-Bump"
+if "%DO_ANDROID%"=="1" set "PS_BUMP=%PS_BUMP% -Android"
+if "%DO_PC%"=="1" set "PS_BUMP=%PS_BUMP% -PC"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\_update_json.ps1" %PS_BUMP%
+if errorlevel 1 (
+    echo.
+    echo [FAIL] Bump failed. Aborting.
+    pause
+    goto :eof
+)
 
+:: ---- Step 2: Build ----
+set "FAIL=0"
 if "%DO_ANDROID%"=="1" (
     echo.
-    echo [Android] Building APK...
+    echo [Step 2/4 - Android] Building APK...
     call npm.cmd run build:apk
     if errorlevel 1 (
         echo [FAIL] Android build failed.
         set "FAIL=1"
     )
 )
-
 if "%DO_PC%"=="1" (
     echo.
-    echo [PC] Building EXE...
+    echo [Step 2/4 - PC] Building EXE...
     call npm.cmd run build:exe
     if errorlevel 1 (
         echo [FAIL] PC build failed.
         set "FAIL=1"
     )
 )
-
 if "%FAIL%"=="1" (
     echo.
     echo Build failed, aborting JSON update.
@@ -61,17 +73,44 @@ if "%FAIL%"=="1" (
     goto :eof
 )
 
+:: ---- Step 3: Update release JSON ----
 echo.
-echo ===== Updating JSON files =====
+echo [Step 3/4] Updating release JSON...
+set "PS_UPDATE=-Update"
+if "%DO_ANDROID%"=="1" set "PS_UPDATE=%PS_UPDATE% -Android"
+if "%DO_PC%"=="1" set "PS_UPDATE=%PS_UPDATE% -PC"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\_update_json.ps1" %PS_UPDATE%
 
-set "PS_ARGS="
-if "%DO_ANDROID%"=="1" set "PS_ARGS=%PS_ARGS% -Android"
-if "%DO_PC%"=="1" set "PS_ARGS=%PS_ARGS% -PC"
-
-powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\_update_json.ps1" %PS_ARGS%
+:: ---- Step 4: PC - ???????? exe ?? ----
+if "%DO_PC%"=="1" call :publish_pc
 
 echo.
 echo ========================================
-echo   Done.
+echo   All done.
 echo ========================================
 pause
+goto :eof
+
+:publish_pc
+echo.
+echo [Step 4/4] Publishing update files next to exe...
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$root = '%ROOT%';" ^
+  "$release = Join-Path $root 'release\pc';" ^
+  "$targets = @(" ^
+  "  (Join-Path $root 'src-tauri\target\release')," ^
+  "  (Join-Path $root 'src-tauri\target\debug')" ^
+  ");" ^
+  "$json = Join-Path $release 'pc-update.json';" ^
+  "$exe = Get-ChildItem $release -Filter '*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1;" ^
+  "foreach ($t in $targets) {" ^
+  "  $exeMarker = Join-Path $t 'lanlink.exe';" ^
+  "  if (-not (Test-Path $exeMarker)) { continue }" ^
+  "  Copy-Item $json (Join-Path $t 'pc-update.json') -Force -ErrorAction SilentlyContinue;" ^
+  "  Write-Host \"  pc-update.json -> $t\";" ^
+  "  if ($exe) {" ^
+  "    Copy-Item $exe.FullName (Join-Path $t $exe.Name) -Force;" ^
+  "    Write-Host \"  $($exe.Name) -> $t\";" ^
+  "  }" ^
+  "}"
+exit /b 0

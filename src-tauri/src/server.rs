@@ -109,29 +109,48 @@ fn build_router(ctx: Ctx) -> Router {
 }
 
 /// 手机扫码后可下载已分享的文件
+/// 先从 data_dir/share/ 找，找不到再 fallback 到 exe 所在目录（用于自更新场景）
 async fn shared_file(State(ctx): State<Ctx>, Path(name): Path<String>) -> Response {
     if name.is_empty() || name.contains('/') || name.contains('\\') || name == "." || name == ".." {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let path = ctx.state.data_dir.join("share").join(&name);
-    let Ok(bytes) = tokio::fs::read(&path).await else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let safe_name: String = name
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
-                ch
+
+    let mut candidates = vec![ctx.state.data_dir.join("share").join(&name)];
+
+    // fallback：exe 所在目录（pc-update.json + 更新包 exe 经常放在这里）
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join(&name));
+        }
+    }
+
+    for path in candidates {
+        if let Ok(bytes) = tokio::fs::read(&path).await {
+            let safe_name: String = name
+                .chars()
+                .map(|ch| {
+                    if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
+                        ch
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            // pc-update.json 返回正确的 MIME type，方便调试
+            let mime = if name.ends_with(".json") {
+                "application/json"
             } else {
-                '_'
-            }
-        })
-        .collect();
-    Response::builder()
-        .header(CONTENT_TYPE, "application/octet-stream")
-        .header(CONTENT_DISPOSITION, format!("attachment; filename=\"{safe_name}\""))
-        .body(Body::from(bytes))
-        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+                "application/octet-stream"
+            };
+            return Response::builder()
+                .header(CONTENT_TYPE, mime)
+                .header(CONTENT_DISPOSITION, format!("attachment; filename=\"{safe_name}\""))
+                .body(Body::from(bytes))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+        }
+    }
+
+    StatusCode::NOT_FOUND.into_response()
 }
 
 async fn index(State(ctx): State<Ctx>) -> Json<Value> {
@@ -205,6 +224,8 @@ async fn api_send_file(
 async fn receive_text(State(ctx): State<Ctx>, Json(payload): Json<IncomingText>) -> Json<Value> {
     ensure_peer(&ctx, &payload.from, &payload.from_name, &payload.from_ip);
 
+    let ts = now_ms();
+    let sender_ts = if payload.ts > 0 { payload.ts } else { ts };
     let message = ChatMessage {
         id: if payload.id.is_empty() {
             uuid::Uuid::new_v4().to_string()
@@ -220,12 +241,14 @@ async fn receive_text(State(ctx): State<Ctx>, Json(payload): Json<IncomingText>)
         file_size: None,
         file_path: None,
         status: "done".to_string(),
-        ts: if payload.ts > 0 { payload.ts } else { now_ms() },
+        ts,
+        seq: 0,
+        sender_ts,
         starred: false,
     };
 
-    ctx.state.history.upsert(message.clone());
-    let _ = ctx.app.emit("chat-message", &message);
+    let stored = ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &stored);
     notify_incoming(&ctx.app);
     Json(json!({ "ok": true }))
 }
@@ -252,7 +275,8 @@ async fn receive_file(
 
     let file_name = meta.file_name.clone();
     let target = unique_path(ctx.state.download_dir.read().unwrap().as_path(), &file_name);
-    let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
+    let ts = now_ms();
+    let sender_ts = if meta.ts > 0 { meta.ts } else { ts };
 
     let mut message = ChatMessage {
         id: if meta.id.is_empty() {
@@ -270,11 +294,13 @@ async fn receive_file(
         file_path: None,
         status: "receiving".to_string(),
         ts,
+        seq: 0,
+        sender_ts,
         starred: false,
     };
 
-    ctx.state.history.upsert(message.clone());
-    let _ = ctx.app.emit("chat-message", &message);
+    let stored = ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &stored);
     notify_incoming(&ctx.app);
     let _ = ctx.app.emit(
         "transfer",
@@ -330,8 +356,8 @@ async fn receive_file(
     if let Err(err) = result {
         let _ = tokio::fs::remove_file(&target).await;
         message.status = "failed".to_string();
-        ctx.state.history.upsert(message.clone());
-        let _ = ctx.app.emit("chat-message", &message);
+        let stored = ctx.state.history.upsert(message.clone());
+        let _ = ctx.app.emit("chat-message", &stored);
         let _ = ctx.app.emit(
             "transfer",
             TransferEvent {
@@ -354,8 +380,8 @@ async fn receive_file(
     message.status = "done".to_string();
     message.file_path = Some(target.to_string_lossy().to_string());
     message.file_size = Some(written);
-    ctx.state.history.upsert(message.clone());
-    let _ = ctx.app.emit("chat-message", &message);
+    let stored = ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &stored);
     let _ = ctx.app.emit(
         "transfer",
         TransferEvent {
@@ -412,7 +438,8 @@ async fn begin_upload(
     } else {
         meta.id.clone()
     };
-    let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
+    let ts = now_ms();
+    let sender_ts = if meta.ts > 0 { meta.ts } else { ts };
     let message = ChatMessage {
         id: id.clone(),
         peer_id: meta.from.clone(),
@@ -425,11 +452,13 @@ async fn begin_upload(
         file_path: None,
         status: "receiving".to_string(),
         ts,
+        seq: 0,
+        sender_ts,
         starred: false,
     };
 
-    ctx.state.history.upsert(message.clone());
-    let _ = ctx.app.emit("chat-message", &message);
+    let stored = ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &stored);
     notify_incoming(&ctx.app);
     let _ = ctx.app.emit(
         "transfer",
@@ -589,8 +618,8 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
     message.status = "done".to_string();
     message.file_path = Some(session.final_path.to_string_lossy().to_string());
     message.file_size = Some(session.received);
-    ctx.state.history.upsert(message.clone());
-    let _ = ctx.app.emit("chat-message", &message);
+    let stored = ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &stored);
 
     let _ = ctx.app.emit(
         "transfer",
@@ -643,8 +672,8 @@ async fn upload_abort(State(ctx): State<Ctx>, headers: HeaderMap) -> Json<Value>
             let _ = tokio::fs::remove_file(&session.temp_path).await;
             let mut message = session.message;
             message.status = "failed".to_string();
-            ctx.state.history.upsert(message.clone());
-            let _ = ctx.app.emit("chat-message", &message);
+            let stored = ctx.state.history.upsert(message.clone());
+            let _ = ctx.app.emit("chat-message", &stored);
             let notice_id = notice_id(&message.id);
             ctx.state.history.remove(&notice_id);
             let _ = ctx.app.emit("message-removed", &notice_id);
@@ -770,7 +799,7 @@ fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
             .to_string(),
         ts: header_str(headers, "x-timestamp")
             .and_then(|value| value.parse().ok())
-            .unwrap_or_else(now_ms),
+            .unwrap_or(0),
     });
     if meta.from_ip.trim().is_empty() {
         meta.from_ip = remote_ip.to_string();

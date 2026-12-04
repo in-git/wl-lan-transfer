@@ -83,7 +83,7 @@ export default function FileGroupItem({
       <Avatar name={displayName} size={36} />
       <div className="msg-body">
         <div className="msg-meta">
-          {displayName} · {formatTime(first.ts)}
+          {displayName} · {formatTime(first.senderTs || first.ts)}
         </div>
         <div className={`file-group${isOut ? ' out' : ''}`}>
           <div className="file-group-head">
@@ -193,9 +193,11 @@ export default function FileGroupItem({
                             <span className="file-type-icon"><FileTypeIcon fileName={file.fileName} size={20} /></span>
                           </span>
                         )}
-                        <span className="file-group-badges">
-                          <span className={`file-group-badge status ${statusClass}`}>{status}</span>
-                        </span>
+                        {status !== '已完成' && (
+                          <span className="file-group-badges">
+                            <span className={`file-group-badge status ${statusClass}`}>{status}</span>
+                          </span>
+                        )}
                       </div>
                       <span className="file-group-detail">
                         <span className="file-group-name" title={file.fileName ?? ''}>
