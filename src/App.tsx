@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import ChatPanel from './components/ChatPanel'
 import EmptyState from './components/EmptyState'
+import ImportantFilesPanel from './components/ImportantFilesPanel'
 import NicknameScreen from './components/NicknameScreen'
 import SettingsSheet from './components/SettingsSheet'
 import Sidebar from './components/Sidebar'
@@ -14,6 +15,7 @@ export default function App() {
   useWindowSize()
   const lan = useLanLink()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [importantOpen, setImportantOpen] = useState(false)
 
   if (!lan.self) {
     const configured = Boolean(lan.prefill.trim())
@@ -52,14 +54,24 @@ export default function App() {
     <TooltipProvider delayDuration={180}>
     <div className="app-frame">
       <TitleBar />
-      <div className={`app-shell${lan.activePeer ? ' chat-open' : ''}`}>
+      <div className={`app-shell${lan.activePeer || importantOpen ? ' chat-open' : ''}`}>
       <Sidebar
         self={lan.self}
         peers={lan.peers}
         offline={lan.offline}
         activePeerId={lan.activePeerId}
         unread={lan.unread}
-        onOpen={lan.openChat}
+        importantActive={importantOpen}
+        importantCount={lan.starredFiles.length}
+        onOpen={(peerId) => {
+          setImportantOpen(false)
+          lan.openChat(peerId)
+        }}
+        onOpenImportant={() => {
+          lan.closeChat()
+          void lan.loadStarredFiles()
+          setImportantOpen(true)
+        }}
         onDropFiles={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}
         onDeleteOffline={lan.deleteOfflineConversation}
         onRefresh={lan.refreshPeers}
@@ -71,9 +83,15 @@ export default function App() {
           <ChatPanel
             peer={lan.activePeer}
             self={lan.self}
-            messages={lan.byPeer[lan.activePeer.id] ?? []}
+            messages={lan.chatMessages}
+            hasMore={lan.hasMore}
+            loadingMore={lan.loadingMore}
+            onLoadMore={lan.loadMoreMessages}
             dragging={lan.dragging}
-            onBack={lan.closeChat}
+            onBack={() => {
+              lan.closeChat()
+              setImportantOpen(false)
+            }}
             onSendText={lan.sendText}
             onPickFiles={lan.pickFiles}
             onOpen={lan.openFile}
@@ -85,9 +103,17 @@ export default function App() {
             onSaveAs={lan.saveAs}
             onCopyImage={lan.copyImage}
             onNativeDrag={lan.startNativeDrag}
+            onToggleStar={lan.toggleStar}
             onCancelReceive={lan.cancelReceive}
             onSetSendPaused={lan.setSendPaused}
             onClear={lan.clearMessages}
+          />
+        ) : importantOpen ? (
+          <ImportantFilesPanel
+            files={lan.starredFiles}
+            onOpen={lan.openFile}
+            onReveal={lan.revealFile}
+            onToggleStar={(id) => void lan.toggleStar(id)}
           />
         ) : (
           <EmptyState />

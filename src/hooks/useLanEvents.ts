@@ -47,6 +47,15 @@ export function useLanEvents({
           onTransfer(event.payload),
         )
         const offNotice = await listen<string>('notice', (event) => onNotice(event.payload))
+        // Windows 端由自定义 drop target 解析图片/虚拟文件后转发本地路径
+        const offExternalDrag = await listen<string>('external-drag', (event) =>
+          setDragging(event.payload === 'enter'),
+        )
+        const offExternalDrop = await listen<{ paths?: string[] }>('external-drop', (event) => {
+          setDragging(false)
+          const paths = event.payload?.paths ?? []
+          if (paths.length > 0) onDrop(paths)
+        })
 
         if (disposed) {
           offPeers()
@@ -55,9 +64,20 @@ export function useLanEvents({
           offCleared()
           offTransfer()
           offNotice()
+          offExternalDrag()
+          offExternalDrop()
           return
         }
-        disposers.push(offPeers, offMessage, offRemoved, offCleared, offTransfer, offNotice)
+        disposers.push(
+          offPeers,
+          offMessage,
+          offRemoved,
+          offCleared,
+          offTransfer,
+          offNotice,
+          offExternalDrag,
+          offExternalDrop,
+        )
 
         try {
           const offDrop = await getCurrentWebview().onDragDropEvent((event) => {

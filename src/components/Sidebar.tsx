@@ -7,7 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { Trash2 } from 'lucide-react'
+import { ChevronDown, Star, Trash2 } from 'lucide-react'
 import Avatar from './Avatar'
 import {
   AlertDialog,
@@ -37,7 +37,10 @@ interface SidebarProps {
   offline: { id: string; name: string }[]
   activePeerId: string | null
   unread: Record<string, number>
+  importantActive: boolean
+  importantCount: number
   onOpen: (peerId: string) => void
+  onOpenImportant: () => void
   onDropFiles: (peerId: string, paths: string[]) => void
   onDeleteOffline: (peerId: string) => void
   onRefresh: () => void
@@ -50,7 +53,10 @@ export default function Sidebar({
   offline,
   activePeerId,
   unread,
+  importantActive,
+  importantCount,
   onOpen,
+  onOpenImportant,
   onDropFiles,
   onDeleteOffline,
   onRefresh,
@@ -59,6 +65,8 @@ export default function Sidebar({
   const [keyword, setKeyword] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
+  const [offlineOpen, setOfflineOpen] = useState(false)
+  const [onlineOpen, setOnlineOpen] = useState(true)
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem(WIDTH_KEY))
     return Number.isFinite(saved) && saved >= 240 ? Math.min(saved, 480) : 304
@@ -189,8 +197,48 @@ export default function Sidebar({
 
       <div className="section-head">
         <span>
-          在线设备 <em>{peers.length}</em>
+          快捷入口
         </span>
+      </div>
+
+      <div className="peer-list important-entry-list">
+        <div
+          className={`peer-item important-entry ${importantActive ? 'active' : ''}`}
+          role="button"
+          tabIndex={0}
+          aria-current={importantActive}
+          onClick={onOpenImportant}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            onOpenImportant()
+          }}
+        >
+          <span className="important-entry-icon">
+            <Star size={22} fill={importantCount > 0 ? 'currentColor' : 'none'} />
+          </span>
+          <div className="peer-info">
+            <div className="peer-name-row">
+              <span className="peer-name">重要文件</span>
+              {importantCount > 0 && <span className="peer-sub-text">({importantCount})</span>}
+            </div>
+            <div className="peer-sub">
+              <span className="peer-sub-text">已标记的聊天文件</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="section-head section-head-toggle">
+        <button
+          type="button"
+          className="section-head-button"
+          aria-expanded={onlineOpen}
+          onClick={() => setOnlineOpen((value) => !value)}
+        >
+          <ChevronDown size={14} className={onlineOpen ? 'open' : ''} />
+          <span>在线设备 ({peers.length})</span>
+        </button>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -207,110 +255,124 @@ export default function Sidebar({
         </Tooltip>
       </div>
 
-      <div className="peer-list">
-        {filteredPeers.map((peer) => {
-          const count = unread[peer.id] ?? 0
-          return (
-            <div
-              key={peer.id}
-              className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${dropTargetId === peer.id ? 'drop-target' : ''}`}
-              role="button"
-              tabIndex={0}
-              aria-current={activePeerId === peer.id}
-              onClick={() => onOpen(peer.id)}
-              onDoubleClick={() => onOpen(peer.id)}
-              onKeyDown={(event) => openPeerOnKeyDown(event, peer.id)}
-              onDragOver={(event) => handleDragOver(event, peer.id)}
-              onDragLeave={() => setDropTargetId((current) => (current === peer.id ? null : current))}
-              onDrop={(event) => handleDrop(event, peer.id)}
-            >
-              <Avatar
-                name={peer.nickname}
-                size={42}
-                status="online"
-                platform={peer.platform}
-              />
-              <div className="peer-info">
-                <div className="peer-name-row">
-                  <span className="peer-name">{peer.nickname}</span>
-                  {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
-                </div>
-                <div className="peer-sub">
-                  <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
-                </div>
-                <div className="peer-code">
-                  设备码 <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
+      <div className="sidebar-mid">
+        <div className="peer-list" hidden={!onlineOpen}>
+          {filteredPeers.map((peer) => {
+            const count = unread[peer.id] ?? 0
+            return (
+              <div
+                key={peer.id}
+                className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${dropTargetId === peer.id ? 'drop-target' : ''}`}
+                role="button"
+                tabIndex={0}
+                aria-current={activePeerId === peer.id}
+                onClick={() => onOpen(peer.id)}
+                onDoubleClick={() => onOpen(peer.id)}
+                onKeyDown={(event) => openPeerOnKeyDown(event, peer.id)}
+                onDragOver={(event) => handleDragOver(event, peer.id)}
+                onDragLeave={() => setDropTargetId((current) => (current === peer.id ? null : current))}
+                onDrop={(event) => handleDrop(event, peer.id)}
+              >
+                <Avatar
+                  name={peer.nickname}
+                  size={42}
+                  status="online"
+                  platform={peer.platform}
+                />
+                <div className="peer-info">
+                  <div className="peer-name-row">
+                    <span className="peer-name">{peer.nickname}</span>
+                    {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
+                  </div>
+                  <div className="peer-sub">
+                    <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
+                  </div>
+                  <div className="peer-code">
+                    设备码 <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
+                  </div>
                 </div>
               </div>
-            </div>
-          )
-        })}
+            )
+          })}
 
-        {filteredPeers.length === 0 && peers.length === 0 && (
-          <div className="list-hint">暂无设备</div>
-        )}
-        {filteredPeers.length === 0 && peers.length > 0 && (
-          <div className="list-hint">没有匹配的在线设备</div>
-        )}
+          {filteredPeers.length === 0 && peers.length === 0 && (
+            <div className="list-hint">暂无设备</div>
+          )}
+          {filteredPeers.length === 0 && peers.length > 0 && (
+            <div className="list-hint">没有匹配的在线设备</div>
+          )}
+        </div>
 
         {filteredOffline.length > 0 && (
-          <>
-            <div className="section-sub">离线会话</div>
-            {filteredOffline.map((item) => {
-              const count = unread[item.id] ?? 0
-              return (
-                <div
-                  key={item.id}
-                  className={`peer-item offline ${activePeerId === item.id ? 'active' : ''}`}
-                  role="button"
-                  tabIndex={0}
-                  aria-current={activePeerId === item.id}
-                  onClick={() => onOpen(item.id)}
-                  onDoubleClick={() => onOpen(item.id)}
-                  onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
-                >
-                  <Avatar
-                    name={item.name}
-                    size={42}
-                    status="offline"
-                    platform={inferPlatform(item.id)}
-                  />
-                  <div className="peer-info">
-                    <div className="peer-name-row">
-                      <span className="peer-name">{item.name}</span>
-                      {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
+          <div className="offline-section">
+            <button
+              type="button"
+              className="section-sub section-sub-toggle"
+              aria-expanded={offlineOpen}
+              onClick={() => setOfflineOpen((value) => !value)}
+            >
+              <ChevronDown size={14} className={offlineOpen ? 'open' : ''} />
+              <span>离线会话 ({filteredOffline.length})</span>
+            </button>
+            {offlineOpen && (
+              <div className="peer-list offline-list">
+                {filteredOffline.map((item) => {
+                  const count = unread[item.id] ?? 0
+                  return (
+                    <div
+                      key={item.id}
+                      className={`peer-item offline ${activePeerId === item.id ? 'active' : ''}`}
+                      role="button"
+                      tabIndex={0}
+                      aria-current={activePeerId === item.id}
+                      onClick={() => onOpen(item.id)}
+                      onDoubleClick={() => onOpen(item.id)}
+                      onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
+                    >
+                      <Avatar
+                        name={item.name}
+                        size={42}
+                        status="offline"
+                        platform={inferPlatform(item.id)}
+                      />
+                      <div className="peer-info">
+                        <div className="peer-name-row">
+                          <span className="peer-name">{item.name}</span>
+                          {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
+                        </div>
+                        <div className="peer-sub">
+                          <span className="offline-dot" />
+                          <span className="peer-sub-text">离线会话</span>
+                        </div>
+                        <div className="peer-code">
+                          设备码 <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
+                        </div>
+                      </div>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="offline-delete-btn"
+                            aria-label={`删除与 ${item.name} 的离线会话`}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setDeleteTarget(item)
+                            }}
+                            onDoubleClick={(event) => event.stopPropagation()}
+                            onKeyDown={(event) => event.stopPropagation()}
+                          >
+                            <Trash2 size={15} />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>删除会话</TooltipContent>
+                      </Tooltip>
                     </div>
-                    <div className="peer-sub">
-                      <span className="offline-dot" />
-                      <span className="peer-sub-text">离线会话</span>
-                    </div>
-                    <div className="peer-code">
-                      设备码 <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
-                    </div>
-                  </div>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="offline-delete-btn"
-                        aria-label={`删除与 ${item.name} 的离线会话`}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          setDeleteTarget(item)
-                        }}
-                        onDoubleClick={(event) => event.stopPropagation()}
-                        onKeyDown={(event) => event.stopPropagation()}
-                      >
-                        <Trash2 size={15} />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>删除会话</TooltipContent>
-                  </Tooltip>
-                </div>
-              )
-            })}
-          </>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         )}
       </div>
 

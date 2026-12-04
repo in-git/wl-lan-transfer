@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { motion } from 'framer-motion'
-import { ChevronDown, Download, ExternalLink, FolderOpen, LayoutGrid, List, QrCode, Trash2, Undo2 } from 'lucide-react'
+import { Download, ExternalLink, FolderOpen, QrCode, Star, Trash2, Undo2 } from 'lucide-react'
 import Avatar from './Avatar'
 import FilePreviewModal, { FilePreviewTile } from './FilePreview'
 import FileTypeIcon from './FileTypeIcon'
@@ -25,8 +24,6 @@ import { fileExt, formatSize, formatTime } from '../lib/format'
 import { useMissingFiles } from '../hooks/useMissingFiles'
 import type { ChatMessage } from '../types'
 
-const SWIFTUI_SMOOTH = { type: 'spring' as const, stiffness: 300, damping: 20 }
-
 interface FileGroupItemProps {
   files: ChatMessage[]
   selfName: string
@@ -34,6 +31,7 @@ interface FileGroupItemProps {
   onReveal: (path: string) => void
   onDownload: (path: string) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
+  onToggleStar: (id: string) => void
 }
 
 export default function FileGroupItem({
@@ -43,9 +41,9 @@ export default function FileGroupItem({
   onReveal,
   onDownload,
   onDelete,
+  onToggleStar,
 }: FileGroupItemProps) {
   const [modalOpen, setModalOpen] = useState(false)
-  const [view, setView] = useState<'list' | 'grid'>('list')
   const [qrPath, setQrPath] = useState<string | null>(null)
   const [previewFile, setPreviewFile] = useState<ChatMessage | null>(null)
   const first = files[0]
@@ -106,53 +104,8 @@ export default function FileGroupItem({
                   {done}/{files.length} 已完成{missingCount > 0 ? ` · ${missingCount} 个文件已失效` : ''} · 点击查看
                 </span>
               </span>
-              <motion.span
-                className="file-group-chevron"
-                animate={{ rotate: 0 }}
-                transition={SWIFTUI_SMOOTH}
-              >
-                <ChevronDown size={16} />
-              </motion.span>
             </button>
             <div className="file-group-head-actions">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="file-group-view-btn"
-                    aria-label="列表视图"
-                    aria-pressed={view === 'list'}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      setView('list')
-                      setModalOpen(true)
-                    }}
-                  >
-                    <List size={15} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>列表视图</TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="file-group-view-btn"
-                    aria-label="网格视图"
-                    aria-pressed={view === 'grid'}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      setView('grid')
-                      setModalOpen(true)
-                    }}
-                  >
-                    <LayoutGrid size={15} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>网格视图</TooltipContent>
-              </Tooltip>
               {first.filePath && !missingFiles.has(first.filePath) && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -190,16 +143,8 @@ export default function FileGroupItem({
             {done}/{files.length} 已完成{missingCount > 0 ? ` · ${missingCount} 个文件已失效` : ''}
           </DialogDescription>
         </DialogHeader>
-        <div className="file-group-modal-toolbar">
-          <Button variant="ghost" size="icon-sm" aria-label="列表视图" aria-pressed={view === 'list'} onClick={() => setView('list')}>
-            <List size={15} />
-          </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="网格视图" aria-pressed={view === 'grid'} onClick={() => setView('grid')}>
-            <LayoutGrid size={15} />
-          </Button>
-        </div>
         <div
-          className={`file-group-list ${view === 'grid' ? 'grid' : 'list'}`}
+          className="file-group-list list"
           id={`file-group-list-${first.id}`}
         >
                 {files.map((file) => {
@@ -224,7 +169,7 @@ export default function FileGroupItem({
                         : file.status
                   return (
                     <div
-                      className={`file-group-row${view === 'grid' ? ' grid' : ''}`}
+                      className="file-group-row"
                       key={file.id}
                       draggable={draggable}
                       onDragStart={(event) => {
@@ -241,16 +186,14 @@ export default function FileGroupItem({
                             fileName={file.fileName}
                             className="file-group-preview"
                             onPreview={() => setPreviewFile(file)}
-                            compact={view === 'list'}
+                            compact
                           />
                         ) : (
                           <span className="file-group-preview-fallback">
-                            <span className="file-type-icon"><FileTypeIcon fileName={file.fileName} size={view === 'grid' ? 40 : 20} /></span>
-                            {view === 'grid' && <span className="file-group-ext-label">{fileExt(file.fileName)}</span>}
+                            <span className="file-type-icon"><FileTypeIcon fileName={file.fileName} size={20} /></span>
                           </span>
                         )}
                         <span className="file-group-badges">
-                          {view === 'grid' && <span className="file-group-badge size">{formatSize(file.fileSize)}</span>}
                           <span className={`file-group-badge status ${statusClass}`}>{status}</span>
                         </span>
                       </div>
@@ -258,7 +201,7 @@ export default function FileGroupItem({
                         <span className="file-group-name" title={file.fileName ?? ''}>
                           {file.fileName ?? '未命名文件'}
                         </span>
-                        {view === 'list' && <span className="file-group-size">{formatSize(file.fileSize)}</span>}
+                        <span className="file-group-size">{formatSize(file.fileSize)}</span>
                         <span className="file-group-path" title={file.filePath ?? ''}>
                           {file.filePath ?? '暂无本地路径'}
                         </span>
@@ -279,19 +222,21 @@ export default function FileGroupItem({
                               </TooltipTrigger>
                               <TooltipContent>打开</TooltipContent>
                             </Tooltip>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={`下载 ${file.fileName}`}
-                                  onClick={() => onDownload(file.filePath as string)}
-                                >
-                                  <Download size={14} />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>下载</TooltipContent>
-                            </Tooltip>
+                            {file.direction !== 'out' && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={`下载 ${file.fileName}`}
+                                    onClick={() => onDownload(file.filePath as string)}
+                                  >
+                                    <Download size={14} />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>下载</TooltipContent>
+                              </Tooltip>
+                            )}
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
@@ -305,36 +250,54 @@ export default function FileGroupItem({
                               </TooltipTrigger>
                               <TooltipContent>二维码</TooltipContent>
                             </Tooltip>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label={`重要文件 ${file.fileName}`}
+                                  className={file.starred ? 'starred' : undefined}
+                                  onClick={() => onToggleStar(file.id)}
+                                >
+                                  <Star size={14} fill={file.starred ? 'currentColor' : 'none'} />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{file.starred ? '取消重要文件' : '标记为重要文件'}</TooltipContent>
+                            </Tooltip>
                           </>
                         )}
-                        {file.direction === 'out' && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={`撤回 ${file.fileName}`}
-                                onClick={() => onDelete(file.id, file.peerId, true)}
-                              >
-                                <Undo2 size={14} />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>撤回</TooltipContent>
-                          </Tooltip>
+                        {!file.starred && (
+                          <>
+                            {file.direction === 'out' && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={`撤回 ${file.fileName}`}
+                                    onClick={() => onDelete(file.id, file.peerId, true)}
+                                  >
+                                    <Undo2 size={14} />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>撤回</TooltipContent>
+                              </Tooltip>
+                            )}
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label={`删除 ${file.fileName}`}
+                                  onClick={() => onDelete(file.id, file.peerId, false)}
+                                >
+                                  <Trash2 size={14} />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>删除</TooltipContent>
+                            </Tooltip>
+                          </>
                         )}
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`删除 ${file.fileName}`}
-                              onClick={() => onDelete(file.id, file.peerId, false)}
-                            >
-                              <Trash2 size={14} />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>删除</TooltipContent>
-                        </Tooltip>
                       </span>
                     </div>
                   )

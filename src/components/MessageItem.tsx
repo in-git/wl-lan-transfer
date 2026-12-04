@@ -8,6 +8,7 @@ import {
   Save,
   FolderOpen,
   QrCode,
+  Star,
   Trash2,
   Undo2,
 } from 'lucide-react'
@@ -39,6 +40,7 @@ interface MessageItemProps {
   onSaveAs: (path: string, fileName?: string) => void
   onCopyImage: (path: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
+  onToggleStar: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
 }
@@ -54,6 +56,7 @@ export default function MessageItem({
   onSaveAs,
   onCopyImage,
   onNativeDrag,
+  onToggleStar,
   onCancelReceive,
   onSetSendPaused,
 }: MessageItemProps) {
@@ -140,6 +143,13 @@ export default function MessageItem({
             <QrCode size={14} />
             二维码
           </ContextMenuItem>
+          <ContextMenuItem
+            disabled={!message.filePath || missing}
+            onSelect={() => onToggleStar(message.id)}
+          >
+            <Star size={14} fill={message.starred ? 'currentColor' : 'none'} />
+            {message.starred ? '取消重要文件' : '标记为重要文件'}
+          </ContextMenuItem>
           {isReceiving && (
             <ContextMenuItem
               destructive
@@ -152,17 +162,21 @@ export default function MessageItem({
         </>
       )}
 
-      <ContextMenuSeparator />
-      {isOut && (
-        <ContextMenuItem onSelect={() => onDelete(message.id, message.peerId, true)}>
-          <Undo2 size={14} />
-          撤回
-        </ContextMenuItem>
+      {!message.starred && (
+        <>
+          <ContextMenuSeparator />
+          {isOut && (
+            <ContextMenuItem onSelect={() => onDelete(message.id, message.peerId, true)}>
+              <Undo2 size={14} />
+              撤回
+            </ContextMenuItem>
+          )}
+          <ContextMenuItem destructive onSelect={() => onDelete(message.id, message.peerId, false)}>
+            <Trash2 size={14} />
+            删除
+          </ContextMenuItem>
+        </>
       )}
-      <ContextMenuItem destructive onSelect={() => onDelete(message.id, message.peerId, false)}>
-        <Trash2 size={14} />
-        删除
-      </ContextMenuItem>
     </ContextMenuContent>
   )
 
@@ -329,6 +343,16 @@ export default function MessageItem({
                 >
                   <QrCode size={15} />
                 </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className={`chat-image-action${message.starred ? ' starred' : ''}`}
+                  aria-label={message.starred ? '取消重要文件' : '标记为重要文件'}
+                  title={message.starred ? '取消重要文件' : '标记为重要文件'}
+                  onClick={() => onToggleStar(message.id)}
+                >
+                  <Star size={15} fill={message.starred ? 'currentColor' : 'none'} />
+                </Button>
               </div>
             </div>
           ) : (
@@ -407,6 +431,15 @@ export default function MessageItem({
                       onClick={() => onReveal(message.filePath as string)}
                     >
                       打开文件夹
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={`file-text-btn${message.starred ? ' starred' : ''}`}
+                      onClick={() => onToggleStar(message.id)}
+                    >
+                      <Star size={13} fill={message.starred ? 'currentColor' : 'none'} />
+                      {message.starred ? '已标记' : '重要'}
                     </Button>
                   </div>
                 )}

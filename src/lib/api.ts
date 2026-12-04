@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import type { ChatMessage, ConfigOut, PcUpdateInfo, Peer, SelfInfo } from '../types'
+import type { ChatMessage, ConfigOut, HistoryPage, PcUpdateInfo, Peer, SelfInfo } from '../types'
 
 const isAndroid = /Android/i.test(navigator.userAgent)
 
@@ -14,6 +14,9 @@ export const api = {
   deleteMessage: (id: string, peerId: string, recall: boolean) =>
     invoke<void>('delete_message', { id, peerId, recall }),
   clearMessages: (peerId: string) => invoke<void>('clear_messages', { peerId }),
+  setMessageStarred: (id: string, starred: boolean) =>
+    invoke<ChatMessage | null>('set_message_starred', { id, starred }),
+  getStarredFiles: () => invoke<ChatMessage[]>('get_starred_files'),
   cancelReceive: (id: string, peerId: string) =>
     invoke<void>('cancel_receive', { id, peerId }),
   downloadFile: (path: string) => invoke<string>('download_file', { path }),
@@ -29,6 +32,9 @@ export const api = {
   getSelf: () => invoke<SelfInfo>('get_self'),
   getPeers: () => invoke<Peer[]>('get_peers'),
   getHistory: () => invoke<ChatMessage[]>('get_history'),
+  getHistorySummaries: () => invoke<ChatMessage[]>('get_history_summaries'),
+  getHistoryPage: (peerId: string, beforeId: string | null, limit: number) =>
+    invoke<HistoryPage>('get_history_page', { peerId, beforeId, limit }),
   sendText: (peerId: string, text: string) =>
     invoke<ChatMessage>('send_text', { peerId, text }),
   sendFiles: (peerId: string, paths: string[]) =>

@@ -21,6 +21,8 @@ export interface ChatMessage {
   filePath?: string | null
   status: MessageStatus
   ts: number
+  /** 是否标记为重要文件 */
+  starred?: boolean
   /** 仅前端使用：本次传输已完成的字节数 */
   transferred?: number
 }
@@ -57,6 +59,11 @@ export interface ConversationTarget {
   port: number
   online: boolean
   platform?: string
+}
+
+export interface HistoryPage {
+  messages: ChatMessage[]
+  hasMore: boolean
 }
 
 export interface PcUpdateInfo {

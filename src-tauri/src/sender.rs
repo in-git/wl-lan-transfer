@@ -32,6 +32,7 @@ pub async fn send_text(
         file_path: None,
         status: "done".to_string(),
         ts: now_ms(),
+        starred: false,
     };
 
     let payload = IncomingText {
@@ -98,6 +99,7 @@ pub fn start_send_file(
         file_path: Some(path.to_string_lossy().to_string()),
         status: "sending".to_string(),
         ts: now_ms(),
+        starred: false,
     };
 
     state.clear_upload_cancel(&message.id);

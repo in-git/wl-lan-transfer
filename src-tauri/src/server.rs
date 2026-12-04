@@ -221,6 +221,7 @@ async fn receive_text(State(ctx): State<Ctx>, Json(payload): Json<IncomingText>)
         file_path: None,
         status: "done".to_string(),
         ts: if payload.ts > 0 { payload.ts } else { now_ms() },
+        starred: false,
     };
 
     ctx.state.history.upsert(message.clone());
@@ -269,6 +270,7 @@ async fn receive_file(
         file_path: None,
         status: "receiving".to_string(),
         ts,
+        starred: false,
     };
 
     ctx.state.history.upsert(message.clone());
@@ -423,6 +425,7 @@ async fn begin_upload(
         file_path: None,
         status: "receiving".to_string(),
         ts,
+        starred: false,
     };
 
     ctx.state.history.upsert(message.clone());

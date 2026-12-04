@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
-use crate::model::{ChatMessage, MessageAction, PcUpdateInfo, Peer, SelfInfo};
+use crate::model::{ChatMessage, HistoryPage, MessageAction, PcUpdateInfo, Peer, SelfInfo};
 use crate::state::AppState;
 use crate::util::{self, ConfigOut};
 use crate::{discovery, sender, server};
@@ -139,6 +139,14 @@ pub async fn delete_message(
     recall: bool,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
+    if inner
+        .history
+        .all()
+        .iter()
+        .any(|message| message.id == id && message.starred)
+    {
+        return Err("重要文件请先取消星标后再删除".to_string());
+    }
     if recall {
         let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
         if let Some(peer) = peer {
@@ -156,6 +164,26 @@ pub async fn delete_message(
     inner.history.remove(&id);
     let _ = app.emit("message-removed", &id);
     Ok(())
+}
+
+/// 标记或取消标记重要文件
+#[tauri::command]
+pub fn set_message_starred(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    starred: bool,
+) -> Option<ChatMessage> {
+    let inner = state.inner().clone();
+    if !inner.history.set_starred(&id, starred) {
+        return None;
+    }
+    inner.history.all().into_iter().find(|item| item.id == id)
+}
+
+/// 获取全部重要文件消息
+#[tauri::command]
+pub fn get_starred_files(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
+    state.history.starred_files()
 }
 
 /// 清空当前设备的聊天记录
@@ -331,6 +359,25 @@ pub fn get_peers(state: State<'_, Arc<AppState>>) -> Vec<Peer> {
 #[tauri::command]
 pub fn get_history(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
     state.history.all()
+}
+
+/// 仅返回每个设备的最新一条消息，用于会话列表
+#[tauri::command]
+pub fn get_history_summaries(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
+    state.history.summaries()
+}
+
+/// 按游标分页读取单个会话的历史记录
+#[tauri::command]
+pub fn get_history_page(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    before_id: Option<String>,
+    limit: usize,
+) -> HistoryPage {
+    state
+        .history
+        .page(&peer_id, before_id.as_deref(), limit)
 }
 
 #[tauri::command]

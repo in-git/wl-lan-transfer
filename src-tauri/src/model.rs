@@ -39,6 +39,18 @@ pub struct ChatMessage {
     /// "sending" | "receiving" | "done" | "failed"
     pub status: String,
     pub ts: i64,
+    /// 是否标记为重要文件
+    #[serde(default)]
+    pub starred: bool,
+}
+
+/// 单会话的一页聊天记录
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryPage {
+    pub messages: Vec<ChatMessage>,
+    /// 更早的位置是否还有记录
+    pub has_more: bool,
 }
 
 #[derive(Clone, Serialize)]

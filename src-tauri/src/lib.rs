@@ -1,5 +1,7 @@
 mod commands;
 mod discovery;
+#[cfg(target_os = "windows")]
+mod drop_target;
 mod history;
 mod model;
 mod native_drag;
@@ -56,6 +58,8 @@ pub fn run() {
             let state = Arc::new(AppState::new(config, data_dir, download_dir, history));
             app.manage(state);
             crate::tray::setup(&handle);
+            #[cfg(target_os = "windows")]
+            crate::drop_target::install(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -73,6 +77,8 @@ pub fn run() {
             commands::reset_app,
             commands::set_nickname,
             commands::delete_message,
+            commands::set_message_starred,
+            commands::get_starred_files,
             commands::clear_messages,
             commands::cancel_receive,
             commands::download_file,
@@ -83,6 +89,8 @@ pub fn run() {
             commands::get_self,
             commands::get_peers,
             commands::get_history,
+            commands::get_history_summaries,
+            commands::get_history_page,
             commands::send_text,
             commands::send_files,
             commands::set_send_paused,

@@ -406,7 +406,7 @@ export default function SettingsSheet({
         )}
         {updateInfo && (
           <QqRow label="更新内容">
-            <span className="qq-readonly">
+            <span className="qq-readonly qq-stack">
               <span>版本 {updateInfo.version}</span>
               {updateInfo.releaseNotes.map((note, index) => (
                 <span key={`${note}-${index}`} className="qq-row-hint">{note}</span>

@@ -13,11 +13,17 @@ import type { ChatMessage, Peer, SelfInfo, TransferEvent } from '../types'
 import { useLanEvents } from './useLanEvents'
 import { useToast } from './useToast'
 
+const PAGE_SIZE = 30
+
 /** 管理 LanLink 的会话状态、后端事件与发送操作 */
 export function useLanLink() {
   const [self, setSelf] = useState<SelfInfo | null>(null)
   const [peers, setPeers] = useState<Peer[]>([])
   const [byPeer, setByPeer] = useState<Record<string, ChatMessage[]>>({})
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [starredFiles, setStarredFiles] = useState<ChatMessage[]>([])
   const [activePeerId, setActivePeerId] = useState<string | null>(null)
   const [unread, setUnread] = useState<Record<string, number>>({})
   const [prefill, setPrefill] = useState('')
@@ -26,6 +32,8 @@ export function useLanLink() {
   const [starting, setStarting] = useState(false)
 
   const activeRef = useRef<string | null>(null)
+  const pagePeerRef = useRef<string | null>(null)
+  const loadingPageRef = useRef(false)
   const autoStarted = useRef(false)
   const startingRef = useRef(false)
   const { toast, showToast } = useToast()
@@ -39,6 +47,9 @@ export function useLanLink() {
       ...prev,
       [message.peerId]: mergeMessage(prev[message.peerId], message),
     }))
+    if (message.peerId === activeRef.current) {
+      setChatMessages((prev) => mergeMessage(prev, message))
+    }
   }, [])
 
   const sendFilesTo = useCallback(
@@ -88,6 +99,20 @@ export function useLanLink() {
       })
       return changed ? { ...prev, [transfer.peerId]: next } : prev
     })
+    if (transfer.peerId === activeRef.current) {
+      setChatMessages((prev) =>
+        prev.map((item) =>
+          item.id === transfer.id
+            ? {
+                ...item,
+                transferred: transfer.transferred,
+                fileSize: item.fileSize ?? transfer.size,
+                status: transfer.status === 'failed' ? 'failed' : item.status,
+              }
+            : item,
+        ),
+      )
+    }
   }, [])
 
   const handleRemoved = useCallback((id: string) => {
@@ -101,11 +126,21 @@ export function useLanLink() {
       }
       return changed ? next : prev
     })
+    setChatMessages((prev) => {
+      const filtered = prev.filter((message) => message.id !== id)
+      return filtered.length === prev.length ? prev : filtered
+    })
+    void api.getStarredFiles().then(setStarredFiles).catch(() => {})
   }, [])
 
   const handleCleared = useCallback((peerId: string) => {
     setByPeer((prev) => (prev[peerId]?.length ? { ...prev, [peerId]: [] } : prev))
     setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
+    if (activeRef.current === peerId) {
+      setChatMessages([])
+      setHasMore(false)
+    }
+    void api.getStarredFiles().then(setStarredFiles).catch(() => {})
   }, [])
 
   const handleDrop = useCallback(
@@ -137,10 +172,15 @@ export function useLanLink() {
       setStarting(true)
       try {
         const info = await api.startApp(nickname, downloadDir)
-        const [peerList, history] = await Promise.all([api.getPeers(), api.getHistory()])
+        const [peerList, summaries, starred] = await Promise.all([
+          api.getPeers(),
+          api.getHistorySummaries(),
+          api.getStarredFiles(),
+        ])
         setSelf(info)
         setPeers(peerList)
-        setByPeer(groupHistory(history))
+        setByPeer(groupHistory(summaries))
+        setStarredFiles(starred)
       } catch (err) {
         showToast(String(err))
       } finally {
@@ -174,14 +214,62 @@ export function useLanLink() {
     }
   }, [start])
 
-  const openChat = useCallback((peerId: string) => {
-    setActivePeerId(peerId)
-    setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
-  }, [])
+  const loadPage = useCallback(
+    async (peerId: string, beforeId: string | null, more: boolean) => {
+      if (loadingPageRef.current || pagePeerRef.current !== peerId) return
+      loadingPageRef.current = true
+      setLoadingMore(true)
+      try {
+        const page = await api.getHistoryPage(peerId, beforeId, PAGE_SIZE)
+        if (pagePeerRef.current !== peerId) return
+        setChatMessages((prev) => {
+          if (!more) return page.messages
+          const merged = [...prev]
+          const ids = new Set(merged.map((message) => message.id))
+          for (const message of page.messages) {
+            if (!ids.has(message.id)) merged.push(message)
+          }
+          merged.sort((a, b) => a.ts - b.ts)
+          return merged
+        })
+        setHasMore(page.hasMore)
+      } catch (err) {
+        showToast(String(err))
+      } finally {
+        loadingPageRef.current = false
+        setLoadingMore(false)
+      }
+    },
+    [showToast],
+  )
+
+  const loadMoreMessages = useCallback(() => {
+    const peerId = activeRef.current
+    if (!peerId || !hasMore || loadingPageRef.current) return
+    const oldest = chatMessages[0]?.id
+    if (!oldest) return
+    void loadPage(peerId, oldest, true)
+  }, [chatMessages, hasMore, loadPage])
+
+  const openChat = useCallback(
+    (peerId: string) => {
+      if (activeRef.current === peerId) return
+      setActivePeerId(peerId)
+      setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
+      pagePeerRef.current = peerId
+      setChatMessages([])
+      setHasMore(false)
+      void loadPage(peerId, null, false)
+    },
+    [loadPage],
+  )
 
   const closeChat = useCallback(() => {
     activeRef.current = null
+    pagePeerRef.current = null
     setActivePeerId(null)
+    setChatMessages([])
+    setHasMore(false)
   }, [])
 
   const refreshPeers = useCallback(async () => {
@@ -192,6 +280,32 @@ export function useLanLink() {
       showToast(String(err))
     }
   }, [showToast])
+
+  const loadStarredFiles = useCallback(async () => {
+    try {
+      setStarredFiles(await api.getStarredFiles())
+    } catch (err) {
+      showToast(String(err))
+    }
+  }, [showToast])
+
+  const toggleStar = useCallback(
+    async (id: string) => {
+      const current =
+        chatMessages.find((message) => message.id === id) ??
+        Object.values(byPeer).flat().find((message) => message.id === id)
+      const next = !current?.starred
+      try {
+        const updated = await api.setMessageStarred(id, next)
+        if (updated) upsertMessage(updated)
+        await loadStarredFiles()
+        showToast(next ? '已标记为重要文件' : '已取消重要文件标记')
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [byPeer, chatMessages, loadStarredFiles, showToast, upsertMessage],
+  )
 
   const sendText = useCallback(
     async (text: string) => {
@@ -444,6 +558,13 @@ export function useLanLink() {
     self,
     peers,
     byPeer,
+    chatMessages,
+    hasMore,
+    loadingMore,
+    loadMoreMessages,
+    starredFiles,
+    loadStarredFiles,
+    toggleStar,
     activePeerId,
     unread,
     prefill,

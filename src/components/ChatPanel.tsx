@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Trash2 } from 'lucide-react'
 import Avatar from './Avatar'
 import FileGroupItem from './FileGroupItem'
@@ -21,11 +21,16 @@ import type { ChatMessage, ConversationTarget, SelfInfo } from '../types'
 
 const HEIGHT_KEY = 'lanlink.composerHeight'
 const MIN_HEIGHT = 120
+// 输入框本体默认 200px，加上工具栏与内边距后容器约 262px
+const DEFAULT_HEIGHT = 262
 
 interface ChatPanelProps {
   peer: ConversationTarget
   self: SelfInfo
   messages: ChatMessage[]
+  hasMore: boolean
+  loadingMore: boolean
+  onLoadMore: () => void
   dragging: boolean
   onBack: () => void
   onSendText: (text: string) => void
@@ -39,6 +44,7 @@ interface ChatPanelProps {
   onSaveAs: (path: string, fileName?: string) => void
   onCopyImage: (path: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
+  onToggleStar: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
   onClear: (peerId: string) => void
@@ -48,6 +54,9 @@ export default function ChatPanel({
   peer,
   self,
   messages,
+  hasMore,
+  loadingMore,
+  onLoadMore,
   dragging,
   onBack,
   onSendText,
@@ -61,6 +70,7 @@ export default function ChatPanel({
   onSaveAs,
   onCopyImage,
   onNativeDrag,
+  onToggleStar,
   onCancelReceive,
   onSetSendPaused,
   onClear,
@@ -69,15 +79,19 @@ export default function ChatPanel({
   const [clearOpen, setClearOpen] = useState(false)
   const [composerHeight, setComposerHeight] = useState(() => {
     const saved = Number(localStorage.getItem(HEIGHT_KEY))
-    return Number.isFinite(saved) && saved >= MIN_HEIGHT ? Math.min(saved, 360) : 120
+    return Number.isFinite(saved) && saved >= MIN_HEIGHT ? Math.min(saved, 360) : DEFAULT_HEIGHT
   })
   const scrollRef = useRef<HTMLDivElement>(null)
   const heightRef = useRef(composerHeight)
   const drag = useRef<{ y: number; height: number } | null>(null)
   const stopDragRef = useRef<(() => void) | null>(null)
 
+  const restoreRef = useRef<{ top: number; height: number } | null>(null)
+  const lastTailRef = useRef<{ peerId: string; id: string | undefined } | null>(null)
+
   useEffect(() => {
     setText('')
+    restoreRef.current = null
     const el = scrollRef.current
     if (!el) return
     const scrollToBottom = () => { el.scrollTop = el.scrollHeight }
@@ -90,11 +104,35 @@ export default function ChatPanel({
     }
   }, [peer.id])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return
-    el.scrollTop = el.scrollHeight
-  }, [messages.length])
+    const tailId = messages[messages.length - 1]?.id
+
+    if (restoreRef.current) {
+      const { top, height } = restoreRef.current
+      restoreRef.current = null
+      el.scrollTop = top + (el.scrollHeight - height)
+    } else if (lastTailRef.current?.peerId === peer.id && lastTailRef.current.id !== tailId) {
+      el.scrollTop = el.scrollHeight
+    }
+
+    lastTailRef.current = { peerId: peer.id, id: tailId }
+  }, [messages, peer.id])
+
+  const handleScroll = () => {
+    const el = scrollRef.current
+    if (!el || !hasMore || loadingMore || el.scrollTop > 60) return
+    restoreRef.current = { top: el.scrollTop, height: el.scrollHeight }
+    onLoadMore()
+  }
+
+  const handleLoadClick = () => {
+    const el = scrollRef.current
+    if (!el) return
+    restoreRef.current = { top: el.scrollTop, height: el.scrollHeight }
+    onLoadMore()
+  }
 
   useEffect(() => {
     const onResize = () => {
@@ -196,7 +234,25 @@ export default function ChatPanel({
         </div>
       </header>
 
-      <div className="messages" ref={scrollRef} role="log" aria-label={`与 ${peer.name} 的聊天记录`}>
+      <div
+        className="messages"
+        ref={scrollRef}
+        role="log"
+        aria-label={`与 ${peer.name} 的聊天记录`}
+        onScroll={handleScroll}
+      >
+        {(hasMore || loadingMore) && (
+          <div className="chat-load-more">
+            <button
+              type="button"
+              className="qq-outline-btn"
+              disabled={loadingMore}
+              onClick={handleLoadClick}
+            >
+              {loadingMore ? '正在加载…' : '加载更早的消息'}
+            </button>
+          </div>
+        )}
         {messages.length === 0 ? (
           <div className="chat-empty">
             <p>还没有消息</p>
@@ -213,6 +269,7 @@ export default function ChatPanel({
                 onReveal={onReveal}
                 onDownload={onDownload}
                 onDelete={onDelete}
+                onToggleStar={onToggleStar}
               />
             ) : (
               <MessageItem
@@ -227,6 +284,7 @@ export default function ChatPanel({
                 onSaveAs={onSaveAs}
                 onCopyImage={onCopyImage}
                 onNativeDrag={onNativeDrag}
+                onToggleStar={onToggleStar}
                 onCancelReceive={onCancelReceive}
                 onSetSendPaused={onSetSendPaused}
               />
