@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,7 +27,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -86,18 +86,29 @@ internal fun messageTextColor(isOutgoing: Boolean, isImportant: Boolean): Color 
         MaterialTheme.colorScheme.onSurface
     }
 
-/** 传输进度条：去掉 Material3 默认绘制在轨道末端的停止圆点。 */
+/**
+ * 传输进度条（macOS HIG 风格）：2~4dp 圆角细条 + 纯色填充。
+ * 自绘实现，不使用 Material3 LinearProgressIndicator，避免轨道末端出现停止圆点。
+ */
 @Composable
 internal fun TransferProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
 ) {
-    LinearProgressIndicator(
-        progress = { progress },
-        modifier = modifier,
-        gapSize = 0.dp,
-        drawStopIndicator = {},
-    )
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(colors.surfaceVariant),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(colors.primary),
+        )
+    }
 }
 
 @Composable
@@ -111,6 +122,7 @@ internal fun MessageRow(
     onRecallMessage: (MessageEntity) -> Unit,
     onDeleteMessage: (MessageEntity) -> Unit,
     onToggleImportant: (MessageEntity) -> Unit,
+    onForwardMessage: (MessageEntity) -> Unit,
 ) {
     val isOutgoing = message.direction == MessageDirection.OUTGOING.name
     val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: "设备"
@@ -158,6 +170,7 @@ internal fun MessageRow(
                         onRecall = { onRecallMessage(message) },
                         onDelete = { onDeleteMessage(message) },
                         onToggleImportant = { onToggleImportant(message) },
+                        onForward = { onForwardMessage(message) },
                     )
                 }
                 isVideo -> {
@@ -167,6 +180,7 @@ internal fun MessageRow(
                         onClick = onVideoClick,
                         onToggleImportant = { onToggleImportant(message) },
                         onDelete = { onDeleteMessage(message) },
+                        onForward = { onForwardMessage(message) },
                     )
                 }
                 isImage -> {
@@ -176,6 +190,7 @@ internal fun MessageRow(
                         onClick = onImageClick,
                         onToggleImportant = { onToggleImportant(message) },
                         onDelete = { onDeleteMessage(message) },
+                        onForward = { onForwardMessage(message) },
                     )
                 }
                 else -> {
@@ -185,6 +200,7 @@ internal fun MessageRow(
                         onClick = { onFileClick(message) },
                         onToggleImportant = { onToggleImportant(message) },
                         onDelete = { onDeleteMessage(message) },
+                        onForward = { onForwardMessage(message) },
                     )
                 }
             }
@@ -226,6 +242,7 @@ internal fun TextBubble(
     onRecall: () -> Unit,
     onDelete: () -> Unit,
     onToggleImportant: () -> Unit,
+    onForward: () -> Unit,
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -275,6 +292,7 @@ internal fun TextBubble(
             onDismiss = { menuExpanded = false },
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
+            onForward = onForward,
             onRecall = if (isOutgoing) onRecall else null,
         )
     }
@@ -288,6 +306,7 @@ internal fun ImageBubble(
     onClick: (Any) -> Unit,
     onToggleImportant: () -> Unit,
     onDelete: () -> Unit,
+    onForward: () -> Unit,
 ) {
     val model: Any? = remember(message.localPath) { messageLocalModel(message) }
     val canPreview = canPreviewMedia(message, isOutgoing, model)
@@ -379,6 +398,7 @@ internal fun ImageBubble(
             onDismiss = { menuExpanded = false },
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
+            onForward = onForward,
         )
     }
 }
@@ -391,6 +411,7 @@ internal fun VideoBubble(
     onClick: (Any) -> Unit,
     onToggleImportant: () -> Unit,
     onDelete: () -> Unit,
+    onForward: () -> Unit,
 ) {
     val context = LocalContext.current
     val model: Any? = remember(message.localPath) { messageLocalModel(message) }
@@ -504,6 +525,7 @@ internal fun VideoBubble(
             onDismiss = { menuExpanded = false },
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
+            onForward = onForward,
         )
     }
 }
@@ -516,6 +538,7 @@ internal fun FileBubble(
     onClick: () -> Unit,
     onToggleImportant: () -> Unit,
     onDelete: () -> Unit,
+    onForward: () -> Unit,
 ) {
     val completed = message.transferStatus == TransferStatus.COMPLETED.name
     val inProgress = message.transferStatus == TransferStatus.SENDING.name ||
@@ -613,6 +636,7 @@ internal fun FileBubble(
             onDismiss = { menuExpanded = false },
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
+            onForward = onForward,
         )
     }
 }

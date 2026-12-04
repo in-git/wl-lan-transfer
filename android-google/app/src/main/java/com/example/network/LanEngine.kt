@@ -180,6 +180,12 @@ class LanEngine(context: Context) {
         }
     }
 
+    fun forwardMessage(peer: PeerEntity, message: MessageEntity) {
+        engineScope.launch {
+            transferClient.forwardMessage(peer, message)
+        }
+    }
+
     fun deleteMessage(peerDeviceCode: String, messageId: String) {
         engineScope.launch {
             messageDao.deleteMessage(messageId)

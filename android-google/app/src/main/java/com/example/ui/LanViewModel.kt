@@ -293,6 +293,10 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         engine.sendUris(peer, uris, overrideLocalPaths)
     }
 
+    fun forwardMessage(peer: PeerEntity, message: MessageEntity) {
+        engine.forwardMessage(peer, message)
+    }
+
     fun deleteMessage(message: MessageEntity) {
         engine.deleteMessage(message.peerDeviceCode, message.messageId)
     }

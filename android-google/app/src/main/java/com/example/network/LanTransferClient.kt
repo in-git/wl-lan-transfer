@@ -105,6 +105,21 @@ class LanTransferClient(
         }
     }
 
+    /**
+     * 转发一条已有消息到目标设备：文本直接重发，文件复用本地副本再上传。
+     */
+    suspend fun forwardMessage(peer: PeerEntity, message: MessageEntity): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            if (message.messageType == MessageType.TEXT.name) {
+                return@withContext sendTextMessage(peer, message.textContent)
+            }
+            val uri = FileHelper.localFileUri(context, message.localPath)
+                ?: return@withContext Result.failure(
+                    IllegalStateException("本地文件不存在，无法转发"),
+                )
+            sendUriFile(peer, uri)
+        }
+
     suspend fun sendUriFile(peer: PeerEntity, uri: Uri, overrideLocalPath: String? = null): Result<Unit> =
         withContext(Dispatchers.IO) {
             val meta = FileHelper.queryUriMeta(context.contentResolver, uri)

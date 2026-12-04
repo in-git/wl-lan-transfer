@@ -26,7 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +52,7 @@ import com.example.ui.components.hig.HigButtonSize
 import com.example.ui.components.hig.HigButtonVariant
 import com.example.ui.components.hig.HigTextField
 import com.example.ui.theme.HigMono
+import com.example.util.randomNickname
 import com.example.ui.theme.HigShapes
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -58,7 +61,7 @@ fun OnboardingScreen(
     deviceCode: String,
     onComplete: (String) -> Unit,
 ) {
-    var nickname by rememberSaveable { mutableStateOf("") }
+    var nickname by rememberSaveable { mutableStateOf(randomNickname()) }
     var showError by rememberSaveable { mutableStateOf(false) }
 
     val quickSuggestions = listOf("我的手机", "办公主力机", "安卓平板", "随身设备")
@@ -155,6 +158,21 @@ fun OnboardingScreen(
                     },
                     placeholder = stringResource(R.string.onboarding_nickname_label),
                     leadingIcon = Icons.Outlined.Badge,
+                    trailing = {
+                        IconButton(
+                            onClick = {
+                                nickname = randomNickname(nickname)
+                                showError = false
+                            },
+                            modifier = Modifier.testTag("onboarding_random_nickname_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Shuffle,
+                                contentDescription = "换一个随机名字",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
                     testTag = "onboarding_nickname_input",
                     modifier = Modifier.fillMaxWidth(),
                 )

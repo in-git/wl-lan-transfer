@@ -158,6 +158,7 @@ internal fun FileGroupDialog(
     onFileClick: (MessageEntity) -> Unit,
     onToggleImportant: (MessageEntity) -> Unit,
     onDelete: (MessageEntity) -> Unit,
+    onForward: ((MessageEntity) -> Unit)? = null,
 ) {
     var loadedCount by remember(files) {
         mutableStateOf(minOf(FileGroupPageSize, files.size))
@@ -271,6 +272,7 @@ internal fun FileGroupDialog(
                                 onClick = { onFileClick(message) },
                                 onToggleImportant = { onToggleImportant(message) },
                                 onDelete = { onDelete(message) },
+                                onForward = onForward?.let { forward -> { forward(message) } },
                             )
                             if (index < visibleFiles.lastIndex) {
                                 HorizontalDivider(
@@ -294,6 +296,7 @@ internal fun FileDialogRow(
     onClick: () -> Unit,
     onToggleImportant: () -> Unit,
     onDelete: () -> Unit,
+    onForward: (() -> Unit)? = null,
 ) {
     val kind = remember(message.mimeType, message.fileName) {
         fileKindOf(message.mimeType, message.fileName)
@@ -371,6 +374,7 @@ internal fun FileDialogRow(
             onDismiss = { menuExpanded = false },
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
+            onForward = onForward,
         )
     }
 }

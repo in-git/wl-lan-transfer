@@ -309,5 +309,41 @@ object FileHelper {
         }
     }
 
+    /**
+     * 复制文件到系统"下载"目录（公开可见）。
+     */
+    fun saveFileToDownloads(context: Context, filePath: String, displayName: String): Boolean {
+        val source = localFileUri(context, filePath) ?: return false
+        val name = sanitizeFileName(displayName).ifBlank { "file_${System.currentTimeMillis()}" }
+        val mime = context.contentResolver.getType(source)
+            ?.takeIf { it != "application/octet-stream" }
+            ?: guessMimeType(name)
+
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, mime)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+        }
+        val resolver = context.contentResolver
+        val target = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+        return try {
+            resolver.openInputStream(source)?.use { input ->
+                resolver.openOutputStream(target)?.use { output -> input.copyTo(output) }
+            } ?: return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(target, values, null, null)
+            }
+            true
+        } catch (_: Exception) {
+            resolver.delete(target, null, null)
+            false
+        }
+    }
+
     private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 }

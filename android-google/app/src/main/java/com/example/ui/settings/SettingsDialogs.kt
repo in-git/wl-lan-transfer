@@ -3,6 +3,10 @@ package com.example.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -12,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
@@ -19,6 +24,7 @@ import com.example.ui.UpdateUiState
 import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.hig.HigTextField
 import com.example.update.AppUpdateInfo
+import com.example.util.randomNickname
 
 @Composable
 internal fun EditNicknameDialog(
@@ -26,7 +32,7 @@ internal fun EditNicknameDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
-    var text by rememberSaveable { mutableStateOf(currentNickname) }
+    var text by rememberSaveable { mutableStateOf(currentNickname.ifBlank { randomNickname() }) }
     HigAlertDialog(
         title = "修改我的设备昵称",
         onDismiss = onDismiss,
@@ -38,6 +44,18 @@ internal fun EditNicknameDialog(
                 value = text,
                 onValueChange = { text = it.take(24) },
                 placeholder = "设备昵称",
+                trailing = {
+                    IconButton(
+                        onClick = { text = randomNickname(text) },
+                        modifier = Modifier.testTag("edit_nickname_random_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Shuffle,
+                            contentDescription = "换一个随机名字",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
         },
@@ -114,7 +132,6 @@ internal fun UpdateDialog(
                             LinearProgressIndicator(
                                 modifier = Modifier.fillMaxWidth(),
                                 gapSize = 0.dp,
-                                drawStopIndicator = {},
                             )
                             Text(
                                 text = "正在下载更新包…",

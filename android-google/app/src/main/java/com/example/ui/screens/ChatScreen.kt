@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.MessageEntity
+import com.example.data.local.PeerEntity
 import com.example.data.model.TransferStatus
 import com.example.network.NetworkUtils
 import com.example.ui.LanViewModel
@@ -59,6 +60,7 @@ import com.example.ui.chat.ChatInputBar
 import com.example.ui.chat.ChatTimeHeader
 import com.example.ui.chat.FileGroupDialog
 import com.example.ui.chat.FileGroupRow
+import com.example.ui.chat.ForwardTargetDialog
 import com.example.ui.chat.ImagePreviewDialog
 import com.example.ui.chat.MessageRow
 import com.example.ui.chat.VideoPreviewDialog
@@ -83,6 +85,7 @@ fun ChatScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val peer by viewModel.observePeer(peerDeviceCode).collectAsStateWithLifecycle(initialValue = null)
     val profile by viewModel.profile.collectAsStateWithLifecycle()
+    val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
     val messages by viewModel.observeMessages(peerDeviceCode).collectAsStateWithLifecycle(initialValue = emptyList())
 
     var inputText by rememberSaveable { mutableStateOf("") }
@@ -95,6 +98,7 @@ fun ChatScreen(
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var openedFileGroup by remember { mutableStateOf<List<MessageEntity>?>(null) }
     var pendingSaveMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    var forwardSource by remember { mutableStateOf<MessageEntity?>(null) }
     val scope = rememberCoroutineScope()
 
     val displayItems = remember(messages) { buildChatDisplayItems(messages) }
@@ -196,6 +200,28 @@ fun ChatScreen(
         } else {
             saveImageToGallery(message)
         }
+    }
+
+    val downloadToDownloads: (MessageEntity) -> Unit = { message ->
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                FileHelper.saveFileToDownloads(context, message.localPath, message.fileName)
+            }
+            Toast.makeText(
+                context,
+                if (saved) "已保存到下载目录" else "保存失败，请稍后重试",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    val forwardMessage = { message: MessageEntity, target: PeerEntity ->
+        viewModel.forwardMessage(target, message)
+        Toast.makeText(
+            context,
+            "已转发给 ${target.nickname.ifBlank { "设备" }}",
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     val sendCurrentText = {
@@ -309,6 +335,9 @@ fun ChatScreen(
                                     },
                                     onToggleImportant = { message ->
                                         viewModel.toggleMessageImportant(message)
+                                    },
+                                    onForwardMessage = { message ->
+                                        forwardSource = message
                                     },
                                 )
 
@@ -455,6 +484,10 @@ fun ChatScreen(
                 openedFileGroup = openedFileGroup?.filterNot { it.messageId == message.messageId }
                 Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
             },
+            onForward = { message ->
+                openedFileGroup = null
+                forwardSource = message
+            },
         )
     }
 
@@ -462,6 +495,11 @@ fun ChatScreen(
         ImagePreviewDialog(
             model = model,
             onSave = { requestSaveImage(message) },
+            onDownload = { downloadToDownloads(message) },
+            onForward = {
+                previewImage = null
+                forwardSource = message
+            },
             onDismiss = { previewImage = null },
         )
     }
@@ -470,6 +508,15 @@ fun ChatScreen(
         VideoPreviewDialog(
             model = model,
             onDismiss = { previewVideoModel = null },
+        )
+    }
+
+    forwardSource?.let { source ->
+        ForwardTargetDialog(
+            peers = allPeers,
+            currentPeerCode = peerDeviceCode,
+            onDismiss = { forwardSource = null },
+            onSelect = { target -> forwardMessage(source, target) },
         )
     }
 }
