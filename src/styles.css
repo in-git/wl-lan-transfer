@@ -5973,3 +5973,14 @@ body.sidebar-resizing .sidebar-resizer::after {
 .device-picker-list .peer-item {
   height: 64px;
 }
+
+.device-picker-tag {
+  flex: none;
+  margin-left: 2px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}

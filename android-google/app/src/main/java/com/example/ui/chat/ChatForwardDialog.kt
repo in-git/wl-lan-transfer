@@ -43,11 +43,10 @@ import com.example.ui.theme.HigShapes
 @Composable
 internal fun ForwardTargetDialog(
     peers: List<PeerEntity>,
-    currentPeerCode: String,
     onDismiss: () -> Unit,
     onSelect: (PeerEntity) -> Unit,
 ) {
-    val targets = peers.filter { it.deviceCode != currentPeerCode }
+    val targets = peers
 
     Dialog(
         onDismissRequest = onDismiss,

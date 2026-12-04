@@ -21,7 +21,8 @@ import type { Peer } from '../types'
 export interface DevicePickerOptions {
   title?: string
   description?: string
-  excludePeerId?: string
+  /** 当前所在会话的设备 id，仅用于列表中标记「当前」，不会被过滤 */
+  currentPeerId?: string
 }
 
 interface DevicePickerRequest {
@@ -70,9 +71,7 @@ export function DevicePickerProvider({ peers, children }: DevicePickerProviderPr
 
   const value = useMemo(() => ({ pickDevice }), [pickDevice])
 
-  const targets = request
-    ? peers.filter((peer) => peer.id !== request.options.excludePeerId)
-    : []
+  const targets = request ? peers : []
 
   return (
     <DevicePickerContext.Provider value={value}>
@@ -108,6 +107,9 @@ export function DevicePickerProvider({ peers, children }: DevicePickerProviderPr
                 <div className="peer-info">
                   <div className="peer-name-row">
                     <span className="peer-name">{peer.nickname}</span>
+                    {request?.options.currentPeerId === peer.id && (
+                      <span className="device-picker-tag">当前</span>
+                    )}
                   </div>
                   <div className="peer-sub">
                     <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
@@ -118,7 +120,9 @@ export function DevicePickerProvider({ peers, children }: DevicePickerProviderPr
                 </div>
               </div>
             ))}
-            {targets.length === 0 && <div className="list-hint">暂无可发送的在线设备</div>}
+            {targets.length === 0 && (
+              <div className="list-hint">暂未发现在线设备，请确认另一台设备已开启并处于同一局域网</div>
+            )}
           </div>
         </DialogContent>
       </Dialog>

@@ -9,14 +9,14 @@ use image::{ImageFormat, ImageReader};
 use windows::core::{implement, BOOL, HRESULT, Result as WinResult};
 use windows::Win32::Foundation::{GlobalFree, HGLOBAL, POINT, DV_E_FORMATETC, E_NOTIMPL};
 use windows::Win32::System::Com::{
-    CoInitializeEx, CoUninitialize, IDataObject, IDataObject_Impl, IEnumFORMATETC,
-    IEnumFORMATETC_Impl, STGMEDIUM, STGMEDIUM_0, DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL,
-    COINIT_APARTMENTTHREADED,
+    IDataObject, IDataObject_Impl, IEnumFORMATETC, IEnumFORMATETC_Impl, STGMEDIUM, STGMEDIUM_0,
+    DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL,
 };
 use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Ole::{
     DoDragDrop, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE, IDropSource, IDropSource_Impl,
+    OleInitialize, OleUninitialize,
 };
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Shell::DROPFILES;
@@ -361,58 +361,66 @@ impl IDropSource_Impl for FileDropSource_Impl {
     }
 }
 
-/// 在 STA 线程启动原生拖放循环，阻塞至拖拽结束。
-pub fn start_native_drag(paths: Vec<PathBuf>) -> Result<(), String> {
+/// 在当前线程同步启动原生拖放循环，阻塞至拖拽结束。
+pub fn start_native_drag(app: tauri::AppHandle, paths: Vec<PathBuf>) -> Result<(), String> {
     if paths.is_empty() {
         return Ok(());
     }
 
-    std::thread::spawn(move || {
-        unsafe {
-            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+    use tauri::Emitter;
+    unsafe {
+        let _ = app.emit("native-drag-log", format!("thread started, paths={:?}", paths));
+        let ole_hr = OleInitialize(None);
+        let _ = app.emit("native-drag-log", format!("OleInitialize hr={:?}", ole_hr));
 
-            let png_format = RegisterClipboardFormatW(windows::core::w!("PNG")) as u16;
-            let mut formats = vec![CF_HDROP];
-            let mut png = None;
-            let mut dib = None;
-            let mut dibv5 = None;
+        let png_format = RegisterClipboardFormatW(windows::core::w!("PNG")) as u16;
+        let mut formats = vec![CF_HDROP];
+        let mut png = None;
+        let mut dib = None;
+        let mut dibv5 = None;
 
-            if let Ok(path) = paths.first().ok_or_else(|| "没有拖拽文件".to_string()) {
-                match decode_image(path) {
-                    Ok((png_bytes, dib_bytes, dibv5_bytes)) => {
-                        png = hglobal_from_bytes(&png_bytes).ok();
-                        dib = hglobal_from_bytes(&dib_bytes).ok();
-                        dibv5 = hglobal_from_bytes(&dibv5_bytes).ok();
-                        formats.extend_from_slice(&[png_format, CF_DIB, CF_DIBV5]);
-                    }
-                    Err(_) => {
-                        // 非图片仍按文件拖出，CF_HDROP 足够
-                    }
+        if let Ok(path) = paths.first().ok_or_else(|| "没有拖拽文件".to_string()) {
+            let _ = app.emit("native-drag-log", format!("decode_image: {:?}", path));
+            match decode_image(path) {
+                Ok((png_bytes, dib_bytes, dibv5_bytes)) => {
+                    let _ = app.emit("native-drag-log", format!("image decoded, png={}B", png_bytes.len()));
+                    png = hglobal_from_bytes(&png_bytes).ok();
+                    dib = hglobal_from_bytes(&dib_bytes).ok();
+                    dibv5 = hglobal_from_bytes(&dibv5_bytes).ok();
+                    formats.extend_from_slice(&[png_format, CF_DIB, CF_DIBV5]);
+                }
+                Err(err) => {
+                    let _ = app.emit("native-drag-log", format!("decode_image failed: {err}"));
                 }
             }
-
-            if let Ok(hdrop) = build_hdrop(&paths) {
-                let data = DragData {
-                    hdrop,
-                    png,
-                    dib,
-                    dibv5,
-                    png_format,
-                    formats,
-                };
-                let object: IDataObject = FileDataObject {
-                    data: data.clone(),
-                }
-                .into();
-                let source: IDropSource = FileDropSource.into();
-                let mut effect = DROPEFFECT_NONE;
-                let _ = DoDragDrop(&object, &source, DROPEFFECT_COPY, &mut effect);
-                data.free();
-            }
-
-            CoUninitialize();
         }
-    });
+
+        let _ = app.emit("native-drag-log", "build_hdrop...".to_string());
+        if let Ok(hdrop) = build_hdrop(&paths) {
+            let data = DragData {
+                hdrop,
+                png,
+                dib,
+                dibv5,
+                png_format,
+                formats,
+            };
+
+            let object: IDataObject = FileDataObject {
+                data: data.clone(),
+            }
+            .into();
+            let source: IDropSource = FileDropSource.into();
+            let mut effect = DROPEFFECT_NONE;
+            let _ = app.emit("native-drag-log", "DoDragDrop start".to_string());
+            let hr = DoDragDrop(&object, &source, DROPEFFECT_COPY, &mut effect);
+            let _ = app.emit("native-drag-log", format!("DoDragDrop returned, hr={:?}, effect={:?}", hr, effect));
+            data.free();
+        }
+
+        OleUninitialize();
+        let _ = app.emit("native-drag-end", ());
+    }
 
     Ok(())
 }

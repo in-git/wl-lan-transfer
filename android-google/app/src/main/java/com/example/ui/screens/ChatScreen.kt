@@ -516,7 +516,6 @@ fun ChatScreen(
     forwardSource?.let { source ->
         ForwardTargetDialog(
             peers = allPeers,
-            currentPeerCode = peerDeviceCode,
             onDismiss = { forwardSource = null },
             onSelect = { target -> forwardMessage(source, target) },
         )

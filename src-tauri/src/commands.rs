@@ -541,16 +541,17 @@ pub fn open_path(path: String) {
     util::open_path(&path);
 }
 
-/// 启动 Windows 原生拖放，把文件拖出到资源管理器等外部程序
+/// 启动 Windows 原生拖放，把文件拖出到资源管理器等外部程序；
+/// 同时显示透明拖放窗口，让应用自身窗口也能接收这次拖放（拖到输入框加入待发送区）
 #[tauri::command]
-pub fn start_native_drag(path: String) -> Result<(), String> {
+pub fn start_native_drag(app: AppHandle, path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        crate::native_drag::start_native_drag(vec![PathBuf::from(&path)])
+        crate::native_drag::start_native_drag(app, vec![PathBuf::from(&path)])
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = path;
+        let _ = (app, path);
         Ok(())
     }
 }

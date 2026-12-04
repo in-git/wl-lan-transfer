@@ -48,6 +48,8 @@ export function useLanLink() {
   const autoStarted = useRef(false)
   const startingRef = useRef(false)
   const dropRequestIdRef = useRef(0)
+  /** 当前是否为应用内发起的原生拖拽，避免在消息区松手时误发送 */
+  const selfDragRef = useRef(false)
   const { toast, showToast } = useToast()
 
   useEffect(() => {
@@ -181,8 +183,11 @@ export function useLanLink() {
         // 落在 composer / 输入框区域 → 生成预览图，不立即发送
         dropRequestIdRef.current += 1
         setDropRequest({ id: dropRequestIdRef.current, peerId, paths })
+      } else if (selfDragRef.current) {
+        // 应用内拖拽只有放到输入框才加入待发送区，其它区域忽略
+        return
       } else {
-        // 落在消息窗口区域 → 直接发送
+        // 外部文件落在消息窗口区域 → 直接发送
         void sendFilesTo(peerId, paths)
       }
     },
@@ -194,6 +199,10 @@ export function useLanLink() {
     setDragOverComposer(windowBottom - screenY <= COMPOSER_DROP_ZONE)
   }, [])
 
+  const handleNativeDragEnd = useCallback(() => {
+    selfDragRef.current = false
+  }, [])
+
   const dragging = useLanEvents({
     onPeers: setPeers,
     onMessage: handleIncoming,
@@ -203,6 +212,7 @@ export function useLanLink() {
     onNotice: showToast,
     onDrop: handleDrop,
     onDragOver: handleDragOver,
+    onNativeDragEnd: handleNativeDragEnd,
   })
 
   useEffect(() => {
@@ -572,10 +582,13 @@ export function useLanLink() {
 
   const startNativeDrag = useCallback(
     async (path: string, shiftKey: boolean) => {
+      showToast('拖拽触发：' + path)
       if (shiftKey) return
+      selfDragRef.current = true
       try {
         await api.startNativeDrag(path)
       } catch (err) {
+        selfDragRef.current = false
         showToast(`原生拖拽失败：${String(err)}`)
       }
     },

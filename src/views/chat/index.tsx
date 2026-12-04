@@ -378,7 +378,7 @@ export default function ChatView({
   const messageGroups = groupFileMessages(messages)
 
   const sendToDevice = async (items: ChatMessage[]) => {
-    const targetId = await pickDevice({ excludePeerId: peer.id })
+    const targetId = await pickDevice({ currentPeerId: peer.id })
     if (targetId) onSendMessages(targetId, items)
   }
 
@@ -453,6 +453,28 @@ export default function ChatView({
     const hasFiles =
       Array.from(transfer.items).some((item) => item.kind === 'file') ||
       (transfer.files?.length ?? 0) > 0
+    const target = event.target as HTMLElement | null
+    const isTextarea = target?.tagName === 'TEXTAREA'
+    if (isTextarea) {
+      console.log('[chat][textarea] drop dataTransfer', {
+        types: Array.from(transfer.types),
+        items: Array.from(transfer.items).map((item) => ({
+          kind: item.kind,
+          type: item.type,
+        })),
+        files: Array.from(transfer.files).map((file) => ({
+          name: file.name,
+          type: file.type,
+          size: file.size,
+        })),
+        textPlain: transfer.getData('text/plain'),
+        lanlinkFiles: transfer.getData('application/x-lanlink-files'),
+        internal,
+        hasFiles,
+        richMode,
+        currentText: text,
+      })
+    }
     if (!internal && !hasFiles) return
     event.preventDefault()
     event.stopPropagation()
@@ -496,11 +518,21 @@ export default function ChatView({
       appendPending,
       showToast: onShowToast,
     })
+    if (isTextarea) {
+      console.log('[chat][textarea] handlePasteFiles result', {
+        handled,
+        internal,
+        textAfter: text,
+      })
+    }
     if (handled || !internal) return
 
     // dataTransfer 里没有 File 对象时，退回用内部路径直接加入待发送区
     try {
       const paths = JSON.parse(transfer.getData('application/x-lanlink-files')) as string[]
+      if (isTextarea) {
+        console.log('[chat][textarea] fallback lanlink paths', paths)
+      }
       if (!Array.isArray(paths) || paths.length === 0) return
       void (async () => {
         const added = await buildPending(paths)

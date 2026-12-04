@@ -81,6 +81,20 @@ function hasFileItems(clipboard: DataTransfer): boolean {
   )
 }
 
+/** 应用内部拖拽 / 复制携带的真实文件路径（自定义 MIME，无 File 对象） */
+function collectLanlinkPaths(clipboard: DataTransfer): string[] {
+  try {
+    const raw = clipboard.getData('application/x-lanlink-files')
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string' && item.length > 0)
+      : []
+  } catch {
+    return []
+  }
+}
+
 /**
  * 处理剪贴板中的文件：图片落盘后加入待发送区，普通文件读取系统剪贴板路径后加入待发送区。
  * 返回 true 表示事件已消费，调用方应 preventDefault 且不要再插入纯文本。
@@ -91,8 +105,9 @@ export function handlePasteFiles(options: PasteFilesOptions): boolean {
 
   const imageFiles = collectImageFiles(clipboard)
   const files = hasFileItems(clipboard)
+  const lanlinkPaths = collectLanlinkPaths(clipboard)
 
-  if (imageFiles.length === 0 && !files) return false
+  if (imageFiles.length === 0 && !files && lanlinkPaths.length === 0) return false
 
   // 有文件但已离线：拦截掉，避免浏览器把图片直接插入编辑区
   if (!online) return true
@@ -116,6 +131,12 @@ export function handlePasteFiles(options: PasteFilesOptions): boolean {
         return
       }
 
+      // 内部拖拽只有路径没有 File，直接按路径加入待发送区
+      if (lanlinkPaths.length > 0) {
+        appendPending(await buildPending(lanlinkPaths), expectedPeerId)
+        return
+      }
+
       const paths = await Promise.race([
         invoke<string[]>('clipboard_files'),
         new Promise<never>((_, reject) =>
@@ -125,6 +146,7 @@ export function handlePasteFiles(options: PasteFilesOptions): boolean {
       if (paths?.length) appendPending(await buildPending(paths), expectedPeerId)
     } catch (err) {
       if (imageFiles.length > 0) showToast?.(`粘贴图片失败：${String(err)}`)
+      else if (lanlinkPaths.length > 0) showToast?.(`添加文件失败：${String(err)}`)
       // 普通文件读取失败通常是剪贴板里没有 CF_HDROP，静默忽略
     } finally {
       endPaste()

@@ -18,6 +18,8 @@ interface LanEventsOptions {
   onDrop: (paths: string[], screenX: number, screenY: number) => void
   /** 外部文件拖拽移动时上报屏幕坐标（来自透明捕获窗口） */
   onDragOver?: (screenX: number, screenY: number) => void
+  /** 原生拖拽结束（放下或取消） */
+  onNativeDragEnd?: () => void
 }
 
 /** 订阅后端事件；主窗口用 H5 拖拽检测外部文件，透明窗口负责拿到真实路径 */
@@ -30,6 +32,7 @@ export function useLanEvents({
   onNotice,
   onDrop,
   onDragOver,
+  onNativeDragEnd,
 }: LanEventsOptions): boolean {
   const [dragging, setDragging] = useState(false)
 
@@ -78,6 +81,15 @@ export function useLanEvents({
           const paths = event.payload?.paths ?? []
           if (paths.length > 0) onDrop(paths, event.payload?.x ?? 0, event.payload?.y ?? 0)
         })
+        // 原生拖拽结束（放下或取消）后收起透明拖放窗口，避免残留遮挡界面
+        const offNativeDragEnd = await listen('native-drag-end', () => {
+          setDragging(false)
+          hideDropWindow()
+          onNativeDragEnd?.()
+        })
+        const offNativeDragLog = await listen<string>('native-drag-log', (event) => {
+          onNotice(`[drag] ${event.payload}`)
+        })
 
         if (disposed) {
           offPeers()
@@ -89,6 +101,8 @@ export function useLanEvents({
           offExternalDrag()
           offExternalDragOver()
           offExternalDrop()
+          offNativeDragEnd()
+          offNativeDragLog()
           return
         }
         disposers.push(
@@ -101,6 +115,8 @@ export function useLanEvents({
           offExternalDrag,
           offExternalDragOver,
           offExternalDrop,
+          offNativeDragEnd,
+          offNativeDragLog,
         )
 
         if (!isDesktop) return
@@ -168,7 +184,7 @@ export function useLanEvents({
       disposed = true
       disposers.forEach((dispose) => dispose())
     }
-  }, [onCleared, onDragOver, onDrop, onMessage, onNotice, onPeers, onRemoved, onTransfer])
+  }, [onCleared, onDragOver, onDrop, onMessage, onNativeDragEnd, onNotice, onPeers, onRemoved, onTransfer])
 
   return dragging
 }
