@@ -102,6 +102,8 @@ internal fun UpdateDialog(
                             LinearProgressIndicator(
                                 progress = { progress / 100f },
                                 modifier = Modifier.fillMaxWidth(),
+                                gapSize = 0.dp,
+                                drawStopIndicator = {},
                             )
                             Text(
                                 text = "已下载 $progress%",
@@ -109,7 +111,11 @@ internal fun UpdateDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } ?: run {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                gapSize = 0.dp,
+                                drawStopIndicator = {},
+                            )
                             Text(
                                 text = "正在下载更新包…",
                                 style = MaterialTheme.typography.bodyMedium,

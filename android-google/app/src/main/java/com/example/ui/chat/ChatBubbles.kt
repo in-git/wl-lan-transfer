@@ -43,8 +43,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import coil.compose.AsyncImage
@@ -83,6 +85,20 @@ internal fun messageTextColor(isOutgoing: Boolean, isImportant: Boolean): Color 
     } else {
         MaterialTheme.colorScheme.onSurface
     }
+
+/** 传输进度条：去掉 Material3 默认绘制在轨道末端的停止圆点。 */
+@Composable
+internal fun TransferProgressBar(
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    LinearProgressIndicator(
+        progress = { progress },
+        modifier = modifier,
+        gapSize = 0.dp,
+        drawStopIndicator = {},
+    )
+}
 
 @Composable
 internal fun MessageRow(
@@ -215,6 +231,8 @@ internal fun TextBubble(
     val uriHandler = LocalUriHandler.current
     val link = remember(message.textContent) { textAsLink(message.textContent) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    val density = LocalDensity.current
     val shape = HigShapes.large
     Box {
         Surface(
@@ -227,6 +245,7 @@ internal fun TextBubble(
                 androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             },
             modifier = Modifier
+                .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = {
                         if (link != null) {
@@ -237,7 +256,10 @@ internal fun TextBubble(
                     },
                     onLongClick = { menuExpanded = true },
                 )
-                .secondaryClick { menuExpanded = true },
+                .secondaryClick {
+                    menuOffset = with(density) { toMenuOffset(it) }
+                    menuExpanded = true
+                },
         ) {
             Text(
                 text = message.textContent,
@@ -249,6 +271,7 @@ internal fun TextBubble(
         MessageActionMenu(
             expanded = menuExpanded,
             message = message,
+            offset = menuOffset,
             onDismiss = { menuExpanded = false },
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
@@ -274,6 +297,8 @@ internal fun ImageBubble(
     val progress = transferProgress(message)
 
     var menuExpanded by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    val density = LocalDensity.current
     var aspectRatio by remember(model) { mutableStateOf<Float?>(null) }
     val displaySize = aspectRatio?.let { ratio ->
         if (ratio >= ChatImageMaxWidth.value / ChatImageMaxHeight.value) {
@@ -291,11 +316,15 @@ internal fun ImageBubble(
                     .height(displaySize.height)
                     .clip(HigShapes.large)
                     .background(messageBubbleColor(isOutgoing, message.isImportant))
+                    .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                     .combinedClickable(
                         onClick = { if (canPreview) model?.let(onClick) },
                         onLongClick = { menuExpanded = true },
                     )
-                    .secondaryClick { menuExpanded = true },
+                    .secondaryClick {
+                        menuOffset = with(density) { toMenuOffset(it) }
+                        menuExpanded = true
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 if (canPreview) {
@@ -332,8 +361,8 @@ internal fun ImageBubble(
                 ) {
                     TransferStatusRow(message = message, isOutgoing = isOutgoing)
                     if (inProgress) {
-                        LinearProgressIndicator(
-                            progress = { progress },
+                        TransferProgressBar(
+                            progress = progress,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(3.dp)
@@ -346,6 +375,7 @@ internal fun ImageBubble(
         MessageActionMenu(
             expanded = menuExpanded,
             message = message,
+            offset = menuOffset,
             onDismiss = { menuExpanded = false },
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
@@ -367,6 +397,8 @@ internal fun VideoBubble(
     val canPreview = canPreviewMedia(message, isOutgoing, model)
     var thumbnail by remember(model) { mutableStateOf<Bitmap?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    val density = LocalDensity.current
     val inProgress = message.transferStatus == TransferStatus.SENDING.name ||
         message.transferStatus == TransferStatus.RECEIVING.name
     val failed = message.transferStatus == TransferStatus.FAILED.name
@@ -399,11 +431,15 @@ internal fun VideoBubble(
                     .height(ChatVideoBubbleHeight)
                     .clip(HigShapes.large)
                     .background(messageBubbleColor(isOutgoing, message.isImportant))
+                    .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                     .combinedClickable(
                         onClick = { if (canPreview) model?.let(onClick) },
                         onLongClick = { menuExpanded = true },
                     )
-                    .secondaryClick { menuExpanded = true }
+                    .secondaryClick {
+                        menuOffset = with(density) { toMenuOffset(it) }
+                        menuExpanded = true
+                    }
                     .testTag("video_bubble_${message.messageId}"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -450,8 +486,8 @@ internal fun VideoBubble(
                 ) {
                     TransferStatusRow(message = message, isOutgoing = isOutgoing)
                     if (inProgress) {
-                        LinearProgressIndicator(
-                            progress = { progress },
+                        TransferProgressBar(
+                            progress = progress,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(3.dp)
@@ -464,6 +500,7 @@ internal fun VideoBubble(
         MessageActionMenu(
             expanded = menuExpanded,
             message = message,
+            offset = menuOffset,
             onDismiss = { menuExpanded = false },
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
@@ -485,6 +522,8 @@ internal fun FileBubble(
         message.transferStatus == TransferStatus.RECEIVING.name
     val progress = transferProgress(message)
     var menuExpanded by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    val density = LocalDensity.current
 
     Box {
         Surface(
@@ -499,11 +538,15 @@ internal fun FileBubble(
             modifier = Modifier
                 .width(ChatFileCardWidth)
                 .clip(HigShapes.large)
+                .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = { if (completed) onClick() },
                     onLongClick = { menuExpanded = true },
                 )
-                .secondaryClick { menuExpanded = true }
+                .secondaryClick {
+                    menuOffset = with(density) { toMenuOffset(it) }
+                    menuExpanded = true
+                }
                 .testTag("file_bubble_${message.messageId}"),
         ) {
             Column(
@@ -549,8 +592,8 @@ internal fun FileBubble(
                 }
 
                 if (inProgress) {
-                    LinearProgressIndicator(
-                        progress = { progress },
+                    TransferProgressBar(
+                        progress = progress,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(4.dp)
@@ -566,6 +609,7 @@ internal fun FileBubble(
         MessageActionMenu(
             expanded = menuExpanded,
             message = message,
+            offset = menuOffset,
             onDismiss = { menuExpanded = false },
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,

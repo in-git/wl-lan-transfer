@@ -10,6 +10,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpOffset
 import com.example.data.local.MessageEntity
 import com.example.data.model.MessageType
 import com.example.ui.theme.HigShapes
@@ -19,6 +20,7 @@ import com.example.util.FileHelper
 internal fun MessageActionMenu(
     expanded: Boolean,
     message: MessageEntity,
+    offset: DpOffset = DpOffset.Zero,
     onDismiss: () -> Unit,
     onToggleImportant: () -> Unit,
     onDelete: () -> Unit,
@@ -30,6 +32,7 @@ internal fun MessageActionMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         shape = HigShapes.medium,
+        offset = offset,
     ) {
         DropdownMenuItem(
             text = { Text("复制", style = menuTextStyle) },

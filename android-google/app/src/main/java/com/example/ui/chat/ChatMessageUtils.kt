@@ -2,9 +2,13 @@ package com.example.ui.chat
 
 import android.net.Uri
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.example.data.local.MessageEntity
@@ -22,17 +26,32 @@ internal const val FileGroupPageSize = 10
 
 private val LinkTextRegex = Regex("""^(?:https?://|www\.)\S+$""", RegexOption.IGNORE_CASE)
 
-internal fun Modifier.secondaryClick(onSecondaryClick: () -> Unit): Modifier = pointerInput(Unit) {
+internal fun Modifier.secondaryClick(onSecondaryClick: (Offset) -> Unit): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent()
             if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                val position = event.changes.firstOrNull()?.position ?: Offset.Zero
                 event.changes.forEach { it.consume() }
-                onSecondaryClick()
+                onSecondaryClick(position)
             }
         }
     }
 }
+
+internal fun Modifier.pressPosition(onPress: (Offset) -> Unit): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type == PointerEventType.Press) {
+                event.changes.firstOrNull()?.let { onPress(it.position) }
+            }
+        }
+    }
+}
+
+internal fun Density.toMenuOffset(offset: Offset): DpOffset =
+    DpOffset(offset.x.toDp(), offset.y.toDp())
 
 internal fun textAsLink(text: String): String? {
     val trimmed = text.trim()

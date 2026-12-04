@@ -110,46 +110,65 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
             updateCheckJob?.cancel()
         }
 
-        val peer = allPeers.value.firstOrNull {
-            it.isOnline && isDesktopPlatform(it.platform)
-        }
-        if (peer == null) {
+        val peers = allPeers.value
+            .filter { it.isOnline && isDesktopPlatform(it.platform) }
+            .distinctBy { "${it.ipAddress}:${it.httpPort}" }
+        if (peers.isEmpty()) {
             if (!automatic) {
                 _updateState.value = UpdateUiState.Error("未发现在线 PC，无法获取临时更新包")
             }
             return
         }
-        val sourceKey = "${peer.deviceCode}:${peer.ipAddress}:${peer.httpPort}"
-        if (automatic && !automaticCheckedSources.add(sourceKey)) return
+        val candidates = if (automatic) {
+            peers.filter { sourceKey(it) !in automaticCheckedSources }
+        } else {
+            peers
+        }
+        if (candidates.isEmpty()) return
+        if (automatic) candidates.forEach { automaticCheckedSources.add(sourceKey(it)) }
 
         updateCheckJob?.cancel()
         updateCheckJob = viewModelScope.launch {
             _updateState.value = UpdateUiState.Checking(silent = automatic)
-            try {
-                val manifestUrl = "http://${peer.ipAddress}:${peer.httpPort}/api/share/android-update.json"
-                val info = updateManager.checkForUpdates(manifestUrl)
-                _updateState.value = when {
-                    info != null -> UpdateUiState.Available(info)
-                    automatic -> UpdateUiState.Idle
-                    else -> UpdateUiState.UpToDate
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!automatic) {
-                    val detail = e.message?.take(160).orEmpty()
-                    val message = if (detail.contains("404")) {
-                        "PC 尚未提供临时更新包，请准备 android-update.json 和 APK"
-                    } else {
-                        "检查更新失败：${detail.ifBlank { "网络连接异常" }}"
+            var found: AppUpdateInfo? = null
+            var sawManifest = false
+            var missingManifest = false
+            var lastError: Exception? = null
+
+            for (peer in candidates) {
+                try {
+                    val manifestUrl = "http://${peer.ipAddress}:${peer.httpPort}/api/share/android-update.json"
+                    val info = updateManager.checkForUpdates(manifestUrl)
+                    if (info != null) {
+                        found = info
+                        break
                     }
-                    _updateState.value = UpdateUiState.Error(message)
-                } else {
-                    _updateState.value = UpdateUiState.Idle
+                    sawManifest = true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // 404 表示这台 PC 没有更新清单，继续检查下一台
+                    if (e.message?.contains("404") == true) missingManifest = true else lastError = e
+                }
+            }
+
+            _updateState.value = when {
+                found != null -> UpdateUiState.Available(found)
+                automatic -> UpdateUiState.Idle
+                sawManifest -> UpdateUiState.UpToDate
+                missingManifest && lastError == null -> UpdateUiState.Error(
+                    "PC 尚未提供临时更新包，请准备 android-update.json 和 APK",
+                )
+                else -> {
+                    val detail = lastError?.message?.take(160)
+                    UpdateUiState.Error("检查更新失败：${detail.takeUnless { it.isNullOrBlank() } ?: "网络连接异常"}")
                 }
             }
         }
     }
+
+    private fun sourceKey(peer: PeerEntity): String =
+        "${peer.deviceCode}:${peer.ipAddress}:${peer.httpPort}"
 
     fun downloadUpdate(info: AppUpdateInfo) {
         if (_updateState.value is UpdateUiState.Downloading) return

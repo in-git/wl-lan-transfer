@@ -40,9 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -299,16 +301,22 @@ internal fun FileDialogRow(
     val completed = message.transferStatus == TransferStatus.COMPLETED.name
     val pct = transferPercent(message)
     var menuExpanded by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    val density = LocalDensity.current
 
     Box {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = { if (completed) onClick() },
                     onLongClick = { menuExpanded = true },
                 )
-                .secondaryClick { menuExpanded = true }
+                .secondaryClick {
+                    menuOffset = with(density) { toMenuOffset(it) }
+                    menuExpanded = true
+                }
                 .background(if (message.isImportant) WarningAmber.copy(alpha = 0.16f) else Color.Transparent)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -359,6 +367,7 @@ internal fun FileDialogRow(
         MessageActionMenu(
             expanded = menuExpanded,
             message = message,
+            offset = menuOffset,
             onDismiss = { menuExpanded = false },
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
