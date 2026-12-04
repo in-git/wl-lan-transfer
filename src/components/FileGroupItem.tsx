@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { ChevronDown, Download, ExternalLink, FolderOpen, LayoutGrid, List, QrCode, Trash2, Undo2 } from 'lucide-react'
 import Avatar from './Avatar'
 import FilePreviewModal, { FilePreviewTile } from './FilePreview'
@@ -14,6 +14,13 @@ import {
   ContextMenuTrigger,
 } from './ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog'
 import { fileExt, formatSize, formatTime } from '../lib/format'
 import { useMissingFiles } from '../hooks/useMissingFiles'
 import type { ChatMessage } from '../types'
@@ -37,7 +44,7 @@ export default function FileGroupItem({
   onDownload,
   onDelete,
 }: FileGroupItemProps) {
-  const [expanded, setExpanded] = useState(false)
+  const [modalOpen, setModalOpen] = useState(false)
   const [view, setView] = useState<'list' | 'grid'>('list')
   const [qrPath, setQrPath] = useState<string | null>(null)
   const [previewFile, setPreviewFile] = useState<ChatMessage | null>(null)
@@ -63,9 +70,9 @@ export default function FileGroupItem({
         二维码
       </ContextMenuItem>
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => setExpanded(true)}>
+      <ContextMenuItem onSelect={() => setModalOpen(true)}>
         <ExternalLink size={14} />
-        展开列表
+        查看文件
       </ContextMenuItem>
     </ContextMenuContent>
   )
@@ -85,9 +92,8 @@ export default function FileGroupItem({
             <button
               type="button"
               className="file-group-open"
-              aria-expanded={expanded}
-              aria-controls={`file-group-list-${first.id}`}
-              onClick={() => setExpanded((value) => !value)}
+              aria-haspopup="dialog"
+              onClick={() => setModalOpen(true)}
             >
               <span className="file-group-icon">
                 <FolderOpen size={22} />
@@ -97,12 +103,12 @@ export default function FileGroupItem({
                   {files.length} 个文件 · {formatSize(total)}
                 </span>
                 <span className="file-group-sub">
-                  {done}/{files.length} 已完成{missingCount > 0 ? ` · ${missingCount} 个文件已失效` : ''} · 点击展开
+                  {done}/{files.length} 已完成{missingCount > 0 ? ` · ${missingCount} 个文件已失效` : ''} · 点击查看
                 </span>
               </span>
               <motion.span
                 className="file-group-chevron"
-                animate={{ rotate: expanded ? 180 : 0 }}
+                animate={{ rotate: 0 }}
                 transition={SWIFTUI_SMOOTH}
               >
                 <ChevronDown size={16} />
@@ -120,7 +126,7 @@ export default function FileGroupItem({
                     onClick={(event) => {
                       event.stopPropagation()
                       setView('list')
-                      setExpanded(true)
+                      setModalOpen(true)
                     }}
                   >
                     <List size={15} />
@@ -139,7 +145,7 @@ export default function FileGroupItem({
                     onClick={(event) => {
                       event.stopPropagation()
                       setView('grid')
-                      setExpanded(true)
+                      setModalOpen(true)
                     }}
                   >
                     <LayoutGrid size={15} />
@@ -169,16 +175,33 @@ export default function FileGroupItem({
             </div>
           </div>
 
-          <AnimatePresence initial={false}>
-            {expanded && (
-              <motion.div
-                className={`file-group-list ${view === 'grid' ? 'grid' : 'list'}`}
-                id={`file-group-list-${first.id}`}
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={SWIFTUI_SMOOTH}
-              >
+        </div>
+      </div>
+    </div>
+      </ContextMenuTrigger>
+      {menu}
+    </ContextMenu>
+
+    <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+      <DialogContent className="file-group-modal">
+        <DialogHeader>
+          <DialogTitle>{files.length} 个文件 · {formatSize(total)}</DialogTitle>
+          <DialogDescription>
+            {done}/{files.length} 已完成{missingCount > 0 ? ` · ${missingCount} 个文件已失效` : ''}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="file-group-modal-toolbar">
+          <Button variant="ghost" size="icon-sm" aria-label="列表视图" aria-pressed={view === 'list'} onClick={() => setView('list')}>
+            <List size={15} />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="网格视图" aria-pressed={view === 'grid'} onClick={() => setView('grid')}>
+            <LayoutGrid size={15} />
+          </Button>
+        </div>
+        <div
+          className={`file-group-list ${view === 'grid' ? 'grid' : 'list'}`}
+          id={`file-group-list-${first.id}`}
+        >
                 {files.map((file) => {
                   const missing = Boolean(file.filePath && missingFiles.has(file.filePath))
                   const status = missing
@@ -316,15 +339,10 @@ export default function FileGroupItem({
                     </div>
                   )
                 })}
-              </motion.div>
-            )}
-          </AnimatePresence>
         </div>
-      </div>
-    </div>
-      </ContextMenuTrigger>
-      {menu}
-    </ContextMenu>
+      </DialogContent>
+    </Dialog>
+
     <QrCodeModal
       open={Boolean(qrPath)}
       path={qrPath}

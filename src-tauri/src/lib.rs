@@ -2,6 +2,7 @@ mod commands;
 mod discovery;
 mod history;
 mod model;
+mod native_drag;
 mod sender;
 mod server;
 mod state;
@@ -75,6 +76,7 @@ pub fn run() {
             commands::clear_messages,
             commands::cancel_receive,
             commands::download_file,
+            commands::save_file_as,
             commands::file_exists,
             commands::prepare_file_share,
             commands::open_url,
@@ -88,6 +90,7 @@ pub fn run() {
             commands::open_path,
             commands::check_update,
             commands::install_update,
+            commands::start_native_drag,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

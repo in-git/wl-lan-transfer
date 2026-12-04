@@ -82,6 +82,9 @@ export default function App() {
             onOpenUrl={lan.openUrl}
             onDelete={lan.deleteMessage}
             onDownload={lan.downloadFile}
+            onSaveAs={lan.saveAs}
+            onCopyImage={lan.copyImage}
+            onNativeDrag={lan.startNativeDrag}
             onCancelReceive={lan.cancelReceive}
             onSetSendPaused={lan.setSendPaused}
             onClear={lan.clearMessages}

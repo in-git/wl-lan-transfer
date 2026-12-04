@@ -9,12 +9,12 @@ import android.widget.MediaController
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -33,6 +34,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -44,16 +48,13 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.KeyboardVoice
-import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -75,6 +76,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -88,6 +92,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -103,9 +108,13 @@ import com.example.data.model.MessageType
 import com.example.data.model.TransferStatus
 import com.example.network.NetworkUtils
 import com.example.ui.LanViewModel
-import com.example.ui.components.HigAlertDialog
+import com.example.ui.components.AlbumPickerDialog
+import com.example.ui.components.FileKind
 import com.example.ui.components.QqAvatar
 import com.example.ui.components.WeChatTopBar
+import com.example.ui.components.fileKindColor
+import com.example.ui.components.fileKindIcon
+import com.example.ui.components.fileKindOf
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.WeChatGreen
 import com.example.ui.theme.WeChatMessageGreen
@@ -119,6 +128,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -135,15 +145,19 @@ fun ChatScreen(
     val messages by viewModel.observeMessages(peerDeviceCode).collectAsStateWithLifecycle(initialValue = emptyList())
 
     var inputText by rememberSaveable { mutableStateOf("") }
-    var isVoiceMode by rememberSaveable { mutableStateOf(false) }
     var showAttachmentPanel by rememberSaveable { mutableStateOf(false) }
-    var showPeerInfoDialog by rememberSaveable { mutableStateOf(false) }
+    var showEmojiPanel by rememberSaveable { mutableStateOf(false) }
+    var showAlbumPicker by rememberSaveable { mutableStateOf(false) }
     var previewImageModel by remember { mutableStateOf<Any?>(null) }
     var previewVideoModel by remember { mutableStateOf<Any?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var openedFileGroup by remember { mutableStateOf<List<MessageEntity>?>(null) }
+
+    val displayItems = remember(messages) { buildChatDisplayItems(messages) }
 
     val listState = rememberLazyListState()
+    val inputFocusRequester = remember { FocusRequester() }
 
     DisposableEffect(peerDeviceCode) {
         viewModel.setActiveChatPeer(peerDeviceCode)
@@ -152,18 +166,9 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
-        }
-    }
-
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20),
-    ) { uris ->
-        val targetPeer = peer ?: return@rememberLauncherForActivityResult
-        if (uris.isNotEmpty()) {
-            viewModel.sendUris(targetPeer, uris)
+    LaunchedEffect(displayItems.size) {
+        if (displayItems.isNotEmpty()) {
+            listState.animateScrollToItem(displayItems.size - 1)
         }
     }
 
@@ -212,6 +217,25 @@ fun ChatScreen(
         }
     }
 
+    val openFile = { fileMsg: MessageEntity ->
+        if (fileMsg.localPath.isNotBlank() &&
+            fileMsg.transferStatus == TransferStatus.COMPLETED.name
+        ) {
+            val opened = FileHelper.openLocalFile(
+                context = context,
+                filePath = fileMsg.localPath,
+                mimeType = fileMsg.mimeType,
+            )
+            if (!opened) {
+                Toast.makeText(
+                    context,
+                    "文件已保存在下载目录：${fileMsg.localPath}",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -230,24 +254,6 @@ fun ChatScreen(
                     title = peer?.nickname ?: "设备 ${NetworkUtils.formatDeviceCode(peerDeviceCode)}",
                     onBack = onBack,
                     backButtonModifier = Modifier.testTag("chat_back_button"),
-                    actions = {
-                        IconButton(onClick = { }) {
-                            Icon(
-                                imageVector = Icons.Outlined.NotificationsOff,
-                                contentDescription = "消息免打扰",
-                                tint = Color(0xFF7F7F7F),
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        IconButton(onClick = { showPeerInfoDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Filled.MoreHoriz,
-                                contentDescription = "聊天信息",
-                                tint = Color(0xFF191919),
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
-                    },
                 )
                 HorizontalDivider(
                     thickness = 0.5.dp,
@@ -262,6 +268,7 @@ fun ChatScreen(
                         .pointerInput(Unit) {
                             detectTapGestures {
                                 showAttachmentPanel = false
+                                showEmojiPanel = false
                                 focusManager.clearFocus()
                                 keyboardController?.hide()
                             }
@@ -269,37 +276,31 @@ fun ChatScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    itemsIndexed(messages, key = { _, message -> message.messageId }) { index, msg ->
+                    itemsIndexed(displayItems, key = { _, item -> item.key }) { index, item ->
                         Column {
-                            val previousTimestamp = messages.getOrNull(index - 1)?.timestamp
-                            if (previousTimestamp == null || msg.timestamp - previousTimestamp >= 5 * 60 * 1000L) {
-                                ChatTimeHeader(timestamp = msg.timestamp)
+                            val previousTimestamp = displayItems.getOrNull(index - 1)?.lastTimestamp
+                            if (previousTimestamp == null ||
+                                item.timestamp - previousTimestamp >= 5 * 60 * 1000L
+                            ) {
+                                ChatTimeHeader(timestamp = item.timestamp)
                             }
-                            MessageRow(
-                                message = msg,
-                                peer = peer,
-                                ownNickname = profile.nickname,
-                                onImageClick = { model -> previewImageModel = model },
-                                onVideoClick = { model -> previewVideoModel = model },
-                                onFileClick = { fileMsg ->
-                                    if (fileMsg.localPath.isNotBlank() &&
-                                        fileMsg.transferStatus == TransferStatus.COMPLETED.name
-                                    ) {
-                                        val opened = FileHelper.openLocalFile(
-                                            context = context,
-                                            filePath = fileMsg.localPath,
-                                            mimeType = fileMsg.mimeType,
-                                        )
-                                        if (!opened) {
-                                            Toast.makeText(
-                                                context,
-                                                "文件已保存在下载目录：${fileMsg.localPath}",
-                                                Toast.LENGTH_LONG,
-                                            ).show()
-                                        }
-                                    }
-                                },
-                            )
+                            when (item) {
+                                is ChatDisplayItem.Single -> MessageRow(
+                                    message = item.message,
+                                    peer = peer,
+                                    ownNickname = profile.nickname,
+                                    onImageClick = { model -> previewImageModel = model },
+                                    onVideoClick = { model -> previewVideoModel = model },
+                                    onFileClick = openFile,
+                                )
+
+                                is ChatDisplayItem.Files -> FileGroupRow(
+                                    messages = item.messages,
+                                    peer = peer,
+                                    peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: "设备",
+                                    onClick = { openedFileGroup = item.messages },
+                                )
+                            }
                         }
                     }
                 }
@@ -321,77 +322,63 @@ fun ChatScreen(
                     ) {
                         IconButton(
                             onClick = {
-                                showAttachmentPanel = false
-                                isVoiceMode = !isVoiceMode
-                                if (isVoiceMode) {
+                                if (showEmojiPanel) {
+                                    showEmojiPanel = false
+                                    inputFocusRequester.requestFocus()
+                                    keyboardController?.show()
+                                } else {
+                                    showEmojiPanel = true
+                                    showAttachmentPanel = false
                                     focusManager.clearFocus()
                                     keyboardController?.hide()
                                 }
                             },
+                            modifier = Modifier.testTag("emoji_toggle_button"),
                         ) {
                             Icon(
-                                imageVector = if (isVoiceMode) Icons.Outlined.Keyboard else Icons.Outlined.KeyboardVoice,
-                                contentDescription = if (isVoiceMode) "切换到文本输入" else "切换到语音输入",
-                                tint = Color(0xFF191919),
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-
-                        if (isVoiceMode) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color.White),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "按住 说话",
-                                    color = Color(0xFF575757),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                        } else {
-                            BasicTextField(
-                                value = inputText,
-                                onValueChange = {
-                                    inputText = it
-                                    if (it.isNotEmpty()) showAttachmentPanel = false
+                                imageVector = if (showEmojiPanel) {
+                                    Icons.Outlined.Keyboard
+                                } else {
+                                    Icons.Outlined.EmojiEmotions
                                 },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                    color = Color(0xFF191919),
-                                    fontSize = 16.sp,
-                                ),
-                                cursorBrush = SolidColor(WeChatGreen),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color.White)
-                                    .padding(horizontal = 12.dp)
-                                    .testTag("chat_message_input"),
-                                decorationBox = { innerTextField ->
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.CenterStart,
-                                    ) {
-                                        innerTextField()
-                                    }
-                                },
-                            )
-                        }
-
-                        IconButton(onClick = { }) {
-                            Icon(
-                                imageVector = Icons.Outlined.EmojiEmotions,
-                                contentDescription = "表情",
+                                contentDescription = if (showEmojiPanel) "键盘" else "表情",
                                 tint = Color(0xFF191919),
                                 modifier = Modifier.size(29.dp),
                             )
                         }
+
+                        BasicTextField(
+                            value = inputText,
+                            onValueChange = {
+                                inputText = it
+                                if (it.isNotEmpty()) showAttachmentPanel = false
+                            },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = Color(0xFF191919),
+                                fontSize = 16.sp,
+                            ),
+                            cursorBrush = SolidColor(WeChatGreen),
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(inputFocusRequester)
+                                .onFocusChanged {
+                                    if (it.isFocused) showEmojiPanel = false
+                                }
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.White)
+                                .padding(horizontal = 12.dp)
+                                .testTag("chat_message_input"),
+                            decorationBox = { innerTextField ->
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    innerTextField()
+                                }
+                            },
+                        )
 
                         if (canSend) {
                             Button(
@@ -412,6 +399,7 @@ fun ChatScreen(
                                 onClick = {
                                     showAttachmentPanel = !showAttachmentPanel
                                     if (showAttachmentPanel) {
+                                        showEmojiPanel = false
                                         focusManager.clearFocus()
                                         keyboardController?.hide()
                                     }
@@ -426,6 +414,21 @@ fun ChatScreen(
                                 )
                             }
                         }
+                    }
+
+                    if (showEmojiPanel) {
+                        HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFE3E3E3))
+                        EmojiPanel(
+                            onEmoji = { inputText += it },
+                            onDelete = {
+                                if (inputText.isNotEmpty()) {
+                                    inputText = inputText.substring(
+                                        0,
+                                        inputText.offsetByCodePoints(inputText.length, -1),
+                                    )
+                                }
+                            },
+                        )
                     }
 
                     if (showAttachmentPanel) {
@@ -444,9 +447,7 @@ fun ChatScreen(
                                 testTag = "pick_photos_button",
                                 onClick = {
                                     showAttachmentPanel = false
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
-                                    )
+                                    showAlbumPicker = true
                                 },
                             )
                             AttachOptionButton(
@@ -485,26 +486,21 @@ fun ChatScreen(
         }
     }
 
-    if (showPeerInfoDialog) {
-        val downloadsDir = FileHelper.getAppDownloadsDir(context).absolutePath
-        HigAlertDialog(
-            title = peer?.nickname ?: "设备信息",
-            onDismiss = { showPeerInfoDialog = false },
-            confirmText = "关闭",
-            dismissText = null,
-            onConfirm = { showPeerInfoDialog = false },
-            content = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("设备码：${NetworkUtils.formatDeviceCode(peer?.deviceCode ?: peerDeviceCode)}", style = MaterialTheme.typography.bodyMedium)
-                    Text("IP 地址：${peer?.ipAddress ?: "未知"}:${peer?.httpPort ?: 18888}", style = MaterialTheme.typography.bodyMedium)
-                    Text("平台：${peer?.platform ?: "unknown"}", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        text = "接收文件保存目录：\n$downloadsDir",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+    if (showAlbumPicker) {
+        AlbumPickerDialog(
+            onDismiss = { showAlbumPicker = false },
+            onSend = { uris ->
+                showAlbumPicker = false
+                peer?.let { target -> viewModel.sendUris(target, uris) }
             },
+        )
+    }
+
+    openedFileGroup?.let { files ->
+        FileGroupDialog(
+            files = files,
+            onDismiss = { openedFileGroup = null },
+            onFileClick = openFile,
         )
     }
 
@@ -635,6 +631,64 @@ private fun VideoPreviewDialog(
                 onClick = onDismiss,
                 modifier = Modifier.align(Alignment.TopEnd),
             )
+        }
+    }
+}
+
+private val ChatEmojis = listOf(
+    "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂",
+    "🙂", "🙃", "😉", "😊", "😇", "🥰", "😍", "🤩",
+    "😘", "😗", "😚", "😙", "😋", "😛", "😜", "😝",
+    "🤗", "🤭", "🤫", "🤔", "😐", "😑", "😶", "😏",
+    "😒", "🙄", "😬", "😌", "😔", "😪", "🤤", "😴",
+    "😷", "🤒", "🤕", "🤢", "🤮", "🥵", "🥶", "😵",
+    "🤯", "🤠", "🥳", "😎", "🤓", "😕", "😟", "🙁",
+    "😮", "😯", "😲", "😳", "🥺", "😦", "😧", "😨",
+    "😰", "😥", "😢", "😭", "😱", "😖", "😣", "😞",
+    "😓", "😩", "😫", "😤", "😡", "😠", "🤬", "😈",
+    "👻", "💀", "👍", "👎", "👌", "✌️", "🙏", "👏",
+    "💪", "🤝", "❤️", "💔", "🎉", "🔥", "⭐", "✅",
+)
+
+@Composable
+private fun EmojiPanel(
+    onEmoji: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(8),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(232.dp)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .testTag("emoji_panel"),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        items(ChatEmojis.size) { index ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onEmoji(ChatEmojis[index]) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = ChatEmojis[index], fontSize = 24.sp)
+            }
+        }
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onDelete)
+                    .testTag("emoji_delete_button"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = "⌫", fontSize = 20.sp, color = Color(0xFF555555))
+            }
         }
     }
 }
@@ -810,6 +864,10 @@ private fun canPreviewMedia(message: MessageEntity, isOutgoing: Boolean, model: 
     return model != null && (isOutgoing || message.transferStatus == TransferStatus.COMPLETED.name)
 }
 
+private val ChatImageMaxWidth = 200.dp
+private val ChatImageMaxHeight = 260.dp
+private val ChatImagePlaceholderSize = DpSize(140.dp, 105.dp)
+
 @Composable
 private fun ImageBubble(
     message: MessageEntity,
@@ -825,11 +883,20 @@ private fun ImageBubble(
         (message.bytesTransferred.toFloat() / message.fileSizeBytes.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
+    var aspectRatio by remember(model) { mutableStateOf<Float?>(null) }
+    val displaySize = aspectRatio?.let { ratio ->
+        if (ratio >= ChatImageMaxWidth.value / ChatImageMaxHeight.value) {
+            DpSize(ChatImageMaxWidth, ChatImageMaxWidth / ratio)
+        } else {
+            DpSize(ChatImageMaxHeight * ratio, ChatImageMaxHeight)
+        }
+    } ?: ChatImagePlaceholderSize
+
     Column {
         Box(
             modifier = Modifier
-                .width(180.dp)
-                .height(140.dp)
+                .width(displaySize.width)
+                .height(displaySize.height)
                 .clip(RoundedCornerShape(4.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(enabled = canPreview) { model?.let(onClick) },
@@ -841,6 +908,12 @@ private fun ImageBubble(
                     contentDescription = message.fileName,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
+                    onSuccess = { state ->
+                        val intrinsic = state.painter.intrinsicSize
+                        if (intrinsic.width > 0f && intrinsic.height > 0f) {
+                            aspectRatio = intrinsic.width / intrinsic.height
+                        }
+                    },
                 )
             } else {
                 Icon(
@@ -855,7 +928,7 @@ private fun ImageBubble(
             Column(
                 modifier = Modifier
                     .padding(top = 4.dp)
-                    .width(180.dp)
+                    .width(displaySize.width)
                     .clip(RoundedCornerShape(4.dp))
                     .background(if (isOutgoing) WeChatMessageGreen else Color.White)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1006,18 +1079,17 @@ private fun FileBubble(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val kind = remember(message.mimeType, message.fileName) {
+                    fileKindOf(message.mimeType, message.fileName)
+                }
                 Box(
                     modifier = Modifier.size(42.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (message.transferStatus == TransferStatus.COMPLETED.name && !isOutgoing) {
-                            Icons.Filled.FolderOpen
-                        } else {
-                            Icons.AutoMirrored.Filled.InsertDriveFile
-                        },
+                        imageVector = fileKindIcon(kind),
                         contentDescription = null,
-                        tint = Color(0xFF5B6B7A),
+                        tint = fileKindColor(kind),
                         modifier = Modifier.size(34.dp),
                     )
                 }
@@ -1137,4 +1209,330 @@ private fun TransferStatusRow(
             )
         }
     }
+}
+
+private const val FileGroupPageSize = 10
+
+@Composable
+private fun FileGroupRow(
+    messages: List<MessageEntity>,
+    peer: PeerEntity?,
+    peerNickname: String,
+    onClick: () -> Unit,
+) {
+    val totalSize = remember(messages) { messages.sumOf { it.fileSizeBytes } }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.Top,
+    ) {
+        QqAvatar(
+            nickname = peerNickname,
+            platform = peer?.platform ?: "android",
+            isOnline = peer?.isOnline == true,
+            size = 40.dp,
+            showStatusDot = false,
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.Start) {
+            Text(
+                text = peerNickname,
+                color = Color(0xFF888888),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
+            )
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = Color.White,
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .width(248.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable(onClick = onClick)
+                    .testTag("file_group_${messages.first().messageId}"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(fileKindColor(FileKind.Archive).copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Folder,
+                            contentDescription = null,
+                            tint = fileKindColor(FileKind.Archive),
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${messages.size} 个文件",
+                            color = Color(0xFF191919),
+                            fontSize = 16.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "${FileHelper.formatFileSize(totalSize)} · 点击查看",
+                            color = Color(0xFF888888),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileGroupDialog(
+    files: List<MessageEntity>,
+    onDismiss: () -> Unit,
+    onFileClick: (MessageEntity) -> Unit,
+) {
+    var loadedCount by remember(files) {
+        mutableStateOf(minOf(FileGroupPageSize, files.size))
+    }
+    var loadingMore by remember(files) { mutableStateOf(false) }
+
+    val startIndex = (files.size - loadedCount).coerceAtLeast(0)
+    val visibleFiles = files.subList(startIndex, files.size)
+    val hasMore = startIndex > 0
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(files) {
+        val lastIndex = visibleFiles.size - 1 + if (hasMore) 1 else 0
+        if (lastIndex >= 0) {
+            listState.scrollToItem(lastIndex)
+        }
+    }
+
+    LaunchedEffect(loadingMore) {
+        if (loadingMore) {
+            delay(200)
+            loadedCount = minOf(loadedCount + FileGroupPageSize, files.size)
+            loadingMore = false
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.4f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color.White,
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .widthIn(max = 420.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {},
+            ) {
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                    ) {
+                        Text(
+                            text = "文件 (${files.size})",
+                            fontSize = 17.sp,
+                            color = Color(0xFF191919),
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "关闭",
+                                tint = Color(0xFF191919),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFE3E3E3))
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp),
+                    ) {
+                        if (hasMore) {
+                            item(key = "load_more") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(46.dp)
+                                        .clickable(enabled = !loadingMore) { loadingMore = true }
+                                        .testTag("file_group_load_more"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (loadingMore) {
+                                            "加载中…"
+                                        } else {
+                                            "加载更多（剩余 ${files.size - loadedCount} 个）"
+                                        },
+                                        fontSize = 14.sp,
+                                        color = Color(0xFF576B95),
+                                    )
+                                }
+                            }
+                        }
+                        itemsIndexed(visibleFiles, key = { _, message -> message.messageId }) { index, message ->
+                            FileDialogRow(
+                                message = message,
+                                onClick = { onFileClick(message) },
+                            )
+                            if (index < visibleFiles.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 68.dp),
+                                    thickness = 0.5.dp,
+                                    color = Color(0xFFEDEDED),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileDialogRow(
+    message: MessageEntity,
+    onClick: () -> Unit,
+) {
+    val kind = remember(message.mimeType, message.fileName) {
+        fileKindOf(message.mimeType, message.fileName)
+    }
+    val completed = message.transferStatus == TransferStatus.COMPLETED.name
+    val pct = if (message.fileSizeBytes > 0L) {
+        ((message.bytesTransferred * 100L) / message.fileSizeBytes).toInt().coerceIn(0, 100)
+    } else 0
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = completed, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(fileKindColor(kind).copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = fileKindIcon(kind),
+                contentDescription = null,
+                tint = fileKindColor(kind),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = message.fileName.ifBlank { "未知文件" },
+                color = Color(0xFF191919),
+                fontSize = 15.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = when (message.transferStatus) {
+                    TransferStatus.SENDING.name -> "发送中 · $pct%"
+                    TransferStatus.RECEIVING.name -> "接收中 · $pct%"
+                    TransferStatus.COMPLETED.name -> FileHelper.formatFileSize(message.fileSizeBytes)
+                    TransferStatus.FAILED.name -> message.errorMessage ?: "传输失败"
+                    else -> "等待中"
+                },
+                color = if (message.transferStatus == TransferStatus.FAILED.name) {
+                    DangerRed
+                } else {
+                    Color(0xFF888888)
+                },
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private sealed interface ChatDisplayItem {
+    val key: String
+    val timestamp: Long
+    val lastTimestamp: Long
+
+    data class Single(val message: MessageEntity) : ChatDisplayItem {
+        override val key: String get() = message.messageId
+        override val timestamp: Long get() = message.timestamp
+        override val lastTimestamp: Long get() = message.timestamp
+    }
+
+    data class Files(val messages: List<MessageEntity>) : ChatDisplayItem {
+        override val key: String get() = "files_${messages.first().messageId}"
+        override val timestamp: Long get() = messages.first().timestamp
+        override val lastTimestamp: Long get() = messages.last().timestamp
+    }
+}
+
+private fun buildChatDisplayItems(messages: List<MessageEntity>): List<ChatDisplayItem> {
+    val items = ArrayList<ChatDisplayItem>()
+    var index = 0
+    while (index < messages.size) {
+        val message = messages[index]
+        if (message.direction == MessageDirection.INCOMING.name &&
+            message.messageType == MessageType.FILE.name
+        ) {
+            var end = index
+            while (end + 1 < messages.size) {
+                val next = messages[end + 1]
+                val isNextFile = next.direction == MessageDirection.INCOMING.name &&
+                    next.messageType == MessageType.FILE.name
+                if (!isNextFile) break
+                end++
+            }
+            if (end > index) {
+                items.add(ChatDisplayItem.Files(messages.subList(index, end + 1).toList()))
+                index = end + 1
+                continue
+            }
+        }
+        items.add(ChatDisplayItem.Single(message))
+        index++
+    }
+    return items
 }

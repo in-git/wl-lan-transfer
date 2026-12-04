@@ -232,6 +232,21 @@ pub fn download_file(
     Ok(target.to_string_lossy().to_string())
 }
 
+/// 把聊天文件另存到用户选择的路径
+#[tauri::command]
+pub fn save_file_as(source: String, target: String) -> Result<String, String> {
+    let source = PathBuf::from(&source);
+    if !source.is_file() {
+        return Err("文件已不存在".to_string());
+    }
+    let target = PathBuf::from(&target);
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(|err| format!("无法创建目录：{err}"))?;
+    }
+    std::fs::copy(&source, &target).map_err(|err| format!("保存文件失败：{err}"))?;
+    Ok(target.to_string_lossy().to_string())
+}
+
 /// 打开 http/https 链接的系统浏览器
 #[tauri::command]
 pub fn open_url(url: String) -> Result<(), String> {
@@ -414,4 +429,18 @@ pub fn reveal_in_folder(path: String) {
 #[tauri::command]
 pub fn open_path(path: String) {
     util::open_path(&path);
+}
+
+/// 启动 Windows 原生拖放，把文件拖出到资源管理器等外部程序
+#[tauri::command]
+pub fn start_native_drag(path: String) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        crate::native_drag::start_native_drag(vec![PathBuf::from(&path)])
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = path;
+        Ok(())
+    }
 }

@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Save,
   FolderOpen,
   QrCode,
   Trash2,
@@ -35,6 +36,9 @@ interface MessageItemProps {
   onOpenUrl: (url: string) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onDownload: (path: string) => void
+  onSaveAs: (path: string, fileName?: string) => void
+  onCopyImage: (path: string) => void
+  onNativeDrag: (path: string, shiftKey: boolean) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
 }
@@ -47,6 +51,9 @@ export default function MessageItem({
   onOpenUrl,
   onDelete,
   onDownload,
+  onSaveAs,
+  onCopyImage,
+  onNativeDrag,
   onCancelReceive,
   onSetSendPaused,
 }: MessageItemProps) {
@@ -56,8 +63,10 @@ export default function MessageItem({
   const [qrOpen, setQrOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [imageLoadFailed, setImageLoadFailed] = useState(false)
+  const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null)
 
   useEffect(() => setImageLoadFailed(false), [message.filePath])
+  useEffect(() => setImageSize(null), [message.filePath])
 
   const isFile = message.kind !== 'text'
   const isReceiving = isFile && !isOut && (message.status === 'receiving' || message.status === 'sending')
@@ -86,10 +95,12 @@ export default function MessageItem({
 
   const menu = (
     <ContextMenuContent>
-      <ContextMenuItem disabled={!copyValue} onSelect={() => void copy()}>
-        <Copy size={14} />
-        {isFile ? '复制文件信息' : '复制文本'}
-      </ContextMenuItem>
+      {!isFile && (
+        <ContextMenuItem disabled={!copyValue} onSelect={() => void copy()}>
+          <Copy size={14} />
+          复制文本
+        </ContextMenuItem>
+      )}
 
       {isFile && (
         <>
@@ -243,56 +254,78 @@ export default function MessageItem({
         </div>
         <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
           {imageOnly ? (
-            <div
-              className="chat-image-only"
-              role="button"
-              tabIndex={0}
-              aria-label="预览图片"
-              draggable={Boolean(message.filePath && !missing)}
-              onClick={() => setPreviewOpen(true)}
-              onDragStart={(event) => {
-                if (!message.filePath || missing) return
-                event.dataTransfer.setData('text/plain', message.filePath)
-                event.dataTransfer.setData('application/x-lanlink-files', JSON.stringify([message.filePath]))
-                event.dataTransfer.effectAllowed = 'copy'
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  if (event.target !== event.currentTarget) return
-                  event.preventDefault()
-                  setPreviewOpen(true)
-                }
-              }}
-            >
-              <img
-                className="chat-image"
-                src={convertFileSrc(message.filePath as string)}
-                alt={message.fileName ?? '图片'}
-                draggable={false}
-                onError={() => setImageLoadFailed(true)}
-              />
+            <div className="chat-image-stack">
+              <div
+                className="chat-image-only"
+                role="button"
+                tabIndex={0}
+                aria-label="预览图片"
+                draggable={Boolean(message.filePath && !missing)}
+                onClick={() => setPreviewOpen(true)}
+                onDragStart={(event) => {
+                  if (!message.filePath || missing) return
+                  const path = message.filePath
+                  if (event.shiftKey) {
+                    event.dataTransfer.setData('text/plain', path)
+                    event.dataTransfer.setData('application/x-lanlink-files', JSON.stringify([path]))
+                    event.dataTransfer.effectAllowed = 'copy'
+                  } else {
+                    event.preventDefault()
+                    onNativeDrag(path, false)
+                  }
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    if (event.target !== event.currentTarget) return
+                    event.preventDefault()
+                    setPreviewOpen(true)
+                  }
+                }}
+              >
+                <img
+                  className="chat-image"
+                  src={convertFileSrc(message.filePath as string)}
+                  alt={message.fileName ?? '图片'}
+                  draggable={false}
+                  onLoad={(event) => {
+                    const image = event.currentTarget
+                    setImageSize({ width: image.naturalWidth, height: image.naturalHeight })
+                  }}
+                  onError={() => setImageLoadFailed(true)}
+                />
+                {imageSize && (
+                  <span className="chat-image-size">
+                    {imageSize.width} × {imageSize.height}
+                  </span>
+                )}
+              </div>
               <div className="chat-image-actions">
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   className="chat-image-action"
-                  aria-label="下载"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onDownload(message.filePath as string)
-                  }}
+                  aria-label="另存为"
+                  title="另存为"
+                  onClick={() => onSaveAs(message.filePath as string, message.fileName ?? undefined)}
                 >
-                  <Download size={15} />
+                  <Save size={15} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="chat-image-action"
+                  aria-label="复制图片"
+                  title="复制图片"
+                  onClick={() => onCopyImage(message.filePath as string)}
+                >
+                  <Copy size={15} />
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   className="chat-image-action"
                   aria-label="二维码"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    setQrOpen(true)
-                  }}
+                  onClick={() => setQrOpen(true)}
                 >
                   <QrCode size={15} />
                 </Button>

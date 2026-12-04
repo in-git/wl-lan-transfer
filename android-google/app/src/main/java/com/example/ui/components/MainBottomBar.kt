@@ -34,9 +34,9 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.DangerRed
 
 enum class MainTab(val label: String, val icon: ImageVector) {
-    MESSAGES("微信", Icons.Outlined.ChatBubbleOutline),
-    DEVICES("通讯录", Icons.Outlined.PeopleOutline),
-    RECENT("发现", Icons.Outlined.Explore),
+    MESSAGES("会话", Icons.Outlined.ChatBubbleOutline),
+    DEVICES("设备", Icons.Outlined.PeopleOutline),
+    RECENT("最近", Icons.Outlined.Explore),
     PROFILE("我", Icons.Outlined.PersonOutline),
 }
 

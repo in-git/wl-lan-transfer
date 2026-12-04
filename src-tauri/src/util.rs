@@ -167,7 +167,7 @@ pub fn self_info(state: &AppState) -> SelfInfo {
 }
 
 pub fn app_version() -> &'static str {
-    "0.1.49"
+    "0.1.54"
 }
 
 pub fn open_path(path: &str) {

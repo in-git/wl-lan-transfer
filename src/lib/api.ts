@@ -17,6 +17,8 @@ export const api = {
   cancelReceive: (id: string, peerId: string) =>
     invoke<void>('cancel_receive', { id, peerId }),
   downloadFile: (path: string) => invoke<string>('download_file', { path }),
+  saveFileAs: (source: string, target: string) =>
+    invoke<string>('save_file_as', { source, target }),
   fileExists: (path: string) =>
     isAndroid ? Promise.resolve(true) : invoke<boolean>('file_exists', { path }),
   prepareFileShare: (path: string) => invoke<string>('prepare_file_share', { path }),
@@ -35,6 +37,7 @@ export const api = {
     invoke<void>('set_send_paused', { id, paused }),
   revealInFolder: (path: string) => invoke<void>('reveal_in_folder', { path }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
+  startNativeDrag: (path: string) => invoke<void>('start_native_drag', { path }),
   checkUpdate: () => invoke<PcUpdateInfo | null>('check_update'),
   installUpdate: (info: PcUpdateInfo) => invoke<void>('install_update', { info }),
 }

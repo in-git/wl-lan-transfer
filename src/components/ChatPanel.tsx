@@ -36,6 +36,9 @@ interface ChatPanelProps {
   onOpenUrl: (url: string) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onDownload: (path: string) => void
+  onSaveAs: (path: string, fileName?: string) => void
+  onCopyImage: (path: string) => void
+  onNativeDrag: (path: string, shiftKey: boolean) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
   onClear: (peerId: string) => void
@@ -55,6 +58,9 @@ export default function ChatPanel({
   onOpenUrl,
   onDelete,
   onDownload,
+  onSaveAs,
+  onCopyImage,
+  onNativeDrag,
   onCancelReceive,
   onSetSendPaused,
   onClear,
@@ -187,14 +193,6 @@ export default function ChatPanel({
             </TooltipTrigger>
             <TooltipContent>清空记录</TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="打开接收目录" onClick={onOpenDownloadDir}>
-                <IconFolder size={17} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>接收目录</TooltipContent>
-          </Tooltip>
         </div>
       </header>
 
@@ -226,6 +224,9 @@ export default function ChatPanel({
                 onOpenUrl={onOpenUrl}
                 onDelete={onDelete}
                 onDownload={onDownload}
+                onSaveAs={onSaveAs}
+                onCopyImage={onCopyImage}
+                onNativeDrag={onNativeDrag}
                 onCancelReceive={onCancelReceive}
                 onSetSendPaused={onSetSendPaused}
               />

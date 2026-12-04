@@ -33,6 +33,8 @@
   --label: #1f1f1f;
   --label-2: #666666;
   --label-3: #9a9a9a;
+  --scrollbar-thumb: rgba(0, 0, 0, 0.24);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.42);
   --system-bg: #f5f5f5;
   --panel: #ffffff;
   --file-group-bg: #f0f1f3;
@@ -84,6 +86,8 @@
     --label: #f5f5f7;
     --label-2: #a1a1a6;
     --label-3: #6e6e73;
+    --scrollbar-thumb: rgba(255, 255, 255, 0.24);
+    --scrollbar-thumb-hover: rgba(255, 255, 255, 0.42);
     --system-bg: #000000;
     --panel: #1c1c1e;
     --file-group-bg: #101012;
@@ -177,18 +181,36 @@ a:focus-visible {
   outline-offset: 2px;
 }
 
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+:root {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
-::-webkit-scrollbar-thumb {
-  background: var(--label-3);
-  border-radius: 99px;
-  opacity: 0.5;
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
 }
 
 ::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 99px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 99px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  transition: background 160ms var(--spring);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-corner {
   background: transparent;
 }
 
@@ -1270,6 +1292,27 @@ a:focus-visible {
   padding: 8px;
 }
 
+.file-group-modal {
+  width: min(92vw, 860px);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.file-group-modal-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.file-group-modal .file-group-list {
+  overflow-y: auto;
+  border-top: 0;
+  padding: 8px 2px;
+}
+
 .file-group-list.grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1569,8 +1612,26 @@ a:focus-visible {
   border-radius: 0;
   padding: 0;
   box-shadow: none;
-  cursor: zoom-in;
+  cursor: pointer;
   user-select: none;
+}
+
+.chat-image-only[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.chat-image-size {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
 }
 
 .chat-image-only:focus-visible {
@@ -1588,24 +1649,19 @@ a:focus-visible {
   border-radius: 0;
 }
 
+.chat-image-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: min(360px, 100%);
+}
+
 .chat-image-actions {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 1;
+  position: static;
   display: flex;
   align-items: center;
   gap: 6px;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 160ms var(--spring), visibility 160ms var(--spring);
-  pointer-events: none;
-}
-
-.chat-image-only:hover .chat-image-actions,
-.chat-image-only:focus-within .chat-image-actions {
-  opacity: 1;
-  visibility: visible;
 }
 
 .chat-image-action {
@@ -1614,14 +1670,13 @@ a:focus-visible {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.5);
-  color: #fff;
-  pointer-events: auto;
+  background: var(--fill);
+  color: var(--label-2);
 }
 
 .chat-image-action:hover {
-  background: rgba(0, 0, 0, 0.72);
-  color: #fff;
+  background: var(--fill-2);
+  color: var(--text);
 }
 
 .file-preview-dialog {

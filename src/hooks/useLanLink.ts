@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { open } from '@tauri-apps/plugin-dialog'
+import { convertFileSrc } from '@tauri-apps/api/core'
+import { open, save } from '@tauri-apps/plugin-dialog'
 
 import { api } from '../lib/api'
 import {
@@ -186,6 +187,7 @@ export function useLanLink() {
   const refreshPeers = useCallback(async () => {
     try {
       setPeers(await api.getPeers())
+      showToast('已重新扫描设备')
     } catch (err) {
       showToast(String(err))
     }
@@ -338,6 +340,70 @@ export function useLanLink() {
     [showToast],
   )
 
+  const saveAs = useCallback(
+    async (path: string, fileName?: string) => {
+      try {
+        if (!(await api.fileExists(path))) {
+          showToast('文件已经失效')
+          return
+        }
+        const name = fileName?.split(/[\\/]/).pop() || 'image.png'
+        const ext = name.includes('.') ? name.split('.').pop() : ''
+        const target = await save({
+          title: '另存为',
+          defaultPath: name,
+          filters: ext ? [{ name: '图片文件', extensions: [ext] }] : [],
+        })
+        if (!target) return
+        await api.saveFileAs(path, target)
+        showToast('已保存到指定位置')
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  const startNativeDrag = useCallback(
+    async (path: string, shiftKey: boolean) => {
+      if (shiftKey) return
+      try {
+        await api.startNativeDrag(path)
+      } catch (err) {
+        showToast(`原生拖拽失败：${String(err)}`)
+      }
+    },
+    [showToast],
+  )
+
+  const copyImage = useCallback(
+    async (path: string) => {
+      try {
+        const response = await fetch(convertFileSrc(path))
+        const blob = await response.blob()
+        const bitmap = await createImageBitmap(blob)
+        const canvas = document.createElement('canvas')
+        canvas.width = bitmap.width
+        canvas.height = bitmap.height
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('无法创建画布')
+        context.drawImage(bitmap, 0, 0)
+        bitmap.close()
+        const pngBlob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((result) => {
+            if (result) resolve(result)
+            else reject(new Error('图片转换失败'))
+          }, 'image/png')
+        })
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
+        showToast('图片已复制到剪贴板')
+      } catch (err) {
+        showToast(`复制图片失败：${String(err)}`)
+      }
+    },
+    [showToast],
+  )
+
   const cancelReceive = useCallback(
     async (id: string, peerId: string) => {
       try {
@@ -403,6 +469,9 @@ export function useLanLink() {
     clearMessages,
     deleteOfflineConversation,
     downloadFile,
+    saveAs,
+    copyImage,
+    startNativeDrag,
     cancelReceive,
     setSendPaused,
     openUrl,
