@@ -1763,15 +1763,16 @@ a:focus-visible {
 .chat-image-only {
   position: relative;
   display: inline-block;
-  max-width: min(360px, 100%);
+  max-width: min(376px, 100%);
   line-height: 0;
   background: transparent;
-  border: 0;
-  border-radius: 0;
-  padding: 0;
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+  padding: 8px;
   box-shadow: none;
-  cursor: pointer;
+  cursor: grab;
   user-select: none;
+  overflow: hidden;
 }
 
 .chat-image-only[draggable='true']:active {
@@ -2427,6 +2428,7 @@ a:focus-visible {
   width: 40px;
   height: 40px;
   flex: none;
+  border: 1px solid var(--separator);
   border-radius: 12px;
   background: #f8f8f8;
   color: var(--label-2);

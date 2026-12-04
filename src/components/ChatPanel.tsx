@@ -453,6 +453,7 @@ export default function ChatPanel({
                 onDownload={onDownload}
                 onDelete={onDelete}
                 onToggleStar={onToggleStar}
+                onNativeDrag={onNativeDrag}
               />
             ) : (
               <MessageItem

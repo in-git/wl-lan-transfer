@@ -32,6 +32,7 @@ interface FileGroupItemProps {
   onDownload: (path: string) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onToggleStar: (id: string) => void
+  onNativeDrag: (path: string, shiftKey: boolean) => void
 }
 
 export default function FileGroupItem({
@@ -42,6 +43,7 @@ export default function FileGroupItem({
   onDownload,
   onDelete,
   onToggleStar,
+  onNativeDrag,
 }: FileGroupItemProps) {
   const [modalOpen, setModalOpen] = useState(false)
   const [qrPath, setQrPath] = useState<string | null>(null)
@@ -174,9 +176,8 @@ export default function FileGroupItem({
                       draggable={draggable}
                       onDragStart={(event) => {
                         if (!file.filePath || missing) return
-                        event.dataTransfer.setData('text/plain', file.filePath)
-                        event.dataTransfer.setData('application/x-lanlink-files', JSON.stringify([file.filePath]))
-                        event.dataTransfer.effectAllowed = 'copy'
+                        event.preventDefault()
+                        onNativeDrag(file.filePath, false)
                       }}
                     >
                       <div className="file-group-preview-wrap">

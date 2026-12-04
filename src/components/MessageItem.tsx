@@ -280,14 +280,10 @@ export default function MessageItem({
                 onDragStart={(event) => {
                   if (!message.filePath || missing) return
                   const path = message.filePath
-                  if (event.shiftKey) {
-                    event.dataTransfer.setData('text/plain', path)
-                    event.dataTransfer.setData('application/x-lanlink-files', JSON.stringify([path]))
-                    event.dataTransfer.effectAllowed = 'copy'
-                  } else {
-                    event.preventDefault()
-                    onNativeDrag(path, false)
-                  }
+                  // 阻止 WebView 自带的拖拽，让后端 CF_HDROP 原生拖拽完全接管，
+                  // 这样资源管理器、画图等外部应用才能识别为真正的文件拖放。
+                  event.preventDefault()
+                  onNativeDrag(path, false)
                 }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
@@ -315,45 +311,62 @@ export default function MessageItem({
                 )}
               </div>
               <div className="chat-image-actions">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="chat-image-action"
-                  aria-label="另存为"
-                  title="另存为"
-                  onClick={() => onSaveAs(message.filePath as string, message.fileName ?? undefined)}
-                >
-                  <Save size={15} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="chat-image-action"
-                  aria-label="复制图片"
-                  title="复制图片"
-                  onClick={() => onCopyImage(message.filePath as string)}
-                >
-                  <Copy size={15} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="chat-image-action"
-                  aria-label="二维码"
-                  onClick={() => setQrOpen(true)}
-                >
-                  <QrCode size={15} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className={`chat-image-action${message.starred ? ' starred' : ''}`}
-                  aria-label={message.starred ? '取消重要文件' : '标记为重要文件'}
-                  title={message.starred ? '取消重要文件' : '标记为重要文件'}
-                  onClick={() => onToggleStar(message.id)}
-                >
-                  <Star size={15} fill={message.starred ? 'currentColor' : 'none'} />
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="chat-image-action"
+                      aria-label="另存为"
+                      onClick={() => onSaveAs(message.filePath as string, message.fileName ?? undefined)}
+                    >
+                      <Save size={15} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>另存为</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="chat-image-action"
+                      aria-label="复制图片"
+                      onClick={() => onCopyImage(message.filePath as string)}
+                    >
+                      <Copy size={15} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>复制图片</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="chat-image-action"
+                      aria-label="二维码"
+                      onClick={() => setQrOpen(true)}
+                    >
+                      <QrCode size={15} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>二维码</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className={`chat-image-action${message.starred ? ' starred' : ''}`}
+                      aria-label={message.starred ? '取消重要文件' : '标记为重要文件'}
+                      onClick={() => onToggleStar(message.id)}
+                    >
+                      <Star size={15} fill={message.starred ? 'currentColor' : 'none'} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{message.starred ? '取消重要文件' : '标记为重要文件'}</TooltipContent>
+                </Tooltip>
               </div>
             </div>
           ) : (
@@ -362,9 +375,8 @@ export default function MessageItem({
               draggable={Boolean(message.filePath && !missing)}
               onDragStart={(event) => {
                 if (!message.filePath || missing) return
-                event.dataTransfer.setData('text/plain', message.filePath)
-                event.dataTransfer.setData('application/x-lanlink-files', JSON.stringify([message.filePath]))
-                event.dataTransfer.effectAllowed = 'copy'
+                event.preventDefault()
+                onNativeDrag(message.filePath, false)
               }}
             >
               {canPreview ? (

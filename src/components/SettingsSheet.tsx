@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
 import { listen } from '@tauri-apps/api/event'
 import { confirm, open as pickDirectory } from '@tauri-apps/plugin-dialog'
 import {
@@ -21,7 +20,6 @@ import { isSoundEnabled, setSoundEnabled } from '../lib/sound'
 import type { PcUpdateInfo } from '../types'
 import { version as APP_VERSION } from '../../package.json'
 
-const SWIFTUI_SMOOTH = { type: 'spring' as const, stiffness: 300, damping: 20 }
 const isAndroid = /Android/i.test(navigator.userAgent)
 
 const APP_NAME = '文龙局域网传输'
@@ -423,27 +421,19 @@ export default function SettingsSheet({
   )
 
   return (
-    <AnimatePresence>
+    <>
       {open && (
-        <motion.div
+        <div
           className="qq-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={SWIFTUI_SMOOTH}
           onClick={(event) => {
             if (event.target === event.currentTarget) onClose()
           }}
         >
-          <motion.section
+          <section
             className="qq-page"
             role="dialog"
             aria-modal="true"
             aria-label="设置"
-            initial={{ y: -16, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -16, opacity: 0 }}
-            transition={SWIFTUI_SMOOTH}
           >
             <div className="qq-window-controls">
               <button
@@ -486,9 +476,9 @@ export default function SettingsSheet({
                 {page === 'about' ? aboutPage : generalPage}
               </div>
             </div>
-          </motion.section>
-        </motion.div>
+          </section>
+        </div>
       )}
-    </AnimatePresence>
+    </>
   )
 }
