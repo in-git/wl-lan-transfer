@@ -47,6 +47,14 @@ export function useWindowSize() {
         // 忽略无效的历史尺寸
       }
 
+      // 尺寸恢复完成后再显示窗口，避免先显示默认大小再放大
+      try {
+        await win.show()
+        await win.setFocus()
+      } catch {
+        // 权限受限时忽略，窗口仍由系统/托盘逻辑控制
+      }
+
       unlisten = await win.onResized(({ payload }) => {
         if (disposed) return
         if (timer) window.clearTimeout(timer)

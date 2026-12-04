@@ -49,6 +49,9 @@ pub struct ChatMessage {
     /// 是否标记为重要文件
     #[serde(default)]
     pub starred: bool,
+    /// 是否为富文本卡片模式发送的文本消息
+    #[serde(default)]
+    pub rich: bool,
 }
 
 /// 单会话的一页聊天记录
@@ -120,6 +123,9 @@ pub struct IncomingText {
     pub text: String,
     #[serde(default, alias = "timestamp")]
     pub ts: i64,
+    /// 对方是否以富文本卡片模式发送
+    #[serde(default)]
+    pub rich: bool,
 }
 
 #[derive(Serialize, Deserialize)]

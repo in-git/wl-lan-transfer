@@ -347,7 +347,16 @@ export function useLanLink() {
         const updated = await api.setMessageStarred(id, next)
         if (updated) upsertMessage(updated)
         await loadStarredFiles()
-        showToast(next ? '已标记为重要文件' : '已取消重要文件标记')
+        const isFileMessage = current?.kind === 'file'
+        showToast(
+          next
+            ? isFileMessage
+              ? '已标记为重要文件'
+              : '已收藏'
+            : isFileMessage
+              ? '已取消重要文件标记'
+              : '已取消收藏',
+        )
       } catch (err) {
         showToast(String(err))
       }
@@ -356,11 +365,11 @@ export function useLanLink() {
   )
 
   const sendText = useCallback(
-    async (text: string) => {
+    async (text: string, rich = false) => {
       const peerId = activeRef.current
       if (!peerId) return
       try {
-        const message = await api.sendText(peerId, text)
+        const message = await api.sendText(peerId, text, rich)
         upsertMessage(message)
         if (message.kind === 'file') showToast('超长文本已转为文件发送')
       } catch (err) {

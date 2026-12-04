@@ -39,8 +39,8 @@ export const api = {
   getHistorySummaries: () => invoke<ChatMessage[]>('get_history_summaries'),
   getHistoryPage: (peerId: string, beforeId: string | null, limit: number) =>
     invoke<HistoryPage>('get_history_page', { peerId, beforeId, limit }),
-  sendText: (peerId: string, text: string) =>
-    invoke<ChatMessage>('send_text', { peerId, text }),
+  sendText: (peerId: string, text: string, rich = false) =>
+    invoke<ChatMessage>('send_text', { peerId, text, rich }),
   sendFiles: (peerId: string, paths: string[]) =>
     invoke<ChatMessage[]>('send_files', { peerId, paths }),
   setSendPaused: (id: string, paused: boolean) =>

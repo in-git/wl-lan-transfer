@@ -196,7 +196,7 @@ async fn api_send_text(
     if text.trim().is_empty() {
         return Err((StatusCode::BAD_REQUEST, "text 不能为空".to_string()));
     }
-    let message = sender::send_text(&ctx.app, &ctx.state, &peer, text)
+    let message = sender::send_text(&ctx.app, &ctx.state, &peer, text, false)
         .await
         .map_err(|err| (StatusCode::BAD_GATEWAY, err))?;
     Ok(Json(
@@ -245,6 +245,7 @@ async fn receive_text(State(ctx): State<Ctx>, Json(payload): Json<IncomingText>)
         seq: 0,
         sender_ts,
         starred: false,
+        rich: payload.rich,
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -297,6 +298,7 @@ async fn receive_file(
         seq: 0,
         sender_ts,
         starred: false,
+        rich: false,
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -455,6 +457,7 @@ async fn begin_upload(
         seq: 0,
         sender_ts,
         starred: false,
+        rich: false,
     };
 
     let stored = ctx.state.history.upsert(message.clone());

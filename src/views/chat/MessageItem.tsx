@@ -185,6 +185,24 @@ export default function MessageItem({
 
   if (message.kind === 'text') {
     const parts = parseLinkText(message.text ?? '')
+    const renderedParts = parts.map((part, index) =>
+      part.url ? (
+        <a
+          key={index}
+          className="bubble-link"
+          href={part.url}
+          title="在浏览器中打开"
+          onClick={(event) => {
+            event.preventDefault()
+            onOpenUrl(part.url as string)
+          }}
+        >
+          {part.text}
+        </a>
+      ) : (
+        <span key={index}>{part.text}</span>
+      ),
+    )
     return (
       <>
       <ContextMenu>
@@ -196,26 +214,37 @@ export default function MessageItem({
             {displayName} · {time}
           </div>
           <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
-            <div className="bubble text-bubble" onDoubleClick={() => void copy()}>
-              {parts.map((part, index) =>
-                part.url ? (
-                  <a
-                    key={index}
-                    className="bubble-link"
-                    href={part.url}
-                    title="在浏览器中打开"
-                    onClick={(event) => {
-                      event.preventDefault()
-                      onOpenUrl(part.url as string)
-                    }}
-                  >
-                    {part.text}
-                  </a>
-                ) : (
-                  <span key={index}>{part.text}</span>
-                ),
-              )}
-            </div>
+            {message.rich ? (
+              <div className="rich-text-card">
+                <div className="rich-text-content" onDoubleClick={() => void copy()}>
+                  {renderedParts}
+                </div>
+                <FileActions
+                  actions={[
+                    {
+                      icon: Copy,
+                      label: '复制文本',
+                      tooltip: '复制文本',
+                      iconSize: 15,
+                      onClick: () => void copy(),
+                    },
+                    {
+                      icon: Star,
+                      iconProps: { fill: message.starred ? 'currentColor' : 'none' },
+                      label: message.starred ? '取消重要消息' : '标记为重要消息',
+                      tooltip: message.starred ? '取消重要消息' : '标记为重要消息',
+                      iconSize: 15,
+                      className: message.starred ? 'starred' : '',
+                      onClick: () => onToggleStar(message.id),
+                    },
+                  ]}
+                />
+              </div>
+            ) : (
+              <div className="bubble text-bubble" onDoubleClick={() => void copy()}>
+                {renderedParts}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -269,7 +298,7 @@ export default function MessageItem({
   const miniCard = kind !== 'image' && kind !== 'video' && kind !== 'audio'
   const usePreviewTile = canPreview && !miniCard
   const imageOnly =
-    kind === 'image' && canPreview && message.status === 'done' && !imageLoadFailed
+    kind === 'image' && canPreview && !imageLoadFailed
   // 仅图片 / 视频 / 音频统一走 FilePreviewTile 主体 + overlay
   const previewCard = usePreviewTile
   const isImage = kind === 'image'
@@ -304,16 +333,7 @@ export default function MessageItem({
                 role="button"
                 tabIndex={0}
                 aria-label="预览图片"
-                draggable={Boolean(message.filePath && !missing)}
                 onClick={() => setPreviewOpen(true)}
-                onDragStart={(event) => {
-                  if (!message.filePath || missing) return
-                  const path = message.filePath
-                  // 阻止 WebView 自带的拖拽，让后端 CF_HDROP 原生拖拽完全接管，
-                  // 这样资源管理器、画图等外部应用才能识别为真正的文件拖放。
-                  event.preventDefault()
-                  onNativeDrag(path, false)
-                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     if (event.target !== event.currentTarget) return
@@ -326,7 +346,6 @@ export default function MessageItem({
                   className="chat-image"
                   src={convertFileSrc(message.filePath as string)}
                   alt={message.fileName ?? '图片'}
-                  draggable={false}
                   onLoad={(event) => {
                     const image = event.currentTarget
                     setImageSize({ width: image.naturalWidth, height: image.naturalHeight })

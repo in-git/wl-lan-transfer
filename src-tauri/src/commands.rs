@@ -441,6 +441,7 @@ pub async fn send_text(
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     text: String,
+    rich: Option<bool>,
 ) -> Result<ChatMessage, String> {
     let inner = state.inner().clone();
     let peer = {
@@ -464,7 +465,7 @@ pub async fn send_text(
         return sender::start_send_file(&app, &inner, &peer, path);
     }
 
-    sender::send_text(&app, &inner, &peer, text).await
+    sender::send_text(&app, &inner, &peer, text, rich.unwrap_or(false)).await
 }
 
 #[tauri::command]

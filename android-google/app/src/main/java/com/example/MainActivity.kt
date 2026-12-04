@@ -3,8 +3,10 @@ package com.example
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,13 +32,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.data.local.PeerEntity
+import com.example.data.model.TransferConstants
 import com.example.service.LanForegroundService
 import com.example.ui.LanViewModel
 import com.example.ui.components.MainBottomBar
@@ -47,7 +52,15 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.RecentFilesScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.ShareTargetDialog
+import com.example.ui.screens.SharedContent
+import com.example.ui.screens.SharedFileItem
 import com.example.ui.theme.LanDropTheme
+import com.example.util.FileHelper
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -62,6 +75,7 @@ data class ChatRoute(val deviceCode: String)
 class MainActivity : ComponentActivity() {
 
     private var pendingPeerCodeFromIntent by mutableStateOf<String?>(null)
+    private var pendingShare by mutableStateOf<SharedContent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +90,9 @@ class MainActivity : ComponentActivity() {
             ),
         )
         pendingPeerCodeFromIntent = intent?.getStringExtra(LanForegroundService.EXTRA_PEER_CODE)
+        if (savedInstanceState == null) {
+            prepareShareIntent(intent)
+        }
 
         setContent {
             LanDropTheme {
@@ -170,6 +187,23 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+
+                val activeShare = pendingShare
+                if (activeShare != null && profile.isOnboarded) {
+                    ShareTargetDialog(
+                        content = activeShare,
+                        viewModel = viewModel,
+                        onDismiss = { pendingShare = null },
+                        onSent = { peer ->
+                            pendingShare = null
+                            Toast.makeText(
+                                this@MainActivity,
+                                "已添加到与 ${peer.nickname} 的发送队列",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                    )
+                }
             }
         }
     }
@@ -178,6 +212,85 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingPeerCodeFromIntent = intent.getStringExtra(LanForegroundService.EXTRA_PEER_CODE)
+        prepareShareIntent(intent)
+    }
+
+    private fun isShareIntent(intent: Intent): Boolean =
+        intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE
+
+    @Suppress("DEPRECATION")
+    private fun Intent.uriExtra(name: String): Uri? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getParcelableExtra(name, Uri::class.java)
+        } else {
+            getParcelableExtra(name)
+        }
+
+    @Suppress("DEPRECATION")
+    private fun Intent.uriListExtra(name: String): List<Uri>? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getParcelableArrayListExtra(name, Uri::class.java)
+        } else {
+            getParcelableArrayListExtra(name)
+        }
+
+    private fun prepareShareIntent(intent: Intent) {
+        if (!isShareIntent(intent)) return
+
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+        val body = intent.getStringExtra(Intent.EXTRA_TEXT)
+            ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            ?: ""
+        val text = listOf(subject, body.trim())
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+            .ifBlank { null }
+
+        val uris = if (intent.action == Intent.ACTION_SEND) {
+            listOfNotNull(intent.uriExtra(Intent.EXTRA_STREAM))
+        } else {
+            intent.uriListExtra(Intent.EXTRA_STREAM).orEmpty()
+        }
+        val allUris = uris.ifEmpty {
+            intent.clipData?.let { clip ->
+                (0 until clip.itemCount).mapNotNull { index -> clip.getItemAt(index).uri }
+            }.orEmpty()
+        }
+
+        if (text == null && allUris.isEmpty()) return
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            val files = allUris.mapNotNull { copySharedUriToCache(it) }
+            withContext(Dispatchers.Main) {
+                pendingShare = SharedContent(text = text, files = files)
+            }
+        }
+    }
+
+    private fun copySharedUriToCache(uri: Uri): SharedFileItem? = try {
+        val meta = FileHelper.queryUriMeta(contentResolver, uri)
+        val dir = File(cacheDir, "share_in").apply { if (!exists()) mkdirs() }
+        val target = FileHelper.allocateUniqueFile(dir, meta.displayName)
+        contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output ->
+                input.copyTo(output, TransferConstants.IO_BUFFER_SIZE)
+            }
+        } ?: return null
+
+        val cachedUri = FileProvider.getUriForFile(
+            this@MainActivity,
+            "${packageName}.fileprovider",
+            target,
+        )
+        SharedFileItem(
+            uri = cachedUri,
+            localPath = target.absolutePath,
+            displayName = meta.displayName,
+            sizeBytes = target.length(),
+            mimeType = meta.mimeType,
+        )
+    } catch (_: Exception) {
+        null
     }
 }
 

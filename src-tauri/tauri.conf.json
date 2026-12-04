@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "wenlong-lan-taransfer",
-  "version": "0.1.75",
+  "version": "0.1.77",
   "identifier": "com.wuwenlong.lanlink",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -20,6 +20,7 @@
         "minHeight": 620,
         "center": true,
         "decorations": false,
+        "visible": false,
         "dragDropEnabled": false
       },
       {

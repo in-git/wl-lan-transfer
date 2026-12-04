@@ -1,0 +1,133 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.PeerEntity
+import com.example.ui.LanViewModel
+import com.example.ui.components.DeviceList
+import com.example.ui.components.DeviceListStyle
+import com.example.ui.theme.HigShapes
+
+data class SharedFileItem(
+    val uri: Uri,
+    val localPath: String,
+    val displayName: String,
+    val sizeBytes: Long,
+    val mimeType: String,
+)
+
+data class SharedContent(
+    val text: String?,
+    val files: List<SharedFileItem>,
+)
+
+@Composable
+fun ShareTargetDialog(
+    content: SharedContent,
+    viewModel: LanViewModel,
+    onDismiss: () -> Unit,
+    onSent: (PeerEntity) -> Unit,
+) {
+    val peers by viewModel.allPeers.collectAsStateWithLifecycle()
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.42f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = HigShapes.dialog,
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .padding(24.dp)
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {},
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "分享到设备",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = content.summary(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    DeviceList(
+                        peers = peers,
+                        style = DeviceListStyle.Contact,
+                        onPeerClick = { peer ->
+                            if (!content.text.isNullOrBlank()) {
+                                viewModel.sendText(peer, content.text)
+                            }
+                            if (content.files.isNotEmpty()) {
+                                viewModel.sendUris(
+                                    peer = peer,
+                                    uris = content.files.map { it.uri },
+                                    overrideLocalPaths = content.files.associate { it.uri to it.localPath },
+                                )
+                            }
+                            onSent(peer)
+                        },
+                        modifier = Modifier
+                            .padding(top = 12.dp)
+                            .heightIn(max = 380.dp),
+                        emptyText = "暂无局域网设备",
+                    )
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        Text("取消", fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun SharedContent.summary(): String {
+    if (!text.isNullOrBlank()) {
+        val singleLine = text.replace('\n', ' ').trim()
+        return if (singleLine.length > 80) "文字：${singleLine.take(80)}…" else "文字：$singleLine"
+    }
+    if (files.isEmpty()) return "空内容"
+    if (files.size == 1) return files.first().displayName
+    return "${files.size} 个文件：${files.take(2).joinToString("、") { it.displayName }}${if (files.size > 2) " 等" else ""}"
+}

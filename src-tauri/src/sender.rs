@@ -15,6 +15,7 @@ pub async fn send_text(
     state: &Arc<AppState>,
     peer: &Peer,
     text: String,
+    rich: bool,
 ) -> Result<ChatMessage, String> {
     if peer.port == 0 {
         return Err("尚未获取对方端口，请稍后再试".to_string());
@@ -36,6 +37,7 @@ pub async fn send_text(
         seq: 0,
         sender_ts: ts,
         starred: false,
+        rich,
     };
 
     let payload = IncomingText {
@@ -45,6 +47,7 @@ pub async fn send_text(
         from_ip: primary_ip(),
         text,
         ts: message.ts,
+        rich,
     };
 
     let url = format!("http://{}:{}/api/message", peer.ip, peer.port);
@@ -106,6 +109,7 @@ pub fn start_send_file(
         seq: 0,
         sender_ts: ts,
         starred: false,
+        rich: false,
     };
 
     state.clear_upload_cancel(&message.id);

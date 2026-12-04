@@ -1157,6 +1157,15 @@ a:focus-visible {
   padding: 4px 12px;
 }
 
+/* 消息滚动区外层：作为拖放遮罩的定位参照，避免遮罩随消息内容滚出可视区 */
+.messages-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .messages {
   position: relative;
   flex: 1;
@@ -1251,6 +1260,29 @@ a:focus-visible {
 
 .msg-row.out .bubble-link {
   color: #fff;
+}
+
+/* ---------- 富文本卡片消息：外观与文件卡片一致，带底部操作按钮 ---------- */
+
+.rich-text-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 340px;
+  max-width: 100%;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--file-item-bg);
+  border: 1px solid var(--separator);
+}
+
+.rich-text-content {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--label);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- 链接预览卡 ---------- */
@@ -1823,13 +1855,14 @@ a:focus-visible {
 
 .file-card.preview-card.kind-image .file-card-preview {
   overflow: hidden; /* 裁切图片但不影响外层拖拽源 */
+  max-height: 480px;
 }
 
 .file-card.preview-card.kind-image .file-preview-media {
   width: 100%;
-  height: 100%;
-  max-height: none;
-  object-fit: cover;
+  height: auto;
+  max-height: 480px;
+  object-fit: contain; /* 完整展示整张图片，不裁切 */
 }
 
 .chat-image-only {
@@ -1842,7 +1875,7 @@ a:focus-visible {
   border-radius: 6px;
   padding: 8px;
   box-shadow: none;
-  cursor: grab;
+  cursor: pointer;
   user-select: none;
   overflow: hidden;
 }
@@ -2477,7 +2510,7 @@ a:focus-visible {
   min-height: 0;
   max-height: 100%;
   margin: 0;
-  padding: 12px 64px 12px 14px;
+  padding: 12px 156px 12px 14px;
   overflow-y: auto;
   border: 1px solid var(--separator);
   border-radius: 14px;
@@ -2519,6 +2552,57 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  width: max-content;
+  height: max-content;
+}
+
+.composer-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--label-2);
+  transition: transform 200ms var(--spring), background 160ms var(--spring),
+    color 160ms var(--spring), border-color 160ms var(--spring);
+}
+
+.composer-mode-btn:hover:not(:disabled) {
+  transform: scale(1.06);
+  background: var(--fill-strong);
+  color: var(--accent);
+}
+
+.composer-mode-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.composer-mode-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 富文本输入：contentEditable div，绑定与 textarea 一致的基础样式 */
+.composer-row .composer-rich-input {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.composer-rich-input:empty::before {
+  content: attr(data-placeholder);
+  color: var(--label-3);
+  pointer-events: none;
+}
+
+.composer-rich-input[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .send-btn {
@@ -5090,7 +5174,7 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 .composer-row .composer-input {
-  padding: 12px 60px 12px 12px;
+  padding: 12px 156px 12px 12px;
   border: 1px solid var(--separator);
   border-radius: 12px;
   background: var(--panel);

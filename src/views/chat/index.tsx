@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react'
+import { AlignLeft, ChevronDown, ChevronUp, Trash2, Type, X } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
@@ -92,7 +92,7 @@ interface ChatViewProps {
   dropOverComposer: boolean
   dropRequest?: DropRequest | null
   onBack: () => void
-  onSendText: (text: string) => void
+  onSendText: (text: string, rich?: boolean) => void
   onPickFiles: () => void
   onSendFiles: (peerId: string, paths: string[]) => void
   onOpen: (path: string) => void
@@ -141,6 +141,7 @@ export default function ChatView({
   onShowToast,
 }: ChatViewProps) {
   const [text, setText] = useState('')
+  const [richMode, setRichMode] = useState(false)
   const [clearOpen, setClearOpen] = useState(false)
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([])
   const [failedThumbs, setFailedThumbs] = useState<Set<string>>(new Set())
@@ -151,6 +152,7 @@ export default function ChatView({
     return Number.isFinite(saved) && saved >= MIN_HEIGHT ? Math.min(saved, 360) : DEFAULT_HEIGHT
   })
   const scrollRef = useRef<HTMLDivElement>(null)
+  const richInputRef = useRef<HTMLDivElement>(null)
   const heightRef = useRef(composerHeight)
   const drag = useRef<{ y: number; height: number } | null>(null)
   const stopDragRef = useRef<(() => void) | null>(null)
@@ -166,6 +168,7 @@ export default function ChatView({
 
   useEffect(() => {
     setText('')
+    if (richInputRef.current) richInputRef.current.innerHTML = ''
     setPendingFiles([])
     pendingFilesRef.current = []
     setFailedThumbs(new Set())
@@ -320,8 +323,18 @@ export default function ChatView({
     const value = text.trim()
     if (pastePreparing || !value || !peer.online) return
     setText('')
-    onSendText(value)
+    if (richInputRef.current) richInputRef.current.innerHTML = ''
+    onSendText(value, richMode)
   }
+
+  // 切换到富文本模式时，把已有文本同步进 contentEditable
+  useEffect(() => {
+    if (!richMode) return
+    const el = richInputRef.current
+    if (el && el.innerText.replace(/\n$/, '') !== text) el.innerText = text
+    // 仅需在模式切换时同步一次，输入过程中不回写 DOM，避免光标跳动
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [richMode])
 
   const submitPending = () => {
     if (pastePreparing || !canSendPending) return
@@ -420,6 +433,7 @@ export default function ChatView({
         </div>
       </header>
 
+      <div className="messages-wrap">
       <div
         className="messages"
         ref={scrollRef}
@@ -478,14 +492,15 @@ export default function ChatView({
             ),
           )
         )}
-        {dragging && !dropOverComposer && (
-          <div className="drop-overlay">
-            <div>
-              <IconPaperclip size={28} />
-              <span>松开鼠标，添加到待发送区</span>
-            </div>
+      </div>
+      {dragging && !dropOverComposer && (
+        <div className="drop-overlay">
+          <div>
+            <IconPaperclip size={28} />
+            <span>松开鼠标，添加到待发送区</span>
           </div>
-        )}
+        </div>
+      )}
       </div>
 
       <footer className="composer" style={{ height: composerHeight, minHeight: MIN_HEIGHT }}>
@@ -549,6 +564,44 @@ export default function ChatView({
                 </div>
               </div>
             )}
+            {richMode ? (
+              <div
+                ref={richInputRef}
+                className="composer-input composer-rich-input"
+                role="textbox"
+                aria-multiline="true"
+                aria-label={peer.online ? `发送给 ${peer.name}` : '对方已离线'}
+                aria-disabled={!peer.online}
+                contentEditable={peer.online}
+                suppressContentEditableWarning
+                data-placeholder={
+                  peer.online ? `发送给 ${peer.name}（Enter 发送，Shift+Enter 换行）` : '对方已离线'
+                }
+                onInput={(event) => {
+                  const value = event.currentTarget.innerText.replace(/\n$/, '')
+                  // 清空后浏览器可能残留 <br>，手动清空以恢复占位提示
+                  if (!value) event.currentTarget.innerHTML = ''
+                  setText(value)
+                }}
+                onPaste={(event) => {
+                  // 富文本模式仅保留纯文本，避免粘贴出图片或外部样式
+                  event.preventDefault()
+                  const plain = event.clipboardData?.getData('text/plain') ?? ''
+                  if (plain) document.execCommand('insertText', false, plain)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault()
+                    if (pastePreparing) {
+                      onShowToast?.('图片正在准备，请稍候')
+                      return
+                    }
+                    if (pendingFiles.length > 0) submitPending()
+                    else submit()
+                  }
+                }}
+              />
+            ) : (
             <textarea
               className="composer-input"
               value={text}
@@ -653,7 +706,24 @@ export default function ChatView({
                 }
               }}
             />
+            )}
             <div className="composer-actions">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    className={`composer-mode-btn${richMode ? ' active' : ''}`}
+                    size="icon"
+                    aria-label={richMode ? '切换到文本模式' : '切换到富文本模式'}
+                    aria-pressed={richMode}
+                    onClick={() => setRichMode((prev) => !prev)}
+                  >
+                    {richMode ? <AlignLeft size={19} /> : <Type size={19} />}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {richMode ? '切换到文本模式' : '切换到富文本模式'}
+                </TooltipContent>
+              </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
