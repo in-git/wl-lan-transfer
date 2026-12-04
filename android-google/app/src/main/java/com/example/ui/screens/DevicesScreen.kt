@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +33,7 @@ import com.example.ui.components.DeviceListStyle
 import com.example.ui.components.WeChatTopBar
 import com.example.ui.components.isAndroidPlatform
 import com.example.ui.components.isDesktopPlatform
-import com.example.ui.theme.WeChatGreen
+import com.example.ui.theme.HigShapes
 
 private val platformFilters = listOf("全部", "安卓", "Windows")
 
@@ -78,15 +77,18 @@ fun DevicesScreen(
                     val selected = index == filterIndex
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(if (selected) WeChatGreen else Color(0xFFF2F2F2))
+                            .clip(HigShapes.small)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceVariant,
+                            )
                             .clickable { filterIndex = index }
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                             .testTag("device_filter_$index"),
                     ) {
                         Text(
                             text = label,
-                            color = if (selected) Color.White else Color(0xFF333333),
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                             fontSize = 14.sp,
                         )
                     }

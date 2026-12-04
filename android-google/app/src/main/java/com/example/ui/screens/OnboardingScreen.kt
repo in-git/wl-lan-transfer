@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.HigShapes
-import com.example.ui.theme.MonoFamily
+import com.example.ui.theme.HigMono
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -141,7 +141,7 @@ fun OnboardingScreen(
                         Text(
                             text = deviceCode.ifBlank { "生成中..." },
                             style = MaterialTheme.typography.titleLarge.copy(
-                                fontFamily = MonoFamily,
+                                fontFamily = HigMono,
                                 letterSpacing = 2.sp,
                             ),
                             color = MaterialTheme.colorScheme.onSurface,

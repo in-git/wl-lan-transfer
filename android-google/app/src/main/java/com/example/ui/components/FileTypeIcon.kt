@@ -87,17 +87,18 @@ fun fileKindIcon(kind: FileKind): ImageVector = when (kind) {
     FileKind.Other -> Icons.AutoMirrored.Filled.InsertDriveFile
 }
 
+// Apple HIG 系统语义色 — 替代原硬编码 hex
 fun fileKindColor(kind: FileKind): Color = when (kind) {
-    FileKind.Image -> Color(0xFF3E9B6B)
-    FileKind.Video -> Color(0xFF8B5CF6)
-    FileKind.Audio -> Color(0xFFE58A2B)
-    FileKind.Pdf -> Color(0xFFE5533D)
-    FileKind.Word -> Color(0xFF2B579A)
-    FileKind.Excel -> Color(0xFF217346)
-    FileKind.Ppt -> Color(0xFFD24726)
-    FileKind.Text -> Color(0xFF5B7185)
-    FileKind.Archive -> Color(0xFFB88A2E)
-    FileKind.Apk -> Color(0xFF2E9C57)
-    FileKind.Code -> Color(0xFF4B7BEC)
-    FileKind.Other -> Color(0xFF5B6B7A)
+    FileKind.Image -> Color(0xFF32ADE6)   // iOS teal
+    FileKind.Video -> Color(0xFFBF5AF2)   // iOS purple
+    FileKind.Audio -> Color(0xFFFF9F0A)   // iOS orange
+    FileKind.Pdf -> Color(0xFFFF453A)     // iOS red
+    FileKind.Word -> Color(0xFF0A84FF)    // iOS blue
+    FileKind.Excel -> Color(0xFF30D158)   // iOS green
+    FileKind.Ppt -> Color(0xFFFF9500)     // iOS orange-alt
+    FileKind.Text -> Color(0xFF64D2FF)    // iOS cyan
+    FileKind.Archive -> Color(0xFF8E8E93) // iOS gray
+    FileKind.Apk -> Color(0xFF30D158)     // iOS green
+    FileKind.Code -> Color(0xFF5E5CE6)    // iOS indigo
+    FileKind.Other -> Color(0xFF8E8E93)
 }

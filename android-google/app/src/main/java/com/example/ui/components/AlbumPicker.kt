@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,7 +72,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
-import com.example.ui.theme.WeChatGreen
+import com.example.ui.theme.HigShapes
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -144,10 +145,10 @@ private fun AlbumPickerScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.White),
+            .background(MaterialTheme.colorScheme.surface),
     ) {
         AlbumHeader(onDismiss = onDismiss)
-        HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFE5E5E5))
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
         Box(
             modifier = Modifier
@@ -162,16 +163,16 @@ private fun AlbumPickerScreen(
                     ) {
                         Text(
                             text = "需要访问相册才能选择照片",
-                            color = Color(0xFF888888),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 14.sp,
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
                             text = "开启权限",
-                            color = WeChatGreen,
+                            color = MaterialTheme.colorScheme.primary,
                             fontSize = 15.sp,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(HigShapes.control)
                                 .clickable { permissionLauncher.launch(permissions) }
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                         )
@@ -181,7 +182,7 @@ private fun AlbumPickerScreen(
                 items.isEmpty() -> {
                     Text(
                         text = "暂无照片或视频",
-                        color = Color(0xFF888888),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 14.sp,
                         modifier = Modifier.align(Alignment.Center),
                     )
@@ -260,15 +261,14 @@ private fun AlbumHeader(onDismiss: () -> Unit) {
             Icon(
                 imageVector = Icons.Filled.Close,
                 contentDescription = "关闭",
-                tint = Color(0xFF191919),
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(24.dp),
             )
         }
         Text(
             text = "最近项目",
-            color = Color(0xFF191919),
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.align(Alignment.Center),
         )
         Row(
@@ -281,7 +281,7 @@ private fun AlbumHeader(onDismiss: () -> Unit) {
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = "搜索",
-                    tint = Color(0xFF191919),
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -289,7 +289,7 @@ private fun AlbumHeader(onDismiss: () -> Unit) {
                 Icon(
                     imageVector = Icons.Filled.SwapVert,
                     contentDescription = "排序",
-                    tint = Color(0xFF191919),
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -297,7 +297,7 @@ private fun AlbumHeader(onDismiss: () -> Unit) {
                 Icon(
                     imageVector = Icons.Filled.OpenInFull,
                     contentDescription = "展开",
-                    tint = Color(0xFF191919),
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -314,8 +314,8 @@ private fun AlbumCell(
     Box(
         modifier = Modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(2.dp))
-            .background(Color(0xFFF2F2F2))
+            .clip(HigShapes.xsmall)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick),
     ) {
         if (item.isVideo) {
@@ -347,7 +347,7 @@ private fun AlbumCell(
                 .size(22.dp)
                 .clip(CircleShape)
                 .background(
-                    if (selectionIndex >= 0) WeChatGreen else Color.Black.copy(alpha = 0.18f),
+                    if (selectionIndex >= 0) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.18f),
                 )
                 .border(
                     width = 1.5.dp,
@@ -425,7 +425,7 @@ private fun AlbumBottomBar(
             .background(Color.White)
             .navigationBarsPadding(),
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFE5E5E5))
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -435,17 +435,17 @@ private fun AlbumBottomBar(
         ) {
             Text(
                 text = "预览",
-                color = if (selectedCount > 0) Color(0xFF191919) else Color(0xFFB2B2B2),
+                color = if (selectedCount > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                 fontSize = 15.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(HigShapes.control)
                     .clickable(enabled = selectedCount > 0, onClick = onPreview)
                     .padding(horizontal = 4.dp, vertical = 8.dp),
             )
             Spacer(Modifier.weight(1f))
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(HigShapes.control)
                     .clickable(onClick = onToggleOriginal)
                     .padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -454,10 +454,10 @@ private fun AlbumBottomBar(
                     modifier = Modifier
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(if (originalQuality) WeChatGreen else Color.Transparent)
+                        .background(if (originalQuality) MaterialTheme.colorScheme.primary else Color.Transparent)
                         .border(
                             width = 1.dp,
-                            color = if (originalQuality) WeChatGreen else Color(0xFFB2B2B2),
+                            color = if (originalQuality) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                             shape = CircleShape,
                         ),
                     contentAlignment = Alignment.Center,
@@ -474,21 +474,21 @@ private fun AlbumBottomBar(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "原图",
-                    color = Color(0xFF191919),
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 14.sp,
                 )
             }
             Spacer(Modifier.width(16.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(if (selectedCount > 0) WeChatGreen else Color(0xFFF2F2F2))
+                    .clip(HigShapes.control)
+                    .background(if (selectedCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
                     .clickable(enabled = selectedCount > 0, onClick = onSend)
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
                 Text(
                     text = if (selectedCount > 0) "发送($selectedCount)" else "发送",
-                    color = if (selectedCount > 0) Color.White else Color(0xFFB2B2B2),
+                    color = if (selectedCount > 0) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     fontSize = 14.sp,
                 )
             }

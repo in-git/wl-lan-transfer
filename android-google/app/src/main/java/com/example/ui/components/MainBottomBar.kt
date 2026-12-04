@@ -31,7 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.DangerRed
+import com.example.ui.theme.HigDangerRed as DangerRed
 
 enum class MainTab(val label: String, val icon: ImageVector) {
     MESSAGES("会话", Icons.Outlined.ChatBubbleOutline),
@@ -49,14 +49,17 @@ fun MainBottomBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFFF7F7F7))
+            .background(MaterialTheme.colorScheme.surface)
             .navigationBarsPadding(),
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFD8D8D8))
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        )
         Row(modifier = Modifier.fillMaxWidth().height(56.dp)) {
             MainTab.entries.forEach { tab ->
                 val isSelected = selected == tab
-                val itemColor = if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFF191919)
+                val itemColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 Column(
                     modifier = Modifier
                         .weight(1f)

@@ -13,44 +13,72 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme = darkColorScheme(
-    primary = QqPrimaryDark,
+private val HigDarkColorScheme = darkColorScheme(
+    primary = HigAccentDark,
     onPrimary = Color.White,
-    primaryContainer = DarkSurfaceVariant,
-    onPrimaryContainer = DarkTextPrimary,
-    secondary = QqCyan,
-    onSecondary = Color.Black,
-    background = DarkBackground,
-    onBackground = DarkTextPrimary,
-    surface = DarkSurface,
-    onSurface = DarkTextPrimary,
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = DarkTextSecondary,
-    outline = DarkOutline,
-    error = DangerRed,
+    primaryContainer = HigDarkSurfaceVariant,
+    onPrimaryContainer = HigDarkLabel,
+    secondary = HigAccentDark,
+    onSecondary = Color.White,
+    secondaryContainer = HigDarkSurfaceVariant,
+    onSecondaryContainer = HigDarkLabel,
+    tertiary = HigWarningOrange,
+    background = HigDarkBackground,
+    onBackground = HigDarkLabel,
+    surface = HigDarkSurface,
+    onSurface = HigDarkLabel,
+    surfaceVariant = HigDarkSurfaceVariant,
+    onSurfaceVariant = HigDarkLabel2,
+    surfaceContainerLow = HigDarkSurface,
+    surfaceContainer = HigDarkSurfaceVariant,
+    surfaceContainerHigh = HigDarkSurfaceVariant,
+    surfaceContainerHighest = HigDarkFillStrong,
+    outline = HigDarkSeparator,
+    outlineVariant = HigDarkSeparator,
+    error = HigDangerRed,
+    onError = Color.White,
+    errorContainer = Color(0xFF400000),
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = QqPrimary,
+private val HigLightColorScheme = lightColorScheme(
+    primary = HigAccentLight,
     onPrimary = Color.White,
     primaryContainer = QqSkyContainer,
-    onPrimaryContainer = QqPrimary,
-    secondary = QqCyan,
+    onPrimaryContainer = HigAccentLight,
+    secondary = HigAccentLight,
     onSecondary = Color.White,
-    background = LightBackground,
-    onBackground = LightTextPrimary,
-    surface = LightSurface,
-    onSurface = LightTextPrimary,
-    surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = LightTextSecondary,
-    outline = LightOutline,
-    error = DangerRed,
+    secondaryContainer = QqSkySoft,
+    onSecondaryContainer = HigAccentLight,
+    tertiary = HigWarningOrange,
+    background = HigLightBackground,
+    onBackground = HigLightLabel,
+    surface = HigLightSurface,
+    onSurface = HigLightLabel,
+    surfaceVariant = HigLightSurfaceVariant,
+    onSurfaceVariant = HigLightLabel2,
+    surfaceContainerLow = HigLightSurface,
+    surfaceContainer = HigLightSurfaceVariant,
+    surfaceContainerHigh = HigLightFillStrong,
+    surfaceContainerHighest = HigLightFillStrong,
+    outline = HigLightSeparator,
+    outlineVariant = HigLightSeparator,
+    error = HigDangerRed,
+    onError = Color.White,
+    errorContainer = Color(0xFFFFDAD6),
 )
 
+// Apple HIG 圆角等级 — 与桌面端 styles.css 对齐
 object HigShapes {
-    val control = RoundedCornerShape(8.dp)
-    val card = RoundedCornerShape(8.dp)
-    val dialog = RoundedCornerShape(12.dp)
+    val xsmall = RoundedCornerShape(6.dp)   // 紧凑按钮、徽章
+    val small = RoundedCornerShape(8.dp)     // 输入框、小卡片
+    val medium = RoundedCornerShape(10.dp)   // 设备头像、filter chip
+    val large = RoundedCornerShape(14.dp)    // 列表卡片
+    val xlarge = RoundedCornerShape(18.dp)   // 对话框、面板
+
+    // 兼容旧名
+    val control = small
+    val card = medium
+    val dialog = xlarge
 }
 
 @Composable
@@ -64,8 +92,8 @@ fun LanDropTheme(
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+        darkTheme -> HigDarkColorScheme
+        else -> HigLightColorScheme
     }
 
     MaterialTheme(

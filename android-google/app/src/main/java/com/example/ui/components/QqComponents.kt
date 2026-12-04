@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.ui.theme.WeChatGreen
+import com.example.ui.theme.HigAccentLight
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.OfflineSlate
 import com.example.ui.theme.OnlineGreen
@@ -128,8 +128,8 @@ fun QqAvatar(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (isOnline) WeChatGreen else OfflineSlate),
+                .clip(HigShapes.small)
+                .background(if (isOnline) HigAccentLight else OfflineSlate),
             contentAlignment = Alignment.Center,
         ) {
             val initial = nickname.trim().firstOrNull()?.uppercaseChar()?.toString()
@@ -197,7 +197,7 @@ fun CompactTextField(
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         modifier = modifier
             .height(38.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(HigShapes.small)
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = 12.dp),
         decorationBox = { innerTextField ->

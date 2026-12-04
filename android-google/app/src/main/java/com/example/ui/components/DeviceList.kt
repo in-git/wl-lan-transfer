@@ -35,7 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.PeerEntity
-import com.example.ui.theme.DangerRed
+import com.example.ui.theme.HigDangerRed as DangerRed
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -172,16 +172,15 @@ private fun ConversationRow(
         ) {
             Text(
                 text = peer.nickname.ifBlank { "未命名设备" },
-                color = Color(0xFF191919),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Normal,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(5.dp))
             Text(
                 text = preview,
-                color = Color(0xFF888888),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -195,8 +194,8 @@ private fun ConversationRow(
             ) {
                 Text(
                     text = formatConversationTime(timestamp),
-                    color = Color(0xFFB2B2B2),
-                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    style = MaterialTheme.typography.labelSmall,
                 )
             }
         }
@@ -233,14 +232,14 @@ private fun ContactRow(
                 Icon(
                     imageVector = platformIcon,
                     contentDescription = platformLabel,
-                    tint = Color(0xFF888888),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
                     text = peer.nickname.ifBlank { "未命名设备" },
-                    color = Color(0xFF191919),
-                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("peer_name_${peer.deviceCode}"),
@@ -249,7 +248,7 @@ private fun ContactRow(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = peer.ipAddress.ifBlank { "未知地址" },
-                color = Color(0xFF888888),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

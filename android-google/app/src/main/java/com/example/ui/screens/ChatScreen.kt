@@ -116,11 +116,9 @@ import com.example.ui.components.fileKindColor
 import com.example.ui.components.fileKindIcon
 import com.example.ui.components.fileKindOf
 import com.example.ui.theme.DangerRed
-import com.example.ui.theme.WeChatGreen
-import com.example.ui.theme.WeChatMessageGreen
+import com.example.ui.theme.HigAccentLight
+import com.example.ui.theme.HigOnlineGreen as OnlineGreen
 import com.example.ui.theme.HigShapes
-import com.example.ui.theme.OnlineGreen
-import com.example.ui.theme.QqCyan
 import com.example.util.FileHelper
 import java.io.File
 import java.text.SimpleDateFormat
@@ -257,7 +255,7 @@ fun ChatScreen(
                 )
                 HorizontalDivider(
                     thickness = 0.5.dp,
-                    color = Color(0xFFD9D9D9),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 )
 
                 LazyColumn(
@@ -311,7 +309,7 @@ fun ChatScreen(
                         .background(Color(0xFFF6F6F6))
                         .navigationBarsPadding(),
                 ) {
-                    HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFD9D9D9))
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     val canSend = inputText.isNotBlank() && peer != null
                     Row(
                         modifier = Modifier
@@ -358,7 +356,7 @@ fun ChatScreen(
                                 color = Color(0xFF191919),
                                 fontSize = 16.sp,
                             ),
-                            cursorBrush = SolidColor(WeChatGreen),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             modifier = Modifier
                                 .weight(1f)
                                 .focusRequester(inputFocusRequester)
@@ -366,8 +364,8 @@ fun ChatScreen(
                                     if (it.isFocused) showEmojiPanel = false
                                 }
                                 .height(40.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color.White)
+                                .clip(HigShapes.small)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .padding(horizontal = 12.dp)
                                 .testTag("chat_message_input"),
                             decorationBox = { innerTextField ->
@@ -383,9 +381,9 @@ fun ChatScreen(
                         if (canSend) {
                             Button(
                                 onClick = sendCurrentText,
-                                shape = RoundedCornerShape(4.dp),
+                                shape = HigShapes.control,
                                 contentPadding = PaddingValues(0.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = WeChatGreen),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 modifier = Modifier
                                     .padding(end = 6.dp)
                                     .width(50.dp)
@@ -670,7 +668,7 @@ private fun EmojiPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(HigShapes.small)
                     .clickable { onEmoji(ChatEmojis[index]) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -682,7 +680,7 @@ private fun EmojiPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(HigShapes.small)
                     .clickable(onClick = onDelete)
                     .testTag("emoji_delete_button"),
                 contentAlignment = Alignment.Center,
@@ -836,10 +834,10 @@ private fun TextBubble(
     message: MessageEntity,
     isOutgoing: Boolean,
 ) {
-    val shape = RoundedCornerShape(4.dp)
+    val shape = HigShapes.card
     Surface(
         shape = shape,
-        color = if (isOutgoing) WeChatMessageGreen else Color.White,
+        color = if (isOutgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         shadowElevation = 0.dp,
     ) {
         Text(
@@ -897,7 +895,7 @@ private fun ImageBubble(
             modifier = Modifier
                 .width(displaySize.width)
                 .height(displaySize.height)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(HigShapes.card)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(enabled = canPreview) { model?.let(onClick) },
             contentAlignment = Alignment.Center,
@@ -929,8 +927,8 @@ private fun ImageBubble(
                 modifier = Modifier
                     .padding(top = 4.dp)
                     .width(displaySize.width)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(if (isOutgoing) WeChatMessageGreen else Color.White)
+                    .clip(HigShapes.card)
+                    .background(if (isOutgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -941,7 +939,7 @@ private fun ImageBubble(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp)),
+                            .clip(HigShapes.xsmall),
                     )
                 }
             }
@@ -990,7 +988,7 @@ private fun VideoBubble(
             modifier = Modifier
                 .width(180.dp)
                 .height(140.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(HigShapes.card)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(enabled = canPreview) { model?.let(onClick) }
                 .testTag("video_bubble_${message.messageId}"),
@@ -1032,8 +1030,8 @@ private fun VideoBubble(
                 modifier = Modifier
                     .padding(top = 4.dp)
                     .width(180.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(if (isOutgoing) WeChatMessageGreen else Color.White)
+                    .clip(HigShapes.card)
+                    .background(if (isOutgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -1044,7 +1042,7 @@ private fun VideoBubble(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp)),
+                            .clip(HigShapes.xsmall),
                     )
                 }
             }
@@ -1065,12 +1063,12 @@ private fun FileBubble(
     } else 0f
 
     Surface(
-        shape = RoundedCornerShape(4.dp),
-        color = if (isOutgoing) WeChatMessageGreen else Color.White,
+        shape = HigShapes.card,
+        color = if (isOutgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         shadowElevation = 0.dp,
         modifier = Modifier
             .width(248.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(HigShapes.card)
             .clickable(enabled = message.transferStatus == TransferStatus.COMPLETED.name, onClick = onClick)
             .testTag("file_bubble_${message.messageId}"),
     ) {
@@ -1155,7 +1153,7 @@ private fun TransferStatusRow(
             } else {
                 "正在接收 · $pct%"
             },
-            QqCyan,
+            HigAccentLight,
             null,
         )
         TransferStatus.COMPLETED.name -> Triple(
@@ -1244,12 +1242,12 @@ private fun FileGroupRow(
                 modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
             )
             Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = Color.White,
+                shape = HigShapes.card,
+                color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .width(248.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(HigShapes.card)
                     .clickable(onClick = onClick)
                     .testTag("file_group_${messages.first().messageId}"),
             ) {
@@ -1260,7 +1258,7 @@ private fun FileGroupRow(
                     Box(
                         modifier = Modifier
                             .size(42.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(HigShapes.small)
                             .background(fileKindColor(FileKind.Archive).copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1415,7 +1413,7 @@ private fun FileGroupDialog(
                                 HorizontalDivider(
                                     modifier = Modifier.padding(start = 68.dp),
                                     thickness = 0.5.dp,
-                                    color = Color(0xFFEDEDED),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                                 )
                             }
                         }
@@ -1449,7 +1447,7 @@ private fun FileDialogRow(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(HigShapes.small)
                 .background(fileKindColor(kind).copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
