@@ -8,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { ChevronDown, Star, Trash2 } from 'lucide-react'
-import Avatar from './Avatar'
+import Avatar from '../../components/Avatar'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,12 +18,12 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from './ui/alert-dialog'
-import { IconRefresh, IconSearch, IconSettings } from './Icons'
-import { Button } from './ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
-import { deviceCode } from '../lib/device'
-import type { Peer, SelfInfo } from '../types'
+} from '../../components/ui/alert-dialog'
+import { IconRefresh, IconSearch, IconSettings } from '../../components/Icons'
+import { Button } from '../../components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
+import { deviceCode } from '../../lib/device'
+import type { Peer, SelfInfo } from '../../types'
 
 const WIDTH_KEY = 'lanlink.sidebarWidth'
 
@@ -31,7 +31,7 @@ function inferPlatform(id: string): string {
   return /^\d{6,12}$/.test(id) ? 'android' : 'windows'
 }
 
-interface SidebarProps {
+interface SidebarViewProps {
   self: SelfInfo
   peers: Peer[]
   offline: { id: string; name: string }[]
@@ -47,7 +47,7 @@ interface SidebarProps {
   onOpenSettings: () => void
 }
 
-export default function Sidebar({
+export default function SidebarView({
   self,
   peers,
   offline,
@@ -61,7 +61,7 @@ export default function Sidebar({
   onDeleteOffline,
   onRefresh,
   onOpenSettings,
-}: SidebarProps) {
+}: SidebarViewProps) {
   const [keyword, setKeyword] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)

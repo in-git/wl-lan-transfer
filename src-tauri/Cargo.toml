@@ -1,6 +1,6 @@
 [package]
 name = "lanlink"
-version = "0.1.73"
+version = "0.1.75"
 description = "文龙局域网传输"
 authors = ["wuwenlong"]
 edition = "2021"

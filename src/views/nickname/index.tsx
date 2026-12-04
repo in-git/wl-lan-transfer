@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { open as pickDirectory } from '@tauri-apps/plugin-dialog'
-import { IconFolder, IconLogo } from './Icons'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
-import { Card } from './ui/card'
+import { IconFolder, IconLogo } from '../../components/Icons'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { Card } from '../../components/ui/card'
 
-interface NicknameScreenProps {
+interface NicknameViewProps {
   initialNickname: string
   initialDownloadDir: string
   busy: boolean
@@ -13,13 +13,13 @@ interface NicknameScreenProps {
   onSubmit: (nickname: string, downloadDir: string) => void
 }
 
-export default function NicknameScreen({
+export default function NicknameView({
   initialNickname,
   initialDownloadDir,
   busy,
   configReady,
   onSubmit,
-}: NicknameScreenProps) {
+}: NicknameViewProps) {
   const [nickname, setNickname] = useState(initialNickname)
   const [downloadDir, setDownloadDir] = useState(initialDownloadDir)
   const edited = useRef(false)

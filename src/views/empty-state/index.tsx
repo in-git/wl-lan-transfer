@@ -1,6 +1,6 @@
-import { IconRadar } from './Icons'
+import { IconRadar } from '../../components/Icons'
 
-export default function EmptyState() {
+export default function EmptyStateView() {
   return (
     <div className="empty-state">
       <div className="radar-visual">

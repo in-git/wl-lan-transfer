@@ -1353,12 +1353,12 @@ a:focus-visible {
   color: var(--label-3);
 }
 
-/* ---------- 多文件组合消息 ---------- */
+/* ---------- 多文件组合消息（迷你模式） ---------- */
 
 .file-group {
-  width: 480px;
+  width: 280px;
   max-width: 100%;
-  border-radius: 12px;
+  border-radius: 8px;
   border: 1px solid var(--separator);
   background: var(--panel);
   overflow: hidden;
@@ -1373,15 +1373,15 @@ a:focus-visible {
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 68px;
-  padding: 8px 10px;
+  min-height: 48px;
+  padding: 6px 10px;
   text-align: left;
 }
 
 .file-group-open {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex: 1;
   min-width: 0;
   padding: 0;
@@ -1412,10 +1412,10 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 32px;
+  height: 32px;
   flex: none;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -1425,27 +1425,27 @@ a:focus-visible {
   flex-direction: column;
   flex: 1;
   min-width: 0;
+  gap: 2px;
 }
 
 .file-group-title {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .file-group-sub {
-  margin-top: 4px;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .file-group-folder {
   flex: none;
-}
-
-.file-group-chevron {
-  display: inline-flex;
-  flex: none;
-  color: var(--label-3);
 }
 
 .file-group-list {
@@ -2428,17 +2428,17 @@ a:focus-visible {
   width: 40px;
   height: 40px;
   flex: none;
-  border: 1px solid var(--separator);
+  border: 1px solid transparent;
   border-radius: 12px;
-  background: #f8f8f8;
-  color: var(--label-2);
+  background: #1d1d1f;
+  color: #fff;
   transition: transform 200ms var(--spring), opacity 160ms var(--spring), background 160ms var(--spring), color 160ms var(--spring);
 }
 
 .send-attach-btn:hover:not(:disabled) {
   transform: scale(1.06);
-  background: #ececec;
-  color: var(--accent);
+  background: #333;
+  color: #fff;
 }
 
 .send-attach-btn:active:not(:disabled) {

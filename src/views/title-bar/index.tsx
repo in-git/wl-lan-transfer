@@ -9,7 +9,7 @@ function safeWindow(): Window | null {
   }
 }
 import { Minus, Pin, PinOff, X } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 
 export default function TitleBar() {
   const [pinned, setPinned] = useState(false)

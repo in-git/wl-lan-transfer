@@ -15,10 +15,10 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react'
-import { api } from '../lib/api'
-import { isSoundEnabled, setSoundEnabled } from '../lib/sound'
-import type { PcUpdateInfo } from '../types'
-import { version as APP_VERSION } from '../../package.json'
+import { api } from '../../lib/api'
+import { isSoundEnabled, setSoundEnabled } from '../../lib/sound'
+import type { PcUpdateInfo } from '../../types'
+import { version as APP_VERSION } from '../../../package.json'
 
 const isAndroid = /Android/i.test(navigator.userAgent)
 
@@ -36,7 +36,7 @@ const TITLES: Record<PageKey, string> = {
   about: '关于',
 }
 
-interface SettingsSheetProps {
+interface SettingsViewProps {
   open: boolean
   nickname: string
   deviceCode: string
@@ -94,7 +94,7 @@ function QqSwitch({
   )
 }
 
-export default function SettingsSheet({
+export default function SettingsView({
   open,
   nickname,
   deviceCode,
@@ -103,7 +103,7 @@ export default function SettingsSheet({
   onSave,
   onReset,
   onOpenDir,
-}: SettingsSheetProps) {
+}: SettingsViewProps) {
   const [page, setPage] = useState<PageKey>('general')
   const [path, setPath] = useState(downloadDir)
   const [name, setName] = useState(nickname)

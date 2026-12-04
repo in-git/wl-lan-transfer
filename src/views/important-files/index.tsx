@@ -1,23 +1,23 @@
 import { ExternalLink, FolderOpen, Star } from 'lucide-react'
-import FileTypeIcon from './FileTypeIcon'
-import { Button } from './ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
-import { fileKind, formatSize, formatTime } from '../lib/format'
-import type { ChatMessage } from '../types'
+import FileTypeIcon from '../../components/FileTypeIcon'
+import { Button } from '../../components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
+import { fileKind, formatSize, formatTime } from '../../lib/format'
+import type { ChatMessage } from '../../types'
 
-interface ImportantFilesPanelProps {
+interface ImportantFilesViewProps {
   files: ChatMessage[]
   onOpen: (path: string) => void
   onReveal: (path: string) => void
   onToggleStar: (id: string) => void
 }
 
-export default function ImportantFilesPanel({
+export default function ImportantFilesView({
   files,
   onOpen,
   onReveal,
   onToggleStar,
-}: ImportantFilesPanelProps) {
+}: ImportantFilesViewProps) {
   return (
     <section className="important-panel">
       <header className="important-header">

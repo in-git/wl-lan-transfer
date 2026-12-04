@@ -146,16 +146,28 @@ export function useLanLink() {
   }, [])
 
   const handleDrop = useCallback(
-    (paths: string[]) => {
+    (paths: string[], screenX: number, screenY: number) => {
       const peerId = activeRef.current
       if (!peerId) {
         showToast('请先双击左侧设备打开聊天窗口')
         return
       }
-      dropRequestIdRef.current += 1
-      setDropRequest({ id: dropRequestIdRef.current, peerId, paths })
+      // 计算 drop 点相对于窗口底部的距离
+      // 窗口底部 = screenY + innerHeight，drop 点 = screenY（参数）
+      // 距离底部 = windowBottom - dropY
+      const windowBottom = window.screenY + window.innerHeight
+      const distanceToBottom = windowBottom - screenY
+
+      if (distanceToBottom <= 280) {
+        // 落在 composer / 输入框区域 → 生成预览图，不立即发送
+        dropRequestIdRef.current += 1
+        setDropRequest({ id: dropRequestIdRef.current, peerId, paths })
+      } else {
+        // 落在消息窗口区域 → 直接发送
+        void sendFilesTo(peerId, paths)
+      }
     },
-    [showToast],
+    [sendFilesTo, showToast],
   )
 
   const dragging = useLanEvents({

@@ -14,7 +14,7 @@ interface LanEventsOptions {
   onCleared: (peerId: string) => void
   onTransfer: (event: TransferEvent) => void
   onNotice: (text: string) => void
-  onDrop: (paths: string[]) => void
+  onDrop: (paths: string[], screenX: number, screenY: number) => void
 }
 
 /** 订阅后端事件；主窗口用 H5 拖拽检测外部文件，透明窗口负责拿到真实路径 */
@@ -61,11 +61,11 @@ export function useLanEvents({
           setDragging(entering)
           if (!entering) hideDropWindow()
         })
-        const offExternalDrop = await listen<{ paths?: string[] }>('external-drop', (event) => {
+        const offExternalDrop = await listen<{ paths?: string[]; x?: number; y?: number }>('external-drop', (event) => {
           setDragging(false)
           hideDropWindow()
           const paths = event.payload?.paths ?? []
-          if (paths.length > 0) onDrop(paths)
+          if (paths.length > 0) onDrop(paths, event.payload?.x ?? 0, event.payload?.y ?? 0)
         })
 
         if (disposed) {
@@ -124,7 +124,16 @@ export function useLanEvents({
             } else if (payload.type === 'drop') {
               setDragging(false)
               hideDropWindow()
-              if (payload.paths.length > 0) onDrop(payload.paths)
+              if (payload.paths.length > 0) {
+                const pos = (payload as any).position as { x: number; y: number } | undefined
+                // Tauri onDragDropEvent 的 position 是窗口客户区坐标，需要转换为屏幕坐标
+                // 近似用 window.screenX / window.screenY 偏移；如果没有 position 就传 0
+                onDrop(
+                  payload.paths,
+                  pos ? window.screenX + pos.x : 0,
+                  pos ? window.screenY + pos.y : 0,
+                )
+              }
             }
           })
           if (disposed) offDrop()

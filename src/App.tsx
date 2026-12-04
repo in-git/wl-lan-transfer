@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import ChatPanel from './components/ChatPanel'
-import EmptyState from './components/EmptyState'
-import ImportantFilesPanel from './components/ImportantFilesPanel'
-import NicknameScreen from './components/NicknameScreen'
-import SettingsSheet from './components/SettingsSheet'
-import Sidebar from './components/Sidebar'
-import TitleBar from './components/TitleBar'
+import ChatView from './views/chat'
+import EmptyStateView from './views/empty-state'
+import ImportantFilesView from './views/important-files'
+import NicknameView from './views/nickname'
+import SettingsView from './views/settings'
+import SidebarView from './views/sidebar'
+import TitleBar from './views/title-bar'
 import { TooltipProvider } from './components/ui/tooltip'
 import { deviceCode } from './lib/device'
 import { useLanLink } from './hooks/useLanLink'
@@ -36,7 +36,7 @@ export default function App() {
       <TooltipProvider delayDuration={180}>
         <div className="app-frame">
           <TitleBar />
-          <NicknameScreen
+          <NicknameView
             initialNickname={lan.prefill}
             initialDownloadDir={lan.prefillDownloadDir}
             busy={lan.starting}
@@ -55,7 +55,7 @@ export default function App() {
     <div className="app-frame">
       <TitleBar />
       <div className={`app-shell${lan.activePeer || importantOpen ? ' chat-open' : ''}`}>
-      <Sidebar
+      <SidebarView
         self={lan.self}
         peers={lan.peers}
         offline={lan.offline}
@@ -80,7 +80,7 @@ export default function App() {
 
       <main className="chat-area">
         {lan.activePeer ? (
-          <ChatPanel
+          <ChatView
             peer={lan.activePeer}
             self={lan.self}
             messages={lan.chatMessages}
@@ -111,20 +111,20 @@ export default function App() {
             onClear={lan.clearMessages}
           />
         ) : importantOpen ? (
-          <ImportantFilesPanel
+          <ImportantFilesView
             files={lan.starredFiles}
             onOpen={lan.openFile}
             onReveal={lan.revealFile}
             onToggleStar={(id) => void lan.toggleStar(id)}
           />
         ) : (
-          <EmptyState />
+          <EmptyStateView />
         )}
       </main>
 
       {lan.toast && <div className="toast">{lan.toast}</div>}
 
-      <SettingsSheet
+      <SettingsView
         open={settingsOpen}
         nickname={lan.self.nickname}
         deviceCode={deviceCode(lan.self.id)}

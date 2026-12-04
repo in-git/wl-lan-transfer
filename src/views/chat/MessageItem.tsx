@@ -12,23 +12,23 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react'
-import Avatar from './Avatar'
-import FilePreviewModal, { FilePreviewTile } from './FilePreview'
-import QrCodeModal from './QrCodeModal'
-import { Button } from './ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
+import Avatar from '../../components/Avatar'
+import FilePreviewModal, { FilePreviewTile } from '../../components/FilePreview'
+import QrCodeModal from '../../components/QrCodeModal'
+import { Button } from '../../components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
-} from './ui/context-menu'
-import FileTypeIcon from './FileTypeIcon'
-import { fileExt, fileKind, formatSize, formatTime } from '../lib/format'
-import { parseLinkText } from '../lib/linkPreview'
-import { useMissingFiles } from '../hooks/useMissingFiles'
-import type { ChatMessage } from '../types'
+} from '../../components/ui/context-menu'
+import FileTypeIcon from '../../components/FileTypeIcon'
+import { fileExt, fileKind, formatSize, formatTime } from '../../lib/format'
+import { parseLinkText } from '../../lib/linkPreview'
+import { useMissingFiles } from '../../hooks/useMissingFiles'
+import type { ChatMessage } from '../../types'
 
 interface MessageItemProps {
   message: ChatMessage

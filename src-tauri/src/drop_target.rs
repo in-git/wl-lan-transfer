@@ -42,6 +42,8 @@ const CF_DIBV5_FORMAT: u16 = 17;
 #[derive(Clone, serde::Serialize)]
 struct DropPayload {
     paths: Vec<String>,
+    x: i32,
+    y: i32,
 }
 
 #[implement(IDropTarget)]
@@ -103,7 +105,7 @@ impl IDropTarget_Impl for DropTarget_Impl {
         &self,
         pdataobj: Ref<'_, IDataObject>,
         _grfkeystate: MODIFIERKEYS_FLAGS,
-        _pt: &POINTL,
+        pt: &POINTL,
         _pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         let accepted = self.accepted.swap(false, Ordering::SeqCst);
@@ -124,6 +126,8 @@ impl IDropTarget_Impl for DropTarget_Impl {
                     .iter()
                     .map(|path| path.to_string_lossy().to_string())
                     .collect(),
+                x: pt.x,
+                y: pt.y,
             };
             let _ = self.app.emit("external-drop", payload);
         }

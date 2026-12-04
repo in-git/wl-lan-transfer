@@ -3,11 +3,11 @@ import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import Avatar from './Avatar'
+import Avatar from '../../components/Avatar'
 import FileGroupItem from './FileGroupItem'
 import MessageItem from './MessageItem'
-import FileTypeIcon from './FileTypeIcon'
-import { IconBack, IconPaperclip, IconSend } from './Icons'
+import FileTypeIcon from '../../components/FileTypeIcon'
+import { IconBack, IconPaperclip, IconSend } from '../../components/Icons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,13 +17,13 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from './ui/alert-dialog'
-import { Button } from './ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
-import { api } from '../lib/api'
-import { groupFileMessages } from '../lib/conversations'
-import { fileExt, fileKind, formatSize } from '../lib/format'
-import type { ChatMessage, ConversationTarget, DropRequest, SelfInfo } from '../types'
+} from '../../components/ui/alert-dialog'
+import { Button } from '../../components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
+import { api } from '../../lib/api'
+import { groupFileMessages } from '../../lib/conversations'
+import { fileExt, fileKind, formatSize } from '../../lib/format'
+import type { ChatMessage, ConversationTarget, DropRequest, SelfInfo } from '../../types'
 
 const HEIGHT_KEY = 'lanlink.composerHeight'
 const MIN_HEIGHT = 120
@@ -80,7 +80,7 @@ interface PendingFile {
   thumbSrc?: string
 }
 
-interface ChatPanelProps {
+interface ChatViewProps {
   peer: ConversationTarget
   self: SelfInfo
   messages: ChatMessage[]
@@ -109,7 +109,7 @@ interface ChatPanelProps {
   onShowToast?: (msg: string) => void
 }
 
-export default function ChatPanel({
+export default function ChatView({
   peer,
   self,
   messages,
@@ -136,7 +136,7 @@ export default function ChatPanel({
   onSetSendPaused,
   onClear,
   onShowToast,
-}: ChatPanelProps) {
+}: ChatViewProps) {
   const [text, setText] = useState('')
   const [clearOpen, setClearOpen] = useState(false)
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([])

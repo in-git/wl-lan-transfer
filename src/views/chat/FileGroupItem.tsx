@@ -1,28 +1,28 @@
 import { useState } from 'react'
 import { Download, ExternalLink, FolderOpen, QrCode, Star, Trash2, Undo2 } from 'lucide-react'
-import Avatar from './Avatar'
-import FilePreviewModal, { FilePreviewTile } from './FilePreview'
-import FileTypeIcon from './FileTypeIcon'
-import QrCodeModal from './QrCodeModal'
-import { Button } from './ui/button'
+import Avatar from '../../components/Avatar'
+import FilePreviewModal, { FilePreviewTile } from '../../components/FilePreview'
+import FileTypeIcon from '../../components/FileTypeIcon'
+import QrCodeModal from '../../components/QrCodeModal'
+import { Button } from '../../components/ui/button'
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
-} from './ui/context-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
+} from '../../components/ui/context-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from './ui/dialog'
-import { fileExt, formatSize, formatTime } from '../lib/format'
-import { useMissingFiles } from '../hooks/useMissingFiles'
-import type { ChatMessage } from '../types'
+} from '../../components/ui/dialog'
+import { fileExt, formatSize, formatTime } from '../../lib/format'
+import { useMissingFiles } from '../../hooks/useMissingFiles'
+import type { ChatMessage } from '../../types'
 
 interface FileGroupItemProps {
   files: ChatMessage[]
@@ -103,7 +103,7 @@ export default function FileGroupItem({
                   {files.length} 个文件 · {formatSize(total)}
                 </span>
                 <span className="file-group-sub">
-                  {done}/{files.length} 已完成{missingCount > 0 ? ` · ${missingCount} 个文件已失效` : ''} · 点击查看
+                  {done}/{files.length} 已完成{missingCount > 0 ? ` · ${missingCount} 个文件已失效` : ''}
                 </span>
               </span>
             </button>
