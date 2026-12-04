@@ -491,3 +491,85 @@ pub fn start_native_drag(path: String) -> Result<(), String> {
         Ok(())
     }
 }
+
+/// 读取系统剪贴板中的文件路径列表
+/// Windows: 调 PowerShell `Get-Clipboard -Format FileDropList`
+/// macOS/Linux: 暂返回空
+#[tauri::command]
+pub fn clipboard_files() -> Vec<String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::Command;
+
+        // PowerShell: 拿到 FileDropList → 输出为 JSON 数组，每项是路径字符串
+        let output = Command::new("powershell")
+            .arg("-NoProfile")
+            .arg("-Command")
+            .arg("$items = Get-Clipboard -Format FileDropList 2>$null; if ($items) { $items | ForEach-Object { if ($_ -is [System.IO.FileInfo] -or $_ -is [System.IO.DirectoryInfo]) { $_.FullName } else { $_ } } | ConvertTo-Json -Compress }")
+            .output();
+
+        match output {
+            Ok(o) if o.status.success() => {
+                let stdout = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                if stdout.is_empty() {
+                    return Vec::new();
+                }
+                // PowerShell 可能输出单个字符串（无引号）或 JSON 数组
+                // 尝试 JSON 解析
+                if let Ok(arr) = serde_json::from_str::<Vec<String>>(&stdout) {
+                    return arr;
+                }
+                // 尝试一行一个路径
+                return stdout
+                    .lines()
+                    .map(|l| l.trim().trim_matches('"').to_string())
+                    .filter(|l| !l.is_empty() && (l.contains('\\') || l.contains('/')))
+                    .collect();
+            }
+            _ => Vec::new(),
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Vec::new()
+    }
+}
+
+/// 将前端粘贴的图片（data URL）保存到应用数据目录，返回可直接用于发送的文件路径。
+/// 不走 PowerShell 读剪贴板，避免剪贴板中是图片时读 FileDropList 阻塞窗口。
+#[tauri::command]
+pub fn save_clipboard_image(
+    data_url: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<String, String> {
+    use base64::Engine;
+
+    let (header, payload) = data_url
+        .split_once(',')
+        .ok_or_else(|| "图片数据格式不正确".to_string())?;
+    let raw_ext = header
+        .strip_prefix("data:image/")
+        .and_then(|rest| rest.split(';').next())
+        .unwrap_or("png")
+        .to_ascii_lowercase();
+    let ext = match raw_ext.as_str() {
+        "jpeg" => "jpg",
+        "png" | "jpg" | "gif" | "webp" | "bmp" => raw_ext.as_str(),
+        _ => "png",
+    };
+
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(payload)
+        .map_err(|err| format!("图片解码失败：{err}"))?;
+    if bytes.is_empty() {
+        return Err("图片数据为空".to_string());
+    }
+
+    let dir = state.data_dir.join("paste");
+    std::fs::create_dir_all(&dir).map_err(|err| format!("无法创建图片目录：{err}"))?;
+    let file_name = format!("paste-{}.{}", util::now_ms(), ext);
+    let target = util::unique_path(&dir, &file_name);
+    std::fs::write(&target, &bytes).map_err(|err| format!("保存图片失败：{err}"))?;
+
+    Ok(target.to_string_lossy().to_string())
+}

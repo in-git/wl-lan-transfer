@@ -13,6 +13,7 @@ const MANIFEST_NAME: &str = "pc-update.json";
 const UPDATE_EVENT: &str = "update-progress";
 
 /// 从在线的局域网 PC 中查找更新清单，返回比当前版本更新的信息
+/// 如果扫不到其他 peer，回退从本机 127.0.0.1 拉取（支持单台 PC 自更新）
 pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateInfo>, String> {
     let peers: Vec<Peer> = {
         let guard = state.peers.lock().map_err(|_| "设备列表暂时不可用".to_string())?;
@@ -21,6 +22,7 @@ pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateI
 
     let mut seen = HashSet::new();
     let mut last_error = "未发现在线的电脑设备".to_string();
+    let mut found_other = false;
 
     for peer in peers {
         if peer.port == 0 || peer.id == state.self_id || !seen.insert(peer.ip.clone()) {
@@ -29,6 +31,7 @@ pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateI
         if !is_pc(&peer.platform) {
             continue;
         }
+        found_other = true;
 
         let manifest_url = format!(
             "http://{}:{}/api/share/{}",
@@ -38,6 +41,20 @@ pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateI
             Ok(Some(info)) => return Ok(Some(info)),
             Ok(None) => return Ok(None),
             Err(err) => last_error = err,
+        }
+    }
+
+    // 回退：从本机 HTTP server 拉取
+    // 本机也在 share 目录放了 pc-update.json + exe，自己能给自己提供更新
+    if !found_other {
+        let port = state.http_port.load(std::sync::atomic::Ordering::Relaxed);
+        if port > 0 {
+            let self_url = format!("http://127.0.0.1:{}/api/share/{}", port, MANIFEST_NAME);
+            match fetch_manifest(state, &self_url).await {
+                Ok(Some(info)) => return Ok(Some(info)),
+                Ok(None) => return Ok(None),
+                Err(err) => last_error = err,
+            }
         }
     }
 

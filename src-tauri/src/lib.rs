@@ -64,7 +64,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                // 关闭窗口时收到托盘，而不是退出程序；通过托盘菜单“退出程序”真正退出
+                // 关闭窗口时收到托盘，而不是退出程序；通过托盘菜单"退出程序"真正退出
                 api.prevent_close();
                 let _ = window.hide();
             }
@@ -99,6 +99,8 @@ pub fn run() {
             commands::check_update,
             commands::install_update,
             commands::start_native_drag,
+            commands::clipboard_files,
+            commands::save_clipboard_image,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

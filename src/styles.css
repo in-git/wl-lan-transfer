@@ -2044,6 +2044,135 @@ a:focus-visible {
   opacity: 0.8;
 }
 
+/* file-card 迷你图标模式 */
+.file-icon.file-icon-mini {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  flex: none;
+}
+
+/* icon 按钮替换文字按钮 */
+.file-actions-icons {
+  gap: 4px;
+  margin-top: 6px;
+}
+.file-icon-btn {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
+  color: var(--label-2);
+}
+.file-icon-btn:hover {
+  color: var(--accent);
+  background: var(--fill);
+}
+.file-icon-btn.starred {
+  color: var(--accent);
+}
+.file-icon-btn.destructive {
+  color: var(--red);
+}
+.file-icon-btn.destructive:hover {
+  background: rgba(255, 59, 48, 0.1);
+}
+
+/* composer 待发送预览区 —— 悬浮在 composer 顶部 */
+.composer-previews {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% + 6px);
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+  box-shadow: 0 2px 16px rgba(0,0,0,0.12);
+  z-index: 10;
+  overflow-x: auto;
+  max-width: calc(100% - 24px);
+}
+.dark .composer-previews {
+  box-shadow: 0 2px 20px rgba(0,0,0,0.5);
+}
+.composer-previews::-webkit-scrollbar {
+  height: 4px;
+}
+.composer-previews::-webkit-scrollbar-thumb {
+  background: var(--fill-strong);
+  border-radius: 99px;
+}
+
+/* 悬浮缩略图项 —— 84x84 卡片，无阴影 */
+.pending-thumb-item {
+  position: relative;
+  flex: none;
+  width: 84px;
+  height: 84px;
+  border-radius: 8px;
+  overflow: visible;
+  cursor: default;
+  box-shadow: none;
+  animation: pending-float-in 200ms cubic-bezier(.25,.1,.25,1);
+}
+@keyframes pending-float-in {
+  from { opacity: 0; transform: translateY(6px) scale(.9); }
+  to { opacity: 1; transform: none; }
+}
+
+.pending-thumb-img {
+  width: 84px;
+  height: 84px;
+  border-radius: 8px;
+  object-fit: cover;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  background: var(--surface-variant);
+  border: 1px solid var(--separator);
+  box-shadow: none;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 2px;
+}
+.pending-ext {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--label-3);
+}
+
+/* 绝对定位的删除按钮 */
+.pending-remove-abs {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--red, #FF3B30);
+  color: #fff;
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  z-index: 11;
+}
+.pending-remove-abs:hover {
+  opacity: 0.9;
+  background: var(--red, #FF3B30);
+}
+
+/* 旧版 pending 样式 —— 已废弃，保留防闪 */
+.pending-item {
+  display: none;
+}
+
 .file-ext {
   position: absolute;
   top: 12px;

@@ -94,6 +94,7 @@ export default function App() {
             }}
             onSendText={lan.sendText}
             onPickFiles={lan.pickFiles}
+            onSendFiles={lan.sendFilesTo}
             onOpen={lan.openFile}
             onReveal={lan.revealFile}
             onOpenDownloadDir={lan.openDownloadDir}

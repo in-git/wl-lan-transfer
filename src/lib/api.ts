@@ -22,6 +22,8 @@ export const api = {
   downloadFile: (path: string) => invoke<string>('download_file', { path }),
   saveFileAs: (source: string, target: string) =>
     invoke<string>('save_file_as', { source, target }),
+  saveClipboardImage: (dataUrl: string) =>
+    invoke<string>('save_clipboard_image', { dataUrl }),
   fileExists: (path: string) =>
     isAndroid ? Promise.resolve(true) : invoke<boolean>('file_exists', { path }),
   prepareFileShare: (path: string) => invoke<string>('prepare_file_share', { path }),
