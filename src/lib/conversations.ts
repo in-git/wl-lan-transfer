@@ -1,4 +1,5 @@
 import type { ChatMessage, ConversationTarget, Peer } from '../types'
+import { isLargeFileMessage } from './format'
 
 /** 合并一条消息（同 ID 覆盖），保持时间顺序 */
 export function mergeMessage(
@@ -37,7 +38,8 @@ export function groupFileMessages(messages: ChatMessage[]): Array<ChatMessage | 
 
   while (index < messages.length) {
     const message = messages[index]
-    if (message.kind !== 'file') {
+    // 大文件使用独立的传输卡片，不参与多文件合并
+    if (message.kind !== 'file' || isLargeFileMessage(message)) {
       groups.push(message)
       index += 1
       continue

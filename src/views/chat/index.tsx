@@ -88,6 +88,8 @@ interface ChatViewProps {
   loadingMore: boolean
   onLoadMore: () => void
   dragging: boolean
+  /** 外部文件是否悬停在输入框（composer）拖放区域 */
+  dropOverComposer: boolean
   dropRequest?: DropRequest | null
   onBack: () => void
   onSendText: (text: string) => void
@@ -117,6 +119,7 @@ export default function ChatView({
   loadingMore,
   onLoadMore,
   dragging,
+  dropOverComposer,
   dropRequest,
   onBack,
   onSendText,
@@ -475,7 +478,7 @@ export default function ChatView({
             ),
           )
         )}
-        {dragging && (
+        {dragging && !dropOverComposer && (
           <div className="drop-overlay">
             <div>
               <IconPaperclip size={28} />
@@ -538,6 +541,14 @@ export default function ChatView({
         </div>
         <div className="composer-row">
           <div className="textarea-wrap">
+            {dropOverComposer && (
+              <div className="drop-overlay composer-drop-overlay">
+                <div>
+                  <IconPaperclip size={22} />
+                  <span>松开鼠标，放下文件</span>
+                </div>
+              </div>
+            )}
             <textarea
               className="composer-input"
               value={text}

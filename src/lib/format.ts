@@ -1,3 +1,12 @@
+import type { ChatMessage } from '../types'
+
+/** 大文件阈值：≥100MB 的文件作为独立的大文件传输类型渲染 */
+export const LARGE_FILE_THRESHOLD = 100 * 1024 * 1024
+
+export function isLargeFileMessage(message: ChatMessage): boolean {
+  return message.kind === 'file' && (message.fileSize ?? 0) >= LARGE_FILE_THRESHOLD
+}
+
 export function formatSize(bytes?: number | null): string {
   if (bytes === undefined || bytes === null || Number.isNaN(bytes)) return '未知大小'
   if (bytes < 1024) return `${bytes} B`
@@ -9,6 +18,27 @@ export function formatSize(bytes?: number | null): string {
     index += 1
   }
   return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`
+}
+
+/** 传输速度，如 "12.5 MB/s" */
+export function formatSpeed(bytesPerSecond: number): string {
+  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return ''
+  return `${formatSize(bytesPerSecond)}/s`
+}
+
+/** 剩余时长，如 "32 秒" / "3 分 12 秒" */
+export function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '0 秒'
+  const total = Math.ceil(seconds)
+  if (total < 60) return `${total} 秒`
+  const minutes = Math.floor(total / 60)
+  if (minutes < 60) {
+    const rest = total % 60
+    return rest > 0 ? `${minutes} 分 ${rest} 秒` : `${minutes} 分`
+  }
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest > 0 ? `${hours} 小时 ${rest} 分` : `${hours} 小时`
 }
 
 export function formatTime(ts: number): string {

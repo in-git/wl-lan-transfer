@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
-import type { ChatMessage, Peer, TransferEvent } from '../types'
+import type { ChatMessage, MessagesClearedEvent, Peer, TransferEvent } from '../types'
 import { api } from '../lib/api'
 import { playIncomingSound } from '../lib/sound'
 
@@ -11,10 +11,12 @@ interface LanEventsOptions {
   onPeers: (peers: Peer[]) => void
   onMessage: (message: ChatMessage) => void
   onRemoved: (id: string) => void
-  onCleared: (peerId: string) => void
+  onCleared: (event: MessagesClearedEvent) => void
   onTransfer: (event: TransferEvent) => void
   onNotice: (text: string) => void
   onDrop: (paths: string[], screenX: number, screenY: number) => void
+  /** 外部文件拖拽移动时上报屏幕坐标（来自透明捕获窗口） */
+  onDragOver?: (screenX: number, screenY: number) => void
 }
 
 /** 订阅后端事件；主窗口用 H5 拖拽检测外部文件，透明窗口负责拿到真实路径 */
@@ -26,6 +28,7 @@ export function useLanEvents({
   onTransfer,
   onNotice,
   onDrop,
+  onDragOver,
 }: LanEventsOptions): boolean {
   const [dragging, setDragging] = useState(false)
 
@@ -47,7 +50,7 @@ export function useLanEvents({
         const offRemoved = await listen<string>('message-removed', (event) =>
           onRemoved(event.payload),
         )
-        const offCleared = await listen<string>('messages-cleared', (event) =>
+        const offCleared = await listen<MessagesClearedEvent>('messages-cleared', (event) =>
           onCleared(event.payload),
         )
         const offTransfer = await listen<TransferEvent>('transfer', (event) =>
@@ -61,6 +64,13 @@ export function useLanEvents({
           setDragging(entering)
           if (!entering) hideDropWindow()
         })
+        const offExternalDragOver = await listen<{ x?: number; y?: number }>(
+          'external-drag-over',
+          (event) => {
+            setDragging(true)
+            onDragOver?.(event.payload?.x ?? 0, event.payload?.y ?? 0)
+          },
+        )
         const offExternalDrop = await listen<{ paths?: string[]; x?: number; y?: number }>('external-drop', (event) => {
           setDragging(false)
           hideDropWindow()
@@ -76,6 +86,7 @@ export function useLanEvents({
           offTransfer()
           offNotice()
           offExternalDrag()
+          offExternalDragOver()
           offExternalDrop()
           return
         }
@@ -87,6 +98,7 @@ export function useLanEvents({
           offTransfer,
           offNotice,
           offExternalDrag,
+          offExternalDragOver,
           offExternalDrop,
         )
 
@@ -98,17 +110,17 @@ export function useLanEvents({
           setDragging(true)
           void api.showDropWindow().catch(() => {})
         }
-        const onDragOver = (event: DragEvent) => {
+        const onWindowDragOver = (event: DragEvent) => {
           if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
         }
         window.addEventListener('dragenter', onDragEnter)
-        window.addEventListener('dragover', onDragOver)
+        window.addEventListener('dragover', onWindowDragOver)
         if (disposed) {
           window.removeEventListener('dragenter', onDragEnter)
-          window.removeEventListener('dragover', onDragOver)
+          window.removeEventListener('dragover', onWindowDragOver)
         } else {
           disposers.push(() => window.removeEventListener('dragenter', onDragEnter))
-          disposers.push(() => window.removeEventListener('dragover', onDragOver))
+          disposers.push(() => window.removeEventListener('dragover', onWindowDragOver))
         }
 
         try {
@@ -152,7 +164,7 @@ export function useLanEvents({
       disposed = true
       disposers.forEach((dispose) => dispose())
     }
-  }, [onCleared, onDrop, onMessage, onNotice, onPeers, onRemoved, onTransfer])
+  }, [onCleared, onDragOver, onDrop, onMessage, onNotice, onPeers, onRemoved, onTransfer])
 
   return dragging
 }

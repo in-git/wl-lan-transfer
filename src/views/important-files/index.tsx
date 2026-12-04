@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { ExternalLink, FolderOpen, Star } from 'lucide-react'
 import FileActions from '../../components/FileActions'
-import FileTypeIcon from '../../components/FileTypeIcon'
-import { fileKind, formatSize, formatTime } from '../../lib/format'
+import FileCard from '../../components/FileCard'
+import FilePreviewModal from '../../components/FilePreview'
+import { formatSize, formatTime } from '../../lib/format'
 import type { ChatMessage } from '../../types'
 
 interface ImportantFilesViewProps {
@@ -9,6 +11,7 @@ interface ImportantFilesViewProps {
   onOpen: (path: string) => void
   onReveal: (path: string) => void
   onToggleStar: (id: string) => void
+  onNativeDrag?: (path: string, shiftKey: boolean) => void
 }
 
 export default function ImportantFilesView({
@@ -16,7 +19,10 @@ export default function ImportantFilesView({
   onOpen,
   onReveal,
   onToggleStar,
+  onNativeDrag,
 }: ImportantFilesViewProps) {
+  const [previewFile, setPreviewFile] = useState<ChatMessage | null>(null)
+
   return (
     <section className="important-panel">
       <header className="important-header">
@@ -38,66 +44,70 @@ export default function ImportantFilesView({
           files.map((file) => {
             const path = file.filePath
             const missing = !path
-            const kind = fileKind(file.fileName ?? '')
             return (
-              <div className="important-item" key={file.id}>
-                <span className="important-icon">
-                  <FileTypeIcon fileName={file.fileName} size={30} />
-                </span>
-                <div className="important-info">
-                  <div className="important-name" title={file.fileName ?? ''}>
-                    {file.fileName ?? '未命名文件'}
+              <div className="important-card" key={file.id}>
+                <FileCard
+                  fileName={file.fileName}
+                  meta={
+                    <>
+                      {formatSize(file.fileSize)} · {formatTime(file.senderTs || file.ts)} · {file.peerName}
+                    </>
+                  }
+                  path={path}
+                  draggable={Boolean(path)}
+                  onClick={path ? () => setPreviewFile(file) : undefined}
+                  onDragStart={(event) => {
+                    if (!path) return
+                    event.preventDefault()
+                    onNativeDrag?.(path, false)
+                  }}
+                >
+                  <div
+                    className="important-card-actions"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <FileActions
+                      actions={[
+                        {
+                          icon: ExternalLink,
+                          label: '打开',
+                          tooltip: '打开',
+                          onClick: () => path && onOpen(path),
+                          disabled: missing,
+                        },
+                        {
+                          icon: FolderOpen,
+                          label: '打开所在文件夹',
+                          tooltip: '打开所在文件夹',
+                          onClick: () => path && onReveal(path),
+                          disabled: missing,
+                        },
+                        {
+                          icon: Star,
+                          iconProps: { fill: 'currentColor' },
+                          label: '取消星标',
+                          tooltip: '取消星标',
+                          onClick: () => onToggleStar(file.id),
+                          className: 'starred',
+                        },
+                      ]}
+                    />
                   </div>
-                  <div className="important-meta">
-                    <span>{formatSize(file.fileSize)}</span>
-                    <span>·</span>
-                    <span>{formatTime(file.senderTs || file.ts)}</span>
-                    <span>·</span>
-                    <span>{file.peerName}</span>
-                    <span>·</span>
-                    <span>{kind}</span>
-                  </div>
-                  <div className="important-path" title={path ?? ''}>
-                    {path ?? '文件已失效'}
-                  </div>
-                </div>
-                <FileActions
-                  className="important-actions"
-                  actions={[
-                    {
-                      icon: ExternalLink,
-                      iconSize: 15,
-                      label: '打开',
-                      tooltip: '打开',
-                      onClick: () => path && onOpen(path),
-                      disabled: missing,
-                      buttonProps: { className: '' },
-                    },
-                    {
-                      icon: FolderOpen,
-                      iconSize: 15,
-                      label: '打开所在文件夹',
-                      tooltip: '打开所在文件夹',
-                      onClick: () => path && onReveal(path),
-                      disabled: missing,
-                      buttonProps: { className: '' },
-                    },
-                    {
-                      icon: Star,
-                      iconProps: { fill: 'currentColor' },
-                      iconSize: 16,
-                      label: '取消星标',
-                      tooltip: '取消星标',
-                      onClick: () => onToggleStar(file.id),
-                      buttonProps: { className: '' },
-                    },
-                  ]}
-                />
+                </FileCard>
               </div>
             )
           })
         )}
       </div>
+
+      <FilePreviewModal
+        open={Boolean(previewFile)}
+        path={previewFile?.filePath ?? null}
+        fileName={previewFile?.fileName}
+        fileSize={previewFile?.fileSize}
+        onClose={() => setPreviewFile(null)}
+        onOpen={onOpen}
+      />
     </section>
   )
 }

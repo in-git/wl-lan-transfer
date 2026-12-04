@@ -176,7 +176,6 @@ export default function SidebarView({
         <div className="profile-main">
           <div className="profile-name" title={self.nickname}>{self.nickname}</div>
           <div className="profile-sub" title={`${self.ip}:${self.httpPort}`}>
-            <span className="online-dot" />
             <span className="profile-sub-text">在线 · {self.ip}:{self.httpPort}</span>
           </div>
           <div className="profile-code">

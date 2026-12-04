@@ -42,6 +42,12 @@ export interface TransferEvent {
   status: string
 }
 
+/** 清空会话记录后，被保留下来的消息（如重要文件） */
+export interface MessagesClearedEvent {
+  peerId: string
+  messages: ChatMessage[]
+}
+
 export interface SelfInfo {
   id: string
   nickname: string

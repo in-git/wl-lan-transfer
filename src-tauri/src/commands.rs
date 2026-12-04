@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::model::{ChatMessage, HistoryPage, MessageAction, PcUpdateInfo, Peer, SelfInfo};
+use crate::model::{
+    ChatMessage, HistoryPage, MessageAction, MessagesCleared, PcUpdateInfo, Peer, SelfInfo,
+};
 use crate::state::AppState;
 use crate::util::{self, ConfigOut};
 use crate::{discovery, sender, server};
@@ -221,12 +223,30 @@ pub fn get_starred_files(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
     state.history.starred_files()
 }
 
-/// 清空当前设备的聊天记录
+/// 清空当前设备的聊天记录；keep_starred 为 true 时保留重要文件
 #[tauri::command]
-pub fn clear_messages(app: AppHandle, state: State<'_, Arc<AppState>>, peer_id: String) {
+pub fn clear_messages(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    keep_starred: bool,
+) -> Vec<ChatMessage> {
     let inner = state.inner().clone();
-    inner.history.clear_peer(&peer_id);
-    let _ = app.emit("messages-cleared", &peer_id);
+    inner.history.clear_peer(&peer_id, keep_starred);
+    let remaining: Vec<ChatMessage> = inner
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| message.peer_id == peer_id)
+        .collect();
+    let _ = app.emit(
+        "messages-cleared",
+        MessagesCleared {
+            peer_id,
+            messages: remaining.clone(),
+        },
+    );
+    remaining
 }
 
 /// 接收方取消正在接收的文件：通知发送方、清理本地消息与临时文件

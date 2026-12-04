@@ -14,7 +14,8 @@ import {
 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import FileActions from '../../components/FileActions'
-import FilePreviewModal, { FilePreviewTile, isPdf, isTextPreview } from '../../components/FilePreview'
+import FileCard from '../../components/FileCard'
+import FilePreviewModal, { FilePreviewTile } from '../../components/FilePreview'
 import QrCodeModal from '../../components/QrCodeModal'
 import { Button } from '../../components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
@@ -25,8 +26,8 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
-import FileTypeIcon from '../../components/FileTypeIcon'
-import { fileExt, fileKind, formatSize, formatTime } from '../../lib/format'
+import LargeFileCard from './LargeFileCard'
+import { fileExt, fileKind, formatSize, formatTime, isLargeFileMessage } from '../../lib/format'
 import { parseLinkText } from '../../lib/linkPreview'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import type { ChatMessage } from '../../types'
@@ -232,6 +233,8 @@ export default function MessageItem({
   }
 
   const size = message.fileSize ?? 0
+  // 大文件（≥100MB）作为独立的传输类型单独渲染
+  const isLargeFile = isLargeFileMessage(message)
   const transferred = message.transferred ?? (message.status === 'done' ? size : 0)
   const percent =
     size > 0
@@ -240,6 +243,10 @@ export default function MessageItem({
         ? 100
         : 0
   const inProgress = message.status === 'sending' || message.status === 'receiving' || message.status === 'paused'
+  // 进度到 100% 后隐藏进度条与进度文本（状态可能尚未切到 done）
+  const progressComplete = percent >= 100
+  const showProgress = inProgress && !progressComplete
+  const showStatusText = !(inProgress && progressComplete)
   const statusText = missing
     ? '文件已失效'
     : message.status === 'done'
@@ -254,16 +261,18 @@ export default function MessageItem({
             ? `正在发送 · ${percent}%`
             : `正在接收 · ${percent}%`
   const kind = fileKind(message.fileName)
+  // CSS 锚点：image / video / audio 各自独立，其余 archive / file / doc 统一走 kind-archive 样式
+  const visualKind =
+    kind === 'image' || kind === 'video' || kind === 'audio' ? kind : 'archive'
   const canPreview = Boolean(message.filePath && !missing)
-  // 压缩包、普通文件、不可预览文档用迷你图标卡片，不再显示大预览块
-  const miniCard =
-    kind === 'archive' ||
-    kind === 'file' ||
-    (kind === 'doc' && !isPdf(message.fileName) && !isTextPreview(message.fileName))
+  // 除图片 / 视频 / 音频外，其余文件（含 pdf / txt / 文档 / 代码 / 压缩包等）统一用迷你图标卡片
+  const miniCard = kind !== 'image' && kind !== 'video' && kind !== 'audio'
   const usePreviewTile = canPreview && !miniCard
   const imageOnly =
     kind === 'image' && canPreview && message.status === 'done' && !imageLoadFailed
-  const imageCard = kind === 'image' && usePreviewTile
+  // 仅图片 / 视频 / 音频统一走 FilePreviewTile 主体 + overlay
+  const previewCard = usePreviewTile
+  const isImage = kind === 'image'
 
   return (
     <>
@@ -276,7 +285,19 @@ export default function MessageItem({
           {displayName} · {time}
         </div>
         <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
-          {imageOnly ? (
+          {isLargeFile ? (
+            <LargeFileCard
+              message={message}
+              missing={missing}
+              isOut={isOut}
+              onOpen={onOpen}
+              onReveal={onReveal}
+              onToggleStar={onToggleStar}
+              onCancelReceive={onCancelReceive}
+              onSetSendPaused={onSetSendPaused}
+              onNativeDrag={onNativeDrag}
+            />
+          ) : imageOnly ? (
             <div className="chat-image-stack">
               <div
                 className="chat-image-only"
@@ -377,9 +398,9 @@ export default function MessageItem({
                 </Tooltip>
               </div>
             </div>
-          ) : (
+          ) : previewCard ? (
             <div
-              className={`file-card kind-${kind}${usePreviewTile ? ' with-preview' : ''}${imageCard ? ' image-card' : ''}`}
+              className={`file-card kind-${visualKind} with-preview preview-card`}
               draggable={Boolean(message.filePath && !missing)}
               onDragStart={(event) => {
                 if (!message.filePath || missing) return
@@ -387,66 +408,87 @@ export default function MessageItem({
                 onNativeDrag(message.filePath, false)
               }}
             >
-              {usePreviewTile ? (
-                <FilePreviewTile
-                  path={message.filePath as string}
-                  fileName={message.fileName}
-                  className="file-card-preview"
-                  onPreview={() => setPreviewOpen(true)}
-                />
-              ) : (
-                <div className="file-icon file-icon-mini">
-                  <FileTypeIcon fileName={message.fileName} size={28} />
-                </div>
-              )}
-              {imageCard ? (
-                <div className="file-main image-main">
+              <FilePreviewTile
+                path={message.filePath as string}
+                fileName={message.fileName}
+                className="file-card-preview"
+                onPreview={() => setPreviewOpen(true)}
+              />
+              <div className="preview-overlay">
                   <span className="file-size-badge">{formatSize(size)}</span>
-                  {inProgress && (
+                  {showProgress && (
                     <div className="progress">
                       <span style={{ width: `${percent}%` }} />
                     </div>
                   )}
                   {inProgress && !isOut && (
-                    <div className="file-actions file-actions-icons image-actions">
-                      <FileActions
-                        actions={[
-                          {
-                            icon: Ban,
-                            label: '取消接收',
-                            tooltip: '取消接收',
-                            onClick: () => onCancelReceive(message.id, message.peerId),
-                            className: 'destructive',
-                          },
-                        ]}
-                      />
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="file-main">
-                  <div className="file-name" title={message.fileName ?? ''}>
-                    {message.fileName ?? '未命名文件'}
-                  </div>
-                  <div className={`file-sub ${message.status}`}>
-                    {formatSize(size)} · {statusText}
-                  </div>
-                  {inProgress && (
-                    <div className="progress">
-                      <span style={{ width: `${percent}%` }} />
-                    </div>
-                  )}
-                  {isOut && (message.status === 'sending' || message.status === 'paused') && (
                     <FileActions
+                      as="span"
+                      className="preview-actions"
                       actions={[
                         {
-                          icon: message.status === 'paused' ? ExternalLink : Ban,
-                          label: message.status === 'paused' ? '继续发送' : '暂停发送',
-                          tooltip: message.status === 'paused' ? '继续发送' : '暂停发送',
-                          onClick: () => onSetSendPaused(message.id, message.status !== 'paused'),
+                          icon: Ban,
+                          label: '取消接收',
+                          tooltip: '取消接收',
+                          onClick: () => onCancelReceive(message.id, message.peerId),
+                          className: 'destructive',
                         },
                       ]}
                     />
+                  )}
+                  {!inProgress && message.filePath && !missing && !isImage && (
+                    <FileActions
+                      as="span"
+                      className="preview-actions"
+                      actions={[
+                        {
+                          icon: ExternalLink,
+                          label: '打开',
+                          tooltip: '打开文件',
+                          onClick: () => onOpen(message.filePath as string),
+                        },
+                        {
+                          icon: FolderOpen,
+                          label: '所在文件夹',
+                          tooltip: '所在文件夹',
+                          onClick: () => onReveal(message.filePath as string),
+                        },
+                        {
+                          icon: Star,
+                          iconProps: { fill: message.starred ? 'currentColor' : 'none' },
+                          label: message.starred ? '取消重要文件' : '标记为重要',
+                          tooltip: message.starred ? '取消重要文件' : '标记为重要',
+                          onClick: () => onToggleStar(message.id),
+                          className: message.starred ? 'starred' : '',
+                        },
+                      ]}
+                    />
+                  )}
+                </div>
+                <div className="file-ext">{fileExt(message.fileName)}</div>
+            </div>
+          ) : (
+            <FileCard
+              fileName={message.fileName}
+              meta={
+                <>
+                  {formatSize(size)}
+                  {showStatusText ? ` · ${statusText}` : ''}
+                </>
+              }
+              statusClassName={message.status}
+              path={isOut && message.status === 'done' ? message.filePath : null}
+              draggable={Boolean(message.filePath && !missing)}
+              onDragStart={(event) => {
+                if (!message.filePath || missing) return
+                event.preventDefault()
+                onNativeDrag(message.filePath, false)
+              }}
+            >
+                  {showProgress && (
+                    <div className="progress">
+                      <span style={{ width: `${percent}%` }} />
+                    </div>
                   )}
                   {inProgress && !isOut && (
                     <FileActions
@@ -487,10 +529,7 @@ export default function MessageItem({
                       ]}
                     />
                   )}
-                </div>
-              )}
-              <div className="file-ext">{fileExt(message.fileName)}</div>
-            </div>
+            </FileCard>
           )}
         </div>
       </div>

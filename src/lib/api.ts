@@ -13,7 +13,8 @@ export const api = {
   setNickname: (nickname: string) => invoke<SelfInfo>('set_nickname', { nickname }),
   deleteMessage: (id: string, peerId: string, recall: boolean) =>
     invoke<void>('delete_message', { id, peerId, recall }),
-  clearMessages: (peerId: string) => invoke<void>('clear_messages', { peerId }),
+  clearMessages: (peerId: string, keepStarred: boolean) =>
+    invoke<ChatMessage[]>('clear_messages', { peerId, keepStarred }),
   setMessageStarred: (id: string, starred: boolean) =>
     invoke<ChatMessage | null>('set_message_starred', { id, starred }),
   getStarredFiles: () => invoke<ChatMessage[]>('get_starred_files'),

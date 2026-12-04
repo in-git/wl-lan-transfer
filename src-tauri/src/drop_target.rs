@@ -13,7 +13,7 @@ use std::ffi::c_void;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -46,10 +46,18 @@ struct DropPayload {
     y: i32,
 }
 
+#[derive(Clone, serde::Serialize)]
+struct DragPos {
+    x: i32,
+    y: i32,
+}
+
 #[implement(IDropTarget)]
 struct DropTarget {
     app: AppHandle,
     accepted: AtomicBool,
+    /// 上次上报拖拽位置的时间，用于节流
+    last_over_ms: AtomicU64,
 }
 
 impl IDropTarget_Impl for DropTarget_Impl {
@@ -65,6 +73,7 @@ impl IDropTarget_Impl for DropTarget_Impl {
             .map(can_accept)
             .unwrap_or(false);
         self.accepted.store(accepted, Ordering::SeqCst);
+        self.last_over_ms.store(0, Ordering::SeqCst);
         unsafe {
             *pdweffect = if accepted {
                 DROPEFFECT_COPY
@@ -81,7 +90,7 @@ impl IDropTarget_Impl for DropTarget_Impl {
     fn DragOver(
         &self,
         _grfkeystate: MODIFIERKEYS_FLAGS,
-        _pt: &POINTL,
+        pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         let accepted = self.accepted.load(Ordering::SeqCst);
@@ -91,6 +100,15 @@ impl IDropTarget_Impl for DropTarget_Impl {
             } else {
                 DROPEFFECT_NONE
             };
+        }
+        if accepted {
+            // 节流上报拖拽位置，供前端判断是否悬停在输入框区域并显示拖放提示
+            let now = crate::util::now_ms().max(0) as u64;
+            let last = self.last_over_ms.load(Ordering::SeqCst);
+            if now.saturating_sub(last) >= 50 {
+                self.last_over_ms.store(now, Ordering::SeqCst);
+                let _ = self.app.emit("external-drag-over", DragPos { x: pt.x, y: pt.y });
+            }
         }
         Ok(())
     }
@@ -194,6 +212,7 @@ fn inject(app: &AppHandle) -> bool {
                 let target: IDropTarget = DropTarget {
                     app: app.clone(),
                     accepted: AtomicBool::new(false),
+                    last_over_ms: AtomicU64::new(0),
                 }
                 .into();
                 if unsafe { RegisterDragDrop(child, &target) }.is_ok() {

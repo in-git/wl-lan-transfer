@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { Download, ExternalLink, FolderOpen, QrCode, Star, Trash2, Undo2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import FileActions from '../../components/FileActions'
@@ -58,6 +58,15 @@ export default function FileGroupItem({
   const missingCount = files.filter(
     (file) => file.filePath && missingFiles.has(file.filePath),
   ).length
+  // 整个文件组是否都已标记为重要
+  const allStarred = files.length > 0 && files.every((file) => file.starred)
+  const toggleGroupStar = () => {
+    const next = !allStarred
+    // 只切换状态不一致的文件，已符合目标的保持不变
+    files.forEach((file) => {
+      if (Boolean(file.starred) !== next) onToggleStar(file.id)
+    })
+  }
 
   const menu = (
     <ContextMenuContent>
@@ -114,22 +123,35 @@ export default function FileGroupItem({
                 <span className="file-group-sub">
                   {done}/{files.length} 已完成{missingCount > 0 ? ` · ${missingCount} 个文件已失效` : ''}
                 </span>
-                {first.filePath && !missingFiles.has(first.filePath) && (
-                  <FileActions
-                    as="span"
-                    actions={[
-                      {
-                        icon: FolderOpen,
-                        label: '所在文件夹',
-                        tooltip: '所在文件夹',
-                        onClick: (event) => {
-                          event.stopPropagation()
-                          onReveal(first.filePath as string)
-                        },
+                <FileActions
+                  as="span"
+                  actions={[
+                    ...(first.filePath && !missingFiles.has(first.filePath)
+                      ? [
+                          {
+                            icon: FolderOpen,
+                            label: '所在文件夹',
+                            tooltip: '所在文件夹',
+                            onClick: (event: MouseEvent<HTMLButtonElement>) => {
+                              event.stopPropagation()
+                              onReveal(first.filePath as string)
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      icon: Star,
+                      iconProps: { fill: allStarred ? 'currentColor' : 'none' },
+                      label: allStarred ? '取消全部重要文件' : '全部标记为重要',
+                      tooltip: allStarred ? '取消全部重要文件' : '全部标记为重要',
+                      onClick: (event) => {
+                        event.stopPropagation()
+                        toggleGroupStar()
                       },
-                    ]}
-                  />
-                )}
+                      className: allStarred ? 'starred' : '',
+                    },
+                  ]}
+                />
               </span>
             </div>
           </div>

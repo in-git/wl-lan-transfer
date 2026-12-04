@@ -83,6 +83,14 @@ pub struct TransferEvent {
     pub status: String,
 }
 
+/// 清空会话记录后剩余的（被保留的）消息
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessagesCleared {
+    pub peer_id: String,
+    pub messages: Vec<ChatMessage>,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Announce {

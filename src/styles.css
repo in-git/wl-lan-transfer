@@ -69,6 +69,9 @@
   --system-pink: #ff2d55;
   --system-indigo: #5856d6;
   --system-brown: #a2845e;
+  /* 经典金色星标 */
+  --star: #f0a500;
+  --star-soft: rgba(240, 165, 0, 0.16);
   --tone-blue: var(--accent);
   --tone-blue-soft: rgba(0, 122, 255, 0.12);
   --tone-purple: var(--system-purple);
@@ -127,6 +130,8 @@
   --system-purple: #bf5af2;
   --system-orange: #ff9f0a;
   --system-pink: #ff375f;
+  --star: #ffd60a;
+  --star-soft: rgba(255, 214, 10, 0.18);
   --tone-blue: var(--accent);
   --tone-blue-soft: rgba(10, 132, 255, 0.18);
   --tone-purple: var(--system-purple);
@@ -984,7 +989,7 @@ a:focus-visible {
   width: 36px;
   height: 36px;
   border-radius: 8px;
-  background: #a9741f;
+  background: var(--star);
   color: #fff;
 }
 
@@ -993,7 +998,7 @@ a:focus-visible {
 }
 
 .starred {
-  color: #a9741f !important;
+  color: var(--star) !important;
 }
 
 .sidebar-footer {
@@ -1743,41 +1748,30 @@ a:focus-visible {
   color: #fff;
 }
 
-/* ---------- 图片卡片（发送/接收中的大图预览卡） ---------- */
+/* ---------- preview-card：FilePreviewTile 主体 + overlay 悬浮层（所有可预览类型共用） ---------- */
 
-.file-card.kind-image.with-preview {
+.file-card.preview-card {
+  position: relative;
   padding: 0;
   gap: 0;
-  overflow: hidden;
 }
 
-.file-card.kind-image.with-preview .file-card-preview {
+.file-card.preview-card .file-card-preview {
   width: 100%;
   flex: 1;
-  min-height: 220px;
-  border-radius: 12px; /* 与外层 card 同圆角 */
+  min-height: 200px;
+  border-radius: 12px;
   background: var(--separator);
 }
 
-.file-card.kind-image.with-preview .file-preview-media {
-  width: 100%;
-  height: 100%;
-  max-height: none;
-  object-fit: cover;
-}
-
-.file-card.kind-image.with-preview .file-ext {
-  z-index: 4;
-}
-
-.file-card.kind-image.with-preview .image-main {
+.file-card.preview-card .preview-overlay {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 2;
 }
 
-.file-card.kind-image.with-preview .file-size-badge {
+.file-card.preview-card .file-size-badge {
   position: absolute;
   top: 8px;
   left: 8px;
@@ -1791,7 +1785,7 @@ a:focus-visible {
   pointer-events: none;
 }
 
-.file-card.kind-image.with-preview .progress {
+.file-card.preview-card .progress {
   position: absolute;
   bottom: 0;
   left: 0;
@@ -1803,17 +1797,39 @@ a:focus-visible {
   z-index: 4;
 }
 
-.file-card.kind-image.with-preview .progress span {
+.file-card.preview-card .progress span {
   border-radius: 0;
   height: 100%;
 }
 
-.file-card.kind-image.with-preview .image-actions {
+.file-card.preview-card .preview-actions {
   position: absolute;
   bottom: 8px;
   right: 8px;
   z-index: 5;
   pointer-events: auto;
+}
+
+.file-card.preview-card .file-ext {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  background: rgba(0, 0, 0, 0.42);
+  color: #fff;
+}
+
+/* image 特化：图片填满容器 + cover 裁切 */
+
+.file-card.preview-card.kind-image .file-card-preview {
+  overflow: hidden; /* 裁切图片但不影响外层拖拽源 */
+}
+
+.file-card.preview-card.kind-image .file-preview-media {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
 }
 
 .chat-image-only {
@@ -2025,14 +2041,6 @@ a:focus-visible {
   color: var(--system-pink);
 }
 
-.kind-code .file-icon {
-  color: var(--accent);
-}
-
-.kind-doc .file-icon {
-  color: var(--accent);
-}
-
 .file-main {
   flex: 1;
   min-width: 0;
@@ -2061,6 +2069,17 @@ a:focus-visible {
   color: var(--green);
 }
 
+/* 自己发送的文件：完成后在状态下方显示完整本地路径（超长单行省略，悬停看全文） */
+.file-path {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--label-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .progress {
   margin-top: 8px;
   height: 4px;
@@ -2075,6 +2094,34 @@ a:focus-visible {
   border-radius: 99px;
   background: var(--accent);
   transition: width 200ms var(--spring);
+}
+
+/* 进度条与暂停/继续按钮同一行：按钮位于进度条之后 */
+.progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.progress-row .progress {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.file-pause-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  flex: none;
+  padding: 0;
+  color: var(--label-2);
+}
+
+.file-pause-btn:hover {
+  color: var(--accent);
+  background: var(--fill);
 }
 
 .file-actions {
@@ -2138,7 +2185,7 @@ a:focus-visible {
   background: var(--fill);
 }
 .file-icon-btn.starred {
-  color: var(--accent);
+  color: var(--star);
 }
 .file-icon-btn.destructive {
   color: var(--red);
@@ -2328,6 +2375,17 @@ a:focus-visible {
   align-items: center;
   gap: 8px;
   font-size: 15px;
+}
+
+/* 输入框区域的拖放提示：与消息区一致，但适配更小的输入框尺寸 */
+.drop-overlay.composer-drop-overlay {
+  inset: 4px;
+  border-radius: 14px;
+}
+
+.drop-overlay.composer-drop-overlay > div {
+  gap: 6px;
+  font-size: 13px;
 }
 
 /* ---------- 输入区 ---------- */
@@ -2546,7 +2604,7 @@ a:focus-visible {
 }
 
 .important-title svg {
-  color: #a9741f;
+  color: var(--star);
 }
 
 .important-title em {
@@ -2566,6 +2624,23 @@ a:focus-visible {
   min-height: 0;
   overflow-y: auto;
   padding: 8px 16px 20px;
+}
+
+/* 重要文件使用与聊天一致的卡片 */
+.important-card + .important-card {
+  margin-top: 8px;
+}
+
+.important-card .file-card {
+  width: 100%;
+}
+
+.important-card .file-card[role='button'] {
+  cursor: pointer;
+}
+
+.important-card .file-card[role='button']:hover {
+  border-color: var(--accent-strong-soft);
 }
 
 .important-empty {
@@ -2652,6 +2727,10 @@ a:focus-visible {
   align-items: center;
   gap: 4px;
   flex: none;
+}
+
+.important-star-btn {
+  color: var(--star);
 }
 
 /* ---------- 空状态 ---------- */
@@ -4849,8 +4928,8 @@ body.sidebar-resizing .sidebar-resizer::after {
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  background: rgba(162, 132, 94, 0.16);
-  color: var(--system-brown);
+  background: var(--star-soft);
+  color: var(--star);
 }
 
 .important-entry.active {
@@ -4863,7 +4942,7 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 .starred {
-  color: var(--system-brown) !important;
+  color: var(--star) !important;
 }
 
 .sidebar-footer {
@@ -5180,29 +5259,18 @@ body.sidebar-resizing .sidebar-resizer::after {
 
 /* ---------- Toast ---------- */
 
-@keyframes toast-in-right {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 .toast {
-  left: auto;
-  right: 24px;
-  bottom: 24px;
-  transform: none;
+  left: 50%;
+  right: auto;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
   padding: 10px 14px;
   border-radius: 12px;
   background: var(--glass-strong);
   border: 1px solid var(--separator);
   box-shadow: var(--shadow-menu);
   font-size: 12px;
-  animation: toast-in-right 160ms var(--spring) both;
+  animation: toast-in 320ms var(--spring) both;
 }
 
 /* ---------- 重要文件 ---------- */

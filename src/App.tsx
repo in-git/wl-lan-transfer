@@ -88,6 +88,7 @@ export default function App() {
             loadingMore={lan.loadingMore}
             onLoadMore={lan.loadMoreMessages}
             dragging={lan.dragging}
+            dropOverComposer={lan.dragOverComposer}
             dropRequest={lan.dropRequest}
             onBack={() => {
               lan.closeChat()
@@ -116,6 +117,7 @@ export default function App() {
             onOpen={lan.openFile}
             onReveal={lan.revealFile}
             onToggleStar={(id) => void lan.toggleStar(id)}
+            onNativeDrag={lan.startNativeDrag}
           />
         ) : (
           <EmptyStateView />

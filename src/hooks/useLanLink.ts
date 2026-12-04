@@ -9,11 +9,20 @@ import {
   mergeMessage,
   resolveActivePeer,
 } from '../lib/conversations'
-import type { ChatMessage, DropRequest, Peer, SelfInfo, TransferEvent } from '../types'
+import type {
+  ChatMessage,
+  DropRequest,
+  MessagesClearedEvent,
+  Peer,
+  SelfInfo,
+  TransferEvent,
+} from '../types'
 import { useLanEvents } from './useLanEvents'
 import { useToast } from './useToast'
 
 const PAGE_SIZE = 30
+/** 距窗口底部小于该距离视为输入框（composer）拖放区域 */
+const COMPOSER_DROP_ZONE = 280
 
 /** 管理 LanLink 的会话状态、后端事件与发送操作 */
 export function useLanLink() {
@@ -31,6 +40,7 @@ export function useLanLink() {
   const [configReady, setConfigReady] = useState(false)
   const [starting, setStarting] = useState(false)
   const [dropRequest, setDropRequest] = useState<DropRequest | null>(null)
+  const [dragOverComposer, setDragOverComposer] = useState(false)
 
   const activeRef = useRef<string | null>(null)
   const pagePeerRef = useRef<string | null>(null)
@@ -136,11 +146,19 @@ export function useLanLink() {
     void api.getStarredFiles().then(setStarredFiles).catch(() => {})
   }, [])
 
-  const handleCleared = useCallback((peerId: string) => {
-    setByPeer((prev) => (prev[peerId]?.length ? { ...prev, [peerId]: [] } : prev))
+  const handleCleared = useCallback(({ peerId, messages }: MessagesClearedEvent) => {
+    setByPeer((prev) => {
+      if (messages.length === 0) {
+        if (!(peerId in prev)) return prev
+        const next = { ...prev }
+        delete next[peerId]
+        return next
+      }
+      return { ...prev, [peerId]: messages }
+    })
     setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
     if (activeRef.current === peerId) {
-      setChatMessages([])
+      setChatMessages(messages)
       setHasMore(false)
     }
     void api.getStarredFiles().then(setStarredFiles).catch(() => {})
@@ -159,7 +177,7 @@ export function useLanLink() {
       const windowBottom = window.screenY + window.innerHeight
       const distanceToBottom = windowBottom - screenY
 
-      if (distanceToBottom <= 280) {
+      if (distanceToBottom <= COMPOSER_DROP_ZONE) {
         // 落在 composer / 输入框区域 → 生成预览图，不立即发送
         dropRequestIdRef.current += 1
         setDropRequest({ id: dropRequestIdRef.current, peerId, paths })
@@ -171,6 +189,11 @@ export function useLanLink() {
     [sendFilesTo, showToast],
   )
 
+  const handleDragOver = useCallback((_screenX: number, screenY: number) => {
+    const windowBottom = window.screenY + window.innerHeight
+    setDragOverComposer(windowBottom - screenY <= COMPOSER_DROP_ZONE)
+  }, [])
+
   const dragging = useLanEvents({
     onPeers: setPeers,
     onMessage: handleIncoming,
@@ -179,7 +202,12 @@ export function useLanLink() {
     onTransfer: handleTransfer,
     onNotice: showToast,
     onDrop: handleDrop,
+    onDragOver: handleDragOver,
   })
+
+  useEffect(() => {
+    if (!dragging) setDragOverComposer(false)
+  }, [dragging])
 
   const start = useCallback(
     async (nickname: string, downloadDir?: string) => {
@@ -311,7 +339,9 @@ export function useLanLink() {
     async (id: string) => {
       const current =
         chatMessages.find((message) => message.id === id) ??
-        Object.values(byPeer).flat().find((message) => message.id === id)
+        Object.values(byPeer).flat().find((message) => message.id === id) ??
+        // 重要文件面板中的消息可能不在当前会话缓存里，需要从星标列表兜底
+        starredFiles.find((message) => message.id === id)
       const next = !current?.starred
       try {
         const updated = await api.setMessageStarred(id, next)
@@ -322,7 +352,7 @@ export function useLanLink() {
         showToast(String(err))
       }
     },
-    [byPeer, chatMessages, loadStarredFiles, showToast, upsertMessage],
+    [byPeer, chatMessages, loadStarredFiles, showToast, starredFiles, upsertMessage],
   )
 
   const sendText = useCallback(
@@ -432,8 +462,8 @@ export function useLanLink() {
   const clearMessages = useCallback(
     async (peerId: string) => {
       try {
-        await api.clearMessages(peerId)
-        handleCleared(peerId)
+        const remaining = await api.clearMessages(peerId, true)
+        handleCleared({ peerId, messages: remaining })
         showToast('已清空当前会话记录')
       } catch (err) {
         showToast(String(err))
@@ -445,8 +475,8 @@ export function useLanLink() {
   const deleteOfflineConversation = useCallback(
     async (peerId: string) => {
       try {
-        await api.clearMessages(peerId)
-        handleCleared(peerId)
+        const remaining = await api.clearMessages(peerId, false)
+        handleCleared({ peerId, messages: remaining })
         if (activeRef.current === peerId) closeChat()
         showToast('已删除离线会话')
       } catch (err) {
@@ -588,6 +618,7 @@ export function useLanLink() {
     prefill,
     starting,
     dragging,
+    dragOverComposer,
     dropRequest,
     toast,
     offline,

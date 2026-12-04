@@ -157,11 +157,11 @@ impl History {
         }
     }
 
-    /// 清空指定设备的聊天记录，重要文件会被保留
-    pub fn clear_peer(&self, peer_id: &str) {
+    /// 清空指定设备的聊天记录；keep_starred 为 true 时保留已标记的重要文件
+    pub fn clear_peer(&self, peer_id: &str, keep_starred: bool) {
         let mut messages = self.messages.lock().unwrap();
         let before = messages.len();
-        messages.retain(|message| message.peer_id != peer_id || message.starred);
+        messages.retain(|message| message.peer_id != peer_id || (keep_starred && message.starred));
         if messages.len() != before {
             self.save(&messages);
         }
