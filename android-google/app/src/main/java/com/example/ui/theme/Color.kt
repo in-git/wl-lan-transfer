@@ -1,58 +1,93 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// ─── Apple HIG 语义色（桌面端 styles.css 设计令牌映射） ──────────────────
+// ─── Apple HIG 语义色（与桌面端 styles.css / macos-hig-design 设计令牌对齐） ───
 
 // 浅色主题
-val HigLightBackground = Color(0xFFF5F5F7)      // --sidebar 浅灰背景
-val HigLightSurface = Color(0xFFFFFFFF)        // --panel / --system-bg 白
-val HigLightSurfaceVariant = Color(0xFFF0F0F2) // 分组卡片、列表项副背景
-val HigLightFill = Color(0x0A000000)           // --fill rgba(0,0,0,0.04) ≈ 2%
-val HigLightFillStrong = Color(0x14000000)     // --fill-strong rgba(0,0,0,0.08) ≈ 5%
-val HigLightSeparator = Color(0x14000000)      // --separator rgba(0,0,0,0.08)
-val HigLightGlass = Color(0xB8FFFFFF)          // --glass rgba(255,255,255,0.72)
-val HigLightLabel = Color(0xFF1D1D1F)          // --label
-val HigLightLabel2 = Color(0xFF48484A)          // --label-2
-val HigLightLabel3 = Color(0xFF6E6E73)          // --label-3
+val HigLightBackground = Color(0xFFF5F5F7)      // 内容层背景
+val HigLightCard = Color(0xFFFFFFFF)            // 卡片 / 面板
+val HigLightPopover = Color(0xF0FFFFFF)         // 弹层 rgba(255,255,255,.94)
+val HigLightSecondary = Color(0xFFF2F2F7)       // 次级填充
+val HigLightMuted = Color(0xFFF5F5F7)           // 弱化背景
+val HigLightMutedForeground = Color(0xFF6E6E73) // 弱化文字
+val HigLightForeground = Color(0xFF1D1D1F)      // 主文字
+val HigLightAccent = Color(0xFFE8F1FF)          // 主色浅底
+val HigLightAccentForeground = Color(0xFF0066D6) // 主色文字
+val HigLightBorder = Color(0x14000000)          // border rgba(0,0,0,.08)
+val HigLightInput = Color(0x1A000000)           // input rgba(0,0,0,.1)
+val HigLightSidebar = Color(0xFFF5F5F7)
+val HigLightSidebarAccent = Color(0x0E000000)   // rgba(0,0,0,.055)
+val HigLightSidebarBorder = Color(0x14000000)
 
 // 深色主题
-val HigDarkBackground = Color(0xFF1C1C1E)       // --system-bg
-val HigDarkSurface = Color(0xFF242426)          // --panel
-val HigDarkSurfaceVariant = Color(0xFF2C2C2E)   // 分组卡片
-val HigDarkFill = Color(0x0FFFFFFF)             // --fill rgba(255,255,255,0.06) ≈ 4%
-val HigDarkFillStrong = Color(0x19FFFFFF)       // --fill-strong ≈ 10%
-val HigDarkSeparator = Color(0x1AFFFFFF)        // --separator rgba(255,255,255,0.1)
-val HigDarkGlass = Color(0xC71C1C1E)            // --glass rgba(28,28,30,0.78)
-val HigDarkLabel = Color(0xFFF5F5F7)            // --label
-val HigDarkLabel2 = Color(0xFFB0B0B6)           // --label-2
-val HigDarkLabel3 = Color(0xFF98989D)           // --label-3
+val HigDarkBackground = Color(0xFF1C1C1E)
+val HigDarkCard = Color(0xFF242426)
+val HigDarkPopover = Color(0xF226262A)          // rgba(38,38,42,.95)
+val HigDarkSecondary = Color(0xFF2C2C2E)
+val HigDarkMuted = Color(0xFF2C2C2E)
+val HigDarkMutedForeground = Color(0xFF98989D)
+val HigDarkForeground = Color(0xFFF5F5F7)
+val HigDarkAccent = Color(0x2E0A84FF)           // rgba(10,132,255,.18)
+val HigDarkAccentForeground = Color(0xFF64B5FF)
+val HigDarkBorder = Color(0x1AFFFFFF)           // border rgba(255,255,255,.1)
+val HigDarkInput = Color(0x1FFFFFFF)            // input rgba(255,255,255,.12)
+val HigDarkSidebar = Color(0xFF222224)
+val HigDarkSidebarAccent = Color(0x14FFFFFF)    // rgba(255,255,255,.08)
+val HigDarkSidebarBorder = Color(0x1AFFFFFF)
+
+// 兼容旧命名（逐步迁移，勿在新代码中使用）
+val HigLightSurface = HigLightCard
+val HigLightSurfaceVariant = HigLightSecondary
+val HigLightFill = Color(0x0A000000)            // rgba(0,0,0,.04)
+val HigLightFillStrong = Color(0x14000000)
+val HigLightSeparator = HigLightBorder
+val HigLightGlass = Color(0xB8FFFFFF)
+val HigLightLabel = HigLightForeground
+val HigLightLabel2 = Color(0xFF48484A)
+val HigLightLabel3 = HigLightMutedForeground
+
+val HigDarkSurface = HigDarkCard
+val HigDarkSurfaceVariant = HigDarkSecondary
+val HigDarkFill = Color(0x0FFFFFFF)
+val HigDarkFillStrong = Color(0x19FFFFFF)
+val HigDarkSeparator = HigDarkBorder
+val HigDarkGlass = Color(0xC71C1C1E)
+val HigDarkLabel = HigDarkForeground
+val HigDarkLabel2 = Color(0xFFB0B0B6)
+val HigDarkLabel3 = HigDarkMutedForeground
 
 // 主色 / 强调色
-val HigAccentLight = Color(0xFF007AFF)          // --accent 浅
-val HigAccentDark = Color(0xFF0A84FF)           // --accent 深
+val HigAccentLight = Color(0xFF007AFF)
+val HigAccentDark = Color(0xFF0A84FF)
 
-// 边框/分割线统一颜色
-val BorderColor = Color(0xFFEEEEEE)
+// 边框：随主题切换（修复此前硬编码浅灰在暗色下过亮的问题）
+val BorderColor: Color
+    @Composable get() = if (isSystemInDarkTheme()) HigDarkBorder else HigLightBorder
 
-// 功能色
-val HigOnlineGreen = Color(0xFF30D158)          // iOS 系统绿
-val HigOfflineGray = Color(0xFF8E8E93)          // iOS 中灰
-val HigDangerRed = Color(0xFFFF3B30)            // iOS 系统红
-val HigWarningOrange = Color(0xFFFF9500)        // iOS 系统橙
+// 语义色
+val HigOnlineGreen = Color(0xFF34C759)
+val HigOfflineGray = Color(0xFF8E8E93)
+val HigDangerRed = Color(0xFFFF3B30)
+val HigWarningOrange = Color(0xFFFF9500)
 val HigSuccessGreen = HigOnlineGreen
+val HigPurple = Color(0xFFAF52DE)
+val HigIndigo = Color(0xFF5856D6)
+val HigPink = Color(0xFFFF2D55)
+val HigBrown = Color(0xFFA2845E)
 
-// ─── 兼容 alias：原 QQ/微信绿变量 → HIG 蓝 ──────────────────────────────
-// 保留旧变量名，默认值指向 HIG 色，这样所有引用处自动迁移
+// ─── 兼容 alias：原 QQ/微信变量 → HIG 色 ──────────────────────────────
 val WeChatGreen = HigAccentLight
 val WeChatMessageGreen = HigAccentLight
 val QqPrimary = HigAccentLight
 val QqPrimaryDark = HigAccentDark
 val QqCyan = HigAccentLight
-val QqSkySoft = Color(0xFFE8F2FF)               // 浅主题 accent container
+val QqSkySoft = HigLightAccent
 val QqSkyContainer = Color(0xFFD6E7FF)
 
-// 兼容：原微信灰背景 → HIG 语义色
+// 兼容：旧背景/文字命名
 val LightBackground = HigLightBackground
 val LightSurface = HigLightSurface
 val LightSurfaceVariant = HigLightSurfaceVariant

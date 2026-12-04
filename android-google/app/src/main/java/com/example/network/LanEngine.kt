@@ -51,6 +51,7 @@ class LanEngine(context: Context) {
         avatarColorIndex = 0,
         messageSoundEnabled = true,
         backgroundServiceEnabled = true,
+        notificationsEnabled = true,
     )
 
     private val _profileFlow = MutableStateFlow(currentProfile)
@@ -159,6 +160,9 @@ class LanEngine(context: Context) {
 
     fun observeRecentFiles(): Flow<List<MessageEntity>> = messageDao.observeRecentFiles()
 
+    fun observeImportantMessages(): Flow<List<MessageEntity>> =
+        messageDao.observeImportantMessages()
+
     fun sendText(peer: PeerEntity, content: String) {
         val trimmed = content.trim()
         if (trimmed.isEmpty()) return
@@ -219,5 +223,9 @@ class LanEngine(context: Context) {
 
     suspend fun updateBackgroundServiceEnabled(enabled: Boolean) {
         prefs.updateBackgroundServiceEnabled(enabled)
+    }
+
+    suspend fun updateNotificationsEnabled(enabled: Boolean) {
+        prefs.updateNotificationsEnabled(enabled)
     }
 }

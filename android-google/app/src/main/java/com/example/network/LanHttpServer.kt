@@ -18,6 +18,7 @@ import com.example.util.FileHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -63,12 +64,16 @@ class LanHttpServer(
         val mutex: Mutex = Mutex(),
         val receivedChunks: MutableSet<Int> = mutableSetOf(),
         val chunkSizes: ConcurrentHashMap<Int, Long> = ConcurrentHashMap(),
+        @Volatile var lastChunkAt: Long = System.currentTimeMillis(),
+        @Volatile var interrupted: Boolean = false,
     )
 
     private val chunkSessions = ConcurrentHashMap<String, ChunkSession>()
 
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
+    private var watchdogJob: Job? = null
+    private var serverScope: CoroutineScope? = null
     @Volatile
     var boundPort: Int = TransferConstants.HTTP_SERVER_PORT
         private set
@@ -78,6 +83,18 @@ class LanHttpServer(
         val socket = bindAvailableSocket() ?: return TransferConstants.HTTP_SERVER_PORT
         serverSocket = socket
         boundPort = socket.localPort
+        serverScope = scope
+        watchdogJob = scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                delay(5_000L)
+                val now = System.currentTimeMillis()
+                chunkSessions.values.forEach { session ->
+                    if (!session.interrupted && now - session.lastChunkAt > 15_000L) {
+                        markChunkSessionInterrupted(session)
+                    }
+                }
+            }
+        }
 
         acceptJob = scope.launch(Dispatchers.IO) {
             while (isActive && !socket.isClosed) {
@@ -97,11 +114,30 @@ class LanHttpServer(
     fun stop() {
         acceptJob?.cancel()
         acceptJob = null
+        watchdogJob?.cancel()
+        watchdogJob = null
+        chunkSessions.values.forEach { markChunkSessionInterrupted(it) }
         try {
             serverSocket?.close()
         } catch (_: Exception) {
         }
         serverSocket = null
+        serverScope = null
+    }
+
+    private fun markChunkSessionInterrupted(session: ChunkSession) {
+        if (session.interrupted) return
+        session.interrupted = true
+        serverScope?.launch(Dispatchers.IO) {
+            val received = session.chunkSizes.values.sum()
+            messageDao.finishTransfer(
+                messageId = session.messageId,
+                status = TransferStatus.PAUSED.name,
+                bytesTransferred = received,
+                completedChunks = session.receivedChunks.size,
+                errorMessage = "传输中断",
+            )
+        }
     }
 
     private fun bindAvailableSocket(): ServerSocket? {
@@ -321,9 +357,9 @@ class LanHttpServer(
         )
         messageDao.upsertMessage(initialMsg)
 
+        var totalRead = 0L
         try {
             var remaining = contentLength
-            var totalRead = 0L
             var lastNotifyTime = 0L
             val buf = ByteArray(TransferConstants.IO_BUFFER_SIZE)
             FileOutputStream(targetFile).use { fos ->
@@ -349,10 +385,9 @@ class LanHttpServer(
             }
 
             if (remaining > 0L) {
-                targetFile.delete()
                 messageDao.finishTransfer(
                     messageId = messageId,
-                    status = TransferStatus.FAILED.name,
+                    status = TransferStatus.PAUSED.name,
                     bytesTransferred = totalRead,
                     completedChunks = 0,
                     errorMessage = "传输中断",
@@ -381,13 +416,12 @@ class LanHttpServer(
 
             sendJson(output, 200, ApiAckResponse(true, "Uploaded", savedFileName = targetFile.name))
         } catch (e: Exception) {
-            targetFile.delete()
             messageDao.finishTransfer(
                 messageId = messageId,
-                status = TransferStatus.FAILED.name,
-                bytesTransferred = 0L,
+                status = TransferStatus.PAUSED.name,
+                bytesTransferred = totalRead,
                 completedChunks = 0,
-                errorMessage = e.message ?: "写入失败",
+                errorMessage = "传输中断",
             )
             sendJson(output, 500, ApiAckResponse(false, e.message ?: "Write error"))
         }
@@ -424,19 +458,33 @@ class LanHttpServer(
         val isVideo = FileHelper.isVideoMimeOrExt(mimeType, rawFileName)
 
         val session = chunkSessions.computeIfAbsent(fileId) {
-            ChunkSession(
+            val tempDir = FileHelper.getChunkTempDir(context, fileId)
+            val restored = ChunkSession(
                 messageId = messageId,
                 peerCode = peer.deviceCode,
                 fileName = FileHelper.sanitizeFileName(rawFileName),
                 totalSize = totalSize,
                 totalChunks = totalChunks,
                 mimeType = mimeType,
-                tempDir = FileHelper.getChunkTempDir(context, fileId),
+                tempDir = tempDir,
             )
+            // 重建会话：重启后直接复用 cache/chunk_tmp 下已完整落盘的分片。
+            tempDir.listFiles { file -> file.name.endsWith(".part") }?.forEach { part ->
+                val idx = part.name.removeSuffix(".part").toIntOrNull() ?: return@forEach
+                if (idx < 0 || idx >= totalChunks) return@forEach
+                val offset = idx.toLong() * TransferConstants.CHUNK_SIZE_BYTES
+                val expected = minOf(TransferConstants.CHUNK_SIZE_BYTES, totalSize - offset)
+                if (part.length() == expected) {
+                    restored.receivedChunks.add(idx)
+                    restored.chunkSizes[idx] = part.length()
+                }
+            }
+            restored
         }
 
         val now = System.currentTimeMillis()
-        if (messageDao.getMessage(session.messageId) == null) {
+        val existingMessage = messageDao.getMessage(session.messageId)
+        if (existingMessage == null) {
             messageDao.upsertMessage(
                 MessageEntity(
                     messageId = session.messageId,
@@ -449,13 +497,24 @@ class LanHttpServer(
                     },
                     fileName = session.fileName,
                     fileSizeBytes = session.totalSize,
-                    bytesTransferred = 0L,
+                    bytesTransferred = session.chunkSizes.values.sum(),
                     mimeType = session.mimeType,
                     transferStatus = TransferStatus.RECEIVING.name,
                     chunkCount = session.totalChunks,
-                    completedChunks = 0,
+                    completedChunks = session.receivedChunks.size,
                     timestamp = now,
                 ),
+            )
+        }
+
+        session.lastChunkAt = now
+        if (session.interrupted) {
+            session.interrupted = false
+            messageDao.updateTransferProgress(
+                messageId = session.messageId,
+                bytesTransferred = session.chunkSizes.values.sum(),
+                status = TransferStatus.RECEIVING.name,
+                completedChunks = session.receivedChunks.size,
             )
         }
 
@@ -492,7 +551,14 @@ class LanHttpServer(
             }
 
             if (remaining > 0L) {
-                partFile.delete()
+                session.chunkSizes[chunkIndex] = chunkRead
+                messageDao.finishTransfer(
+                    messageId = session.messageId,
+                    status = TransferStatus.PAUSED.name,
+                    bytesTransferred = session.chunkSizes.values.sum(),
+                    completedChunks = session.receivedChunks.size,
+                    errorMessage = "传输中断",
+                )
                 sendJson(output, 400, ApiAckResponse(false, "Incomplete chunk"))
                 return
             }
@@ -501,6 +567,7 @@ class LanHttpServer(
             session.mutex.withLock {
                 session.receivedChunks.add(chunkIndex)
                 session.chunkSizes[chunkIndex] = chunkRead
+                session.lastChunkAt = System.currentTimeMillis()
                 val totalReceived = session.chunkSizes.values.sum()
 
                 if (session.receivedChunks.size >= session.totalChunks) {
@@ -561,13 +628,12 @@ class LanHttpServer(
                 ),
             )
         } catch (e: Exception) {
-            partFile.delete()
             messageDao.finishTransfer(
                 messageId = session.messageId,
-                status = TransferStatus.FAILED.name,
+                status = TransferStatus.PAUSED.name,
                 bytesTransferred = session.chunkSizes.values.sum(),
                 completedChunks = session.receivedChunks.size,
-                errorMessage = e.message ?: "分片接收失败",
+                errorMessage = "传输中断",
             )
             sendJson(output, 500, ApiAckResponse(false, e.message ?: "Chunk error"))
         }

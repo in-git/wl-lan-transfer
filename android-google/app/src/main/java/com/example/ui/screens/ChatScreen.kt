@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -56,9 +60,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.PauseCircleFilled
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.EmojiEmotions
@@ -101,13 +105,11 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -600,6 +602,11 @@ fun ChatScreen(
                     }
                 }
             },
+            onDelete = { message ->
+                viewModel.deleteMessage(message)
+                openedFileGroup = openedFileGroup?.filterNot { it.messageId == message.messageId }
+                Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+            },
         )
     }
 
@@ -618,6 +625,16 @@ fun ChatScreen(
         )
     }
 }
+
+@Composable
+private fun messageBubbleColor(isOutgoing: Boolean, isImportant: Boolean): Color =
+    if (isImportant) {
+        WarningAmber.copy(alpha = 0.18f)
+    } else if (isOutgoing) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
 
 @Composable
 private fun ChatTimeHeader(timestamp: Long) {
@@ -962,6 +979,8 @@ private fun MessageRow(
                         message = message,
                         isOutgoing = isOutgoing,
                         onClick = onVideoClick,
+                        onToggleImportant = { onToggleImportant(message) },
+                        onDelete = { onDeleteMessage(message) },
                     )
                 }
                 isImage -> {
@@ -969,6 +988,8 @@ private fun MessageRow(
                         message = message,
                         isOutgoing = isOutgoing,
                         onClick = onImageClick,
+                        onToggleImportant = { onToggleImportant(message) },
+                        onDelete = { onDeleteMessage(message) },
                     )
                 }
                 else -> {
@@ -977,26 +998,7 @@ private fun MessageRow(
                         isOutgoing = isOutgoing,
                         onClick = { onFileClick(message) },
                         onToggleImportant = { onToggleImportant(message) },
-                    )
-                }
-            }
-
-            if (message.isImportant) {
-                Row(
-                    modifier = Modifier.padding(top = 4.dp, start = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = "重要",
-                        tint = WarningAmber,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        text = "重要",
-                        color = WarningAmber,
-                        fontSize = 11.sp,
+                        onDelete = { onDeleteMessage(message) },
                     )
                 }
             }
@@ -1040,7 +1042,6 @@ private fun TextBubble(
     onToggleImportant: () -> Unit,
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
     val link = remember(message.textContent) { textAsLink(message.textContent) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1048,7 +1049,7 @@ private fun TextBubble(
     Box {
         Surface(
             shape = shape,
-            color = if (isOutgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+            color = messageBubbleColor(isOutgoing, message.isImportant),
             shadowElevation = 0.dp,
             modifier = Modifier
                 .combinedClickable(
@@ -1071,42 +1072,112 @@ private fun TextBubble(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             )
         }
-        DropdownMenu(
+        MessageActionMenu(
             expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-        ) {
+            message = message,
+            onDismiss = { menuExpanded = false },
+            onToggleImportant = onToggleImportant,
+            onDelete = onDelete,
+            onRecall = if (isOutgoing) onRecall else null,
+        )
+    }
+}
+
+@Composable
+private fun MessageActionMenu(
+    expanded: Boolean,
+    message: MessageEntity,
+    onDismiss: () -> Unit,
+    onToggleImportant: () -> Unit,
+    onDelete: () -> Unit,
+    onRecall: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+    ) {
+        DropdownMenuItem(
+            text = { Text("复制") },
+            onClick = {
+                onDismiss()
+                copyMessageToClipboard(context, message)
+            },
+        )
+        DropdownMenuItem(
+            text = { Text("分享") },
+            onClick = {
+                onDismiss()
+                shareMessage(context, message)
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(if (message.isImportant) "取消重要" else "重要") },
+            onClick = {
+                onDismiss()
+                onToggleImportant()
+            },
+        )
+        if (onRecall != null) {
             DropdownMenuItem(
-                text = { Text("复制") },
+                text = { Text("撤回") },
                 onClick = {
-                    menuExpanded = false
-                    clipboard.setText(AnnotatedString(message.textContent))
-                    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(if (message.isImportant) "取消标记" else "标记为重要") },
-                onClick = {
-                    menuExpanded = false
-                    onToggleImportant()
-                },
-            )
-            if (isOutgoing) {
-                DropdownMenuItem(
-                    text = { Text("撤回") },
-                    onClick = {
-                        menuExpanded = false
-                        onRecall()
-                    },
-                )
-            }
-            DropdownMenuItem(
-                text = { Text("删除") },
-                onClick = {
-                    menuExpanded = false
-                    onDelete()
+                    onDismiss()
+                    onRecall()
                 },
             )
         }
+        DropdownMenuItem(
+            text = { Text("删除") },
+            onClick = {
+                onDismiss()
+                onDelete()
+            },
+        )
+    }
+}
+
+private fun copyMessageToClipboard(context: Context, message: MessageEntity) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val clip = if (message.messageType == MessageType.TEXT.name) {
+        ClipData.newPlainText("消息", message.textContent)
+    } else {
+        val uri = FileHelper.localFileUri(context, message.localPath)
+        if (uri != null) {
+            ClipData.newUri(context.contentResolver, message.fileName.ifBlank { "文件" }, uri)
+        } else {
+            ClipData.newPlainText("文件路径", message.localPath)
+        }
+    }
+    clipboard.setPrimaryClip(clip)
+    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+}
+
+private fun shareMessage(context: Context, message: MessageEntity) {
+    val intent = if (message.messageType == MessageType.TEXT.name) {
+        Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, message.textContent)
+        }
+    } else {
+        val uri = FileHelper.localFileUri(context, message.localPath)
+        if (uri == null) {
+            Toast.makeText(context, "文件不可用，无法分享", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Intent(Intent.ACTION_SEND).apply {
+            type = message.mimeType.ifBlank { "*/*" }
+            putExtra(Intent.EXTRA_SUBJECT, message.fileName.ifBlank { "文件" })
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+    runCatching {
+        context.startActivity(
+            Intent.createChooser(intent, "分享").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.onFailure {
+        Toast.makeText(context, "无法分享", Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -1146,11 +1217,14 @@ private val ChatImageMaxWidth = 200.dp
 private val ChatImageMaxHeight = 260.dp
 private val ChatImagePlaceholderSize = DpSize(140.dp, 105.dp)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ImageBubble(
     message: MessageEntity,
     isOutgoing: Boolean,
     onClick: (Any) -> Unit,
+    onToggleImportant: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val model: Any? = remember(message.localPath) { messageLocalModel(message) }
     val canPreview = canPreviewMedia(message, isOutgoing, model)
@@ -1161,6 +1235,7 @@ private fun ImageBubble(
         (message.bytesTransferred.toFloat() / message.fileSizeBytes.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
+    var menuExpanded by remember { mutableStateOf(false) }
     var aspectRatio by remember(model) { mutableStateOf<Float?>(null) }
     val displaySize = aspectRatio?.let { ratio ->
         if (ratio >= ChatImageMaxWidth.value / ChatImageMaxHeight.value) {
@@ -1170,73 +1245,90 @@ private fun ImageBubble(
         }
     } ?: ChatImagePlaceholderSize
 
-    Column {
-        Box(
-            modifier = Modifier
-                .width(displaySize.width)
-                .height(displaySize.height)
-                .clip(HigShapes.card)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable(enabled = canPreview) { model?.let(onClick) },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (canPreview) {
-                AsyncImage(
-                    model = model,
-                    contentDescription = message.fileName,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit,
-                    onSuccess = { state ->
-                        val intrinsic = state.painter.intrinsicSize
-                        if (intrinsic.width > 0f && intrinsic.height > 0f) {
-                            aspectRatio = intrinsic.width / intrinsic.height
-                        }
-                    },
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Filled.PhotoLibrary,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(36.dp),
-                )
-            }
-        }
-        if (inProgress || failed) {
-            Column(
+    Box {
+        Column {
+            Box(
                 modifier = Modifier
-                    .padding(top = 4.dp)
                     .width(displaySize.width)
+                    .height(displaySize.height)
                     .clip(HigShapes.card)
-                    .background(if (isOutgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .background(messageBubbleColor(isOutgoing, message.isImportant))
+                    .combinedClickable(
+                        onClick = { if (canPreview) model?.let(onClick) },
+                        onLongClick = { menuExpanded = true },
+                    )
+                    .secondaryClick { menuExpanded = true },
+                contentAlignment = Alignment.Center,
             ) {
-                TransferStatusRow(message = message, isOutgoing = isOutgoing)
-                if (inProgress) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(HigShapes.xsmall),
+                if (canPreview) {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = message.fileName,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                        onSuccess = { state ->
+                            val intrinsic = state.painter.intrinsicSize
+                            if (intrinsic.width > 0f && intrinsic.height > 0f) {
+                                aspectRatio = intrinsic.width / intrinsic.height
+                            }
+                        },
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.PhotoLibrary,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(36.dp),
                     )
                 }
             }
+            if (inProgress || failed) {
+                Column(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .width(displaySize.width)
+                        .clip(HigShapes.card)
+                        .background(messageBubbleColor(isOutgoing, message.isImportant))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TransferStatusRow(message = message, isOutgoing = isOutgoing)
+                    if (inProgress) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(HigShapes.xsmall),
+                        )
+                    }
+                }
+            }
         }
+        MessageActionMenu(
+            expanded = menuExpanded,
+            message = message,
+            onDismiss = { menuExpanded = false },
+            onToggleImportant = onToggleImportant,
+            onDelete = onDelete,
+        )
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VideoBubble(
     message: MessageEntity,
     isOutgoing: Boolean,
     onClick: (Any) -> Unit,
+    onToggleImportant: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
     val model: Any? = remember(message.localPath) { messageLocalModel(message) }
     val canPreview = canPreviewMedia(message, isOutgoing, model)
     var thumbnail by remember(model) { mutableStateOf<Bitmap?>(null) }
+    var menuExpanded by remember { mutableStateOf(false) }
     val inProgress = message.transferStatus == TransferStatus.SENDING.name ||
         message.transferStatus == TransferStatus.RECEIVING.name
     val failed = message.transferStatus == TransferStatus.FAILED.name
@@ -1263,70 +1355,83 @@ private fun VideoBubble(
         }
     }
 
-    Column {
-        Box(
-            modifier = Modifier
-                .width(180.dp)
-                .height(140.dp)
-                .clip(HigShapes.card)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable(enabled = canPreview) { model?.let(onClick) }
-                .testTag("video_bubble_${message.messageId}"),
-            contentAlignment = Alignment.Center,
-        ) {
-            thumbnail?.let { bitmap ->
-                Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = message.fileName,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            }
-            if (thumbnail == null) {
-                Icon(
-                    imageVector = Icons.Filled.Videocam,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(40.dp),
-                )
-            }
+    Box {
+        Column {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.48f)),
+                    .width(180.dp)
+                    .height(140.dp)
+                    .clip(HigShapes.card)
+                    .background(messageBubbleColor(isOutgoing, message.isImportant))
+                    .combinedClickable(
+                        onClick = { if (canPreview) model?.let(onClick) },
+                        onLongClick = { menuExpanded = true },
+                    )
+                    .secondaryClick { menuExpanded = true }
+                    .testTag("video_bubble_${message.messageId}"),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = "播放视频",
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-        }
-        if (inProgress || failed) {
-            Column(
-                modifier = Modifier
-                    .padding(top = 4.dp)
-                    .width(180.dp)
-                    .clip(HigShapes.card)
-                    .background(if (isOutgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                TransferStatusRow(message = message, isOutgoing = isOutgoing)
-                if (inProgress) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(HigShapes.xsmall),
+                thumbnail?.let { bitmap ->
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = message.fileName,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                if (thumbnail == null) {
+                    Icon(
+                        imageVector = Icons.Filled.Videocam,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.48f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "播放视频",
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp),
                     )
                 }
             }
+            if (inProgress || failed) {
+                Column(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .width(180.dp)
+                        .clip(HigShapes.card)
+                        .background(messageBubbleColor(isOutgoing, message.isImportant))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TransferStatusRow(message = message, isOutgoing = isOutgoing)
+                    if (inProgress) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(HigShapes.xsmall),
+                        )
+                    }
+                }
+            }
         }
+        MessageActionMenu(
+            expanded = menuExpanded,
+            message = message,
+            onDismiss = { menuExpanded = false },
+            onToggleImportant = onToggleImportant,
+            onDelete = onDelete,
+        )
     }
 }
 
@@ -1337,6 +1442,7 @@ private fun FileBubble(
     isOutgoing: Boolean,
     onClick: () -> Unit,
     onToggleImportant: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val completed = message.transferStatus == TransferStatus.COMPLETED.name
     val inProgress = message.transferStatus == TransferStatus.SENDING.name ||
@@ -1349,7 +1455,7 @@ private fun FileBubble(
     Box {
         Surface(
             shape = HigShapes.card,
-            color = if (isOutgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+            color = messageBubbleColor(isOutgoing, message.isImportant),
             shadowElevation = 0.dp,
             modifier = Modifier
                 .width(248.dp)
@@ -1414,18 +1520,13 @@ private fun FileBubble(
                 }
             }
         }
-        DropdownMenu(
+        MessageActionMenu(
             expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-        ) {
-            DropdownMenuItem(
-                text = { Text(if (message.isImportant) "取消标记" else "标记为重要") },
-                onClick = {
-                    menuExpanded = false
-                    onToggleImportant()
-                },
-            )
-        }
+            message = message,
+            onDismiss = { menuExpanded = false },
+            onToggleImportant = onToggleImportant,
+            onDelete = onDelete,
+        )
     }
 }
 
@@ -1457,6 +1558,11 @@ private fun TransferStatusRow(
             },
             HigAccentLight,
             null,
+        )
+        TransferStatus.PAUSED.name -> Triple(
+            "${message.errorMessage ?: "传输中断"} · $pct%",
+            WarningAmber,
+            Icons.Filled.PauseCircleFilled,
         )
         TransferStatus.COMPLETED.name -> Triple(
             if (isOutgoing) "已发送" else completedIncomingText,
@@ -1500,7 +1606,8 @@ private fun TransferStatusRow(
         }
 
         if (message.transferStatus == TransferStatus.SENDING.name ||
-            message.transferStatus == TransferStatus.RECEIVING.name
+            message.transferStatus == TransferStatus.RECEIVING.name ||
+            message.transferStatus == TransferStatus.PAUSED.name
         ) {
             Text(
                 text = "${FileHelper.formatFileSize(message.bytesTransferred)}/${FileHelper.formatFileSize(message.fileSizeBytes)}",
@@ -1521,6 +1628,7 @@ private fun FileGroupRow(
     onClick: () -> Unit,
 ) {
     val totalSize = remember(messages) { messages.sumOf { it.fileSizeBytes } }
+    val anyImportant = remember(messages) { messages.any { it.isImportant } }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Start,
@@ -1545,7 +1653,11 @@ private fun FileGroupRow(
             )
             Surface(
                 shape = HigShapes.card,
-                color = MaterialTheme.colorScheme.surface,
+                color = if (anyImportant) {
+                    WarningAmber.copy(alpha = 0.18f)
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .width(248.dp)
@@ -1601,6 +1713,7 @@ private fun FileGroupDialog(
     onDismiss: () -> Unit,
     onFileClick: (MessageEntity) -> Unit,
     onToggleImportant: (MessageEntity) -> Unit,
+    onDelete: (MessageEntity) -> Unit,
 ) {
     var loadedCount by remember(files) {
         mutableStateOf(minOf(FileGroupPageSize, files.size))
@@ -1712,6 +1825,7 @@ private fun FileGroupDialog(
                                 message = message,
                                 onClick = { onFileClick(message) },
                                 onToggleImportant = { onToggleImportant(message) },
+                                onDelete = { onDelete(message) },
                             )
                             if (index < visibleFiles.lastIndex) {
                                 HorizontalDivider(
@@ -1734,6 +1848,7 @@ private fun FileDialogRow(
     message: MessageEntity,
     onClick: () -> Unit,
     onToggleImportant: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val kind = remember(message.mimeType, message.fileName) {
         fileKindOf(message.mimeType, message.fileName)
@@ -1753,6 +1868,7 @@ private fun FileDialogRow(
                     onLongClick = { menuExpanded = true },
                 )
                 .secondaryClick { menuExpanded = true }
+                .background(if (message.isImportant) WarningAmber.copy(alpha = 0.18f) else Color.Transparent)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1779,23 +1895,6 @@ private fun FileDialogRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (message.isImportant) {
-                    Spacer(Modifier.height(3.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.Star,
-                            contentDescription = "重要",
-                            tint = WarningAmber,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Spacer(Modifier.width(3.dp))
-                        Text(
-                            text = "重要",
-                            color = WarningAmber,
-                            fontSize = 11.sp,
-                        )
-                    }
-                }
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = when (message.transferStatus) {
@@ -1816,18 +1915,13 @@ private fun FileDialogRow(
                 )
             }
         }
-        DropdownMenu(
+        MessageActionMenu(
             expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-        ) {
-            DropdownMenuItem(
-                text = { Text(if (message.isImportant) "取消标记" else "标记为重要") },
-                onClick = {
-                    menuExpanded = false
-                    onToggleImportant()
-                },
-            )
-        }
+            message = message,
+            onDismiss = { menuExpanded = false },
+            onToggleImportant = onToggleImportant,
+            onDelete = onDelete,
+        )
     }
 }
 

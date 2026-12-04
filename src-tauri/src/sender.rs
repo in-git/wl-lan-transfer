@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use base64::Engine;
 use tauri::{AppHandle, Emitter};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::model::{ChatMessage, IncomingText, Peer, TransferEvent, UploadMeta};
 use crate::state::{AppState, SendControl};
@@ -36,6 +36,7 @@ pub async fn send_text(
         ts,
         seq: 0,
         sender_ts: ts,
+        error_message: None,
         starred: false,
         rich,
     };
@@ -108,6 +109,7 @@ pub fn start_send_file(
         ts,
         seq: 0,
         sender_ts: ts,
+        error_message: None,
         starred: false,
         rich: false,
     };
@@ -342,9 +344,41 @@ async fn chunked_upload(
         return Err(format!("对方拒绝接收：{}", init.status()));
     }
 
-    let file = tokio::fs::File::open(path)
+    let init_body = init
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|err| format!("解析分片续传信息失败：{err}"))?;
+    let mut received = init_body
+        .get("received")
+        .and_then(|value| value.as_u64())
+        .unwrap_or(0)
+        .min(size);
+    let mut index = init_body
+        .get("expectedIndex")
+        .and_then(|value| value.as_u64())
+        .and_then(|value| u32::try_from(value).ok())
+        .unwrap_or_else(|| (received / CHUNK_SIZE as u64) as u32);
+
+    let mut file = tokio::fs::File::open(path)
         .await
         .map_err(|err| format!("打开文件失败：{err}"))?;
+    if received > 0 {
+        file.seek(std::io::SeekFrom::Start(received))
+            .await
+            .map_err(|err| format!("定位续传位置失败：{err}"))?;
+        let _ = app.emit(
+            "transfer",
+            TransferEvent {
+                id: message.id.clone(),
+                peer_id: message.peer_id.clone(),
+                direction: "out".to_string(),
+                file_name: message.file_name.clone().unwrap_or_default(),
+                size,
+                transferred: received,
+                status: "sending".to_string(),
+            },
+        );
+    }
 
     let total_chunks = size.div_ceil(CHUNK_SIZE as u64).to_string();
     let encoded_file_name = encode_header_value(&meta.file_name);
@@ -353,8 +387,17 @@ async fn chunked_upload(
     let result: Result<(), String> = async {
         let mut reader = file;
         let mut buf = vec![0u8; CHUNK_SIZE];
-        let mut index: u32 = 0;
-        let mut sent: u64 = 0;
+        let mut sent: u64 = received;
+        // 上次会话可能只保留到某个分片边界；按总字节重新校准，避免目录偏移造成坏片。
+        if received % CHUNK_SIZE as u64 != 0 && received < size {
+            index = (received / CHUNK_SIZE as u64) as u32;
+            received = index as u64 * CHUNK_SIZE as u64;
+            reader
+                .seek(std::io::SeekFrom::Start(received))
+                .await
+                .map_err(|err| format!("定位续传位置失败：{err}"))?;
+            sent = received;
+        }
 
         loop {
             control.wait_if_paused().await;
@@ -443,11 +486,13 @@ async fn chunked_upload(
     }
     .await;
 
-    if result.is_err() {
+    if result.is_err() && !state.is_upload_cancelled(&message.id) {
+        // 网络中断时保留接收方已落盘分片；只有用户显式取消才清理。
         let _ = state
             .client
             .post(format!("{base}/abort"))
             .header("x-lan-upload-id", &message.id)
+            .header("x-lan-reason", "interrupted")
             .send()
             .await;
     }

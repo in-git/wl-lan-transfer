@@ -95,12 +95,12 @@ class LanTransferClient(
                     } else {
                         "HTTP ${response.code}: ${detail.take(300)}"
                     }
-                    messageDao.finishTransfer(msgId, TransferStatus.FAILED.name, 0L, 0, errorMessage = err)
+                    messageDao.finishTransfer(msgId, TransferStatus.PAUSED.name, 0L, 0, errorMessage = "传输中断")
                     Result.failure(IllegalStateException(err))
                 }
             }
         } catch (e: Exception) {
-            messageDao.finishTransfer(msgId, TransferStatus.FAILED.name, 0L, 0, errorMessage = e.message ?: "发送失败")
+            messageDao.finishTransfer(msgId, TransferStatus.PAUSED.name, 0L, 0, errorMessage = "传输中断")
             Result.failure(e)
         }
     }
@@ -190,12 +190,13 @@ class LanTransferClient(
                     )
                 }
             } catch (e: Exception) {
+                val sent = runCatching { messageDao.getMessage(msgId)?.bytesTransferred ?: 0L }.getOrDefault(0L)
                 messageDao.finishTransfer(
                     messageId = msgId,
-                    status = TransferStatus.FAILED.name,
-                    bytesTransferred = 0L,
+                    status = TransferStatus.PAUSED.name,
+                    bytesTransferred = sent,
                     completedChunks = 0,
-                    errorMessage = e.message ?: "发送失败",
+                    errorMessage = "传输中断",
                 )
                 Result.failure(e)
             }
@@ -274,7 +275,8 @@ class LanTransferClient(
                 Result.success(Unit)
             } else {
                 val err = "HTTP ${response.code}"
-                messageDao.finishTransfer(messageId, TransferStatus.FAILED.name, 0L, 0, errorMessage = err)
+                val sent = runCatching { messageDao.getMessage(messageId)?.bytesTransferred ?: 0L }.getOrDefault(0L)
+                messageDao.finishTransfer(messageId, TransferStatus.PAUSED.name, sent, 0, errorMessage = "传输中断")
                 Result.failure(IllegalStateException(err))
             }
         }
@@ -416,10 +418,10 @@ class LanTransferClient(
                 if (!chunkOk) {
                     messageDao.finishTransfer(
                         messageId = messageId,
-                        status = TransferStatus.FAILED.name,
+                        status = TransferStatus.PAUSED.name,
                         bytesTransferred = totalSentBeforeChunk,
                         completedChunks = chunkIndex,
-                        errorMessage = lastErr?.message ?: "分片发送失败",
+                        errorMessage = "传输中断",
                     )
                     return Result.failure(lastErr ?: IllegalStateException("分片发送失败"))
                 }

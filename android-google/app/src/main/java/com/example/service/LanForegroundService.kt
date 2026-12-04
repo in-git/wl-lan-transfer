@@ -31,6 +31,8 @@ class LanForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var observersJob: Job? = null
     private lateinit var engine: LanEngine
+    private val messageNotificationIds = mutableSetOf<Int>()
+    private var notificationsMode: Boolean? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -42,6 +44,7 @@ class LanForegroundService : Service() {
             nickname = engine.profileFlow.value.nickname,
             deviceCode = engine.profileFlow.value.deviceCode,
             onlineCount = 0,
+            notificationsEnabled = engine.profileFlow.value.notificationsEnabled,
         )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -54,6 +57,7 @@ class LanForegroundService : Service() {
         } else {
             startForeground(NOTIFICATION_ID_SERVICE, initialNotification)
         }
+        notificationsMode = engine.profileFlow.value.notificationsEnabled
 
         engine.startNetworking()
         startObservingState()
@@ -65,17 +69,39 @@ class LanForegroundService : Service() {
         observersJob = serviceScope.launch {
             launch {
                 combine(engine.profileFlow, engine.observePeers()) { profile, peers ->
-                    val onlineCount = peers.count { it.isOnline }
-                    Triple(profile.nickname, profile.deviceCode, onlineCount)
-                }.collect { (nickname, code, onlineCount) ->
-                    val notification = buildPersistentNotification(nickname, code, onlineCount)
+                    profile to peers.count { it.isOnline }
+                }.collect { (profile, onlineCount) ->
+                    val notification = buildPersistentNotification(
+                        nickname = profile.nickname,
+                        deviceCode = profile.deviceCode,
+                        onlineCount = onlineCount,
+                        notificationsEnabled = profile.notificationsEnabled,
+                    )
                     val manager = getSystemService(NotificationManager::class.java)
-                    manager?.notify(NOTIFICATION_ID_SERVICE, notification)
+                    if (notificationsMode != profile.notificationsEnabled) {
+                        notificationsMode = profile.notificationsEnabled
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            ServiceCompat.startForeground(
+                                this@LanForegroundService,
+                                NOTIFICATION_ID_SERVICE,
+                                notification,
+                                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+                            )
+                        } else {
+                            startForeground(NOTIFICATION_ID_SERVICE, notification)
+                        }
+                    } else {
+                        manager?.notify(NOTIFICATION_ID_SERVICE, notification)
+                    }
+                    if (!profile.notificationsEnabled) {
+                        cancelMessageNotifications()
+                    }
                 }
             }
             launch {
                 engine.incomingAlerts.collect { alert ->
                     engine.playIncomingSound()
+                    if (!engine.profileFlow.value.notificationsEnabled) return@collect
                     if (engine.activeChatPeerCode.value != alert.peer.deviceCode) {
                         postIncomingMessageNotification(
                             peerCode = alert.peer.deviceCode,
@@ -92,6 +118,7 @@ class LanForegroundService : Service() {
         nickname: String,
         deviceCode: String,
         onlineCount: Int,
+        notificationsEnabled: Boolean,
     ): Notification {
         val openAppIntent = PendingIntent.getActivity(
             this,
@@ -109,7 +136,10 @@ class LanForegroundService : Service() {
         }
         val text = "设备码 ${deviceCode.ifBlank { "生成中" }} · 在线设备 $onlineCount 台 · 持续接收消息与文件"
 
-        return NotificationCompat.Builder(this, LanDropApplication.CHANNEL_SERVICE)
+        return NotificationCompat.Builder(
+            this,
+            if (notificationsEnabled) LanDropApplication.CHANNEL_SERVICE else LanDropApplication.CHANNEL_SERVICE_QUIET,
+        )
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(text)
@@ -154,7 +184,16 @@ class LanForegroundService : Service() {
             .build()
 
         val manager = getSystemService(NotificationManager::class.java)
-        manager?.notify(2000 + (peerCode.hashCode() and 0x0FFF), notification)
+        val notificationId = 2000 + (peerCode.hashCode() and 0x0FFF)
+        messageNotificationIds.add(notificationId)
+        manager?.notify(notificationId, notification)
+    }
+
+    private fun cancelMessageNotifications() {
+        if (messageNotificationIds.isEmpty()) return
+        val manager = getSystemService(NotificationManager::class.java)
+        messageNotificationIds.forEach { manager?.cancel(it) }
+        messageNotificationIds.clear()
     }
 
     override fun onDestroy() {

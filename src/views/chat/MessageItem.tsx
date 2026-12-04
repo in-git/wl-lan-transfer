@@ -27,6 +27,7 @@ import {
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
 import LargeFileCard from './LargeFileCard'
+import VideoCard from './VideoCard'
 import { fileExt, fileKind, formatSize, formatTime, isLargeFileMessage } from '../../lib/format'
 import { parseLinkText } from '../../lib/linkPreview'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
@@ -285,7 +286,7 @@ export default function MessageItem({
           ? '发送失败'
           : '接收失败'
         : message.status === 'paused'
-          ? `已暂停 · ${percent}%`
+          ? `${message.errorMessage || '已暂停'} · ${percent}%`
           : message.status === 'sending'
             ? `正在发送 · ${percent}%`
             : `正在接收 · ${percent}%`
@@ -294,12 +295,14 @@ export default function MessageItem({
   const visualKind =
     kind === 'image' || kind === 'video' || kind === 'audio' ? kind : 'archive'
   const canPreview = Boolean(message.filePath && !missing)
+  // 视频单独渲染为可直接播放的视频卡，其余可预览类型共用 FilePreviewTile 主体
+  const videoCard = kind === 'video' && canPreview
   // 除图片 / 视频 / 音频外，其余文件（含 pdf / txt / 文档 / 代码 / 压缩包等）统一用迷你图标卡片
   const miniCard = kind !== 'image' && kind !== 'video' && kind !== 'audio'
-  const usePreviewTile = canPreview && !miniCard
+  const usePreviewTile = canPreview && !videoCard && !miniCard
   const imageOnly =
     kind === 'image' && canPreview && !imageLoadFailed
-  // 仅图片 / 视频 / 音频统一走 FilePreviewTile 主体 + overlay
+  // 图片（加载失败回退）/ 音频统一走 FilePreviewTile 主体 + overlay
   const previewCard = usePreviewTile
   const isImage = kind === 'image'
 
@@ -333,6 +336,11 @@ export default function MessageItem({
                 role="button"
                 tabIndex={0}
                 aria-label="预览图片"
+                draggable={Boolean(message.filePath && !missing)}
+                onDragStart={(event) => {
+                  event.preventDefault()
+                  onNativeDrag(message.filePath as string, false)
+                }}
                 onClick={() => setPreviewOpen(true)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
@@ -346,6 +354,7 @@ export default function MessageItem({
                   className="chat-image"
                   src={convertFileSrc(message.filePath as string)}
                   alt={message.fileName ?? '图片'}
+                  draggable={false}
                   onLoad={(event) => {
                     const image = event.currentTarget
                     setImageSize({ width: image.naturalWidth, height: image.naturalHeight })
@@ -417,6 +426,17 @@ export default function MessageItem({
                 </Tooltip>
               </div>
             </div>
+          ) : videoCard ? (
+            <VideoCard
+              message={message}
+              missing={missing}
+              isOut={isOut}
+              onOpen={onOpen}
+              onReveal={onReveal}
+              onToggleStar={onToggleStar}
+              onCancelReceive={onCancelReceive}
+              onNativeDrag={onNativeDrag}
+            />
           ) : previewCard ? (
             <div
               className={`file-card kind-${visualKind} with-preview preview-card`}

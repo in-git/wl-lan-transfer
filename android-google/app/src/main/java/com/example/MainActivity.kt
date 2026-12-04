@@ -47,8 +47,8 @@ import com.example.ui.LanViewModel
 import com.example.ui.components.MainBottomBar
 import com.example.ui.components.MainTab
 import com.example.ui.screens.ChatScreen
-import com.example.ui.screens.DevicesScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.ImportantScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.RecentFilesScreen
 import com.example.ui.screens.SettingsScreen
@@ -80,11 +80,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(
+            statusBarStyle = SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
                 android.graphics.Color.TRANSPARENT,
             ),
-            navigationBarStyle = SystemBarStyle.light(
+            navigationBarStyle = SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
                 android.graphics.Color.TRANSPARENT,
             ),
@@ -107,7 +107,9 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(profile.isOnboarded, profile.backgroundServiceEnabled) {
                     if (profile.isOnboarded) {
                         viewModel.ensureServiceRunningIfOnboarded()
-                        if (!notificationRequested && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (!notificationRequested && profile.notificationsEnabled &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                        ) {
                             notificationRequested = true
                             val granted = ContextCompat.checkSelfPermission(
                                 this@MainActivity,
@@ -315,16 +317,15 @@ private fun MainShell(
                     onPeerClick = onPeerClick,
                 )
 
-                MainTab.DEVICES -> DevicesScreen(
+                MainTab.IMPORTANT -> ImportantScreen(
                     viewModel = viewModel,
-                    onPeerClick = onPeerClick,
                 )
 
                 MainTab.RECENT -> RecentFilesScreen(
                     viewModel = viewModel,
                 )
 
-                MainTab.PROFILE -> SettingsScreen(
+                MainTab.SETTINGS -> SettingsScreen(
                     viewModel = viewModel,
                     onBack = { selectedTab = MainTab.MESSAGES },
                     embedded = true,

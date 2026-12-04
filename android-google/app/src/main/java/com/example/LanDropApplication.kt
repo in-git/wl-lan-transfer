@@ -45,9 +45,19 @@ class LanDropApplication : Application() {
                 setSound(null, null)
             }
 
+            val quietServiceChannel = NotificationChannel(
+                CHANNEL_SERVICE_QUIET,
+                "${getString(R.string.notification_channel_service)} · 静默",
+                NotificationManager.IMPORTANCE_MIN,
+            ).apply {
+                description = "关闭通知后仅保留后台传输服务"
+                setShowBadge(false)
+            }
+
             manager.createNotificationChannel(serviceChannel)
             manager.createNotificationChannel(messageChannel)
             manager.createNotificationChannel(silentMessageChannel)
+            manager.createNotificationChannel(quietServiceChannel)
         }
     }
 
@@ -55,5 +65,6 @@ class LanDropApplication : Application() {
         const val CHANNEL_SERVICE = "landrop_foreground_service"
         const val CHANNEL_MESSAGES = "landrop_incoming_messages"
         const val CHANNEL_MESSAGES_SILENT = "landrop_incoming_messages_silent"
+        const val CHANNEL_SERVICE_QUIET = "landrop_foreground_service_quiet"
     }
 }

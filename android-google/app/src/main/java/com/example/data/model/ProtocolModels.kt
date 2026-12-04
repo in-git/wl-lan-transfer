@@ -30,6 +30,7 @@ enum class TransferStatus {
     PENDING,
     SENDING,
     RECEIVING,
+    PAUSED,
     COMPLETED,
     FAILED,
 }

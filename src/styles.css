@@ -1851,6 +1851,119 @@ a:focus-visible {
   color: #fff;
 }
 
+/* ---------- 视频消息卡：无内层卡片，外层只负责 padding，视频铺满卡片 ---------- */
+
+.video-card {
+  position: relative;
+  width: 340px;
+  max-width: 100%;
+  padding: 8px;
+}
+
+.video-card-media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 420px;
+  border-radius: 10px;
+  background: #000;
+  object-fit: contain;
+}
+
+.video-card-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 160px;
+  border-radius: 10px;
+  background: var(--file-group-bg);
+  color: var(--label-2);
+  font-size: 12px;
+}
+
+/* 暂停时的整块点击播放层，播放后自动让位给原生控制条 */
+.video-card-play {
+  position: absolute;
+  inset: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.24);
+  color: #fff;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.video-card-play:hover {
+  background: rgba(0, 0, 0, 0.36);
+}
+
+.video-card-play span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.video-card .file-size-badge {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 4;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.video-card .file-ext {
+  top: 16px;
+  right: 16px;
+  z-index: 4;
+  background: rgba(0, 0, 0, 0.42);
+  color: #fff;
+}
+
+.video-card .progress {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  margin-top: 0;
+  height: 3px;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.3);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.video-card .progress span {
+  height: 100%;
+  border-radius: 0;
+}
+
+.video-card .video-card-actions {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 5;
+  pointer-events: auto;
+}
+
 /* image 特化：图片填满容器 + cover 裁切 */
 
 .file-card.preview-card.kind-image .file-card-preview {

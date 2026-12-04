@@ -22,6 +22,7 @@ data class UserProfile(
     val avatarColorIndex: Int,
     val messageSoundEnabled: Boolean,
     val backgroundServiceEnabled: Boolean,
+    val notificationsEnabled: Boolean,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -33,6 +34,7 @@ class UserPreferencesRepository(private val context: Context) {
         val AVATAR_COLOR_INDEX = intPreferencesKey("avatar_color_index")
         val MESSAGE_SOUND_ENABLED = booleanPreferencesKey("message_sound_enabled")
         val BACKGROUND_SERVICE_ENABLED = booleanPreferencesKey("background_service_enabled")
+        val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
     }
 
     val userProfileFlow: Flow<UserProfile> = context.dataStore.data.map { prefs ->
@@ -43,6 +45,7 @@ class UserPreferencesRepository(private val context: Context) {
             avatarColorIndex = prefs[Keys.AVATAR_COLOR_INDEX] ?: 0,
             messageSoundEnabled = prefs[Keys.MESSAGE_SOUND_ENABLED] ?: true,
             backgroundServiceEnabled = prefs[Keys.BACKGROUND_SERVICE_ENABLED] ?: true,
+            notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
         )
     }
 
@@ -91,6 +94,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun updateBackgroundServiceEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.BACKGROUND_SERVICE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun updateNotificationsEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.NOTIFICATIONS_ENABLED] = enabled
         }
     }
 }

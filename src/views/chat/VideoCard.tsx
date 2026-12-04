@@ -1,0 +1,150 @@
+import { useEffect, useRef, useState } from 'react'
+import { convertFileSrc } from '@tauri-apps/api/core'
+import { Ban, ExternalLink, FolderOpen, Play, Star } from 'lucide-react'
+import FileActions from '../../components/FileActions'
+import FileTypeIcon from '../../components/FileTypeIcon'
+import { fileExt, formatSize } from '../../lib/format'
+import type { ChatMessage } from '../../types'
+
+interface VideoCardProps {
+  message: ChatMessage
+  missing: boolean
+  isOut: boolean
+  onOpen: (path: string) => void
+  onReveal: (path: string) => void
+  onToggleStar: (id: string) => void
+  onCancelReceive: (id: string, peerId: string) => void
+  onNativeDrag: (path: string, shiftKey: boolean) => void
+}
+
+/** 聊天视频消息：外层仅承担 padding，视频铺满卡片，点击直接播放（不弹模态框） */
+export default function VideoCard({
+  message,
+  missing,
+  isOut,
+  onOpen,
+  onReveal,
+  onToggleStar,
+  onCancelReceive,
+  onNativeDrag,
+}: VideoCardProps) {
+  const size = message.fileSize ?? 0
+  const transferred = message.transferred ?? (message.status === 'done' ? size : 0)
+  const percent =
+    size > 0
+      ? Math.min(100, Math.round((transferred / size) * 100))
+      : message.status === 'done'
+        ? 100
+        : 0
+  const inProgress =
+    message.status === 'sending' || message.status === 'receiving' || message.status === 'paused'
+  const progressComplete = percent >= 100
+  const showProgress = inProgress && !progressComplete
+
+  const path = message.filePath
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const [playing, setPlaying] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    setPlaying(false)
+    setFailed(false)
+  }, [path])
+
+  if (!path || missing) return null
+
+  const play = () => {
+    void videoRef.current?.play()
+  }
+
+  return (
+    <div
+      className="video-card"
+      draggable
+      onDragStart={(event) => {
+        event.preventDefault()
+        onNativeDrag(path, false)
+      }}
+    >
+      {failed ? (
+        <div className="video-card-fallback">
+          <FileTypeIcon fileName={message.fileName} size={36} />
+          <span>预览不可用</span>
+        </div>
+      ) : (
+        <>
+          <video
+            ref={videoRef}
+            className="video-card-media"
+            src={`${convertFileSrc(path)}#t=0.1`}
+            preload="metadata"
+            playsInline
+            controls
+            draggable={false}
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            onError={() => setFailed(true)}
+          />
+          {!playing && (
+            <button type="button" className="video-card-play" aria-label="播放视频" onClick={play}>
+              <span>
+                <Play size={24} fill="currentColor" />
+              </span>
+            </button>
+          )}
+        </>
+      )}
+
+      <span className="file-size-badge">{formatSize(size)}</span>
+      {showProgress && (
+        <div className="progress">
+          <span style={{ width: `${percent}%` }} />
+        </div>
+      )}
+      {inProgress && !isOut && (
+        <FileActions
+          as="span"
+          className="video-card-actions"
+          actions={[
+            {
+              icon: Ban,
+              label: '取消接收',
+              tooltip: '取消接收',
+              onClick: () => onCancelReceive(message.id, message.peerId),
+              className: 'destructive',
+            },
+          ]}
+        />
+      )}
+      {!inProgress && (
+        <FileActions
+          as="span"
+          className="video-card-actions"
+          actions={[
+            {
+              icon: ExternalLink,
+              label: '打开',
+              tooltip: '打开文件',
+              onClick: () => onOpen(path),
+            },
+            {
+              icon: FolderOpen,
+              label: '所在文件夹',
+              tooltip: '所在文件夹',
+              onClick: () => onReveal(path),
+            },
+            {
+              icon: Star,
+              iconProps: { fill: message.starred ? 'currentColor' : 'none' },
+              label: message.starred ? '取消重要文件' : '标记为重要',
+              tooltip: message.starred ? '取消重要文件' : '标记为重要',
+              onClick: () => onToggleStar(message.id),
+              className: message.starred ? 'starred' : '',
+            },
+          ]}
+        />
+      )}
+      <div className="file-ext">{fileExt(message.fileName)}</div>
+    </div>
+  )
+}

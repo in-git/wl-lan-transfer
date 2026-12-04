@@ -90,6 +90,9 @@ interface MessageDao {
     )
     fun observeRecentFiles(): Flow<List<MessageEntity>>
 
+    @Query("SELECT * FROM messages WHERE isImportant = 1 ORDER BY timestamp DESC")
+    fun observeImportantMessages(): Flow<List<MessageEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMessage(message: MessageEntity)
 

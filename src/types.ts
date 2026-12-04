@@ -26,6 +26,8 @@ export interface ChatMessage {
   seq: number
   /** 发送方时间戳，仅用于展示 */
   senderTs?: number
+  /** 传输中断等错误提示 */
+  errorMessage?: string | null
   /** 是否标记为重要文件 */
   starred?: boolean
   /** 是否为富文本卡片模式发送的文本消息 */
