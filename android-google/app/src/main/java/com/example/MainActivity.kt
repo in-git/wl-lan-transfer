@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -62,7 +63,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+        )
         pendingPeerCodeFromIntent = intent?.getStringExtra(LanForegroundService.EXTRA_PEER_CODE)
 
         setContent {
@@ -135,11 +145,6 @@ class MainActivity : ComponentActivity() {
                                     onPeerClick = { peer ->
                                         navController.navigate(ChatRoute(peer.deviceCode))
                                     },
-                                    onSettingsClick = {
-                                        navController.navigate(SettingsRoute) {
-                                            launchSingleTop = true
-                                        }
-                                    },
                                 )
                             }
                             composable<SettingsRoute> {
@@ -174,7 +179,6 @@ class MainActivity : ComponentActivity() {
 private fun MainShell(
     viewModel: LanViewModel,
     onPeerClick: (PeerEntity) -> Unit,
-    onSettingsClick: () -> Unit,
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.MESSAGES) }
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
@@ -190,7 +194,6 @@ private fun MainShell(
                 MainTab.MESSAGES -> HomeScreen(
                     viewModel = viewModel,
                     onPeerClick = onPeerClick,
-                    onSettingsClick = onSettingsClick,
                 )
 
                 MainTab.DEVICES -> DevicesScreen(
@@ -200,6 +203,12 @@ private fun MainShell(
 
                 MainTab.RECENT -> RecentFilesScreen(
                     viewModel = viewModel,
+                )
+
+                MainTab.PROFILE -> SettingsScreen(
+                    viewModel = viewModel,
+                    onBack = { selectedTab = MainTab.MESSAGES },
+                    embedded = true,
                 )
             }
         }

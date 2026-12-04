@@ -21,14 +21,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from './ui/context-menu'
-import {
-  IconArchive,
-  IconCode,
-  IconFile,
-  IconImage,
-  IconMusic,
-  IconVideo,
-} from './Icons'
+import FileTypeIcon from './FileTypeIcon'
 import { fileExt, fileKind, formatSize, formatTime } from '../lib/format'
 import { parseLinkText } from '../lib/linkPreview'
 import { useMissingFiles } from '../hooks/useMissingFiles'
@@ -44,16 +37,6 @@ interface MessageItemProps {
   onDownload: (path: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
-}
-
-function KindIcon({ kind }: { kind: string }) {
-  if (kind === 'image') return <IconImage size={22} />
-  if (kind === 'video') return <IconVideo size={22} />
-  if (kind === 'audio') return <IconMusic size={22} />
-  if (kind === 'archive') return <IconArchive size={22} />
-  if (kind === 'code') return <IconCode size={22} />
-  if (kind === 'doc') return <IconFile size={22} />
-  return <IconFile size={22} />
 }
 
 export default function MessageItem({
@@ -265,7 +248,14 @@ export default function MessageItem({
               role="button"
               tabIndex={0}
               aria-label="预览图片"
+              draggable={Boolean(message.filePath && !missing)}
               onClick={() => setPreviewOpen(true)}
+              onDragStart={(event) => {
+                if (!message.filePath || missing) return
+                event.dataTransfer.setData('text/plain', message.filePath)
+                event.dataTransfer.setData('application/x-lanlink-files', JSON.stringify([message.filePath]))
+                event.dataTransfer.effectAllowed = 'copy'
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                   if (event.target !== event.currentTarget) return
@@ -309,7 +299,16 @@ export default function MessageItem({
               </div>
             </div>
           ) : (
-            <div className={`file-card kind-${kind}${canPreview ? ' with-preview' : ''}`}>
+            <div
+              className={`file-card kind-${kind}${canPreview ? ' with-preview' : ''}`}
+              draggable={Boolean(message.filePath && !missing)}
+              onDragStart={(event) => {
+                if (!message.filePath || missing) return
+                event.dataTransfer.setData('text/plain', message.filePath)
+                event.dataTransfer.setData('application/x-lanlink-files', JSON.stringify([message.filePath]))
+                event.dataTransfer.effectAllowed = 'copy'
+              }}
+            >
               {canPreview ? (
                 <FilePreviewTile
                   path={message.filePath as string}
@@ -319,7 +318,7 @@ export default function MessageItem({
                 />
               ) : (
                 <div className="file-icon">
-                  <KindIcon kind={kind} />
+                  <FileTypeIcon fileName={message.fileName} size={26} />
                 </div>
               )}
               <div className="file-main">

@@ -1,32 +1,43 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.PeopleOutline
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.DangerRed
 
 enum class MainTab(val label: String, val icon: ImageVector) {
-    MESSAGES("消息", Icons.AutoMirrored.Filled.Chat),
-    DEVICES("设备", Icons.Filled.Devices),
-    RECENT("最近", Icons.Filled.History),
+    MESSAGES("微信", Icons.Outlined.ChatBubbleOutline),
+    DEVICES("通讯录", Icons.Outlined.PeopleOutline),
+    RECENT("发现", Icons.Outlined.Explore),
+    PROFILE("我", Icons.Outlined.PersonOutline),
 }
 
 @Composable
@@ -35,43 +46,61 @@ fun MainBottomBar(
     onSelect: (MainTab) -> Unit,
     unreadCount: Int = 0,
 ) {
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth(),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFFF7F7F7))
+            .navigationBarsPadding(),
     ) {
-        MainTab.entries.forEach { tab ->
-            NavigationBarItem(
-                selected = selected == tab,
-                onClick = { onSelect(tab) },
-                icon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+        HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFD8D8D8))
+        Row(modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            MainTab.entries.forEach { tab ->
+                val isSelected = selected == tab
+                val itemColor = if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFF191919)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clickable { onSelect(tab) }
+                        .padding(top = 5.dp, bottom = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = tab.label,
-                            modifier = Modifier.size(24.dp),
+                            tint = itemColor,
+                            modifier = Modifier.size(26.dp),
                         )
                         if (tab == MainTab.MESSAGES && unreadCount > 0) {
-                            Spacer(Modifier.width(2.dp))
-                            Text(
-                                text = if (unreadCount > 99) "99+" else unreadCount.toString(),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.error,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 9.dp, y = (-3).dp)
+                                    .widthIn(min = 16.dp)
+                                    .height(16.dp)
+                                    .background(DangerRed, CircleShape)
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    lineHeight = 10.sp,
+                                )
+                            }
                         }
                     }
-                },
-                label = { Text(tab.label, fontSize = 12.sp) },
-                alwaysShowLabel = true,
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    indicatorColor = MaterialTheme.colorScheme.surface,
-                ),
-            )
+                    Text(
+                        text = tab.label,
+                        color = itemColor,
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                    )
+                }
+            }
         }
     }
 }

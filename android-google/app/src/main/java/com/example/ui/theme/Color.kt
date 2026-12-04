@@ -2,31 +2,31 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Apple 动态语义色（浅色）：systemGroupedBackground / systemBackground / secondarySystemBackground
-val LightBackground = Color(0xFFF2F2F7)
+// 微信浅色语义色
+val LightBackground = Color(0xFFEDEDED)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFE9E9EB)
-val LightOutline = Color(0xFFD1D1D6)
-val LightTextPrimary = Color(0xFF1C1C1E)
-val LightTextSecondary = Color(0xFF6E6E73)
+val LightSurfaceVariant = Color(0xFFF0F0F0)
+val LightOutline = Color(0xFFE5E5E5)
+val LightTextPrimary = Color(0xFF111111)
+val LightTextSecondary = Color(0xFF888888)
 
-// Apple 动态语义色（深色）
-val DarkBackground = Color(0xFF000000)
-val DarkSurface = Color(0xFF1C1C1E)
-val DarkSurfaceVariant = Color(0xFF2C2C2E)
-val DarkOutline = Color(0xFF38383A)
-val DarkTextPrimary = Color(0xFFFFFFFF)
-val DarkTextSecondary = Color(0xFF98989D)
+// 微信深色语义色
+val DarkBackground = Color(0xFF111111)
+val DarkSurface = Color(0xFF1E1E1E)
+val DarkSurfaceVariant = Color(0xFF2C2C2C)
+val DarkOutline = Color(0xFF383838)
+val DarkTextPrimary = Color(0xFFF2F2F2)
+val DarkTextSecondary = Color(0xFF8C8C8C)
 
-// 与 PC 端一致的企业蓝
-val EnterpriseBlue = Color(0xFF0099FF)
-val QqPrimary = Color(0xFF007AFF)
-val QqPrimaryDark = Color(0xFF0A84FF)
-val QqCyan = Color(0xFF30B0C7)
-val QqSkySoft = Color(0xFFEAF2FF)
-val QqSkyContainer = Color(0xFFD9E9FF)
+val WeChatGreen = Color(0xFF07C160)
+val WeChatMessageGreen = Color(0xFF95EC69)
+val QqPrimary = WeChatGreen
+val QqPrimaryDark = WeChatGreen
+val QqCyan = Color(0xFF07C160)
+val QqSkySoft = Color(0xFFEAF8EF)
+val QqSkyContainer = Color(0xFFD9F2E2)
 
-val OnlineGreen = Color(0xFF34C759)
-val OfflineSlate = Color(0xFF8E8E93)
-val DangerRed = Color(0xFFFF3B30)
-val WarningAmber = Color(0xFFFF9500)
+val OnlineGreen = Color(0xFF07C160)
+val OfflineSlate = Color(0xFFB2B2B2)
+val DangerRed = Color(0xFFFA5151)
+val WarningAmber = Color(0xFFFFC300)

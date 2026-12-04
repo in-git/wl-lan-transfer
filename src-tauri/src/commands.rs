@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
-use crate::model::{ChatMessage, MessageAction, Peer, SelfInfo};
+use crate::model::{ChatMessage, MessageAction, PcUpdateInfo, Peer, SelfInfo};
 use crate::state::AppState;
 use crate::util::{self, ConfigOut};
 use crate::{discovery, sender, server};
@@ -241,6 +241,22 @@ pub fn open_url(url: String) -> Result<(), String> {
     }
     util::open_url(parsed.as_str());
     Ok(())
+}
+
+/// 检查局域网内其他电脑是否提供了更新版本
+#[tauri::command]
+pub async fn check_update(state: State<'_, Arc<AppState>>) -> Result<Option<PcUpdateInfo>, String> {
+    crate::updater::check_for_updates(state.inner()).await
+}
+
+/// 下载更新包并在退出后自动替换重启
+#[tauri::command]
+pub async fn install_update(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    info: PcUpdateInfo,
+) -> Result<(), String> {
+    crate::updater::install_update(&app, state.inner(), info).await
 }
 
 /// 填写昵称后进入主界面，并启动设备发现与 HTTP 服务

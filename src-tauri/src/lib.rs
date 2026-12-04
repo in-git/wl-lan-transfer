@@ -6,6 +6,7 @@ mod sender;
 mod server;
 mod state;
 mod tray;
+mod updater;
 mod util;
 
 use std::path::PathBuf;
@@ -85,6 +86,8 @@ pub fn run() {
             commands::set_send_paused,
             commands::reveal_in_folder,
             commands::open_path,
+            commands::check_update,
+            commands::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

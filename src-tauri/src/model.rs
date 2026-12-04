@@ -126,6 +126,27 @@ pub struct SendRequest {
     pub path: Option<String>,
 }
 
+/// 局域网其他 PC 提供的更新清单（data_dir/share/pc-update.json）
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PcUpdateManifest {
+    pub version: String,
+    pub exe_url: String,
+    pub sha256: String,
+    #[serde(default)]
+    pub release_notes: Vec<String>,
+}
+
+/// 返回给前端的更新信息，download_url 为可直接请求的绝对地址
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PcUpdateInfo {
+    pub version: String,
+    pub download_url: String,
+    pub sha256: String,
+    pub release_notes: Vec<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::IncomingText;

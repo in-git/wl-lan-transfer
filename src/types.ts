@@ -58,3 +58,10 @@ export interface ConversationTarget {
   online: boolean
   platform?: string
 }
+
+export interface PcUpdateInfo {
+  version: string
+  downloadUrl: string
+  sha256: string
+  releaseNotes: string[]
+}

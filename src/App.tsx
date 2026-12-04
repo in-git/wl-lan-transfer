@@ -60,6 +60,7 @@ export default function App() {
         activePeerId={lan.activePeerId}
         unread={lan.unread}
         onOpen={lan.openChat}
+        onDropFiles={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}
         onDeleteOffline={lan.deleteOfflineConversation}
         onRefresh={lan.refreshPeers}
         onOpenSettings={() => setSettingsOpen(true)}

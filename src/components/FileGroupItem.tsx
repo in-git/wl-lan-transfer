@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronDown, Copy, Download, ExternalLink, FolderOpen, LayoutGrid, List, QrCode, Trash2, Undo2 } from 'lucide-react'
+import { ChevronDown, Download, ExternalLink, FolderOpen, LayoutGrid, List, QrCode, Trash2, Undo2 } from 'lucide-react'
 import Avatar from './Avatar'
 import FilePreviewModal, { FilePreviewTile } from './FilePreview'
+import FileTypeIcon from './FileTypeIcon'
 import QrCodeModal from './QrCodeModal'
 import { Button } from './ui/button'
 import {
@@ -50,28 +51,8 @@ export default function FileGroupItem({
     (file) => file.filePath && missingFiles.has(file.filePath),
   ).length
 
-  const copyInfo = () => {
-    const text = files
-      .map((file) => `${file.fileName ?? ''}\n${file.filePath ?? ''}`)
-      .join('\n')
-    void navigator.clipboard.writeText(text).catch(() => {})
-  }
-
   const menu = (
     <ContextMenuContent>
-      <ContextMenuItem onSelect={copyInfo}>
-        <Copy size={14} />
-        复制文件信息
-      </ContextMenuItem>
-      <ContextMenuItem
-        disabled={!first.filePath || (Boolean(first.filePath) && missingFiles.has(first.filePath!))}
-        onSelect={() => {
-          if (first.filePath && !missingFiles.has(first.filePath)) onDownload(first.filePath)
-        }}
-      >
-        <Download size={14} />
-        下载第一个
-      </ContextMenuItem>
       <ContextMenuItem
         disabled={!first.filePath || (Boolean(first.filePath) && missingFiles.has(first.filePath!))}
         onSelect={() => {
@@ -210,25 +191,51 @@ export default function FileGroupItem({
                           ? '发送中'
                           : '接收中'
                   const canPreview = Boolean(file.filePath && !missing)
+                  const draggable = Boolean(file.filePath && !missing)
+                  const statusClass = missing
+                    ? 'missing'
+                    : file.status === 'done'
+                      ? 'done'
+                      : file.status === 'failed'
+                        ? 'failed'
+                        : file.status
                   return (
-                    <div className={`file-group-row${view === 'grid' ? ' grid' : ''}`} key={file.id}>
-                      {canPreview ? (
-                        <FilePreviewTile
-                          path={file.filePath as string}
-                          fileName={file.fileName}
-                          className="file-group-preview"
-                          onPreview={() => setPreviewFile(file)}
-                        />
-                      ) : (
-                        <span className="file-group-ext grid">{fileExt(file.fileName)}</span>
-                      )}
+                    <div
+                      className={`file-group-row${view === 'grid' ? ' grid' : ''}`}
+                      key={file.id}
+                      draggable={draggable}
+                      onDragStart={(event) => {
+                        if (!file.filePath || missing) return
+                        event.dataTransfer.setData('text/plain', file.filePath)
+                        event.dataTransfer.setData('application/x-lanlink-files', JSON.stringify([file.filePath]))
+                        event.dataTransfer.effectAllowed = 'copy'
+                      }}
+                    >
+                      <div className="file-group-preview-wrap">
+                        {canPreview ? (
+                          <FilePreviewTile
+                            path={file.filePath as string}
+                            fileName={file.fileName}
+                            className="file-group-preview"
+                            onPreview={() => setPreviewFile(file)}
+                            compact={view === 'list'}
+                          />
+                        ) : (
+                          <span className="file-group-preview-fallback">
+                            <span className="file-type-icon"><FileTypeIcon fileName={file.fileName} size={view === 'grid' ? 40 : 20} /></span>
+                            {view === 'grid' && <span className="file-group-ext-label">{fileExt(file.fileName)}</span>}
+                          </span>
+                        )}
+                        <span className="file-group-badges">
+                          {view === 'grid' && <span className="file-group-badge size">{formatSize(file.fileSize)}</span>}
+                          <span className={`file-group-badge status ${statusClass}`}>{status}</span>
+                        </span>
+                      </div>
                       <span className="file-group-detail">
                         <span className="file-group-name" title={file.fileName ?? ''}>
                           {file.fileName ?? '未命名文件'}
                         </span>
-                        <span className="file-group-meta">
-                          {formatSize(file.fileSize)} · {status}
-                        </span>
+                        {view === 'list' && <span className="file-group-size">{formatSize(file.fileSize)}</span>}
                         <span className="file-group-path" title={file.filePath ?? ''}>
                           {file.filePath ?? '暂无本地路径'}
                         </span>

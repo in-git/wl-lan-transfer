@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import type { ChatMessage, ConfigOut, Peer, SelfInfo } from '../types'
+import type { ChatMessage, ConfigOut, PcUpdateInfo, Peer, SelfInfo } from '../types'
 
 const isAndroid = /Android/i.test(navigator.userAgent)
 
@@ -35,4 +35,6 @@ export const api = {
     invoke<void>('set_send_paused', { id, paused }),
   revealInFolder: (path: string) => invoke<void>('reveal_in_folder', { path }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
+  checkUpdate: () => invoke<PcUpdateInfo | null>('check_update'),
+  installUpdate: (info: PcUpdateInfo) => invoke<void>('install_update', { info }),
 }

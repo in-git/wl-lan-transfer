@@ -49,8 +49,8 @@ private val LightColorScheme = lightColorScheme(
 
 object HigShapes {
     val control = RoundedCornerShape(8.dp)
-    val card = RoundedCornerShape(12.dp)
-    val dialog = RoundedCornerShape(16.dp)
+    val card = RoundedCornerShape(8.dp)
+    val dialog = RoundedCornerShape(12.dp)
 }
 
 @Composable

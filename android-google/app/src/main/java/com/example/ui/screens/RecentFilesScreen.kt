@@ -23,15 +23,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.local.MessageEntity
 import com.example.ui.LanViewModel
+import com.example.ui.components.WeChatTopBar
 import com.example.ui.theme.HigShapes
 import com.example.util.FileCategory
 import com.example.util.FileHelper
@@ -74,6 +77,7 @@ fun RecentFilesScreen(
     val recentFiles by viewModel.recentFiles.collectAsStateWithLifecycle()
     val timeFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     var selectedCategory by rememberSaveable { mutableStateOf(FileCategory.ALL) }
+    var showFiles by rememberSaveable { mutableStateOf(false) }
     var previewImage by remember { mutableStateOf<Uri?>(null) }
     var previewVideo by remember { mutableStateOf<Uri?>(null) }
 
@@ -92,6 +96,58 @@ fun RecentFilesScreen(
         }
     }
 
+    if (!showFiles) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            WeChatTopBar(title = "发现")
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showFiles = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.FolderOpen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = "最近文件",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (recentFiles.isNotEmpty()) {
+                        Text(
+                            text = "${recentFiles.size} 个",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -104,42 +160,47 @@ fun RecentFilesScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            Box(
+            WeChatTopBar(title = "最近文件", onBack = { showFiles = false })
+            LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column {
-                    Text(
-                        text = "最近",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "最近收发的 ${recentFiles.size} 个文件",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                items(FileCategory.values().toList(), key = { it.name }) { category ->
+                    val count = if (category == FileCategory.ALL) {
+                        recentFiles.size
+                    } else {
+                        categoryCounts[category] ?: 0
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clickable { selectedCategory = category }
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
                     ) {
-                        items(FileCategory.values().toList(), key = { it.name }) { category ->
-                            val count = if (category == FileCategory.ALL) {
-                                recentFiles.size
+                        Text(
+                            text = "${category.label} $count",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (selectedCategory == category) {
+                                MaterialTheme.colorScheme.primary
                             } else {
-                                categoryCounts[category] ?: 0
-                            }
-                            FilterChip(
-                                selected = selectedCategory == category,
-                                onClick = { selectedCategory = category },
-                                label = { Text("${category.label} $count") },
-                            )
-                        }
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(24.dp)
+                                .height(2.dp)
+                                .background(
+                                    if (selectedCategory == category) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                ),
+                        )
                     }
                 }
             }
@@ -161,44 +222,54 @@ fun RecentFilesScreen(
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentPadding = PaddingValues(0.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
-                    items(visibleFiles, key = { it.messageId }) { message ->
-                        RecentFileRow(
-                            message = message,
-                            timeText = timeFormat.format(Date(message.timestamp)),
-                            onClick = {
-                                val category = FileHelper.fileCategory(
-                                    message.messageType,
-                                    message.mimeType,
-                                    message.fileName,
+                    itemsIndexed(visibleFiles, key = { _, message -> message.messageId }) { index, message ->
+                        Column {
+                            RecentFileRow(
+                                message = message,
+                                timeText = timeFormat.format(Date(message.timestamp)),
+                                onClick = {
+                                    val category = FileHelper.fileCategory(
+                                        message.messageType,
+                                        message.mimeType,
+                                        message.fileName,
+                                    )
+                                    when (category) {
+                                        FileCategory.IMAGE, FileCategory.VIDEO -> {
+                                            val uri = FileHelper.localFileUri(context, message.localPath)
+                                            if (uri == null) {
+                                                Toast.makeText(context, "文件不可用或已被移动", Toast.LENGTH_SHORT).show()
+                                            } else if (category == FileCategory.IMAGE) {
+                                                previewImage = uri
+                                            } else {
+                                                previewVideo = uri
+                                            }
+                                        }
+                                        else -> {
+                                            val opened = FileHelper.openLocalFile(
+                                                context = context,
+                                                filePath = message.localPath,
+                                                mimeType = message.mimeType,
+                                            )
+                                            if (!opened) {
+                                                Toast.makeText(context, "没有找到可用的预览程序", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                            if (index < visibleFiles.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 68.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                                 )
-                                when (category) {
-                                    FileCategory.IMAGE, FileCategory.VIDEO -> {
-                                        val uri = FileHelper.localFileUri(context, message.localPath)
-                                        if (uri == null) {
-                                            Toast.makeText(context, "文件不可用或已被移动", Toast.LENGTH_SHORT).show()
-                                        } else if (category == FileCategory.IMAGE) {
-                                            previewImage = uri
-                                        } else {
-                                            previewVideo = uri
-                                        }
-                                    }
-                                    else -> {
-                                        val opened = FileHelper.openLocalFile(
-                                            context = context,
-                                            filePath = message.localPath,
-                                            mimeType = message.mimeType,
-                                        )
-                                        if (!opened) {
-                                            Toast.makeText(context, "没有找到可用的预览程序", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
-                            },
-                        )
+                            }
+                        }
                     }
                 }
             }
@@ -234,7 +305,6 @@ private fun RecentFileRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(HigShapes.card)
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -246,7 +316,7 @@ private fun RecentFileRow(
             } else {
                 MaterialTheme.colorScheme.surfaceVariant
             },
-            shape = CircleShape,
+            shape = HigShapes.control,
             modifier = Modifier.size(44.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -262,7 +332,7 @@ private fun RecentFileRow(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(CircleShape),
+                            .clip(HigShapes.control),
                     )
                 } else {
                     Icon(

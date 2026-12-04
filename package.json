@@ -1,7 +1,7 @@
 {
   "name": "lanlink",
   "private": true,
-  "version": "0.1.46",
+  "version": "0.1.49",
   "type": "module",
   "description": "文龙局域网传输 - 局域网文件传输桌面应用",
   "scripts": {
@@ -33,6 +33,7 @@
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-icons": "^5.7.0",
     "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.4.0"

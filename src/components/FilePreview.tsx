@@ -3,15 +3,8 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import { ExternalLink, FileText, Play } from 'lucide-react'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
-import {
-  IconArchive,
-  IconCode,
-  IconFile,
-  IconImage,
-  IconMusic,
-  IconVideo,
-} from './Icons'
-import { fileExt, fileKind, formatSize, type FileKind } from '../lib/format'
+import FileTypeIcon from './FileTypeIcon'
+import { fileExt, fileKind, formatSize } from '../lib/format'
 
 const TEXT_EXTS = new Set([
   'txt', 'md', 'csv', 'log', 'json', 'js', 'jsx', 'ts', 'tsx',
@@ -31,13 +24,8 @@ function isPdf(fileName?: string | null): boolean {
   return fileName?.split('.').pop()?.toLowerCase() === 'pdf'
 }
 
-function PreviewIcon({ kind, size = 22 }: { kind: FileKind; size?: number }) {
-  if (kind === 'image') return <IconImage size={size} />
-  if (kind === 'video') return <IconVideo size={size} />
-  if (kind === 'audio') return <IconMusic size={size} />
-  if (kind === 'archive') return <IconArchive size={size} />
-  if (kind === 'code') return <IconCode size={size} />
-  return <IconFile size={size} />
+function PreviewIcon({ fileName, size = 22 }: { fileName?: string | null; size?: number }) {
+  return <FileTypeIcon fileName={fileName} size={size} />
 }
 
 interface FilePreviewTileProps {
@@ -45,9 +33,10 @@ interface FilePreviewTileProps {
   fileName?: string | null
   className?: string
   onPreview: () => void
+  compact?: boolean
 }
 
-export function FilePreviewTile({ path, fileName, className, onPreview }: FilePreviewTileProps) {
+export function FilePreviewTile({ path, fileName, className, onPreview, compact = false }: FilePreviewTileProps) {
   const [failed, setFailed] = useState(false)
   const kind = fileKind(fileName)
   const classes = ['file-preview-tile', className].filter(Boolean).join(' ')
@@ -66,8 +55,8 @@ export function FilePreviewTile({ path, fileName, className, onPreview }: FilePr
         onClick={open}
         onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') open() }}
       >
-        <PreviewIcon kind={kind} />
-        <span>预览不可用</span>
+        <PreviewIcon fileName={fileName} />
+        {!compact && <span>预览不可用</span>}
       </div>
     )
   }
@@ -104,26 +93,26 @@ export function FilePreviewTile({ path, fileName, className, onPreview }: FilePr
       )}
       {kind === 'audio' && (
         <span className="file-preview-audio">
-          <IconMusic size={26} />
-          <span>音频 · 点击播放</span>
+          <FileTypeIcon fileName={fileName} size={compact ? 18 : 26} />
+          {!compact && <span>音频 · 点击播放</span>}
         </span>
       )}
       {isPdf(fileName) && (
         <span className="file-preview-doc">
-          <FileText size={30} />
-          <span>PDF · 点击查看</span>
+          <FileTypeIcon fileName={fileName} size={compact ? 20 : 30} />
+          {!compact && <span>PDF · 点击查看</span>}
         </span>
       )}
       {isTextPreview(fileName) && (
         <span className="file-preview-doc">
-          <IconCode size={30} />
-          <span>{fileExt(fileName)} · 点击查看</span>
+          <FileTypeIcon fileName={fileName} size={compact ? 20 : 30} />
+          {!compact && <span>{fileExt(fileName)} · 点击查看</span>}
         </span>
       )}
       {(kind === 'archive' || kind === 'file' || (kind === 'doc' && !isPdf(fileName) && !isTextPreview(fileName))) && (
         <span className="file-preview-doc">
-          <PreviewIcon kind={kind} size={30} />
-          <span>{fileExt(fileName)} · 点击查看</span>
+          <PreviewIcon fileName={fileName} size={compact ? 20 : 30} />
+          {!compact && <span>{fileExt(fileName)} · 点击查看</span>}
         </span>
       )}
     </div>
@@ -183,7 +172,7 @@ export default function FilePreviewModal({
   if (mediaFailed) {
     body = (
       <div className="file-preview-unsupported">
-        <PreviewIcon kind={kind} size={48} />
+        <PreviewIcon fileName={fileName} size={48} />
         <p>此文件无法在当前窗口预览</p>
       </div>
     )
@@ -194,7 +183,7 @@ export default function FilePreviewModal({
   } else if (kind === 'audio') {
     body = (
       <div className="file-preview-audio-full">
-        <IconMusic size={56} />
+        <FileTypeIcon fileName={fileName} size={56} />
         <audio src={src} controls autoPlay onError={() => setMediaFailed(true)} />
       </div>
     )
@@ -211,7 +200,7 @@ export default function FilePreviewModal({
   } else {
     body = (
       <div className="file-preview-unsupported">
-        <PreviewIcon kind={kind} size={48} />
+        <PreviewIcon fileName={fileName} size={48} />
         <p>{fileName ?? '未命名文件'}</p>
         <p className="file-preview-hint">
           {fileExt(fileName)} · {formatSize(fileSize)} · 此类型暂不支持内嵌预览

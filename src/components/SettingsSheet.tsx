@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { listen } from '@tauri-apps/api/event'
 import { confirm, open as pickDirectory } from '@tauri-apps/plugin-dialog'
 import {
   disable as disableAutostart,
@@ -9,12 +10,15 @@ import {
 import {
   Check,
   Copy,
+  Download,
   Info,
   RotateCcw,
   SlidersHorizontal,
   X,
 } from 'lucide-react'
+import { api } from '../lib/api'
 import { isSoundEnabled, setSoundEnabled } from '../lib/sound'
+import type { PcUpdateInfo } from '../types'
 import { version as APP_VERSION } from '../../package.json'
 
 const SWIFTUI_SMOOTH = { type: 'spring' as const, stiffness: 300, damping: 20 }
@@ -110,6 +114,10 @@ export default function SettingsSheet({
   const [copied, setCopied] = useState(false)
   const [sound, setSound] = useState(isSoundEnabled)
   const [autoStart, setAutoStart] = useState(false)
+  const [updateInfo, setUpdateInfo] = useState<PcUpdateInfo | null>(null)
+  const [updateChecked, setUpdateChecked] = useState(false)
+  const [updateBusy, setUpdateBusy] = useState(false)
+  const [updateMessage, setUpdateMessage] = useState('')
 
   useEffect(() => {
     if (open) {
@@ -123,6 +131,43 @@ export default function SettingsSheet({
         .catch(() => setAutoStart(false))
     }
   }, [open, downloadDir, nickname])
+
+  useEffect(() => {
+    if (!open || isAndroid) return
+    setUpdateInfo(null)
+    setUpdateChecked(false)
+    setUpdateMessage('')
+    let cancelled = false
+    void api
+      .checkUpdate()
+      .then((info) => {
+        if (cancelled) return
+        setUpdateInfo(info)
+        setUpdateChecked(true)
+      })
+      .catch(() => {
+        if (!cancelled) setUpdateChecked(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open || isAndroid) return
+    let unlisten: (() => void) | undefined
+    void listen<{ transferred: number; total: number; stage: string }>('update-progress', (event) => {
+      if (event.payload.stage === 'downloading' && event.payload.total > 0) {
+        const percent = Math.min(100, Math.round((event.payload.transferred / event.payload.total) * 100))
+        setUpdateMessage(`正在下载更新 ${percent}%`)
+      } else if (event.payload.stage === 'restarting') {
+        setUpdateMessage('下载完成，正在重启应用…')
+      }
+    }).then((stop) => {
+      unlisten = stop
+    })
+    return () => unlisten?.()
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -195,6 +240,33 @@ export default function SettingsSheet({
     } catch (err) {
       setAutoStart(!value)
       setError(String(err))
+    }
+  }
+
+  const handleCheckUpdate = async () => {
+    setUpdateBusy(true)
+    setUpdateMessage('正在检查更新…')
+    try {
+      const info = await api.checkUpdate()
+      setUpdateInfo(info)
+      setUpdateChecked(true)
+      setUpdateMessage(info ? '' : '当前已是最新版本')
+    } catch (err) {
+      setUpdateMessage(String(err))
+    } finally {
+      setUpdateBusy(false)
+    }
+  }
+
+  const handleInstallUpdate = async () => {
+    if (!updateInfo) return
+    setUpdateBusy(true)
+    setUpdateMessage('正在准备更新…')
+    try {
+      await api.installUpdate(updateInfo)
+    } catch (err) {
+      setUpdateMessage(String(err))
+      setUpdateBusy(false)
     }
   }
 
@@ -307,6 +379,45 @@ export default function SettingsSheet({
         <QqRow label="版本">
           <span className="qq-readonly">{APP_VERSION}</span>
         </QqRow>
+        {!isAndroid && (
+          <QqRow label="软件更新">
+            <span className="qq-inline">
+              <button
+                type="button"
+                className="qq-outline-btn"
+                disabled={updateBusy}
+                onClick={() => void handleCheckUpdate()}
+              >
+                {updateBusy ? '请稍候…' : '检查更新'}
+              </button>
+              {updateInfo && (
+                <button
+                  type="button"
+                  className="qq-outline-btn"
+                  disabled={updateBusy}
+                  onClick={() => void handleInstallUpdate()}
+                >
+                  <Download size={13} />
+                  安装 {updateInfo.version}
+                </button>
+              )}
+            </span>
+          </QqRow>
+        )}
+        {updateInfo && (
+          <QqRow label="更新内容">
+            <span className="qq-readonly">
+              <span>版本 {updateInfo.version}</span>
+              {updateInfo.releaseNotes.map((note, index) => (
+                <span key={`${note}-${index}`} className="qq-row-hint">{note}</span>
+              ))}
+            </span>
+          </QqRow>
+        )}
+        {updateMessage && <QqRow label="更新状态"><span className="qq-row-hint">{updateMessage}</span></QqRow>}
+        {!updateInfo && updateChecked && !updateMessage && (
+          <QqRow label="更新状态"><span className="qq-readonly">当前已是最新版本</span></QqRow>
+        )}
       </QqCard>
     </>
   )

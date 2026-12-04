@@ -391,6 +391,7 @@ export function useLanLink() {
     closeChat,
     refreshPeers,
     sendText,
+    sendFilesTo,
     pickFiles,
     openFile,
     revealFile,

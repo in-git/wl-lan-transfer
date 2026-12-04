@@ -68,6 +68,7 @@ import com.example.update.AppUpdateInfo
 fun SettingsScreen(
     viewModel: LanViewModel,
     onBack: () -> Unit,
+    embedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val profile by viewModel.profile.collectAsStateWithLifecycle()
@@ -117,52 +118,55 @@ fun SettingsScreen(
             Column(
                 modifier = Modifier
                     .widthIn(max = 680.dp)
-                    .fillMaxSize(),
+                    .fillMaxSize()
+                    .then(if (embedded) Modifier.statusBarsPadding() else Modifier),
             ) {
-                Surface(color = MaterialTheme.colorScheme.surface) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                    ) {
-                        IconButton(
-                            onClick = onBack,
+                if (!embedded) {
+                    Surface(color = MaterialTheme.colorScheme.surface) {
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .testTag("settings_back_button"),
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "返回",
-                                tint = MaterialTheme.colorScheme.onSurface,
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .testTag("settings_back_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "返回",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Text(
+                                text = "设置",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.align(Alignment.Center),
                             )
                         }
-                        Text(
-                            text = "设置",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.align(Alignment.Center),
-                        )
                     }
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                    )
                 }
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                )
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
+                        .padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     SettingsSectionTitle("我的设备")
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
-                        shape = HigShapes.card,
+                        shape = androidx.compose.ui.graphics.RectangleShape,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -203,7 +207,7 @@ fun SettingsScreen(
 
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
-                        shape = HigShapes.card,
+                        shape = androidx.compose.ui.graphics.RectangleShape,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column {
@@ -238,7 +242,7 @@ fun SettingsScreen(
                     SettingsSectionTitle("消息")
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
-                        shape = HigShapes.card,
+                        shape = androidx.compose.ui.graphics.RectangleShape,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -272,7 +276,7 @@ fun SettingsScreen(
                     SettingsSectionTitle("应用")
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
-                        shape = HigShapes.card,
+                        shape = androidx.compose.ui.graphics.RectangleShape,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column {
@@ -328,7 +332,7 @@ fun SettingsScreen(
                         text = "更新包由局域网内在线 PC 提供",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
             }
@@ -361,7 +365,7 @@ private fun SettingsSectionTitle(text: String) {
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+        modifier = Modifier.padding(start = 16.dp, top = 4.dp),
     )
 }
 

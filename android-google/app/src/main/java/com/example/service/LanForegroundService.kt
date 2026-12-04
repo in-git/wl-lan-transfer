@@ -124,7 +124,6 @@ class LanForegroundService : Service() {
         peerCode: String,
         peerName: String,
         preview: String,
-        soundEnabled: Boolean,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -144,18 +143,13 @@ class LanForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val channel = if (soundEnabled) {
-            LanDropApplication.CHANNEL_MESSAGES
-        } else {
-            LanDropApplication.CHANNEL_MESSAGES_SILENT
-        }
-        val notification = NotificationCompat.Builder(this, channel)
+        val notification = NotificationCompat.Builder(this, LanDropApplication.CHANNEL_MESSAGES_SILENT)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(peerName)
             .setContentText(preview)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setSilent(!soundEnabled)
+            .setSilent(true)
             .setContentIntent(chatIntent)
             .build()
 

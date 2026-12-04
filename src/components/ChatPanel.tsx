@@ -73,7 +73,15 @@ export default function ChatPanel({
   useEffect(() => {
     setText('')
     const el = scrollRef.current
-    if (el) requestAnimationFrame(() => { el.scrollTop = el.scrollHeight })
+    if (!el) return
+    const scrollToBottom = () => { el.scrollTop = el.scrollHeight }
+    scrollToBottom()
+    const frame = requestAnimationFrame(scrollToBottom)
+    const timer = window.setTimeout(scrollToBottom, 100)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+    }
   }, [peer.id])
 
   useEffect(() => {

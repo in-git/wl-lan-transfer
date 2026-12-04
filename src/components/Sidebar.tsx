@@ -3,6 +3,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
@@ -37,6 +38,7 @@ interface SidebarProps {
   activePeerId: string | null
   unread: Record<string, number>
   onOpen: (peerId: string) => void
+  onDropFiles: (peerId: string, paths: string[]) => void
   onDeleteOffline: (peerId: string) => void
   onRefresh: () => void
   onOpenSettings: () => void
@@ -49,12 +51,14 @@ export default function Sidebar({
   activePeerId,
   unread,
   onOpen,
+  onDropFiles,
   onDeleteOffline,
   onRefresh,
   onOpenSettings,
 }: SidebarProps) {
   const [keyword, setKeyword] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem(WIDTH_KEY))
     return Number.isFinite(saved) && saved >= 240 ? Math.min(saved, 480) : 304
@@ -101,6 +105,33 @@ export default function Sidebar({
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
     onOpen(peerId)
+  }
+
+  const readDropPaths = (event: ReactDragEvent<HTMLDivElement>): string[] => {
+    const raw = event.dataTransfer.getData('application/x-lanlink-files')
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed)) return parsed.filter((item): item is string => typeof item === 'string')
+      } catch {
+        // 忽略无效数据，回退到 text/plain
+      }
+    }
+    const plain = event.dataTransfer.getData('text/plain')
+    return plain ? [plain] : []
+  }
+
+  const handleDragOver = (event: ReactDragEvent<HTMLDivElement>, peerId: string) => {
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+    setDropTargetId(peerId)
+  }
+
+  const handleDrop = (event: ReactDragEvent<HTMLDivElement>, peerId: string) => {
+    event.preventDefault()
+    setDropTargetId(null)
+    const paths = readDropPaths(event)
+    if (paths.length > 0) onDropFiles(peerId, paths)
   }
 
   const filteredPeers = useMemo(() => {
@@ -182,13 +213,16 @@ export default function Sidebar({
           return (
             <div
               key={peer.id}
-              className={`peer-item ${activePeerId === peer.id ? 'active' : ''}`}
+              className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${dropTargetId === peer.id ? 'drop-target' : ''}`}
               role="button"
               tabIndex={0}
               aria-current={activePeerId === peer.id}
               onClick={() => onOpen(peer.id)}
               onDoubleClick={() => onOpen(peer.id)}
               onKeyDown={(event) => openPeerOnKeyDown(event, peer.id)}
+              onDragOver={(event) => handleDragOver(event, peer.id)}
+              onDragLeave={() => setDropTargetId((current) => (current === peer.id ? null : current))}
+              onDrop={(event) => handleDrop(event, peer.id)}
             >
               <Avatar
                 name={peer.nickname}
