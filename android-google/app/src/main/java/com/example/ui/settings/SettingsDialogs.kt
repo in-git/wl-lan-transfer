@@ -2,9 +2,13 @@ package com.example.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -15,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -70,130 +75,135 @@ internal fun UpdateDialog(
     onCancelDownload: () -> Unit,
     onInstall: () -> Unit,
 ) {
-    when (state) {
-        UpdateUiState.Idle -> Unit
-        is UpdateUiState.Checking -> {
-            if (!state.silent) {
-                HigAlertDialog(
-                    title = "检查更新",
-                    onDismiss = onDismiss,
-                    confirmText = "正在检查…",
-                    confirmEnabled = false,
-                    onConfirm = {},
-                    dismissText = null,
-                    content = {
-                        Text(
-                            text = "正在从局域网 PC 获取版本信息",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                )
-            }
-        }
-        is UpdateUiState.Available -> {
-            HigAlertDialog(
-                title = "发现新版本 ${state.info.manifest.versionName}",
-                onDismiss = onDismiss,
-                confirmText = "下载并安装",
-                onConfirm = { onDownload(state.info) },
-                content = { UpdateReleaseNotes(state.info) },
-            )
-        }
-        is UpdateUiState.Downloading -> {
-            val cancel = {
-                onCancelDownload()
-                onDismiss()
-            }
-            HigAlertDialog(
-                title = "下载版本 ${state.info.manifest.versionName}",
-                onDismiss = cancel,
-                confirmText = "取消下载",
-                onConfirm = cancel,
-                dismissText = null,
-                content = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        state.progress?.let { progress ->
-                            LinearProgressIndicator(
-                                progress = { progress / 100f },
-                                modifier = Modifier.fillMaxWidth(),
-                                gapSize = 0.dp,
-                                drawStopIndicator = {},
-                            )
-                            Text(
-                                text = "已下载 $progress%",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } ?: run {
-                            LinearProgressIndicator(
-                                modifier = Modifier.fillMaxWidth(),
-                                gapSize = 0.dp,
-                            )
-                            Text(
-                                text = "正在下载更新包…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
-            )
-        }
-        is UpdateUiState.ReadyToInstall -> {
-            HigAlertDialog(
-                title = "更新包已就绪",
-                onDismiss = onDismiss,
-                confirmText = "立即安装",
-                onConfirm = onInstall,
-                content = {
-                    Text(
-                        text = "版本 ${state.info.manifest.versionName} 已下载并校验完成。安装过程中请按系统提示操作。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-            )
-        }
-        UpdateUiState.UpToDate -> {
-            HigAlertDialog(
-                title = "已是最新版本",
-                onDismiss = onDismiss,
-                confirmText = "知道了",
-                onConfirm = onDismiss,
-                dismissText = null,
-                content = {
-                    Text(
-                        text = "已是最新版本，无需更新。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-            )
-        }
+    // 检查、结果、下载与安装共用同一个弹窗，避免连续弹出多个框。
+    if (state is UpdateUiState.Idle) return
+    if (state is UpdateUiState.Checking && state.silent) return
+
+    val title = when (state) {
+        is UpdateUiState.Checking -> "检查更新"
+        is UpdateUiState.Available -> "发现新版本 ${state.info.manifest.versionName}"
+        is UpdateUiState.Downloading -> "正在下载 ${state.info.manifest.versionName}"
+        is UpdateUiState.ReadyToInstall -> "更新包已就绪"
+        UpdateUiState.UpToDate -> "已是最新版本"
+        is UpdateUiState.Error ->
+            if (state.info == null) "检查更新失败" else "下载更新失败"
+        UpdateUiState.Idle -> return
+    }
+    val confirmText = when (state) {
+        is UpdateUiState.Checking -> "正在检查…"
+        is UpdateUiState.Available -> "下载并安装"
+        is UpdateUiState.Downloading -> "取消下载"
+        is UpdateUiState.ReadyToInstall -> "立即安装"
+        UpdateUiState.UpToDate -> "知道了"
+        is UpdateUiState.Error -> if (state.info == null) "知道了" else "重试"
+        UpdateUiState.Idle -> ""
+    }
+    val dismissText = when (state) {
+        is UpdateUiState.Checking -> "取消"
+        is UpdateUiState.Available -> "稍后"
+        is UpdateUiState.Downloading -> null
+        is UpdateUiState.ReadyToInstall -> "稍后"
+        UpdateUiState.UpToDate -> null
+        is UpdateUiState.Error -> if (state.info == null) null else "取消"
+        UpdateUiState.Idle -> null
+    }
+    val confirm: () -> Unit = when (state) {
+        is UpdateUiState.Checking -> ({})
+        is UpdateUiState.Available -> ({ onDownload(state.info) })
+        is UpdateUiState.Downloading -> ({ onCancelDownload(); onDismiss() })
+        is UpdateUiState.ReadyToInstall -> ({ onInstall() })
+        UpdateUiState.UpToDate -> ({ onDismiss() })
         is UpdateUiState.Error -> {
-            HigAlertDialog(
-                title = if (state.info == null) "检查更新失败" else "下载更新失败",
-                onDismiss = onDismiss,
-                confirmText = if (state.info == null) "知道了" else "重试",
-                onConfirm = {
-                    val info = state.info
-                    if (info == null) onDismiss() else onDownload(info)
-                },
-                dismissText = if (state.info == null) null else "取消",
-                content = {
-                    Text(
-                        text = state.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                },
+            val info = state.info
+            if (info == null) ({ onDismiss() }) else ({ onDownload(info) })
+        }
+        UpdateUiState.Idle -> ({})
+    }
+    val dismiss: () -> Unit = {
+        if (state is UpdateUiState.Downloading) onCancelDownload()
+        onDismiss()
+    }
+
+    HigAlertDialog(
+        title = title,
+        onDismiss = dismiss,
+        confirmText = confirmText,
+        confirmEnabled = state !is UpdateUiState.Checking,
+        onConfirm = confirm,
+        dismissText = dismissText,
+        content = {
+            when (state) {
+                is UpdateUiState.Checking -> UpdateCheckingContent()
+                is UpdateUiState.Available -> UpdateReleaseNotes(state.info)
+                is UpdateUiState.Downloading -> UpdateDownloadContent(state.progress)
+                is UpdateUiState.ReadyToInstall -> UpdateBody(
+                    "版本 ${state.info.manifest.versionName} 已下载并校验完成，安装时请按系统提示操作。",
+                )
+                UpdateUiState.UpToDate -> UpdateBody(
+                    "当前版本 v${BuildConfig.VERSION_NAME} 已是最新，无需更新。",
+                )
+                is UpdateUiState.Error -> UpdateBody(state.message, isError = true)
+                UpdateUiState.Idle -> Unit
+            }
+        },
+    )
+}
+
+@Composable
+private fun UpdateCheckingContent() {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(18.dp),
+            strokeWidth = 2.dp,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = "正在获取版本信息…",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun UpdateDownloadContent(progress: Int?) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (progress == null) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                gapSize = 0.dp,
             )
+            UpdateBody("正在下载更新包…")
+        } else {
+            LinearProgressIndicator(
+                progress = { progress / 100f },
+                modifier = Modifier.fillMaxWidth(),
+                gapSize = 0.dp,
+                drawStopIndicator = {},
+            )
+            UpdateBody("已下载 $progress%")
         }
     }
+}
+
+@Composable
+private fun UpdateBody(text: String, isError: Boolean = false) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (isError) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+    )
 }
 
 @Composable
@@ -202,11 +212,27 @@ private fun UpdateReleaseNotes(info: AppUpdateInfo) {
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = "当前 ${BuildConfig.VERSION_NAME} → 新版 ${info.manifest.versionName}",
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "v${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = "v${info.manifest.versionName}",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         val notes = info.manifest.releaseNotes.ifEmpty { listOf("修复已知问题并提升传输稳定性。") }
         notes.take(6).forEach { note ->
             Text(

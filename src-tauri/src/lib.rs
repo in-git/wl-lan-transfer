@@ -110,6 +110,7 @@ pub fn run() {
             commands::start_native_drag,
             commands::clipboard_files,
             commands::save_clipboard_image,
+            commands::save_rich_html_file,
             commands::show_drop_window,
             commands::hide_drop_window,
         ])

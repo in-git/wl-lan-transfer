@@ -17,11 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.DropdownMenu
@@ -80,17 +80,9 @@ internal fun MessageActionMenu(
                 copyMessageToClipboard(context, message)
             },
         )
-        HigMenuItem(
-            icon = Icons.Outlined.Share,
-            label = "分享",
-            onClick = {
-                onDismiss()
-                shareMessage(context, message)
-            },
-        )
         if (onForward != null) {
             HigMenuItem(
-                icon = Icons.AutoMirrored.Outlined.Send,
+                icon = Icons.AutoMirrored.Outlined.Forward,
                 label = "转发",
                 onClick = {
                     onDismiss()
@@ -99,8 +91,21 @@ internal fun MessageActionMenu(
             )
         }
         HigMenuItem(
+            icon = Icons.Outlined.IosShare,
+            label = "分享",
+            onClick = {
+                onDismiss()
+                shareMessage(context, message)
+            },
+        )
+        HigMenuItem(
             icon = if (message.isImportant) Icons.Outlined.Star else Icons.Outlined.StarBorder,
             label = if (message.isImportant) "取消重要" else "重要",
+            accent = if (message.isImportant) {
+                com.example.ui.theme.WarningAmber
+            } else {
+                null
+            },
             onClick = {
                 onDismiss()
                 onToggleImportant()
@@ -133,43 +138,45 @@ internal fun MessageActionMenu(
     }
 }
 
-/** HIG 菜单项：16px 图标 + 13px 文字，危险项使用 error 色。 */
+/** 菜单项：18px 图标 + 14px 文字，接近微信长按菜单的字号与间距。 */
 @Composable
 private fun HigMenuItem(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
     destructive: Boolean = false,
+    accent: Color? = null,
 ) {
-    val tint = if (destructive) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.onSurface
+    val labelColor = when {
+        destructive -> MaterialTheme.colorScheme.error
+        accent != null -> accent
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val iconColor = when {
+        destructive -> MaterialTheme.colorScheme.error
+        accent != null -> accent
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (destructive) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.size(16.dp),
+            tint = iconColor,
+            modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(2.dp))
         Text(
             text = label,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Normal,
-            color = tint,
+            color = labelColor,
             maxLines = 1,
         )
     }

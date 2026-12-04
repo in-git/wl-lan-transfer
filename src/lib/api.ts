@@ -25,6 +25,8 @@ export const api = {
     invoke<string>('save_file_as', { source, target }),
   saveClipboardImage: (dataUrl: string) =>
     invoke<string>('save_clipboard_image', { dataUrl }),
+  saveRichHtmlFile: (html: string) =>
+    invoke<string>('save_rich_html_file', { html }),
   fileExists: (path: string) =>
     isAndroid ? Promise.resolve(true) : invoke<boolean>('file_exists', { path }),
   fileSize: (path: string) => invoke<number | null>('file_size', { path }),

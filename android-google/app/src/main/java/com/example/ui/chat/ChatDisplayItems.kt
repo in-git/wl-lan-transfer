@@ -28,13 +28,15 @@ internal fun buildChatDisplayItems(messages: List<MessageEntity>): List<ChatDisp
     while (index < messages.size) {
         val message = messages[index]
         if (message.direction == MessageDirection.INCOMING.name &&
-            message.messageType == MessageType.FILE.name
+            message.messageType == MessageType.FILE.name &&
+            !isRichHtmlBubbleMessage(message)
         ) {
             var end = index
             while (end + 1 < messages.size) {
                 val next = messages[end + 1]
                 val isNextFile = next.direction == MessageDirection.INCOMING.name &&
-                    next.messageType == MessageType.FILE.name
+                    next.messageType == MessageType.FILE.name &&
+                    !isRichHtmlBubbleMessage(next)
                 if (!isNextFile) break
                 end++
             }

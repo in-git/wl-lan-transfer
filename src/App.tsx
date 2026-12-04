@@ -7,6 +7,7 @@ import SettingsView from './views/settings'
 import SidebarView from './views/sidebar'
 import TitleBar from './views/title-bar'
 import { TooltipProvider } from './components/ui/tooltip'
+import { DevicePickerProvider } from './components/DevicePicker'
 import { deviceCode } from './lib/device'
 import { useLanLink } from './hooks/useLanLink'
 import { useWindowSize } from './hooks/useWindowSize'
@@ -52,6 +53,7 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={180}>
+    <DevicePickerProvider peers={lan.peers}>
     <div className="app-frame">
       <TitleBar />
       <div className={`app-shell${lan.activePeer || importantOpen ? ' chat-open' : ''}`}>
@@ -109,6 +111,7 @@ export default function App() {
             onToggleStar={lan.toggleStar}
             onCancelReceive={lan.cancelReceive}
             onSetSendPaused={lan.setSendPaused}
+            onSendMessages={lan.sendMessagesTo}
             onClear={lan.clearMessages}
           />
         ) : importantOpen ? (
@@ -147,6 +150,7 @@ export default function App() {
       />
       </div>
     </div>
+    </DevicePickerProvider>
     </TooltipProvider>
   )
 }

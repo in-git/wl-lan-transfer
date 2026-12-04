@@ -41,6 +41,72 @@ pub async fn send_text(
         rich,
     };
 
+    deliver_text(app, state, peer, message, text, false).await
+}
+
+/// 对方离线时把文本消息写入待发队列，等其上线后自动补发
+pub fn queue_text(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    peer_id: &str,
+    text: String,
+    rich: bool,
+) -> Result<ChatMessage, String> {
+    let ts = now_ms();
+    let message = ChatMessage {
+        id: uuid::Uuid::new_v4().to_string(),
+        peer_id: peer_id.to_string(),
+        peer_name: state
+            .history
+            .peer_name(peer_id)
+            .unwrap_or_else(|| peer_id.to_string()),
+        direction: "out".to_string(),
+        kind: "text".to_string(),
+        text: Some(text),
+        file_name: None,
+        file_size: None,
+        file_path: None,
+        status: "pending".to_string(),
+        ts,
+        seq: 0,
+        sender_ts: ts,
+        error_message: None,
+        starred: false,
+        rich,
+    };
+
+    let stored = state.history.upsert(message);
+    let _ = app.emit("chat-message", &stored);
+    Ok(stored)
+}
+
+/// 对方重新上线后，按写入顺序补发待发消息
+pub async fn flush_pending(app: &AppHandle, state: &Arc<AppState>, peer: &Peer) {
+    if !state.history.has_pending(&peer.id) || !state.try_begin_flush(&peer.id) {
+        return;
+    }
+    for mut message in state.history.pending_texts(&peer.id) {
+        let text = message.text.clone().unwrap_or_default();
+        message.status = "sending".to_string();
+        let stored = state.history.upsert(message.clone());
+        let _ = app.emit("chat-message", &stored);
+        if deliver_text(app, state, peer, message, text, true).await.is_err() {
+            // 网络原因失败时恢复为待发，等下一次上线广播再试
+            break;
+        }
+    }
+    state.end_flush(&peer.id);
+}
+
+/// 实际投递一条文本消息，requeue_on_error 为 true 时网络失败会退回待发队列
+async fn deliver_text(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    mut message: ChatMessage,
+    text: String,
+    requeue_on_error: bool,
+) -> Result<ChatMessage, String> {
     let payload = IncomingText {
         id: message.id.clone(),
         from: state.self_id.clone(),
@@ -48,27 +114,37 @@ pub async fn send_text(
         from_ip: primary_ip(),
         text,
         ts: message.ts,
-        rich,
+        rich: message.rich,
     };
 
     let url = format!("http://{}:{}/api/message", peer.ip, peer.port);
     match state.client.post(url).json(&payload).send().await {
         Ok(resp) if resp.status().is_success() => {
-            let stored = state.history.upsert(message.clone());
+            message.status = "done".to_string();
+            message.error_message = None;
+            let stored = state.history.upsert(message);
             let _ = app.emit("chat-message", &stored);
             Ok(stored)
         }
         Ok(resp) => {
             let failed = mark_failed(&message);
-            let stored = state.history.upsert(failed.clone());
+            let stored = state.history.upsert(failed);
             let _ = app.emit("chat-message", &stored);
             Err(format!("发送失败，对方返回 {}", resp.status()))
         }
         Err(err) => {
-            let failed = mark_failed(&message);
-            let stored = state.history.upsert(failed.clone());
+            let error = format!("无法连接对方设备：{err}");
+            let next = if requeue_on_error {
+                let mut pending = message.clone();
+                pending.status = "pending".to_string();
+                pending.error_message = Some(error.clone());
+                pending
+            } else {
+                mark_failed(&message)
+            };
+            let stored = state.history.upsert(next);
             let _ = app.emit("chat-message", &stored);
-            Err(format!("无法连接对方设备：{err}"))
+            Err(error)
         }
     }
 }

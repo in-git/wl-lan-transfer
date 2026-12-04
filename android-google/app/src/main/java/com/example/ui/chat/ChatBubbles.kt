@@ -162,7 +162,22 @@ internal fun MessageRow(
                 FileHelper.isVideoMimeOrExt(message.mimeType, message.fileName)
             val isImage = message.messageType == MessageType.IMAGE.name ||
                 FileHelper.isImageMimeOrExt(message.mimeType, message.fileName)
+            val isRichHtml = isRichHtmlBubbleMessage(message)
             when {
+                isRichHtml -> {
+                    RichHtmlBubble(
+                        message = message,
+                        isOutgoing = isOutgoing,
+                        onToggleImportant = { onToggleImportant(message) },
+                        onDelete = { onDeleteMessage(message) },
+                        onForward = { onForwardMessage(message) },
+                        onRecall = if (isOutgoing) {
+                            { onRecallMessage(message) }
+                        } else {
+                            null
+                        },
+                    )
+                }
                 message.messageType == MessageType.TEXT.name -> {
                     TextBubble(
                         message = message,

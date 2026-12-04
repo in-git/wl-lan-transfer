@@ -182,7 +182,7 @@ pub async fn delete_message(
         .iter()
         .any(|message| message.id == id && message.starred)
     {
-        return Err("重要文件请先取消星标后再删除".to_string());
+        return Err("已标记为重要，请先取消标记后再删除".to_string());
     }
     if recall {
         let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
@@ -203,7 +203,7 @@ pub async fn delete_message(
     Ok(())
 }
 
-/// 标记或取消标记重要文件
+/// 标记或取消标记重要消息
 #[tauri::command]
 pub fn set_message_starred(
     state: State<'_, Arc<AppState>>,
@@ -217,10 +217,10 @@ pub fn set_message_starred(
     inner.history.all().into_iter().find(|item| item.id == id)
 }
 
-/// 获取全部重要文件消息
+/// 获取全部重要消息
 #[tauri::command]
 pub fn get_starred_files(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
-    state.history.starred_files()
+    state.history.starred_messages()
 }
 
 /// 清空当前设备的聊天记录；keep_starred 为 true 时保留重要文件
@@ -444,18 +444,25 @@ pub async fn send_text(
     rich: Option<bool>,
 ) -> Result<ChatMessage, String> {
     let inner = state.inner().clone();
-    let peer = {
-        let peers = inner.peers.lock().unwrap();
-        peers.get(&peer_id).cloned()
-    }
-    .ok_or_else(|| "目标设备不在线".to_string())?;
+    let is_rich = rich.unwrap_or(false);
 
     if text.trim().is_empty() {
         return Err("消息不能为空".to_string());
     }
 
-    const LONG_TEXT_CHARS: usize = 2000;
-    if text.chars().count() > LONG_TEXT_CHARS {
+    let peer = {
+        let peers = inner.peers.lock().unwrap();
+        peers.get(&peer_id).cloned()
+    };
+
+    let Some(peer) = peer else {
+        // 对方离线：先落库为待发消息，等其上线后自动补发
+        return sender::queue_text(&app, &inner, &peer_id, text, is_rich);
+    };
+
+    // 富文本消息可能内嵌图片 data URL，不能按普通长文本转成文件。
+    let long_text_chars = if is_rich { 10 * 1024 * 1024 } else { 2000 };
+    if text.chars().count() > long_text_chars {
         let dir = inner.data_dir.join("long-text");
         std::fs::create_dir_all(&dir).map_err(|err| format!("无法创建长文本目录：{err}"))?;
         let file_name = format!("长文本-{}.txt", util::now_ms());
@@ -465,7 +472,7 @@ pub async fn send_text(
         return sender::start_send_file(&app, &inner, &peer, path);
     }
 
-    sender::send_text(&app, &inner, &peer, text, rich.unwrap_or(false)).await
+    sender::send_text(&app, &inner, &peer, text, is_rich).await
 }
 
 #[tauri::command]
@@ -629,5 +636,22 @@ pub fn save_clipboard_image(
     let target = util::unique_path(&dir, &file_name);
     std::fs::write(&target, &bytes).map_err(|err| format!("保存图片失败：{err}"))?;
 
+    Ok(target.to_string_lossy().to_string())
+}
+
+/// 将富文本消息保存为独立 HTML 文件，复用普通文件发送链路传给对端。
+#[tauri::command]
+pub fn save_rich_html_file(
+    html: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<String, String> {
+    if html.trim().is_empty() {
+        return Err("富文本内容为空".to_string());
+    }
+    let dir = state.data_dir.join("rich");
+    std::fs::create_dir_all(&dir).map_err(|err| format!("无法创建富文本目录：{err}"))?;
+    let file_name = format!("富文本-{}.html", util::now_ms());
+    let target = util::unique_path(&dir, &file_name);
+    std::fs::write(&target, html.as_bytes()).map_err(|err| format!("保存富文本失败：{err}"))?;
     Ok(target.to_string_lossy().to_string())
 }

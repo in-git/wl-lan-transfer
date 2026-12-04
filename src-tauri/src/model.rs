@@ -36,7 +36,7 @@ pub struct ChatMessage {
     pub file_name: Option<String>,
     pub file_size: Option<u64>,
     pub file_path: Option<String>,
-    /// "sending" | "receiving" | "done" | "failed"
+    /// "pending" | "sending" | "receiving" | "done" | "failed"
     pub status: String,
     /// 本机创建/接收时刻，作为本机排序的时间锚点
     pub ts: i64,

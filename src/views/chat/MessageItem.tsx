@@ -8,6 +8,7 @@ import {
   Save,
   FolderOpen,
   QrCode,
+  Send,
   Star,
   Trash2,
   Undo2,
@@ -30,6 +31,12 @@ import LargeFileCard from './LargeFileCard'
 import VideoCard from './VideoCard'
 import { fileExt, fileKind, formatSize, formatTime, isLargeFileMessage } from '../../lib/format'
 import { parseLinkText } from '../../lib/linkPreview'
+import {
+  isRichHtmlMessage,
+  plainTextFromRichHtml,
+  richMarkupForClipboard,
+  sanitizeRichHtml,
+} from '../../lib/richHtml'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import type { ChatMessage } from '../../types'
 
@@ -70,6 +77,7 @@ interface MessageItemProps {
   onToggleStar: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
+  onSend: (message: ChatMessage) => void
 }
 
 export default function MessageItem({
@@ -86,6 +94,7 @@ export default function MessageItem({
   onToggleStar,
   onCancelReceive,
   onSetSendPaused,
+  onSend,
 }: MessageItemProps) {
   const isOut = message.direction === 'out'
   const displayName = isOut ? selfName : message.peerName
@@ -103,12 +112,29 @@ export default function MessageItem({
   const missingFiles = useMissingFiles(message.filePath ? [message.filePath] : [])
   const missing = Boolean(message.filePath && missingFiles.has(message.filePath))
 
+  const richHtml = isRichHtmlMessage(message.text)
+    ? sanitizeRichHtml(message.text as string)
+    : ''
   const copyValue = isFile
     ? `${message.fileName ?? ''}\n${message.filePath ?? ''}`.trim()
-    : message.text ?? ''
+    : richHtml
+      ? plainTextFromRichHtml(message.text as string)
+      : message.text ?? ''
 
   const copy = async () => {
     if (!copyValue) return
+    if (richHtml && typeof ClipboardItem !== 'undefined') {
+      try {
+        const markup = richMarkupForClipboard(message.text as string)
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/html': new Blob([markup], { type: 'text/html' }),
+            'text/plain': new Blob([copyValue], { type: 'text/plain' }),
+          }),
+        ])
+        return
+      } catch { /* 退回纯文本复制 */ }
+    }
     try {
       await navigator.clipboard.writeText(copyValue)
     } catch {
@@ -126,10 +152,20 @@ export default function MessageItem({
   const menu = (
     <ContextMenuContent>
       {!isFile && (
-        <ContextMenuItem disabled={!copyValue} onSelect={() => void copy()}>
-          <Copy size={14} />
-          复制文本
-        </ContextMenuItem>
+        <>
+          <ContextMenuItem disabled={!copyValue} onSelect={() => void copy()}>
+            <Copy size={14} />
+            复制文本
+          </ContextMenuItem>
+          <ContextMenuItem disabled={!message.text} onSelect={() => onSend(message)}>
+            <Send size={14} />
+            发送
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => onToggleStar(message.id)}>
+            <Star size={14} fill={message.starred ? 'currentColor' : 'none'} />
+            {message.starred ? '取消重要消息' : '标记为重要消息'}
+          </ContextMenuItem>
+        </>
       )}
 
       {isFile && (
@@ -169,6 +205,13 @@ export default function MessageItem({
           >
             <QrCode size={14} />
             二维码
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={!message.filePath || missing}
+            onSelect={() => onSend(message)}
+          >
+            <Send size={14} />
+            发送
           </ContextMenuItem>
           <ContextMenuItem
             disabled={!message.filePath || missing}
@@ -236,12 +279,23 @@ export default function MessageItem({
         <div className="msg-body">
           <div className="msg-meta">
             {displayName} · {time}
+            {isOut && message.status === 'pending' ? ' · 等待对方上线' : ''}
           </div>
           <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
             {message.rich ? (
               <div className="rich-text-card">
-                <div className="rich-text-content" onDoubleClick={() => void copy()}>
-                  {renderedParts}
+                <div
+                  className="rich-text-content"
+                  onDoubleClick={() => void copy()}
+                  onClick={(event) => {
+                    const link = (event.target as HTMLElement).closest('a[href]')
+                    if (!link) return
+                    event.preventDefault()
+                    onOpenUrl(link.getAttribute('href') ?? '')
+                  }}
+                  dangerouslySetInnerHTML={richHtml ? { __html: richHtml } : undefined}
+                >
+                  {richHtml ? null : renderedParts}
                 </div>
                 <FileActions
                   actions={[
@@ -370,7 +424,7 @@ export default function MessageItem({
                     'application/x-lanlink-files',
                     JSON.stringify([message.filePath]),
                   )
-                  event.dataTransfer.setData('text/plain', message.fileName ?? '图片')
+                  // 不写 text/plain，避免浏览器默认 drop 把文件名插进输入框
                   event.dataTransfer.effectAllowed = 'copy'
                   const file = dragFileCache.get(message.filePath)
                   if (file) event.dataTransfer.items.add(file)

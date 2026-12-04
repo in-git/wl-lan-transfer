@@ -80,6 +80,8 @@ pub struct AppState {
     pub history: History,
     pub upload_cancels: Mutex<HashSet<String>>,
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
+    /// 正在补发待发消息的设备，避免重复并发补发
+    flushing: Mutex<HashSet<String>>,
 }
 
 impl AppState {
@@ -102,7 +104,16 @@ impl AppState {
             history,
             upload_cancels: Mutex::new(HashSet::new()),
             send_controls: Mutex::new(HashMap::new()),
+            flushing: Mutex::new(HashSet::new()),
         }
+    }
+
+    pub fn try_begin_flush(&self, peer_id: &str) -> bool {
+        self.flushing.lock().unwrap().insert(peer_id.to_string())
+    }
+
+    pub fn end_flush(&self, peer_id: &str) {
+        self.flushing.lock().unwrap().remove(peer_id);
     }
 
     pub fn mark_upload_cancelled(&self, id: &str) {

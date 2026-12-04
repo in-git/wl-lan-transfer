@@ -32,6 +32,14 @@ impl History {
                 message.sender_ts = message.ts;
                 needs_save = true;
             }
+            // 上次退出时正在补发的文本消息恢复为待发，等对方上线后重试
+            if message.direction == "out"
+                && message.kind == "text"
+                && message.status == "sending"
+            {
+                message.status = "pending".to_string();
+                needs_save = true;
+            }
             next_seq = next_seq.max(message.seq + 1);
         }
         let history = Self {
@@ -120,6 +128,43 @@ impl History {
         stored
     }
 
+    /// 指定设备待自动发送的文本消息，按写入顺序升序
+    pub fn pending_texts(&self, peer_id: &str) -> Vec<ChatMessage> {
+        let messages = self.messages.lock().unwrap();
+        let mut list: Vec<ChatMessage> = messages
+            .iter()
+            .filter(|message| {
+                message.peer_id == peer_id
+                    && message.direction == "out"
+                    && message.kind == "text"
+                    && message.status == "pending"
+            })
+            .cloned()
+            .collect();
+        list.sort_by_key(|message| (message.seq, message.ts));
+        list
+    }
+
+    pub fn has_pending(&self, peer_id: &str) -> bool {
+        self.messages.lock().unwrap().iter().any(|message| {
+            message.peer_id == peer_id
+                && message.direction == "out"
+                && message.kind == "text"
+                && message.status == "pending"
+        })
+    }
+
+    /// 从历史记录中取该设备最近使用的昵称，离线发消息时用于展示
+    pub fn peer_name(&self, peer_id: &str) -> Option<String> {
+        self.messages
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|message| message.peer_id == peer_id)
+            .map(|message| message.peer_name.clone())
+    }
+
     /// 设置消息的重要标记，只修改目标字段，避免整条覆盖丢失其他状态
     pub fn set_starred(&self, id: &str, starred: bool) -> bool {
         let mut messages = self.messages.lock().unwrap();
@@ -134,14 +179,14 @@ impl History {
         true
     }
 
-    /// 全部已标记的重要文件消息，按本机写入顺序倒序
-    pub fn starred_files(&self) -> Vec<ChatMessage> {
+    /// 全部已标记的重要消息（文本与文件），按本机写入顺序倒序
+    pub fn starred_messages(&self) -> Vec<ChatMessage> {
         let mut messages: Vec<ChatMessage> = self
             .messages
             .lock()
             .unwrap()
             .iter()
-            .filter(|message| message.kind == "file" && message.starred)
+            .filter(|message| message.starred)
             .cloned()
             .collect();
         messages.sort_by_key(|message| std::cmp::Reverse((message.seq, message.ts)));

@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react'
-import { Download, ExternalLink, FolderOpen, QrCode, Star, Trash2, Undo2 } from 'lucide-react'
+import { Download, ExternalLink, FolderOpen, QrCode, Send, Star, Trash2, Undo2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import FileActions from '../../components/FileActions'
 import FilePreviewModal, { FilePreviewTile } from '../../components/FilePreview'
@@ -34,6 +34,7 @@ interface FileGroupItemProps {
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onToggleStar: (id: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
+  onSend: () => void
 }
 
 export default function FileGroupItem({
@@ -45,6 +46,7 @@ export default function FileGroupItem({
   onDelete,
   onToggleStar,
   onNativeDrag,
+  onSend,
 }: FileGroupItemProps) {
   const [modalOpen, setModalOpen] = useState(false)
   const [qrPath, setQrPath] = useState<string | null>(null)
@@ -80,6 +82,10 @@ export default function FileGroupItem({
         二维码
       </ContextMenuItem>
       <ContextMenuSeparator />
+      <ContextMenuItem onSelect={onSend}>
+        <Send size={14} />
+        发送
+      </ContextMenuItem>
       <ContextMenuItem onSelect={() => setModalOpen(true)}>
         <ExternalLink size={14} />
         查看文件

@@ -7,7 +7,7 @@ export interface Peer {
   platform: string
 }
 
-export type MessageStatus = 'sending' | 'receiving' | 'paused' | 'done' | 'failed'
+export type MessageStatus = 'pending' | 'sending' | 'receiving' | 'paused' | 'done' | 'failed'
 
 export interface ChatMessage {
   id: string

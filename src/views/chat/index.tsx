@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AlignLeft, ChevronDown, ChevronUp, Trash2, Type, X } from 'lucide-react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
@@ -6,6 +6,7 @@ import Avatar from '../../components/Avatar'
 import FileGroupItem from './FileGroupItem'
 import MessageItem from './MessageItem'
 import FileTypeIcon from '../../components/FileTypeIcon'
+import { useDevicePicker } from '../../components/DevicePicker'
 import { IconBack, IconPaperclip, IconSend } from '../../components/Icons'
 import {
   AlertDialog,
@@ -22,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/too
 import { api } from '../../lib/api'
 import { groupFileMessages } from '../../lib/conversations'
 import { fileExt, fileKind, formatSize } from '../../lib/format'
+import { buildRichHtmlFile, sanitizeRichHtml } from '../../lib/richHtml'
 import { handlePasteFiles, type PendingFile } from './paste-files'
 import type { ChatMessage, ConversationTarget, DropRequest, SelfInfo } from '../../types'
 
@@ -29,6 +31,89 @@ const HEIGHT_KEY = 'lanlink.composerHeight'
 const MIN_HEIGHT = 120
 // 输入框本体默认 200px，加上工具栏与内边距后容器约 262px
 const DEFAULT_HEIGHT = 262
+
+const readImageAsDataUrl = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+
+const readClipboardImageFiles = (clipboard: DataTransfer | null): File[] => {
+  if (!clipboard) return []
+  const fromItems = Array.from(clipboard.items)
+    .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => Boolean(file))
+  if (fromItems.length) return fromItems
+  return Array.from(clipboard.files).filter((file) => file.type.startsWith('image/'))
+}
+
+const focusRichInputAt = (el: HTMLDivElement, x?: number, y?: number) => {
+  const selection = document.getSelection()
+  if (x !== undefined && y !== undefined) {
+    const range = document.caretRangeFromPoint?.(x, y)
+    if (range && selection) {
+      selection.removeAllRanges()
+      selection.addRange(range)
+    }
+  }
+  el.focus()
+  if (selection?.anchorNode && !el.contains(selection.anchorNode)) {
+    const end = document.createRange()
+    end.selectNodeContents(el)
+    end.collapse(false)
+    selection.removeAllRanges()
+    selection.addRange(end)
+  }
+}
+
+const createComposerImage = (src: string): HTMLElement => {
+  const wrapper = document.createElement('span')
+  wrapper.className = 'composer-image-item'
+  wrapper.contentEditable = 'false'
+
+  const image = document.createElement('img')
+  image.className = 'composer-image'
+  image.src = src
+  image.alt = '图片'
+  image.draggable = false
+
+  const remove = document.createElement('button')
+  remove.type = 'button'
+  remove.className = 'composer-image-remove'
+  remove.contentEditable = 'false'
+  remove.setAttribute('aria-label', '删除图片')
+
+  wrapper.append(image, remove)
+  return wrapper
+}
+
+const insertRichNode = (el: HTMLDivElement, node: Node, x?: number, y?: number) => {
+  focusRichInputAt(el, x, y)
+  const selection = document.getSelection()
+  if (!selection || selection.rangeCount === 0) {
+    el.append(node)
+    return
+  }
+  const range = selection.getRangeAt(0)
+  if (!el.contains(range.commonAncestorContainer)) {
+    const end = document.createRange()
+    end.selectNodeContents(el)
+    end.collapse(false)
+    selection.removeAllRanges()
+    selection.addRange(end)
+  }
+  const target = selection.getRangeAt(0)
+  target.deleteContents()
+  target.insertNode(node)
+  const after = document.createRange()
+  after.setStartAfter(node)
+  after.collapse(true)
+  selection.removeAllRanges()
+  selection.addRange(after)
+}
 
 const normalizeLocalPath = (value: string): string => {
   if (!value.toLowerCase().startsWith('file:///')) return value
@@ -66,6 +151,7 @@ interface ChatViewProps {
   onToggleStar: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
+  onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onClear: (peerId: string) => void
   onShowToast?: (msg: string) => void
 }
@@ -96,6 +182,7 @@ export default function ChatView({
   onToggleStar,
   onCancelReceive,
   onSetSendPaused,
+  onSendMessages,
   onClear,
   onShowToast,
 }: ChatViewProps) {
@@ -105,8 +192,10 @@ export default function ChatView({
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([])
   const [failedThumbs, setFailedThumbs] = useState<Set<string>>(new Set())
   const [pastePreparing, setPastePreparing] = useState(false)
+  const [richSending, setRichSending] = useState(false)
   const [previewsCollapsed, setPreviewsCollapsed] = useState(false)
   const [unreadMessage, setUnreadMessage] = useState<{ id: string; count: number } | null>(null)
+  const { pickDevice } = useDevicePicker()
   const [composerHeight, setComposerHeight] = useState(() => {
     const saved = Number(localStorage.getItem(HEIGHT_KEY))
     return Number.isFinite(saved) && saved >= MIN_HEIGHT ? Math.min(saved, 360) : DEFAULT_HEIGHT
@@ -120,8 +209,21 @@ export default function ChatView({
   const peerIdRef = useRef(peer.id)
   const pastePreparingRef = useRef(0)
   const handledDropIdRef = useRef(0)
+  const richHtmlRef = useRef('')
   peerIdRef.current = peer.id
   pendingFilesRef.current = pendingFiles
+
+  const syncRichComposer = () => {
+    const el = richInputRef.current
+    if (!el) return
+    richHtmlRef.current = el.innerHTML
+    setText(el.innerText.replace(/\n$/, ''))
+  }
+
+  const clearRichComposer = () => {
+    richHtmlRef.current = ''
+    if (richInputRef.current) richInputRef.current.innerHTML = ''
+  }
 
   const restoreRef = useRef<{ top: number; height: number } | null>(null)
   const lastTailRef = useRef<{ peerId: string; id: string | undefined } | null>(null)
@@ -156,7 +258,7 @@ export default function ChatView({
 
   useEffect(() => {
     setText('')
-    if (richInputRef.current) richInputRef.current.innerHTML = ''
+    clearRichComposer()
     setPendingFiles([])
     pendingFilesRef.current = []
     setFailedThumbs(new Set())
@@ -269,9 +371,16 @@ export default function ChatView({
     }
   }, [])
 
-  const canSend = peer.online && !pastePreparing && text.trim().length > 0
-  const canSendPending = peer.online && !pastePreparing && pendingFiles.length > 0
+  const canSend = !pastePreparing && !richSending && (
+    text.trim().length > 0 || Boolean(richMode && richInputRef.current?.querySelector('.composer-image-item'))
+  )
+  const canSendPending = peer.online && !pastePreparing && !richSending && pendingFiles.length > 0
   const messageGroups = groupFileMessages(messages)
+
+  const sendToDevice = async (items: ChatMessage[]) => {
+    const targetId = await pickDevice({ excludePeerId: peer.id })
+    if (targetId) onSendMessages(targetId, items)
+  }
 
   const buildPending = async (paths: string[]): Promise<PendingFile[]> => {
     const seen = new Set(pendingFilesRef.current.map((f) => f.path))
@@ -328,7 +437,7 @@ export default function ChatView({
     })
   }
 
-  const handleComposerDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+  const handleComposerDragOver = (event: ReactDragEvent<HTMLDivElement | HTMLTextAreaElement>) => {
     const types = event.dataTransfer?.types
     if (!types) return
     if (types.includes('application/x-lanlink-files') || types.includes('Files')) {
@@ -337,7 +446,7 @@ export default function ChatView({
     }
   }
 
-  const handleComposerDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+  const handleComposerDrop = (event: ReactDragEvent<HTMLDivElement | HTMLTextAreaElement>) => {
     const transfer = event.dataTransfer
     if (!transfer) return
     const internal = transfer.types.includes('application/x-lanlink-files')
@@ -348,6 +457,34 @@ export default function ChatView({
     event.preventDefault()
     event.stopPropagation()
     if (!peer.online) return
+
+    // 事件开关：富文本直接内联图片，普通文本落盘副本并加入待发送区
+    if (richMode) {
+      const el = richInputRef.current
+      if (!el) return
+      const { clientX, clientY } = event
+      focusRichInputAt(el, clientX, clientY)
+      const imageFiles = Array.from(transfer.files).filter((file) => file.type.startsWith('image/'))
+      void (async () => {
+        const sources: string[] = []
+        for (const file of imageFiles) {
+          try {
+            sources.push(await readImageAsDataUrl(file))
+          } catch { /* ignore */ }
+        }
+        if (sources.length === 0 && internal) {
+          try {
+            const paths = JSON.parse(transfer.getData('application/x-lanlink-files')) as string[]
+            if (Array.isArray(paths)) sources.push(...paths.map((path) => convertFileSrc(path)))
+          } catch { /* ignore */ }
+        }
+        for (const src of sources) {
+          insertRichNode(el, createComposerImage(src), clientX, clientY)
+        }
+        syncRichComposer()
+      })()
+      return
+    }
 
     const handled = handlePasteFiles({
       clipboard: transfer,
@@ -371,6 +508,66 @@ export default function ChatView({
         if (added.length > 0) onShowToast?.(`已添加 ${added.length} 个文件到待发送`)
       })()
     } catch { /* ignore */ }
+  }
+
+  const handleRichClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement
+    const button = target.closest('.composer-image-remove')
+    if (!button) return
+    const item = button.closest('.composer-image-item')
+    const el = richInputRef.current
+    if (!item || !el?.contains(item)) return
+    event.preventDefault()
+    event.stopPropagation()
+    item.remove()
+    const hasMedia = Boolean(el.querySelector('img,hr,table,video,iframe'))
+    const onlyBreaks = /^(?:<br\s*\/?>|<div><br\s*\/?><\/div>)*$/i.test(el.innerHTML.trim())
+    if (!el.innerText.trim() && !hasMedia && onlyBreaks) clearRichComposer()
+    else syncRichComposer()
+  }
+
+  const handleRichPaste = (event: ReactClipboardEvent<HTMLDivElement>) => {
+    const el = richInputRef.current
+    const clipboard = event.clipboardData
+    const html = clipboard?.getData('text/html') ?? ''
+    if (el && html) {
+      event.preventDefault()
+      focusRichInputAt(el)
+      document.execCommand('insertHTML', false, sanitizeRichHtml(html))
+      syncRichComposer()
+      return
+    }
+    const images = readClipboardImageFiles(clipboard)
+    if (!el || images.length === 0) {
+      const handled = handlePasteFiles({
+        clipboard,
+        online: peer.online,
+        expectedPeerId: peer.id,
+        beginPaste,
+        endPaste,
+        buildPending,
+        appendPending,
+        showToast: onShowToast,
+      })
+      if (handled) {
+        event.preventDefault()
+        return
+      }
+      event.preventDefault()
+      const plain = clipboard?.getData('text/plain') ?? ''
+      if (plain) document.execCommand('insertText', false, plain)
+      return
+    }
+
+    event.preventDefault()
+    void (async () => {
+      for (const file of images) {
+        try {
+          insertRichNode(el, createComposerImage(await readImageAsDataUrl(file)))
+        } catch { /* ignore */ }
+      }
+      syncRichComposer()
+    })()
   }
 
   useEffect(() => {
@@ -401,19 +598,42 @@ export default function ChatView({
     }
   }
 
-  const submit = () => {
+  const submit = async () => {
+    const hasRichImages = richMode && Boolean(richInputRef.current?.querySelector('.composer-image-item'))
     const value = text.trim()
-    if (pastePreparing || !value || !peer.online) return
+    if (pastePreparing || richSending || (!value && !hasRichImages)) return
+
+    if (richMode) {
+      const html = richHtmlRef.current || richInputRef.current?.innerHTML || ''
+      if (!html.trim()) return
+      setRichSending(true)
+      try {
+        const path = await api.saveRichHtmlFile(buildRichHtmlFile(html))
+        setText('')
+        clearRichComposer()
+        onSendFiles(peer.id, [path])
+      } catch (err) {
+        onShowToast?.(String(err))
+      } finally {
+        setRichSending(false)
+      }
+      return
+    }
+
     setText('')
-    if (richInputRef.current) richInputRef.current.innerHTML = ''
-    onSendText(value, richMode)
+    onSendText(value, false)
   }
 
-  // 切换到富文本模式时，把已有文本同步进 contentEditable
+  // 切换回富文本时优先恢复 HTML；从文本模式编辑过则用纯文本重建
   useEffect(() => {
     if (!richMode) return
     const el = richInputRef.current
-    if (el && el.innerText.replace(/\n$/, '') !== text) el.innerText = text
+    if (!el) return
+    if (richHtmlRef.current) {
+      if (el.innerHTML !== richHtmlRef.current) el.innerHTML = richHtmlRef.current
+    } else if (el.innerText.replace(/\n$/, '') !== text) {
+      el.innerText = text
+    }
     // 仅需在模式切换时同步一次，输入过程中不回写 DOM，避免光标跳动
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [richMode])
@@ -493,7 +713,7 @@ export default function ChatView({
           <div>
             <div className="chat-peer-name">{peer.name}</div>
             <div className="chat-peer-sub">
-              {peer.online ? `在线 · IP ${peer.ip}:${peer.port}` : '离线 · 仅可查看历史消息'}
+              {peer.online ? `在线 · IP ${peer.ip}:${peer.port}` : '离线 · 消息将在其上线后自动发送'}
             </div>
           </div>
         </div>
@@ -553,6 +773,7 @@ export default function ChatView({
                 onDelete={onDelete}
                 onToggleStar={onToggleStar}
                 onNativeDrag={onNativeDrag}
+                onSend={() => void sendToDevice(group)}
               />
             ) : (
               <MessageItem
@@ -570,6 +791,7 @@ export default function ChatView({
                 onToggleStar={onToggleStar}
                 onCancelReceive={onCancelReceive}
                 onSetSendPaused={onSetSendPaused}
+                onSend={(message) => void sendToDevice([message])}
               />
             ),
           )
@@ -642,11 +864,7 @@ export default function ChatView({
           <span />
         </div>
         <div className="composer-row">
-          <div
-            className="textarea-wrap"
-            onDragOver={handleComposerDragOver}
-            onDrop={handleComposerDrop}
-          >
+          <div className="textarea-wrap">
             {dropOverComposer && (
               <div className="drop-overlay composer-drop-overlay">
                 <div>
@@ -661,39 +879,31 @@ export default function ChatView({
                 className="composer-input composer-rich-input"
                 role="textbox"
                 aria-multiline="true"
-                aria-label={peer.online ? `发送给 ${peer.name}` : '对方已离线'}
-                aria-disabled={!peer.online}
-                contentEditable={peer.online}
+                aria-label={peer.online ? `发送给 ${peer.name}` : `发送给 ${peer.name}（离线，上线后自动发送）`}
+                contentEditable
                 suppressContentEditableWarning
+                onDragOver={handleComposerDragOver}
+                onDrop={handleComposerDrop}
+                onClick={handleRichClick}
                 data-placeholder={
-                  peer.online ? `发送给 ${peer.name}（Enter 发送，Shift+Enter 换行）` : '对方已离线'
+                  peer.online
+                    ? `发送给 ${peer.name}（Enter 发送，Shift+Enter 换行）`
+                    : '对方离线，消息将在其上线后自动发送'
                 }
                 onInput={(event) => {
-                  const value = event.currentTarget.innerText.replace(/\n$/, '')
-                  // 清空后浏览器可能残留 <br>，手动清空以恢复占位提示
-                  if (!value) event.currentTarget.innerHTML = ''
+                  const el = event.currentTarget
+                  const value = el.innerText.replace(/\n$/, '')
+                  const hasMedia = Boolean(el.querySelector('img,hr,table,video,iframe'))
+                  const onlyBreaks = /^(?:<br\s*\/?>|<div><br\s*\/?><\/div>)*$/i.test(el.innerHTML.trim())
+                  // 只有真正空内容（仅剩 <br>）才清空；图片或样式节点不能按 innerText 判空
+                  if (!value && !hasMedia && onlyBreaks) {
+                    clearRichComposer()
+                  } else {
+                    richHtmlRef.current = el.innerHTML
+                  }
                   setText(value)
                 }}
-                onPaste={(event) => {
-                  const handled = handlePasteFiles({
-                    clipboard: event.clipboardData,
-                    online: peer.online,
-                    expectedPeerId: peer.id,
-                    beginPaste,
-                    endPaste,
-                    buildPending,
-                    appendPending,
-                    showToast: onShowToast,
-                  })
-                  if (handled) {
-                    event.preventDefault()
-                    return
-                  }
-                  // 文件已交给待发送区；纯文本仍保持原有行为，只插入纯文本
-                  event.preventDefault()
-                  const plain = event.clipboardData?.getData('text/plain') ?? ''
-                  if (plain) document.execCommand('insertText', false, plain)
-                }}
+                onPaste={handleRichPaste}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault()
@@ -710,11 +920,19 @@ export default function ChatView({
             <textarea
               className="composer-input"
               value={text}
-              disabled={!peer.online}
               rows={1}
-              aria-label={peer.online ? `发送给 ${peer.name}` : '对方已离线'}
-              placeholder={peer.online ? `发送给 ${peer.name}（Enter 发送，Shift+Enter 换行）` : '对方已离线'}
-              onChange={(event) => setText(event.target.value)}
+              aria-label={peer.online ? `发送给 ${peer.name}` : `发送给 ${peer.name}（离线，上线后自动发送）`}
+              placeholder={
+                peer.online
+                  ? `发送给 ${peer.name}（Enter 发送，Shift+Enter 换行）`
+                  : '对方离线，消息将在其上线后自动发送'
+              }
+              onChange={(event) => {
+                richHtmlRef.current = ''
+                setText(event.target.value)
+              }}
+              onDragOver={handleComposerDragOver}
+              onDrop={handleComposerDrop}
               onPaste={(event) => {
                 const handled = handlePasteFiles({
                   clipboard: event.clipboardData,

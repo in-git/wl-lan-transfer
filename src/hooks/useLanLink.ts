@@ -352,10 +352,10 @@ export function useLanLink() {
           next
             ? isFileMessage
               ? '已标记为重要文件'
-              : '已收藏'
+              : '已标记为重要消息'
             : isFileMessage
               ? '已取消重要文件标记'
-              : '已取消收藏',
+              : '已取消重要消息标记',
         )
       } catch (err) {
         showToast(String(err))
@@ -371,7 +371,42 @@ export function useLanLink() {
       try {
         const message = await api.sendText(peerId, text, rich)
         upsertMessage(message)
-        if (message.kind === 'file') showToast('超长文本已转为文件发送')
+        if (message.status === 'pending') showToast('对方离线，消息将在其上线后自动发送')
+        else if (message.kind === 'file') showToast('超长文本已转为文件发送')
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast, upsertMessage],
+  )
+
+  const sendMessagesTo = useCallback(
+    async (peerId: string, messages: ChatMessage[]) => {
+      if (!messages.length) return
+      try {
+        let didSend = false
+        const texts = messages.filter((message) => message.kind === 'text')
+        for (const message of texts) {
+          const sent = await api.sendText(peerId, message.text ?? '', Boolean(message.rich))
+          upsertMessage(sent)
+          didSend = true
+        }
+        const paths = messages
+          .filter((message) => message.kind !== 'text' && message.filePath)
+          .map((message) => message.filePath as string)
+        if (paths.length) {
+          const checks = await Promise.all(
+            paths.map(async (path) => [path, await api.fileExists(path).catch(() => false)] as const),
+          )
+          const valid = checks.filter(([, exists]) => exists).map(([path]) => path)
+          if (valid.length < paths.length) showToast('部分文件已经失效')
+          if (valid.length) {
+            const sent = await api.sendFiles(peerId, valid)
+            sent.forEach(upsertMessage)
+            didSend = true
+          }
+        }
+        if (didSend) showToast('已发送')
       } catch (err) {
         showToast(String(err))
       }
@@ -638,6 +673,7 @@ export function useLanLink() {
     refreshPeers,
     sendText,
     sendFilesTo,
+    sendMessagesTo,
     pickFiles,
     openFile,
     revealFile,

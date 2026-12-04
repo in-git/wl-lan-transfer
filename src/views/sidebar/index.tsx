@@ -65,8 +65,7 @@ export default function SidebarView({
   const [keyword, setKeyword] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
-  const [offlineOpen, setOfflineOpen] = useState(false)
-  const [onlineOpen, setOnlineOpen] = useState(true)
+  const [openSection, setOpenSection] = useState<'online' | 'offline' | null>('online')
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem(WIDTH_KEY))
     return Number.isFinite(saved) && saved >= 240 ? Math.min(saved, 480) : 304
@@ -218,103 +217,108 @@ export default function SidebarView({
           </span>
           <div className="peer-info">
             <div className="peer-name-row">
-              <span className="peer-name">重要文件</span>
+              <span className="peer-name">重要消息</span>
               {importantCount > 0 && <span className="peer-sub-text">({importantCount})</span>}
             </div>
             <div className="peer-sub">
-              <span className="peer-sub-text">已标记的聊天文件</span>
+              <span className="peer-sub-text">已标记的聊天消息</span>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="section-head section-head-toggle">
-        <button
-          type="button"
-          className="section-head-button"
-          aria-expanded={onlineOpen}
-          onClick={() => setOnlineOpen((value) => !value)}
-        >
-          <ChevronDown size={14} className={onlineOpen ? 'open' : ''} />
-          <span>在线设备 ({peers.length})</span>
-        </button>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="mini-btn"
-              aria-label="重新扫描"
-              onClick={onRefresh}
-            >
-              <IconRefresh size={14} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>重新扫描</TooltipContent>
-        </Tooltip>
-      </div>
-
       <div className="sidebar-mid">
-        <div className="peer-list" hidden={!onlineOpen}>
-          {filteredPeers.map((peer) => {
-            const count = unread[peer.id] ?? 0
-            return (
-              <div
-                key={peer.id}
-                className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${dropTargetId === peer.id ? 'drop-target' : ''}`}
-                role="button"
-                tabIndex={0}
-                aria-current={activePeerId === peer.id}
-                onClick={() => onOpen(peer.id)}
-                onDoubleClick={() => onOpen(peer.id)}
-                onKeyDown={(event) => openPeerOnKeyDown(event, peer.id)}
-                onDragOver={(event) => handleDragOver(event, peer.id)}
-                onDragLeave={() => setDropTargetId((current) => (current === peer.id ? null : current))}
-                onDrop={(event) => handleDrop(event, peer.id)}
-              >
-                <Avatar
-                  name={peer.nickname}
-                  size={42}
-                  status="online"
-                  platform={peer.platform}
-                />
-                <div className="peer-info">
-                  <div className="peer-name-row">
-                    <span className="peer-name">{peer.nickname}</span>
-                    {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
-                  </div>
-                  <div className="peer-sub">
-                    <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
-                  </div>
-                  <div className="peer-code">
-                    设备码 <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
-
-          {filteredPeers.length === 0 && peers.length === 0 && (
-            <div className="list-hint">暂无设备</div>
-          )}
-          {filteredPeers.length === 0 && peers.length > 0 && (
-            <div className="list-hint">没有匹配的在线设备</div>
-          )}
-        </div>
-
-        {filteredOffline.length > 0 && (
-          <div className="offline-section">
+        <section className={`device-section ${openSection === 'online' ? 'open' : ''}`}>
+          <div className="section-head section-head-toggle">
             <button
               type="button"
-              className="section-sub section-sub-toggle"
-              aria-expanded={offlineOpen}
-              onClick={() => setOfflineOpen((value) => !value)}
+              className="section-head-button"
+              aria-expanded={openSection === 'online'}
+              onClick={() => setOpenSection((current) => (current === 'online' ? null : 'online'))}
             >
-              <ChevronDown size={14} className={offlineOpen ? 'open' : ''} />
-              <span>离线会话 ({filteredOffline.length})</span>
+              <ChevronDown size={14} className={openSection === 'online' ? 'open' : ''} />
+              <span>我的设备 ({peers.length})</span>
             </button>
-            {offlineOpen && (
-              <div className="peer-list offline-list">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="mini-btn"
+                  aria-label="重新扫描"
+                  onClick={onRefresh}
+                >
+                  <IconRefresh size={14} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>重新扫描</TooltipContent>
+            </Tooltip>
+          </div>
+          {openSection === 'online' && (
+            <div className="peer-list device-list online-list">
+              {filteredPeers.map((peer) => {
+                const count = unread[peer.id] ?? 0
+                return (
+                  <div
+                    key={peer.id}
+                    className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${dropTargetId === peer.id ? 'drop-target' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-current={activePeerId === peer.id}
+                    onClick={() => onOpen(peer.id)}
+                    onDoubleClick={() => onOpen(peer.id)}
+                    onKeyDown={(event) => openPeerOnKeyDown(event, peer.id)}
+                    onDragOver={(event) => handleDragOver(event, peer.id)}
+                    onDragLeave={() => setDropTargetId((current) => (current === peer.id ? null : current))}
+                    onDrop={(event) => handleDrop(event, peer.id)}
+                  >
+                    <Avatar
+                      name={peer.nickname}
+                      size={42}
+                      status="online"
+                      platform={peer.platform}
+                    />
+                    <div className="peer-info">
+                      <div className="peer-name-row">
+                        <span className="peer-name">{peer.nickname}</span>
+                        {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
+                      </div>
+                      <div className="peer-sub">
+                        <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
+                      </div>
+                      <div className="peer-code">
+                        设备码 <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+
+              {filteredPeers.length === 0 && peers.length === 0 && (
+                <div className="list-hint">暂无设备</div>
+              )}
+              {filteredPeers.length === 0 && peers.length > 0 && (
+                <div className="list-hint">没有匹配的在线设备</div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {filteredOffline.length > 0 && (
+          <section className={`device-section ${openSection === 'offline' ? 'open' : ''}`}>
+            <div className="section-head section-head-toggle">
+              <button
+                type="button"
+                className="section-head-button"
+                aria-expanded={openSection === 'offline'}
+                onClick={() => setOpenSection((current) => (current === 'offline' ? null : 'offline'))}
+              >
+                <ChevronDown size={14} className={openSection === 'offline' ? 'open' : ''} />
+                <span>离线设备 ({filteredOffline.length})</span>
+              </button>
+            </div>
+            {openSection === 'offline' && (
+              <div className="peer-list device-list offline-list">
                 {filteredOffline.map((item) => {
                   const count = unread[item.id] ?? 0
                   return (
@@ -371,7 +375,7 @@ export default function SidebarView({
                 })}
               </div>
             )}
-          </div>
+          </section>
         )}
       </div>
 

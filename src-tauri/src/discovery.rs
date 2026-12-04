@@ -74,6 +74,7 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
                 if announce.app != APP_TAG || announce.id == state.self_id {
                     continue;
                 }
+                let peer_id = announce.id.clone();
 
                 let ip = if announce.ip.trim().is_empty() {
                     src.ip().to_string()
@@ -108,9 +109,9 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
                         }
                         None => {
                             peers.insert(
-                                announce.id.clone(),
+                                peer_id.clone(),
                                 Peer {
-                                    id: announce.id,
+                                    id: peer_id.clone(),
                                     nickname: announce.nickname,
                                     ip,
                                     port: announce.port,
@@ -125,6 +126,18 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
 
                 if changed {
                     emit_peers(&app, &state);
+                }
+
+                // 设备重新上线后自动补发离线期间积压的消息
+                if state.history.has_pending(&peer_id) {
+                    let peer = state.peers.lock().unwrap().get(&peer_id).cloned();
+                    if let Some(peer) = peer {
+                        let app = app.clone();
+                        let state = state.clone();
+                        tauri::async_runtime::spawn(async move {
+                            crate::sender::flush_pending(&app, &state, &peer).await;
+                        });
+                    }
                 }
             }
             Err(_) => sleep(Duration::from_millis(500)).await,
