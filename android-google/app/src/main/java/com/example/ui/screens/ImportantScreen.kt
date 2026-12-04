@@ -2,7 +2,9 @@ package com.example.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,14 +20,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,19 +40,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.MessageEntity
 import com.example.data.model.MessageType
 import com.example.data.model.TransferStatus
 import com.example.ui.LanViewModel
 import com.example.ui.components.HigAlertDialog
-import com.example.ui.components.WeChatTopBar
-import com.example.ui.theme.BorderColor
+import com.example.ui.components.hig.HigEmptyState
+import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.WarningAmber
 import com.example.util.FileCategory
@@ -99,7 +100,14 @@ fun ImportantScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            WeChatTopBar(title = "重要")
+            HigLargeTitle(
+                title = "重要",
+                subtitle = if (importantMessages.isNotEmpty()) {
+                    "${importantMessages.size} 条星标内容"
+                } else {
+                    null
+                },
+            )
 
             if (importantMessages.isEmpty()) {
                 Box(
@@ -108,55 +116,31 @@ fun ImportantScreen(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Filled.Star,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(42.dp),
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = "暂无重要内容",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "长按聊天消息并点击「星标」即可添加",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    HigEmptyState(
+                        icon = Icons.Outlined.StarOutline,
+                        title = "暂无重要内容",
+                        description = "长按聊天消息并点击「星标」即可添加",
+                    )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface),
-                    contentPadding = PaddingValues(0.dp),
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     itemsIndexed(
                         importantMessages,
                         key = { _, message -> message.messageId },
                     ) { index, message ->
-                        Column {
-                            ImportantRow(
-                                message = message,
-                                peerName = peerNames[message.peerDeviceCode].orEmpty(),
-                                timeText = timeFormat.format(Date(message.timestamp)),
-                                onClick = { openMessage(message) },
-                                onUnstar = { viewModel.toggleMessageImportant(message) },
-                            )
-                            if (index < importantMessages.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 68.dp),
-                                    thickness = 0.5.dp,
-                                    color = BorderColor,
-                                )
-                            }
-                        }
+                        ImportantRow(
+                            message = message,
+                            peerName = peerNames[message.peerDeviceCode].orEmpty(),
+                            timeText = timeFormat.format(Date(message.timestamp)),
+                            onClick = { openMessage(message) },
+                            onUnstar = { viewModel.toggleMessageImportant(message) },
+                        )
                     }
                 }
             }
@@ -207,15 +191,17 @@ private fun ImportantRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(HigShapes.large)
             .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, HigShapes.large)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = HigShapes.control,
-            modifier = Modifier.size(44.dp),
+            shape = HigShapes.medium,
+            modifier = Modifier.size(40.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -223,16 +209,16 @@ private fun ImportantRow(
                         Icons.Outlined.ChatBubbleOutline
                     } else {
                         when (category) {
-                            FileCategory.IMAGE -> Icons.Filled.Image
-                            FileCategory.VIDEO -> Icons.Filled.Videocam
-                            FileCategory.DOCUMENT -> Icons.Filled.Description
-                            FileCategory.ARCHIVE -> Icons.Filled.FolderOpen
-                            else -> Icons.AutoMirrored.Filled.InsertDriveFile
+                            FileCategory.IMAGE -> Icons.Outlined.Image
+                            FileCategory.VIDEO -> Icons.Outlined.Videocam
+                            FileCategory.DOCUMENT -> Icons.Outlined.Description
+                            FileCategory.ARCHIVE -> Icons.Outlined.FolderOpen
+                            else -> Icons.AutoMirrored.Outlined.InsertDriveFile
                         }
                     },
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -240,8 +226,7 @@ private fun ImportantRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

@@ -106,6 +106,7 @@ export default function ChatView({
   const [failedThumbs, setFailedThumbs] = useState<Set<string>>(new Set())
   const [pastePreparing, setPastePreparing] = useState(false)
   const [previewsCollapsed, setPreviewsCollapsed] = useState(false)
+  const [unreadMessage, setUnreadMessage] = useState<{ id: string; count: number } | null>(null)
   const [composerHeight, setComposerHeight] = useState(() => {
     const saved = Number(localStorage.getItem(HEIGHT_KEY))
     return Number.isFinite(saved) && saved >= MIN_HEIGHT ? Math.min(saved, 360) : DEFAULT_HEIGHT
@@ -124,6 +125,34 @@ export default function ChatView({
 
   const restoreRef = useRef<{ top: number; height: number } | null>(null)
   const lastTailRef = useRef<{ peerId: string; id: string | undefined } | null>(null)
+  const atBottomRef = useRef(true)
+  const unreadRef = useRef<{ id: string; count: number } | null>(null)
+  unreadRef.current = unreadMessage
+
+  const findMessageNode = (id: string): HTMLElement | null => {
+    const el = scrollRef.current
+    if (!el) return null
+    return (
+      Array.from(el.querySelectorAll<HTMLElement>('[data-message-ids]')).find((node) =>
+        (node.dataset.messageIds ?? '').split(' ').includes(id),
+      ) ?? null
+    )
+  }
+
+  const isNodeVisible = (node: HTMLElement): boolean => {
+    const el = scrollRef.current
+    if (!el) return false
+    const view = el.getBoundingClientRect()
+    const box = node.getBoundingClientRect()
+    return box.bottom > view.top && box.top < view.bottom
+  }
+
+  const clearUnread = () => {
+    if (unreadRef.current) {
+      unreadRef.current = null
+      setUnreadMessage(null)
+    }
+  }
 
   useEffect(() => {
     setText('')
@@ -134,6 +163,9 @@ export default function ChatView({
     pastePreparingRef.current = 0
     setPastePreparing(false)
     restoreRef.current = null
+    atBottomRef.current = true
+    unreadRef.current = null
+    setUnreadMessage(null)
     const el = scrollRef.current
     if (!el) return
     const scrollToBottom = () => { el.scrollTop = el.scrollHeight }
@@ -155,8 +187,34 @@ export default function ChatView({
       const { top, height } = restoreRef.current
       restoreRef.current = null
       el.scrollTop = top + (el.scrollHeight - height)
+      atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
     } else if (lastTailRef.current?.peerId === peer.id && lastTailRef.current.id !== tailId) {
-      el.scrollTop = el.scrollHeight
+      const previousTailId = lastTailRef.current.id
+      const previousIndex = previousTailId
+        ? messages.findIndex((message) => message.id === previousTailId)
+        : -1
+      const added = messages.slice(previousIndex + 1)
+      const incoming = added.filter((message) => message.direction === 'in')
+      const outgoing = added.some((message) => message.direction === 'out')
+
+      if (atBottomRef.current || outgoing) {
+        el.scrollTop = el.scrollHeight
+        atBottomRef.current = true
+        clearUnread()
+      } else if (incoming.length) {
+        const target = incoming[incoming.length - 1]
+        requestAnimationFrame(() => {
+          const node = findMessageNode(target.id)
+          if (node && isNodeVisible(node)) {
+            clearUnread()
+          } else if (unreadRef.current?.id === target.id) {
+            setUnreadMessage((prev) => ({ id: target.id, count: prev?.count ?? 1 }))
+          } else {
+            unreadRef.current = { id: target.id, count: incoming.length }
+            setUnreadMessage({ id: target.id, count: incoming.length })
+          }
+        })
+      }
     }
 
     lastTailRef.current = { peerId: peer.id, id: tailId }
@@ -164,9 +222,29 @@ export default function ChatView({
 
   const handleScroll = () => {
     const el = scrollRef.current
-    if (!el || !hasMore || loadingMore || el.scrollTop > 60) return
+    if (!el) return
+    atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    const unread = unreadRef.current
+    if (unread) {
+      const node = findMessageNode(unread.id)
+      if ((node && isNodeVisible(node)) || atBottomRef.current) clearUnread()
+    }
+    if (!hasMore || loadingMore || el.scrollTop > 60) return
     restoreRef.current = { top: el.scrollTop, height: el.scrollHeight }
     onLoadMore()
+  }
+
+  const jumpToNewMessage = () => {
+    const el = scrollRef.current
+    const unread = unreadRef.current
+    if (!el || !unread) return
+    const node = findMessageNode(unread.id)
+    if (node) {
+      node.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    } else {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    }
+    clearUnread()
   }
 
   const handleLoadClick = () => {
@@ -452,6 +530,11 @@ export default function ChatView({
           )
         )}
       </div>
+      {unreadMessage && (
+        <button type="button" className="new-message-pill" onClick={jumpToNewMessage}>
+          有新消息{unreadMessage.count > 1 ? ` (${unreadMessage.count})` : ''}
+        </button>
+      )}
       {dragging && !dropOverComposer && (
         <div className="drop-overlay">
           <div>

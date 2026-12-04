@@ -13,15 +13,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,6 +28,8 @@ import com.example.data.local.PeerEntity
 import com.example.ui.LanViewModel
 import com.example.ui.components.DeviceList
 import com.example.ui.components.DeviceListStyle
+import com.example.ui.components.hig.HigButton
+import com.example.ui.components.hig.HigButtonVariant
 import com.example.ui.theme.HigShapes
 
 data class SharedFileItem(
@@ -60,7 +61,7 @@ fun ShareTargetDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.42f))
+                .background(Color.Black.copy(alpha = 0.32f))
                 .clickable(onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
@@ -79,7 +80,10 @@ fun ShareTargetDialog(
                 ) {
                     Text(
                         text = "分享到设备",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = content.summary(),
@@ -110,12 +114,14 @@ fun ShareTargetDialog(
                             .heightIn(max = 380.dp),
                         emptyText = "暂无局域网设备",
                     )
-                    TextButton(
+                    HigButton(
+                        text = "取消",
                         onClick = onDismiss,
-                        modifier = Modifier.padding(top = 8.dp),
-                    ) {
-                        Text("取消", fontSize = 14.sp)
-                    }
+                        variant = HigButtonVariant.Secondary,
+                        modifier = Modifier
+                            .padding(top = 12.dp)
+                            .fillMaxWidth(),
+                    )
                 }
             }
         }

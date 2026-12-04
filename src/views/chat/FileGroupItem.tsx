@@ -91,7 +91,10 @@ export default function FileGroupItem({
     <>
     <ContextMenu>
       <ContextMenuTrigger asChild>
-    <div className={`msg-row ${isOut ? 'out' : 'in'}`}>
+    <div
+      className={`msg-row ${isOut ? 'out' : 'in'}`}
+      data-message-ids={files.map((file) => file.id).join(' ')}
+    >
       <Avatar name={displayName} size={36} />
       <div className="msg-body">
         <div className="msg-meta">

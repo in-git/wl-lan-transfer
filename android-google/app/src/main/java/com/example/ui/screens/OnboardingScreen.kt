@@ -21,19 +21,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,19 +38,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.BorderColor
-import com.example.ui.theme.HigShapes
+import com.example.ui.components.hig.HigButton
+import com.example.ui.components.hig.HigButtonSize
+import com.example.ui.components.hig.HigButtonVariant
+import com.example.ui.components.hig.HigTextField
 import com.example.ui.theme.HigMono
+import com.example.ui.theme.HigShapes
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -93,7 +87,7 @@ fun OnboardingScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(192.dp)
-                    .clip(HigShapes.card),
+                    .clip(HigShapes.large),
                 contentScale = ContentScale.Crop,
             )
 
@@ -101,16 +95,15 @@ fun OnboardingScreen(
                 text = stringResource(R.string.onboarding_title),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.fillMaxWidth(),
             )
 
-            // Auto-generated fixed 9-digit device code showcase
             Surface(
-                shape = HigShapes.card,
+                shape = HigShapes.large,
                 color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, BorderColor, HigShapes.card),
+                    .border(1.dp, MaterialTheme.colorScheme.outline, HigShapes.large),
             ) {
                 Row(
                     modifier = Modifier
@@ -120,15 +113,16 @@ fun OnboardingScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(HigShapes.control)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .size(44.dp)
+                            .clip(HigShapes.medium)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Devices,
+                            imageVector = Icons.Outlined.Devices,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                     Spacer(Modifier.width(16.dp))
@@ -152,47 +146,26 @@ fun OnboardingScreen(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HigTextField(
                     value = nickname,
                     onValueChange = {
                         nickname = it.take(24)
                         if (showError && it.isNotBlank()) showError = false
                     },
-                    label = { Text(stringResource(R.string.onboarding_nickname_label)) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Filled.Badge,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    isError = showError,
-                    supportingText = if (showError) {
-                        { Text("请输入昵称") }
-                    } else null,
-                    singleLine = true,
-                    shape = HigShapes.control,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (nickname.trim().isNotEmpty()) {
-                                onComplete(nickname.trim())
-                            } else {
-                                showError = true
-                            }
-                        },
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("onboarding_nickname_input"),
+                    placeholder = stringResource(R.string.onboarding_nickname_label),
+                    leadingIcon = Icons.Outlined.Badge,
+                    testTag = "onboarding_nickname_input",
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                if (showError) {
+                    Text(
+                        text = "请输入昵称",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
 
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -200,7 +173,7 @@ fun OnboardingScreen(
                 ) {
                     quickSuggestions.forEach { preset ->
                         Surface(
-                            shape = HigShapes.control,
+                            shape = HigShapes.xsmall,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.clickable {
                                 nickname = preset
@@ -220,7 +193,8 @@ fun OnboardingScreen(
 
             Spacer(Modifier.weight(1f, fill = false))
 
-            Button(
+            HigButton(
+                text = stringResource(R.string.onboarding_start_button),
                 onClick = {
                     val trimmed = nickname.trim()
                     if (trimmed.isEmpty()) {
@@ -229,23 +203,13 @@ fun OnboardingScreen(
                         onComplete(trimmed)
                     }
                 },
+                variant = HigButtonVariant.Primary,
+                size = HigButtonSize.Lg,
+                leadingIcon = Icons.AutoMirrored.Filled.ArrowForward,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
                     .testTag("onboarding_start_button"),
-                shape = HigShapes.control,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                ),
-            ) {
-                Text(
-                    text = stringResource(R.string.onboarding_start_button),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
-            }
+            )
         }
     }
 }

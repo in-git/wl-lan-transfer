@@ -18,8 +18,8 @@ import com.example.ui.LanViewModel
 import com.example.ui.components.DeviceList
 import com.example.ui.components.DeviceListStyle
 import com.example.ui.components.hig.HigCodeChip
+import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.components.hig.HigSectionLabel
-import com.example.ui.components.hig.HigToolbar
 
 @Composable
 fun HomeScreen(
@@ -40,7 +40,7 @@ fun HomeScreen(
                 .widthIn(max = 680.dp)
                 .fillMaxSize(),
         ) {
-            HigToolbar(
+            HigLargeTitle(
                 title = "文龙局域网传输",
                 subtitle = "局域网直连 · 无需流量",
                 trailing = {

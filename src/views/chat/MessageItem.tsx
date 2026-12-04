@@ -208,7 +208,7 @@ export default function MessageItem({
       <>
       <ContextMenu>
         <ContextMenuTrigger asChild>
-      <div className={`msg-row ${isOut ? 'out' : 'in'}`}>
+      <div className={`msg-row ${isOut ? 'out' : 'in'}`} data-message-ids={message.id}>
         <Avatar name={displayName} size={36} />
         <div className="msg-body">
           <div className="msg-meta">
@@ -310,7 +310,7 @@ export default function MessageItem({
     <>
     <ContextMenu>
       <ContextMenuTrigger asChild>
-    <div className={`msg-row ${isOut ? 'out' : 'in'}`}>
+    <div className={`msg-row ${isOut ? 'out' : 'in'}`} data-message-ids={message.id}>
       <Avatar name={displayName} size={36} />
       <div className="msg-body">
         <div className="msg-meta">

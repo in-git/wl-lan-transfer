@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.ui.components.hig.HigUnreadBadge
 
 enum class MainTab(val label: String, val icon: ImageVector) {
@@ -53,7 +52,7 @@ fun MainBottomBar(
             .navigationBarsPadding(),
     ) {
         HorizontalDivider(thickness = 0.5.dp, color = colors.outline)
-        Row(modifier = Modifier.fillMaxWidth().height(54.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().height(56.dp)) {
             MainTab.entries.forEach { tab ->
                 val isSelected = selected == tab
                 val itemColor = if (isSelected) colors.primary else colors.onSurfaceVariant
@@ -62,7 +61,7 @@ fun MainBottomBar(
                         .weight(1f)
                         .fillMaxHeight()
                         .clickable(role = Role.Tab) { onSelect(tab) }
-                        .padding(top = 7.dp, bottom = 5.dp),
+                        .padding(top = 8.dp, bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box {
@@ -70,7 +69,7 @@ fun MainBottomBar(
                             imageVector = tab.icon,
                             contentDescription = tab.label,
                             tint = itemColor,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                         if (tab == MainTab.MESSAGES && unreadCount > 0) {
                             HigUnreadBadge(
@@ -81,12 +80,11 @@ fun MainBottomBar(
                             )
                         }
                     }
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = tab.label,
+                        style = MaterialTheme.typography.labelSmall,
                         color = itemColor,
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
                         fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                     )
                 }

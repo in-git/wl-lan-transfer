@@ -40,11 +40,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,7 +70,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
-import com.example.ui.theme.BorderColor
+import com.example.ui.components.hig.HigButton
+import com.example.ui.components.hig.HigButtonSize
+import com.example.ui.components.hig.HigButtonVariant
+import com.example.ui.components.hig.HigEmptyState
+import com.example.ui.components.hig.HigIconButton
 import com.example.ui.theme.HigShapes
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -149,7 +151,7 @@ private fun AlbumPickerScreen(
             .background(MaterialTheme.colorScheme.surface),
     ) {
         AlbumHeader(onDismiss = onDismiss)
-        HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
 
         Box(
             modifier = Modifier
@@ -162,29 +164,27 @@ private fun AlbumPickerScreen(
                         modifier = Modifier.align(Alignment.Center),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            text = "需要访问相册才能选择照片",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 14.sp,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = "开启权限",
-                            color = MaterialTheme.colorScheme.primary,
-                            fontSize = 15.sp,
-                            modifier = Modifier
-                                .clip(HigShapes.control)
-                                .clickable { permissionLauncher.launch(permissions) }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        HigEmptyState(
+                            icon = Icons.Outlined.PhotoLibrary,
+                            title = "需要访问相册才能选择照片",
+                            description = "开启权限后即可浏览本机照片与视频",
+                            action = {
+                                HigButton(
+                                    text = "开启权限",
+                                    onClick = { permissionLauncher.launch(permissions) },
+                                    variant = HigButtonVariant.Primary,
+                                    size = HigButtonSize.Default,
+                                )
+                            },
                         )
                     }
                 }
 
                 items.isEmpty() -> {
-                    Text(
-                        text = "暂无照片或视频",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 14.sp,
+                    HigEmptyState(
+                        icon = Icons.Outlined.PhotoLibrary,
+                        title = "暂无照片或视频",
+                        description = "本机相册中还没有可发送的内容",
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
@@ -253,56 +253,25 @@ private fun AlbumHeader(onDismiss: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(52.dp),
+            .height(48.dp),
     ) {
-        IconButton(
+        HigIconButton(
+            icon = Icons.Outlined.Close,
+            contentDescription = "关闭",
             onClick = onDismiss,
+            tint = MaterialTheme.colorScheme.onSurface,
+            containerSize = 32.dp,
+            iconSize = 20.dp,
             modifier = Modifier.align(Alignment.CenterStart),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = "关闭",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(24.dp),
-            )
-        }
+        )
         Text(
             text = "最近项目",
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+            ),
             color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.align(Alignment.Center),
         )
-        Row(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { }) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = "搜索",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            IconButton(onClick = { }) {
-                Icon(
-                    imageVector = Icons.Filled.SwapVert,
-                    contentDescription = "排序",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            IconButton(onClick = { }) {
-                Icon(
-                    imageVector = Icons.Filled.OpenInFull,
-                    contentDescription = "展开",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
     }
 }
 
@@ -344,7 +313,7 @@ private fun AlbumCell(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(5.dp)
+                .padding(6.dp)
                 .size(22.dp)
                 .clip(CircleShape)
                 .background(
@@ -352,17 +321,17 @@ private fun AlbumCell(
                 )
                 .border(
                     width = 1.5.dp,
-                    color = Color.White,
+                    color = if (selectionIndex >= 0) MaterialTheme.colorScheme.primary else Color.White,
                     shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,
         ) {
             if (selectionIndex >= 0) {
-                Text(
-                    text = "${selectionIndex + 1}",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = "已选中",
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
@@ -423,30 +392,34 @@ private fun AlbumBottomBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White)
+            .background(MaterialTheme.colorScheme.surface)
             .navigationBarsPadding(),
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "预览",
-                color = if (selectedCount > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (selectedCount > 0) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                },
                 modifier = Modifier
-                    .clip(HigShapes.control)
+                    .clip(HigShapes.small)
                     .clickable(enabled = selectedCount > 0, onClick = onPreview)
                     .padding(horizontal = 4.dp, vertical = 8.dp),
             )
             Spacer(Modifier.weight(1f))
             Row(
                 modifier = Modifier
-                    .clip(HigShapes.control)
+                    .clip(HigShapes.small)
                     .clickable(onClick = onToggleOriginal)
                     .padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -475,24 +448,22 @@ private fun AlbumBottomBar(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "原图",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp,
                 )
             }
             Spacer(Modifier.width(16.dp))
-            Box(
-                modifier = Modifier
-                    .clip(HigShapes.control)
-                    .background(if (selectedCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable(enabled = selectedCount > 0, onClick = onSend)
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-            ) {
-                Text(
-                    text = if (selectedCount > 0) "发送($selectedCount)" else "发送",
-                    color = if (selectedCount > 0) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    fontSize = 14.sp,
-                )
-            }
+            HigButton(
+                text = if (selectedCount > 0) "发送($selectedCount)" else "发送",
+                onClick = onSend,
+                variant = if (selectedCount > 0) {
+                    HigButtonVariant.Primary
+                } else {
+                    HigButtonVariant.Secondary
+                },
+                size = HigButtonSize.Sm,
+                enabled = selectedCount > 0,
+            )
         }
     }
 }
@@ -549,7 +520,7 @@ private fun AlbumPreviewDialog(
                     .padding(6.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = Icons.Outlined.Close,
                     contentDescription = "关闭预览",
                     tint = Color.White,
                     modifier = Modifier.size(26.dp),

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,20 +24,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,11 +39,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.R
@@ -60,9 +52,16 @@ import com.example.network.NetworkUtils
 import com.example.ui.LanViewModel
 import com.example.ui.UpdateUiState
 import com.example.ui.components.HigAlertDialog
-import com.example.ui.components.QqAvatar
-import com.example.ui.theme.BorderColor
-import com.example.ui.theme.HigShapes
+import com.example.ui.components.hig.HigAvatar
+import com.example.ui.components.hig.HigInsetDivider
+import com.example.ui.components.hig.HigListRow
+import com.example.ui.components.hig.HigLargeTitle
+import com.example.ui.components.hig.HigListSection
+import com.example.ui.components.hig.HigSectionLabel
+import com.example.ui.components.hig.HigSwitchRow
+import com.example.ui.components.hig.HigTextField
+import com.example.ui.components.hig.HigToolbar
+import com.example.ui.components.hig.HigValueRow
 import com.example.update.AppUpdateInfo
 
 @Composable
@@ -122,37 +121,13 @@ fun SettingsScreen(
                     .fillMaxSize()
                     .then(if (embedded) Modifier.statusBarsPadding() else Modifier),
             ) {
-                if (!embedded) {
-                    Surface(color = MaterialTheme.colorScheme.surface) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                        ) {
-                            IconButton(
-                                onClick = onBack,
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .testTag("settings_back_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "返回",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                            Text(
-                                text = "设置",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.align(Alignment.Center),
-                            )
-                        }
-                    }
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = BorderColor,
+                if (embedded) {
+                    HigLargeTitle(title = "设置")
+                } else {
+                    HigToolbar(
+                        title = "设置",
+                        onBack = onBack,
+                        backButtonModifier = Modifier.testTag("settings_back_button"),
                     )
                 }
 
@@ -161,225 +136,130 @@ fun SettingsScreen(
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    SettingsSectionTitle("我的设备")
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = androidx.compose.ui.graphics.RectangleShape,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showEditNicknameDialog = true }
-                                .padding(16.dp)
-                                .testTag("edit_profile_button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            QqAvatar(
-                                nickname = profile.nickname,
-                                platform = "android",
-                                isOnline = isServiceRunning,
-                                size = 48.dp,
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = profile.nickname.ifBlank { "未命名设备" },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                    Spacer(Modifier.size(8.dp))
+
+                    HigSectionLabel("我的设备")
+                    HigListSection {
+                        HigListRow(
+                            title = profile.nickname.ifBlank { "未命名设备" },
+                            subtitle = "修改设备昵称",
+                            onClick = { showEditNicknameDialog = true },
+                            leading = {
+                                HigAvatar(
+                                    nickname = profile.nickname,
+                                    platform = "android",
+                                    isOnline = isServiceRunning,
+                                    size = 40.dp,
                                 )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = "修改设备昵称",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Filled.ChevronRight,
-                                contentDescription = "修改设备昵称",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                            },
+                            showChevron = true,
+                            modifier = Modifier.testTag("edit_profile_button"),
+                        )
                     }
 
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = androidx.compose.ui.graphics.RectangleShape,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column {
-                            SettingsInfoRow(
-                                label = "设备码",
-                                value = NetworkUtils.formatDeviceCode(profile.deviceCode),
-                                onClick = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(
-                                        ClipData.newPlainText(
-                                            "device_code",
-                                            NetworkUtils.formatDeviceCode(profile.deviceCode),
-                                        ),
-                                    )
-                                    Toast.makeText(context, "设备码已复制", Toast.LENGTH_SHORT).show()
-                                },
-                                trailingIcon = true,
-                            )
-                            SettingsDivider()
-                            SettingsInfoRow(
-                                label = "局域网 IP",
-                                value = localIps.firstOrNull() ?: "无局域网 IP",
-                            )
-                            SettingsDivider()
-                            SettingsInfoRow(
-                                label = "传输服务",
-                                value = if (isServiceRunning) "运行中" else "未运行",
-                            )
-                        }
-                    }
-
-                    SettingsSectionTitle("消息")
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = androidx.compose.ui.graphics.RectangleShape,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "允许通知",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = "关闭后新消息不再出现在通知栏",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Switch(
-                                    checked = profile.notificationsEnabled,
-                                    onCheckedChange = viewModel::setNotificationsEnabled,
-                                    modifier = Modifier.testTag("notifications_switch"),
+                    Spacer(Modifier.size(12.dp))
+                    HigListSection {
+                        HigValueRow(
+                            label = "设备码",
+                            value = NetworkUtils.formatDeviceCode(profile.deviceCode),
+                            mono = true,
+                            onClick = {
+                                val clipboard =
+                                    context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(
+                                    ClipData.newPlainText(
+                                        "device_code",
+                                        NetworkUtils.formatDeviceCode(profile.deviceCode),
+                                    ),
                                 )
-                            }
-                            SettingsDivider()
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "接收消息提示音",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = "收到新消息或文件时播放系统提示音",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Switch(
-                                    checked = profile.messageSoundEnabled,
-                                    onCheckedChange = viewModel::setMessageSoundEnabled,
-                                    modifier = Modifier.testTag("message_sound_switch"),
-                                )
-                            }
-                        }
-                    }
-
-                    SettingsSectionTitle("应用")
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = androidx.compose.ui.graphics.RectangleShape,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "后台运行",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = "保持局域网发现与文件接收在后台持续运行",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Switch(
-                                    checked = profile.backgroundServiceEnabled,
-                                    onCheckedChange = viewModel::setBackgroundServiceEnabled,
-                                    modifier = Modifier.testTag("background_service_switch"),
-                                )
-                            }
-                            SettingsDivider()
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(enabled = updateState !is UpdateUiState.Downloading) {
-                                        viewModel.checkForUpdates()
-                                    }
-                                    .padding(16.dp)
-                                    .testTag("check_update_button"),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                                Toast.makeText(context, "设备码已复制", Toast.LENGTH_SHORT).show()
+                            },
+                            trailing = {
                                 Icon(
-                                    imageVector = Icons.Filled.SystemUpdate,
-                                    contentDescription = "检查更新",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "检查更新",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = updateStatusText(updateState),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.Filled.ChevronRight,
-                                    contentDescription = null,
+                                    imageVector = Icons.Outlined.ContentCopy,
+                                    contentDescription = "复制设备码",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
                                 )
-                            }
-                            SettingsDivider()
-                            SettingsInfoRow(
-                                label = "应用名称",
-                                value = stringResource(R.string.app_name),
-                            )
-                        }
+                            },
+                        )
+                        HigInsetDivider()
+                        HigValueRow(
+                            label = "局域网 IP",
+                            value = localIps.firstOrNull() ?: "无局域网 IP",
+                            mono = true,
+                        )
+                        HigInsetDivider()
+                        HigValueRow(
+                            label = "传输服务",
+                            value = if (isServiceRunning) "运行中" else "未运行",
+                        )
                     }
+
+                    Spacer(Modifier.size(12.dp))
+                    HigSectionLabel("消息")
+                    HigListSection {
+                        HigSwitchRow(
+                            title = "允许通知",
+                            subtitle = "关闭后新消息不再出现在通知栏",
+                            checked = profile.notificationsEnabled,
+                            onCheckedChange = viewModel::setNotificationsEnabled,
+                            testTag = "notifications_switch",
+                        )
+                        HigInsetDivider()
+                        HigSwitchRow(
+                            title = "接收消息提示音",
+                            subtitle = "收到新消息或文件时播放系统提示音",
+                            checked = profile.messageSoundEnabled,
+                            onCheckedChange = viewModel::setMessageSoundEnabled,
+                            testTag = "message_sound_switch",
+                        )
+                    }
+
+                    Spacer(Modifier.size(12.dp))
+                    HigSectionLabel("应用")
+                    HigListSection {
+                        HigSwitchRow(
+                            title = "后台运行",
+                            subtitle = "保持局域网发现与文件接收在后台持续运行",
+                            checked = profile.backgroundServiceEnabled,
+                            onCheckedChange = viewModel::setBackgroundServiceEnabled,
+                            testTag = "background_service_switch",
+                        )
+                        HigInsetDivider()
+                        HigListRow(
+                            title = "检查更新",
+                            subtitle = updateStatusText(updateState),
+                            onClick = { viewModel.checkForUpdates() },
+                            leading = {
+                                Icon(
+                                    imageVector = Icons.Outlined.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                            showChevron = true,
+                            modifier = Modifier.testTag("check_update_button"),
+                        )
+                        HigInsetDivider()
+                        HigValueRow(
+                            label = "应用名称",
+                            value = stringResource(R.string.app_name),
+                        )
+                    }
+
+                    Spacer(Modifier.size(16.dp))
+                    Text(
+                        text = "文龙局域网传输 · v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -402,63 +282,6 @@ fun SettingsScreen(
         onDownload = viewModel::downloadUpdate,
         onCancelDownload = viewModel::cancelDownload,
         onInstall = launchInstaller,
-    )
-}
-
-@Composable
-private fun SettingsSectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, top = 4.dp),
-    )
-}
-
-@Composable
-private fun SettingsInfoRow(
-    label: String,
-    value: String,
-    onClick: (() -> Unit)? = null,
-    trailingIcon: Boolean = false,
-) {
-    val clickModifier = if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)
-    Row(
-        modifier = clickModifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        if (trailingIcon) {
-            Icon(
-                imageVector = Icons.Filled.ContentCopy,
-                contentDescription = "复制$label",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 16.dp),
-        thickness = 0.5.dp,
-        color = BorderColor,
     )
 }
 
@@ -486,18 +309,10 @@ private fun EditNicknameDialog(
         confirmEnabled = text.isNotBlank(),
         onConfirm = { onConfirm(text.trim()) },
         content = {
-            OutlinedTextField(
+            HigTextField(
                 value = text,
                 onValueChange = { text = it.take(24) },
-                label = { Text("设备昵称") },
-                singleLine = true,
-                shape = HigShapes.control,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                ),
+                placeholder = "设备昵称",
                 modifier = Modifier.fillMaxWidth(),
             )
         },
@@ -527,6 +342,7 @@ private fun UpdateDialog(
                         Text(
                             text = "正在从局域网 PC 获取版本信息",
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     },
                 )
@@ -565,12 +381,14 @@ private fun UpdateDialog(
                             Text(
                                 text = "已下载 $progress%",
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } ?: run {
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             Text(
                                 text = "正在下载更新包…",
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -587,6 +405,7 @@ private fun UpdateDialog(
                     Text(
                         text = "版本 ${state.info.manifest.versionName} 已下载并校验完成。安装过程中请按系统提示操作。",
                         style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
             )
@@ -602,6 +421,7 @@ private fun UpdateDialog(
                     Text(
                         text = "已是最新版本，无需更新。",
                         style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
             )
@@ -636,8 +456,8 @@ private fun UpdateReleaseNotes(info: AppUpdateInfo) {
     ) {
         Text(
             text = "当前 ${BuildConfig.VERSION_NAME} → 新版 ${info.manifest.versionName}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurface,
         )
         val notes = info.manifest.releaseNotes.ifEmpty { listOf("修复已知问题并提升传输稳定性。") }
         notes.take(6).forEach { note ->
@@ -645,6 +465,7 @@ private fun UpdateReleaseNotes(info: AppUpdateInfo) {
                 text = "• $note",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

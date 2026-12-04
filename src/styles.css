@@ -1175,6 +1175,28 @@ a:focus-visible {
   background: var(--system-bg);
 }
 
+.new-message-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 5;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border: 1px solid color-mix(in srgb, var(--app-color-primary) 35%, transparent);
+  border-radius: 999px;
+  background: var(--app-color-primary);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+
+.new-message-pill:hover {
+  filter: brightness(1.06);
+}
+
 .chat-empty {
   height: 100%;
   display: flex;
