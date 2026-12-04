@@ -1,9 +1,14 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.widget.MediaController
 import android.widget.Toast
 import android.widget.VideoView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +48,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,10 +62,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.local.MessageEntity
 import com.example.ui.LanViewModel
+import com.example.ui.chat.shareMessage
+import com.example.ui.components.ImagePreviewDialog
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.theme.HigShapes
@@ -68,6 +77,9 @@ import com.example.util.FileHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun RecentFilesScreen(
@@ -77,8 +89,59 @@ fun RecentFilesScreen(
     val recentFiles by viewModel.recentFiles.collectAsStateWithLifecycle()
     val timeFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     var selectedCategory by rememberSaveable { mutableStateOf(FileCategory.ALL) }
-    var previewImage by remember { mutableStateOf<Uri?>(null) }
+    var previewImage by remember { mutableStateOf<MessageEntity?>(null) }
     var previewVideo by remember { mutableStateOf<Uri?>(null) }
+    val scope = rememberCoroutineScope()
+
+    val saveImageToGallery: (MessageEntity) -> Unit = { message ->
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                FileHelper.saveImageToGallery(context, message.localPath, message.fileName)
+            }
+            Toast.makeText(
+                context,
+                if (saved) "已保存到相册" else "保存失败，请稍后重试",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+    val downloadImage: (MessageEntity) -> Unit = { message ->
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                FileHelper.saveFileToDownloads(context, message.localPath, message.fileName)
+            }
+            Toast.makeText(
+                context,
+                if (saved) "已保存到下载目录" else "保存失败，请稍后重试",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+    var pendingGallerySave by remember { mutableStateOf<MessageEntity?>(null) }
+    val writeStoragePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val message = pendingGallerySave
+        pendingGallerySave = null
+        if (granted && message != null) {
+            saveImageToGallery(message)
+        } else if (!granted) {
+            Toast.makeText(context, "需要存储权限才能保存到相册", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val requestSaveImage: (MessageEntity) -> Unit = { message ->
+        val needPermission = Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) != PackageManager.PERMISSION_GRANTED
+        if (needPermission) {
+            pendingGallerySave = message
+            writeStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            saveImageToGallery(message)
+        }
+    }
 
     val categoryCounts = remember(recentFiles) {
         recentFiles.groupingBy {
@@ -183,7 +246,7 @@ fun RecentFilesScreen(
                                         if (uri == null) {
                                             Toast.makeText(context, "文件不可用或已被移动", Toast.LENGTH_SHORT).show()
                                         } else if (category == FileCategory.IMAGE) {
-                                            previewImage = uri
+                                            previewImage = message
                                         } else {
                                             previewVideo = uri
                                         }
@@ -207,8 +270,17 @@ fun RecentFilesScreen(
         }
     }
 
-    previewImage?.let { uri ->
-        RecentImagePreviewDialog(uri = uri, onDismiss = { previewImage = null })
+    previewImage?.let { message ->
+        val imageUri = FileHelper.localFileUri(context, message.localPath)
+        if (imageUri != null) {
+            ImagePreviewDialog(
+                model = imageUri,
+                onDismiss = { previewImage = null },
+                onDownload = { downloadImage(message) },
+                onSaveToGallery = { requestSaveImage(message) },
+                onShare = { shareMessage(context, message) },
+            )
+        }
     }
     previewVideo?.let { uri ->
         RecentVideoPreviewDialog(uri = uri, onDismiss = { previewVideo = null })
@@ -324,36 +396,6 @@ private fun RecentFileRow(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun RecentImagePreviewDialog(
-    uri: Uri,
-    onDismiss: () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.94f))
-                .clickable { onDismiss() },
-            contentAlignment = Alignment.Center,
-        ) {
-            AsyncImage(
-                model = uri,
-                contentDescription = "图片大图预览",
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
-            )
-            RecentPreviewCloseButton(
-                onClick = onDismiss,
-                modifier = Modifier.align(Alignment.TopEnd),
-            )
         }
     }
 }

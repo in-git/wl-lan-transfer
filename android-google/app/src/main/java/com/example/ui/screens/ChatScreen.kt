@@ -61,11 +61,12 @@ import com.example.ui.chat.ChatTimeHeader
 import com.example.ui.chat.FileGroupDialog
 import com.example.ui.chat.FileGroupRow
 import com.example.ui.chat.ForwardTargetDialog
-import com.example.ui.chat.ImagePreviewDialog
 import com.example.ui.chat.MessageRow
 import com.example.ui.chat.VideoPreviewDialog
 import com.example.ui.chat.buildChatDisplayItems
+import com.example.ui.chat.shareMessage
 import com.example.ui.components.AlbumPickerDialog
+import com.example.ui.components.ImagePreviewDialog
 import com.example.ui.components.hig.HigToolbar
 import com.example.util.ApkInstallResult
 import com.example.util.FileHelper
@@ -494,12 +495,13 @@ fun ChatScreen(
     previewImage?.let { (model, message) ->
         ImagePreviewDialog(
             model = model,
-            onSave = { requestSaveImage(message) },
+            onSaveToGallery = { requestSaveImage(message) },
             onDownload = { downloadToDownloads(message) },
             onForward = {
                 previewImage = null
                 forwardSource = message
             },
+            onShare = { shareMessage(context, message) },
             onDismiss = { previewImage = null },
         )
     }

@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import { playIncomingSound } from '../lib/sound'
 
 const isDesktop = !/Android/i.test(navigator.userAgent)
+const internalDragMime = 'application/x-lanlink-files'
 
 interface LanEventsOptions {
   onPeers: (peers: Peer[]) => void
@@ -104,14 +105,17 @@ export function useLanEvents({
 
         if (!isDesktop) return
 
-        // H5 拖拽只负责识别外部文件并唤起透明捕获窗口；内部拖拽走自定义 MIME，不会触发
+        // H5 拖拽只负责识别外部文件并唤起透明捕获窗口；内部拖拽带自定义 MIME（即使同时带 File 对象），不会触发
+        const isInternalDrag = (event: DragEvent) =>
+          event.dataTransfer?.types.includes(internalDragMime) ?? false
         const onDragEnter = (event: DragEvent) => {
-          if (!event.dataTransfer?.types.includes('Files')) return
+          if (isInternalDrag(event) || !event.dataTransfer?.types.includes('Files')) return
           setDragging(true)
           void api.showDropWindow().catch(() => {})
         }
         const onWindowDragOver = (event: DragEvent) => {
-          if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+          if (isInternalDrag(event) || !event.dataTransfer?.types.includes('Files')) return
+          event.preventDefault()
         }
         window.addEventListener('dragenter', onDragEnter)
         window.addEventListener('dragover', onWindowDragOver)

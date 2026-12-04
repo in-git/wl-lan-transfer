@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AlignLeft, ChevronDown, ChevronUp, Trash2, Type, X } from 'lucide-react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
@@ -328,6 +328,51 @@ export default function ChatView({
     })
   }
 
+  const handleComposerDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    const types = event.dataTransfer?.types
+    if (!types) return
+    if (types.includes('application/x-lanlink-files') || types.includes('Files')) {
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+    }
+  }
+
+  const handleComposerDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    const transfer = event.dataTransfer
+    if (!transfer) return
+    const internal = transfer.types.includes('application/x-lanlink-files')
+    const hasFiles =
+      Array.from(transfer.items).some((item) => item.kind === 'file') ||
+      (transfer.files?.length ?? 0) > 0
+    if (!internal && !hasFiles) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!peer.online) return
+
+    const handled = handlePasteFiles({
+      clipboard: transfer,
+      online: peer.online,
+      expectedPeerId: peer.id,
+      beginPaste,
+      endPaste,
+      buildPending,
+      appendPending,
+      showToast: onShowToast,
+    })
+    if (handled || !internal) return
+
+    // dataTransfer 里没有 File 对象时，退回用内部路径直接加入待发送区
+    try {
+      const paths = JSON.parse(transfer.getData('application/x-lanlink-files')) as string[]
+      if (!Array.isArray(paths) || paths.length === 0) return
+      void (async () => {
+        const added = await buildPending(paths)
+        appendPending(added, peer.id)
+        if (added.length > 0) onShowToast?.(`已添加 ${added.length} 个文件到待发送`)
+      })()
+    } catch { /* ignore */ }
+  }
+
   useEffect(() => {
     if (!dropRequest || dropRequest.id === handledDropIdRef.current) return
     if (dropRequest.peerId !== peer.id) return
@@ -597,7 +642,11 @@ export default function ChatView({
           <span />
         </div>
         <div className="composer-row">
-          <div className="textarea-wrap">
+          <div
+            className="textarea-wrap"
+            onDragOver={handleComposerDragOver}
+            onDrop={handleComposerDrop}
+          >
             {dropOverComposer && (
               <div className="drop-overlay composer-drop-overlay">
                 <div>

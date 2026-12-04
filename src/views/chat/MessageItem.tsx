@@ -33,6 +33,29 @@ import { parseLinkText } from '../../lib/linkPreview'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import type { ChatMessage } from '../../types'
 
+const dragFileCache = new Map<string, File>()
+
+function dragFileName(path: string, name?: string | null): string {
+  const base = (name || path.split(/[\\/]/).pop() || 'image').trim()
+  return base.includes('.') ? base : `${base}.jpg`
+}
+
+/** 预取图片并缓存为 File：dragstart 时同步放进 dataTransfer，Chromium 拖到 Windows 会生成真实文件。 */
+function prepareDragFile(path: string, name?: string | null): Promise<File | null> {
+  const cached = dragFileCache.get(path)
+  if (cached) return Promise.resolve(cached)
+  return fetch(convertFileSrc(path))
+    .then((res) => (res.ok ? res.blob() : Promise.reject(new Error('fetch failed'))))
+    .then((blob) => {
+      const file = new File([blob], dragFileName(path, name), {
+        type: blob.type || 'image/jpeg',
+      })
+      dragFileCache.set(path, file)
+      return file
+    })
+    .catch(() => null)
+}
+
 interface MessageItemProps {
   message: ChatMessage
   selfName: string
@@ -337,9 +360,20 @@ export default function MessageItem({
                 tabIndex={0}
                 aria-label="预览图片"
                 draggable={Boolean(message.filePath && !missing)}
+                onPointerEnter={() => {
+                  if (message.filePath && !missing) void prepareDragFile(message.filePath, message.fileName)
+                }}
                 onDragStart={(event) => {
-                  event.preventDefault()
-                  onNativeDrag(message.filePath as string, false)
+                  if (!message.filePath || missing) return
+                  // 内部拖拽靠自定义 MIME 传递真实路径；同时放入 File 对象，浏览器拖到 Windows 时会落盘成真实文件。
+                  event.dataTransfer.setData(
+                    'application/x-lanlink-files',
+                    JSON.stringify([message.filePath]),
+                  )
+                  event.dataTransfer.setData('text/plain', message.fileName ?? '图片')
+                  event.dataTransfer.effectAllowed = 'copy'
+                  const file = dragFileCache.get(message.filePath)
+                  if (file) event.dataTransfer.items.add(file)
                 }}
                 onClick={() => setPreviewOpen(true)}
                 onKeyDown={(event) => {
@@ -358,6 +392,7 @@ export default function MessageItem({
                   onLoad={(event) => {
                     const image = event.currentTarget
                     setImageSize({ width: image.naturalWidth, height: image.naturalHeight })
+                    if (message.filePath) void prepareDragFile(message.filePath, message.fileName)
                   }}
                   onError={() => setImageLoadFailed(true)}
                 />

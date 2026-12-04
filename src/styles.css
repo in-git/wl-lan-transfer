@@ -2028,6 +2028,7 @@ a:focus-visible {
   object-fit: contain; /* 完整展示整张图片，不裁切 */
 }
 
+/* 一定要保证图片能被拖拽，解决h5图片拖拽的问题 */
 .chat-image-only {
   position: relative;
   display: inline-block;
