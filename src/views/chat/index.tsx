@@ -30,37 +30,6 @@ const MIN_HEIGHT = 120
 // 输入框本体默认 200px，加上工具栏与内边距后容器约 262px
 const DEFAULT_HEIGHT = 262
 
-const readFileAsDataUrl = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error ?? new Error('读取图片失败'))
-    reader.readAsDataURL(file)
-  })
-
-const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'heic', 'heif', 'ico'])
-const IMAGE_MIME_BY_EXT: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  bmp: 'image/bmp',
-  svg: 'image/svg+xml',
-  heic: 'image/heic',
-  heif: 'image/heif',
-  ico: 'image/x-icon',
-}
-
-const isImageFile = (file: File): boolean =>
-  file.type.startsWith('image/') || IMAGE_EXTS.has(fileExt(file.name).toLowerCase())
-
-const normalizeImageDataUrl = (dataUrl: string, file: File): string => {
-  if (dataUrl.startsWith('data:image/')) return dataUrl
-  const mime = IMAGE_MIME_BY_EXT[fileExt(file.name).toLowerCase()] ?? 'image/png'
-  return dataUrl.replace(/^data:[^,]*/, `data:${mime}`)
-}
-
 const normalizeLocalPath = (value: string): string => {
   if (!value.toLowerCase().startsWith('file:///')) return value
   try {
@@ -68,16 +37,6 @@ const normalizeLocalPath = (value: string): string => {
   } catch {
     return value.slice(8)
   }
-}
-
-interface PendingFile {
-  path: string
-  name: string
-  size?: number
-  kind: string
-  ext: string
-  isImage: boolean
-  thumbSrc?: string
 }
 
 interface ChatViewProps {
@@ -584,7 +543,21 @@ export default function ChatView({
                   setText(value)
                 }}
                 onPaste={(event) => {
-                  // 富文本模式仅保留纯文本，避免粘贴出图片或外部样式
+                  const handled = handlePasteFiles({
+                    clipboard: event.clipboardData,
+                    online: peer.online,
+                    expectedPeerId: peer.id,
+                    beginPaste,
+                    endPaste,
+                    buildPending,
+                    appendPending,
+                    showToast: onShowToast,
+                  })
+                  if (handled) {
+                    event.preventDefault()
+                    return
+                  }
+                  // 文件已交给待发送区；纯文本仍保持原有行为，只插入纯文本
                   event.preventDefault()
                   const plain = event.clipboardData?.getData('text/plain') ?? ''
                   if (plain) document.execCommand('insertText', false, plain)
@@ -611,88 +584,17 @@ export default function ChatView({
               placeholder={peer.online ? `发送给 ${peer.name}（Enter 发送，Shift+Enter 换行）` : '对方已离线'}
               onChange={(event) => setText(event.target.value)}
               onPaste={(event) => {
-                const clipboard = event.clipboardData
-                if (!clipboard) return
-                const items = Array.from(clipboard.items)
-                const clipboardFiles = Array.from(clipboard.files ?? [])
-
-                // 截图工具可能只给 File/Blob 而不声明 item.type，这里同时按 MIME 和扩展名识别图片。
-                // 注意：clipboard.items 和 clipboard.files 可能对同一图片产生不同 File 引用，
-                // 所以按 size+type 去重而不是引用去重。
-                const imageFiles: File[] = []
-                const imageKeys = new Set<string>()
-                const tryAddImage = (file: File | null | undefined) => {
-                  if (!file) return
-                  if (!isImageFile(file)) return
-                  const key = `${file.size}|${file.type}|${file.name}`
-                  if (imageKeys.has(key)) return
-                  imageKeys.add(key)
-                  imageFiles.push(file)
-                }
-                for (const item of items) {
-                  if (item.kind !== 'file') continue
-                  tryAddImage(item.getAsFile())
-                }
-                for (const file of clipboardFiles) {
-                  tryAddImage(file)
-                }
-
-                if (imageFiles.length) {
-                  event.preventDefault()
-                  if (!peer.online) return
-                  const expectedPeerId = peer.id
-                  beginPaste()
-                  void (async () => {
-                    try {
-                      const results = await Promise.allSettled(
-                        imageFiles.map(async (file) => {
-                          const dataUrl = normalizeImageDataUrl(await readFileAsDataUrl(file), file)
-                          return api.saveClipboardImage(dataUrl)
-                        }),
-                      )
-                      const saved = results.flatMap((result) =>
-                        result.status === 'fulfilled' ? [result.value] : [],
-                      )
-                      const failed = results.length - saved.length
-                      if (failed) onShowToast?.(`${failed} 张图片粘贴失败`)
-                      const added = await buildPending(saved)
-                      appendPending(added, expectedPeerId)
-                    } catch (err) {
-                      onShowToast?.(`粘贴图片失败：${String(err)}`)
-                    } finally {
-                      endPaste()
-                    }
-                  })()
-                  return
-                }
-
-                // 只有剪贴板里确实有文件项时才读路径列表，纯文本粘贴不再启动 PowerShell。
-                const hasFileItems =
-                  items.some((item) => item.kind === 'file') || clipboardFiles.length > 0
-                if (!hasFileItems) return
-                event.preventDefault()
-                if (!peer.online) return
-
-                const expectedPeerId = peer.id
-                beginPaste()
-                void (async () => {
-                  try {
-                    const paths = await Promise.race([
-                      invoke<string[]>('clipboard_files'),
-                      new Promise<never>((_, reject) =>
-                        window.setTimeout(() => reject(new Error('读取剪贴板超时')), 1200),
-                      ),
-                    ])
-                    if (paths?.length) {
-                      const added = await buildPending(paths)
-                      appendPending(added, expectedPeerId)
-                    }
-                  } catch {
-                    /* 忽略，剪贴板里没文件 */
-                  } finally {
-                    endPaste()
-                  }
-                })()
+                const handled = handlePasteFiles({
+                  clipboard: event.clipboardData,
+                  online: peer.online,
+                  expectedPeerId: peer.id,
+                  beginPaste,
+                  endPaste,
+                  buildPending,
+                  appendPending,
+                  showToast: onShowToast,
+                })
+                if (handled) event.preventDefault()
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {

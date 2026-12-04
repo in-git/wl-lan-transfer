@@ -571,7 +571,7 @@ private fun UpdateDialog(
                 dismissText = null,
                 content = {
                     Text(
-                        text = "当前版本 ${BuildConfig.VERSION_NAME}，无需更新。",
+                        text = "已是最新版本，无需更新。",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 },
