@@ -13,7 +13,8 @@ import {
   Undo2,
 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
-import FilePreviewModal, { FilePreviewTile } from '../../components/FilePreview'
+import FileActions from '../../components/FileActions'
+import FilePreviewModal, { FilePreviewTile, isPdf, isTextPreview } from '../../components/FilePreview'
 import QrCodeModal from '../../components/QrCodeModal'
 import { Button } from '../../components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
@@ -254,8 +255,15 @@ export default function MessageItem({
             : `正在接收 · ${percent}%`
   const kind = fileKind(message.fileName)
   const canPreview = Boolean(message.filePath && !missing)
+  // 压缩包、普通文件、不可预览文档用迷你图标卡片，不再显示大预览块
+  const miniCard =
+    kind === 'archive' ||
+    kind === 'file' ||
+    (kind === 'doc' && !isPdf(message.fileName) && !isTextPreview(message.fileName))
+  const usePreviewTile = canPreview && !miniCard
   const imageOnly =
     kind === 'image' && canPreview && message.status === 'done' && !imageLoadFailed
+  const imageCard = kind === 'image' && usePreviewTile
 
   return (
     <>
@@ -371,7 +379,7 @@ export default function MessageItem({
             </div>
           ) : (
             <div
-              className={`file-card kind-${kind}${canPreview ? ' with-preview' : ''}`}
+              className={`file-card kind-${kind}${usePreviewTile ? ' with-preview' : ''}${imageCard ? ' image-card' : ''}`}
               draggable={Boolean(message.filePath && !missing)}
               onDragStart={(event) => {
                 if (!message.filePath || missing) return
@@ -379,7 +387,7 @@ export default function MessageItem({
                 onNativeDrag(message.filePath, false)
               }}
             >
-              {canPreview ? (
+              {usePreviewTile ? (
                 <FilePreviewTile
                   path={message.filePath as string}
                   fileName={message.fileName}
@@ -388,104 +396,99 @@ export default function MessageItem({
                 />
               ) : (
                 <div className="file-icon file-icon-mini">
-                  <FileTypeIcon fileName={message.fileName} size={18} />
+                  <FileTypeIcon fileName={message.fileName} size={28} />
                 </div>
               )}
-              <div className="file-main">
-                <div className="file-name" title={message.fileName ?? ''}>
-                  {message.fileName ?? '未命名文件'}
+              {imageCard ? (
+                <div className="file-main image-main">
+                  <span className="file-size-badge">{formatSize(size)}</span>
+                  {inProgress && (
+                    <div className="progress">
+                      <span style={{ width: `${percent}%` }} />
+                    </div>
+                  )}
+                  {inProgress && !isOut && (
+                    <div className="file-actions file-actions-icons image-actions">
+                      <FileActions
+                        actions={[
+                          {
+                            icon: Ban,
+                            label: '取消接收',
+                            tooltip: '取消接收',
+                            onClick: () => onCancelReceive(message.id, message.peerId),
+                            className: 'destructive',
+                          },
+                        ]}
+                      />
+                    </div>
+                  )}
                 </div>
-                <div className={`file-sub ${message.status}`}>
-                  {formatSize(size)} · {statusText}
+              ) : (
+                <div className="file-main">
+                  <div className="file-name" title={message.fileName ?? ''}>
+                    {message.fileName ?? '未命名文件'}
+                  </div>
+                  <div className={`file-sub ${message.status}`}>
+                    {formatSize(size)} · {statusText}
+                  </div>
+                  {inProgress && (
+                    <div className="progress">
+                      <span style={{ width: `${percent}%` }} />
+                    </div>
+                  )}
+                  {isOut && (message.status === 'sending' || message.status === 'paused') && (
+                    <FileActions
+                      actions={[
+                        {
+                          icon: message.status === 'paused' ? ExternalLink : Ban,
+                          label: message.status === 'paused' ? '继续发送' : '暂停发送',
+                          tooltip: message.status === 'paused' ? '继续发送' : '暂停发送',
+                          onClick: () => onSetSendPaused(message.id, message.status !== 'paused'),
+                        },
+                      ]}
+                    />
+                  )}
+                  {inProgress && !isOut && (
+                    <FileActions
+                      actions={[
+                        {
+                          icon: Ban,
+                          label: '取消接收',
+                          tooltip: '取消接收',
+                          onClick: () => onCancelReceive(message.id, message.peerId),
+                          className: 'destructive',
+                        },
+                      ]}
+                    />
+                  )}
+                  {!inProgress && message.filePath && !missing && (
+                    <FileActions
+                      actions={[
+                        {
+                          icon: ExternalLink,
+                          label: '打开',
+                          tooltip: '打开文件',
+                          onClick: () => onOpen(message.filePath as string),
+                        },
+                        {
+                          icon: FolderOpen,
+                          label: '所在文件夹',
+                          tooltip: '所在文件夹',
+                          onClick: () => onReveal(message.filePath as string),
+                        },
+                        {
+                          icon: Star,
+                          iconProps: { fill: message.starred ? 'currentColor' : 'none' },
+                          label: message.starred ? '取消重要文件' : '标记为重要',
+                          tooltip: message.starred ? '取消重要文件' : '标记为重要',
+                          onClick: () => onToggleStar(message.id),
+                          className: message.starred ? 'starred' : '',
+                        },
+                      ]}
+                    />
+                  )}
                 </div>
-                {inProgress && (
-                  <div className="progress">
-                    <span style={{ width: `${percent}%` }} />
-                  </div>
-                )}
-                {isOut && (message.status === 'sending' || message.status === 'paused') && (
-                  <div className="file-actions file-actions-icons">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="file-icon-btn"
-                          onClick={() => onSetSendPaused(message.id, message.status !== 'paused')}
-                          aria-label={message.status === 'paused' ? '继续发送' : '暂停发送'}
-                        >
-                          {message.status === 'paused' ? <ExternalLink size={14} /> : <Ban size={14} />}
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{message.status === 'paused' ? '继续发送' : '暂停发送'}</TooltipContent>
-                    </Tooltip>
-                  </div>
-                )}
-                {inProgress && !isOut && (
-                  <div className="file-actions file-actions-icons">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="file-icon-btn destructive"
-                          onClick={() => onCancelReceive(message.id, message.peerId)}
-                          aria-label="取消接收"
-                        >
-                          <Ban size={14} />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>取消接收</TooltipContent>
-                    </Tooltip>
-                  </div>
-                )}
-                {!inProgress && message.filePath && !missing && (
-                  <div className="file-actions file-actions-icons">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="file-icon-btn"
-                          onClick={() => onOpen(message.filePath as string)}
-                          aria-label="打开"
-                        >
-                          <ExternalLink size={14} />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>打开文件</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="file-icon-btn"
-                          onClick={() => onReveal(message.filePath as string)}
-                          aria-label="所在文件夹"
-                        >
-                          <FolderOpen size={14} />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>所在文件夹</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className={`file-icon-btn${message.starred ? ' starred' : ''}`}
-                          onClick={() => onToggleStar(message.id)}
-                          aria-label={message.starred ? '取消重要文件' : '标记为重要'}
-                        >
-                          <Star size={14} fill={message.starred ? 'currentColor' : 'none'} />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{message.starred ? '取消重要文件' : '标记为重要'}</TooltipContent>
-                    </Tooltip>
-                  </div>
-                )}
-              </div>
+              )}
               <div className="file-ext">{fileExt(message.fileName)}</div>
             </div>
           )}

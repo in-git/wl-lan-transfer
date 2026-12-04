@@ -15,12 +15,12 @@ function toSrc(path: string): string {
   return convertFileSrc(path)
 }
 
-function isTextPreview(fileName?: string | null): boolean {
+export function isTextPreview(fileName?: string | null): boolean {
   if (!fileName) return false
   return TEXT_EXTS.has(fileName.split('.').pop()?.toLowerCase() ?? '')
 }
 
-function isPdf(fileName?: string | null): boolean {
+export function isPdf(fileName?: string | null): boolean {
   return fileName?.split('.').pop()?.toLowerCase() === 'pdf'
 }
 

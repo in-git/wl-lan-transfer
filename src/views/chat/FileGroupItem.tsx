@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, ExternalLink, FolderOpen, QrCode, Star, Trash2, Undo2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
+import FileActions from '../../components/FileActions'
 import FilePreviewModal, { FilePreviewTile } from '../../components/FilePreview'
 import FileTypeIcon from '../../components/FileTypeIcon'
 import QrCodeModal from '../../components/QrCodeModal'
@@ -89,14 +90,22 @@ export default function FileGroupItem({
         </div>
         <div className={`file-group${isOut ? ' out' : ''}`}>
           <div className="file-group-head">
-            <button
-              type="button"
+            <div
               className="file-group-open"
+              role="button"
+              tabIndex={0}
               aria-haspopup="dialog"
               onClick={() => setModalOpen(true)}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  setModalOpen(true)
+                }
+              }}
             >
               <span className="file-group-icon">
-                <FolderOpen size={22} />
+                <FolderOpen size={28} />
               </span>
               <span className="file-group-copy">
                 <span className="file-group-title">
@@ -105,28 +114,23 @@ export default function FileGroupItem({
                 <span className="file-group-sub">
                   {done}/{files.length} 已完成{missingCount > 0 ? ` · ${missingCount} 个文件已失效` : ''}
                 </span>
+                {first.filePath && !missingFiles.has(first.filePath) && (
+                  <FileActions
+                    as="span"
+                    actions={[
+                      {
+                        icon: FolderOpen,
+                        label: '所在文件夹',
+                        tooltip: '所在文件夹',
+                        onClick: (event) => {
+                          event.stopPropagation()
+                          onReveal(first.filePath as string)
+                        },
+                      },
+                    ]}
+                  />
+                )}
               </span>
-            </button>
-            <div className="file-group-head-actions">
-              {first.filePath && !missingFiles.has(first.filePath) && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="file-group-folder"
-                      aria-label="所在文件夹"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        onReveal(first.filePath as string)
-                      }}
-                    >
-                      <FolderOpen size={15} />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>所在文件夹</TooltipContent>
-                </Tooltip>
-              )}
             </div>
           </div>
 

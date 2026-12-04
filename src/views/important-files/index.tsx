@@ -1,7 +1,6 @@
 import { ExternalLink, FolderOpen, Star } from 'lucide-react'
+import FileActions from '../../components/FileActions'
 import FileTypeIcon from '../../components/FileTypeIcon'
-import { Button } from '../../components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { fileKind, formatSize, formatTime } from '../../lib/format'
 import type { ChatMessage } from '../../types'
 
@@ -62,49 +61,38 @@ export default function ImportantFilesView({
                     {path ?? '文件已失效'}
                   </div>
                 </div>
-                <div className="important-actions">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="打开"
-                        disabled={missing}
-                        onClick={() => path && onOpen(path)}
-                      >
-                        <ExternalLink size={15} />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>打开</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="打开所在文件夹"
-                        disabled={missing}
-                        onClick={() => path && onReveal(path)}
-                      >
-                        <FolderOpen size={15} />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>打开所在文件夹</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="取消星标"
-                        onClick={() => onToggleStar(file.id)}
-                      >
-                        <Star size={16} fill="currentColor" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>取消星标</TooltipContent>
-                  </Tooltip>
-                </div>
+                <FileActions
+                  className="important-actions"
+                  actions={[
+                    {
+                      icon: ExternalLink,
+                      iconSize: 15,
+                      label: '打开',
+                      tooltip: '打开',
+                      onClick: () => path && onOpen(path),
+                      disabled: missing,
+                      buttonProps: { className: '' },
+                    },
+                    {
+                      icon: FolderOpen,
+                      iconSize: 15,
+                      label: '打开所在文件夹',
+                      tooltip: '打开所在文件夹',
+                      onClick: () => path && onReveal(path),
+                      disabled: missing,
+                      buttonProps: { className: '' },
+                    },
+                    {
+                      icon: Star,
+                      iconProps: { fill: 'currentColor' },
+                      iconSize: 16,
+                      label: '取消星标',
+                      tooltip: '取消星标',
+                      onClick: () => onToggleStar(file.id),
+                      buttonProps: { className: '' },
+                    },
+                  ]}
+                />
               </div>
             )
           })

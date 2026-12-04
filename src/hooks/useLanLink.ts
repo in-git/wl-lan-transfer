@@ -85,6 +85,7 @@ export function useLanLink() {
   )
 
   const handleTransfer = useCallback((transfer: TransferEvent) => {
+    const newStatus = transfer.status as ChatMessage['status']
     setByPeer((prev) => {
       const list = prev[transfer.peerId]
       if (!list) return prev
@@ -96,7 +97,7 @@ export function useLanLink() {
           ...item,
           transferred: transfer.transferred,
           fileSize: item.fileSize ?? transfer.size,
-          status: transfer.status === 'failed' ? 'failed' : item.status,
+          status: newStatus,
         }
       })
       return changed ? { ...prev, [transfer.peerId]: next } : prev
@@ -109,7 +110,7 @@ export function useLanLink() {
                 ...item,
                 transferred: transfer.transferred,
                 fileSize: item.fileSize ?? transfer.size,
-                status: transfer.status === 'failed' ? 'failed' : item.status,
+                status: newStatus,
               }
             : item,
         ),
