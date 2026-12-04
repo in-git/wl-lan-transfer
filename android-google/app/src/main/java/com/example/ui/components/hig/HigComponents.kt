@@ -395,8 +395,10 @@ fun HigAvatar(
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
     showStatusDot: Boolean = true,
+    muted: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    val accent = if (muted) com.example.ui.theme.HigOfflineGray else colors.primary
     val isDesktop = platform.contains("win", true) ||
         platform.contains("desktop", true) ||
         platform.contains("pc", true)
@@ -408,27 +410,27 @@ fun HigAvatar(
             modifier = Modifier
                 .matchParentSize()
                 .clip(CircleShape)
-                .background(colors.primary.copy(alpha = 0.12f)),
+                .background(accent.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
             when {
                 isDesktop -> Icon(
                     imageVector = Icons.Outlined.Computer,
                     contentDescription = "桌面设备",
-                    tint = colors.primary,
+                    tint = accent,
                     modifier = Modifier.size(size * 0.48f),
                 )
 
                 isAndroid -> Icon(
                     imageVector = Icons.Outlined.Smartphone,
                     contentDescription = "安卓设备",
-                    tint = colors.primary,
+                    tint = accent,
                     modifier = Modifier.size(size * 0.48f),
                 )
 
                 !initial.isNullOrBlank() -> Text(
                     text = initial,
-                    color = colors.primary,
+                    color = accent,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = (size.value * 0.36f).sp,
                 )
@@ -436,13 +438,14 @@ fun HigAvatar(
                 else -> Icon(
                     imageVector = Icons.Outlined.Smartphone,
                     contentDescription = "设备",
-                    tint = colors.primary,
+                    tint = accent,
                     modifier = Modifier.size(size * 0.48f),
                 )
             }
         }
         if (showStatusDot) {
             val dotSize = (size * 0.28f).coerceAtLeast(10.dp).coerceAtMost(13.dp)
+            val dotBorderColor = if (muted) colors.surfaceVariant else colors.surface
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -450,7 +453,7 @@ fun HigAvatar(
                     .size(dotSize)
                     .clip(CircleShape)
                     .background(if (isOnline) com.example.ui.theme.HigOnlineGreen else com.example.ui.theme.HigOfflineGray)
-                    .border(2.dp, colors.surface, CircleShape),
+                    .border(2.dp, dotBorderColor, CircleShape),
             )
         }
     }

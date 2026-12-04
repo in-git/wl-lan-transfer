@@ -1,0 +1,51 @@
+package com.example.ui.chat
+
+import com.example.data.local.MessageEntity
+import com.example.data.model.MessageDirection
+import com.example.data.model.MessageType
+
+internal sealed interface ChatDisplayItem {
+    val key: String
+    val timestamp: Long
+    val lastTimestamp: Long
+
+    data class Single(val message: MessageEntity) : ChatDisplayItem {
+        override val key: String get() = message.messageId
+        override val timestamp: Long get() = message.timestamp
+        override val lastTimestamp: Long get() = message.timestamp
+    }
+
+    data class Files(val messages: List<MessageEntity>) : ChatDisplayItem {
+        override val key: String get() = "files_${messages.first().messageId}"
+        override val timestamp: Long get() = messages.first().timestamp
+        override val lastTimestamp: Long get() = messages.last().timestamp
+    }
+}
+
+internal fun buildChatDisplayItems(messages: List<MessageEntity>): List<ChatDisplayItem> {
+    val items = ArrayList<ChatDisplayItem>()
+    var index = 0
+    while (index < messages.size) {
+        val message = messages[index]
+        if (message.direction == MessageDirection.INCOMING.name &&
+            message.messageType == MessageType.FILE.name
+        ) {
+            var end = index
+            while (end + 1 < messages.size) {
+                val next = messages[end + 1]
+                val isNextFile = next.direction == MessageDirection.INCOMING.name &&
+                    next.messageType == MessageType.FILE.name
+                if (!isNextFile) break
+                end++
+            }
+            if (end > index) {
+                items.add(ChatDisplayItem.Files(messages.subList(index, end + 1).toList()))
+                index = end + 1
+                continue
+            }
+        }
+        items.add(ChatDisplayItem.Single(message))
+        index++
+    }
+    return items
+}

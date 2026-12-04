@@ -1,0 +1,574 @@
+package com.example.ui.chat
+
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
+import coil.compose.AsyncImage
+import com.example.data.local.MessageEntity
+import com.example.data.local.PeerEntity
+import com.example.data.model.MessageDirection
+import com.example.data.model.MessageType
+import com.example.data.model.TransferStatus
+import com.example.ui.components.QqAvatar
+import com.example.ui.components.fileKindColor
+import com.example.ui.components.fileKindIcon
+import com.example.ui.components.fileKindOf
+import com.example.ui.theme.DangerRed
+import com.example.ui.theme.HigShapes
+import com.example.util.FileHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@Composable
+internal fun messageBubbleColor(isOutgoing: Boolean, isImportant: Boolean): Color =
+    if (isImportant) {
+        com.example.ui.theme.WarningAmber.copy(alpha = 0.16f)
+    } else if (isOutgoing) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+
+@Composable
+internal fun messageTextColor(isOutgoing: Boolean, isImportant: Boolean): Color =
+    if (isImportant) {
+        MaterialTheme.colorScheme.onSurface
+    } else if (isOutgoing) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+
+@Composable
+internal fun MessageRow(
+    message: MessageEntity,
+    peer: PeerEntity?,
+    ownNickname: String,
+    onImageClick: (Any) -> Unit,
+    onVideoClick: (Any) -> Unit,
+    onFileClick: (MessageEntity) -> Unit,
+    onRecallMessage: (MessageEntity) -> Unit,
+    onDeleteMessage: (MessageEntity) -> Unit,
+    onToggleImportant: (MessageEntity) -> Unit,
+) {
+    val isOutgoing = message.direction == MessageDirection.OUTGOING.name
+    val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: "设备"
+    val avatarSize = 36.dp
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isOutgoing) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top,
+    ) {
+        if (!isOutgoing) {
+            QqAvatar(
+                nickname = peerNickname,
+                platform = peer?.platform ?: "android",
+                isOnline = peer?.isOnline == true,
+                size = avatarSize,
+                showStatusDot = false,
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+
+        Column(
+            horizontalAlignment = if (isOutgoing) Alignment.End else Alignment.Start,
+            modifier = Modifier.widthIn(max = 300.dp),
+        ) {
+            if (!isOutgoing) {
+                Text(
+                    text = peerNickname,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
+                )
+            }
+            val isVideo = message.messageType == MessageType.VIDEO.name ||
+                FileHelper.isVideoMimeOrExt(message.mimeType, message.fileName)
+            val isImage = message.messageType == MessageType.IMAGE.name ||
+                FileHelper.isImageMimeOrExt(message.mimeType, message.fileName)
+            when {
+                message.messageType == MessageType.TEXT.name -> {
+                    TextBubble(
+                        message = message,
+                        isOutgoing = isOutgoing,
+                        onRecall = { onRecallMessage(message) },
+                        onDelete = { onDeleteMessage(message) },
+                        onToggleImportant = { onToggleImportant(message) },
+                    )
+                }
+                isVideo -> {
+                    VideoBubble(
+                        message = message,
+                        isOutgoing = isOutgoing,
+                        onClick = onVideoClick,
+                        onToggleImportant = { onToggleImportant(message) },
+                        onDelete = { onDeleteMessage(message) },
+                    )
+                }
+                isImage -> {
+                    ImageBubble(
+                        message = message,
+                        isOutgoing = isOutgoing,
+                        onClick = onImageClick,
+                        onToggleImportant = { onToggleImportant(message) },
+                        onDelete = { onDeleteMessage(message) },
+                    )
+                }
+                else -> {
+                    FileBubble(
+                        message = message,
+                        isOutgoing = isOutgoing,
+                        onClick = { onFileClick(message) },
+                        onToggleImportant = { onToggleImportant(message) },
+                        onDelete = { onDeleteMessage(message) },
+                    )
+                }
+            }
+
+            if (isOutgoing && message.messageType == MessageType.TEXT.name &&
+                (message.transferStatus == TransferStatus.SENDING.name || message.transferStatus == TransferStatus.FAILED.name)
+            ) {
+                Text(
+                    text = if (message.transferStatus == TransferStatus.FAILED.name) "发送失败" else "发送中",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (message.transferStatus == TransferStatus.FAILED.name) {
+                        DangerRed
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(top = 4.dp, end = 4.dp),
+                )
+            }
+        }
+
+        if (isOutgoing) {
+            Spacer(Modifier.width(8.dp))
+            QqAvatar(
+                nickname = ownNickname.ifBlank { "我" },
+                platform = "android",
+                isOnline = true,
+                size = avatarSize,
+                showStatusDot = false,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun TextBubble(
+    message: MessageEntity,
+    isOutgoing: Boolean,
+    onRecall: () -> Unit,
+    onDelete: () -> Unit,
+    onToggleImportant: () -> Unit,
+) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val link = remember(message.textContent) { textAsLink(message.textContent) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    val shape = HigShapes.large
+    Box {
+        Surface(
+            shape = shape,
+            color = messageBubbleColor(isOutgoing, message.isImportant),
+            shadowElevation = 0.dp,
+            border = if (isOutgoing || message.isImportant) {
+                null
+            } else {
+                androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            },
+            modifier = Modifier
+                .combinedClickable(
+                    onClick = {
+                        if (link != null) {
+                            runCatching { uriHandler.openUri(link) }.onFailure {
+                                android.widget.Toast.makeText(context, "无法打开链接", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    onLongClick = { menuExpanded = true },
+                )
+                .secondaryClick { menuExpanded = true },
+        ) {
+            Text(
+                text = message.textContent,
+                color = messageTextColor(isOutgoing, message.isImportant),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
+        MessageActionMenu(
+            expanded = menuExpanded,
+            message = message,
+            onDismiss = { menuExpanded = false },
+            onToggleImportant = onToggleImportant,
+            onDelete = onDelete,
+            onRecall = if (isOutgoing) onRecall else null,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ImageBubble(
+    message: MessageEntity,
+    isOutgoing: Boolean,
+    onClick: (Any) -> Unit,
+    onToggleImportant: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val model: Any? = remember(message.localPath) { messageLocalModel(message) }
+    val canPreview = canPreviewMedia(message, isOutgoing, model)
+    val inProgress = message.transferStatus == TransferStatus.SENDING.name ||
+        message.transferStatus == TransferStatus.RECEIVING.name
+    val failed = message.transferStatus == TransferStatus.FAILED.name
+    val progress = transferProgress(message)
+
+    var menuExpanded by remember { mutableStateOf(false) }
+    var aspectRatio by remember(model) { mutableStateOf<Float?>(null) }
+    val displaySize = aspectRatio?.let { ratio ->
+        if (ratio >= ChatImageMaxWidth.value / ChatImageMaxHeight.value) {
+            androidx.compose.ui.unit.DpSize(ChatImageMaxWidth, ChatImageMaxWidth / ratio)
+        } else {
+            androidx.compose.ui.unit.DpSize(ChatImageMaxHeight * ratio, ChatImageMaxHeight)
+        }
+    } ?: ChatImagePlaceholderSize
+
+    Box {
+        Column {
+            Box(
+                modifier = Modifier
+                    .width(displaySize.width)
+                    .height(displaySize.height)
+                    .clip(HigShapes.large)
+                    .background(messageBubbleColor(isOutgoing, message.isImportant))
+                    .combinedClickable(
+                        onClick = { if (canPreview) model?.let(onClick) },
+                        onLongClick = { menuExpanded = true },
+                    )
+                    .secondaryClick { menuExpanded = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (canPreview) {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = message.fileName,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                        onSuccess = { state ->
+                            val intrinsic = state.painter.intrinsicSize
+                            if (intrinsic.width > 0f && intrinsic.height > 0f) {
+                                aspectRatio = intrinsic.width / intrinsic.height
+                            }
+                        },
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.PhotoLibrary,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+            }
+            if (inProgress || failed) {
+                Column(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .width(displaySize.width)
+                        .clip(HigShapes.large)
+                        .background(messageBubbleColor(isOutgoing, message.isImportant))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TransferStatusRow(message = message, isOutgoing = isOutgoing)
+                    if (inProgress) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(HigShapes.xsmall),
+                        )
+                    }
+                }
+            }
+        }
+        MessageActionMenu(
+            expanded = menuExpanded,
+            message = message,
+            onDismiss = { menuExpanded = false },
+            onToggleImportant = onToggleImportant,
+            onDelete = onDelete,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun VideoBubble(
+    message: MessageEntity,
+    isOutgoing: Boolean,
+    onClick: (Any) -> Unit,
+    onToggleImportant: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val context = LocalContext.current
+    val model: Any? = remember(message.localPath) { messageLocalModel(message) }
+    val canPreview = canPreviewMedia(message, isOutgoing, model)
+    var thumbnail by remember(model) { mutableStateOf<Bitmap?>(null) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    val inProgress = message.transferStatus == TransferStatus.SENDING.name ||
+        message.transferStatus == TransferStatus.RECEIVING.name
+    val failed = message.transferStatus == TransferStatus.FAILED.name
+    val progress = transferProgress(message)
+
+    LaunchedEffect(model, canPreview) {
+        thumbnail = null
+        if (!canPreview || model == null) return@LaunchedEffect
+        thumbnail = withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                when (model) {
+                    is Uri -> retriever.setDataSource(context, model)
+                    is File -> retriever.setDataSource(model.absolutePath)
+                }
+                retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } catch (_: Exception) {
+                null
+            } finally {
+                retriever.release()
+            }
+        }
+    }
+
+    Box {
+        Column {
+            Box(
+                modifier = Modifier
+                    .width(ChatVideoBubbleWidth)
+                    .height(ChatVideoBubbleHeight)
+                    .clip(HigShapes.large)
+                    .background(messageBubbleColor(isOutgoing, message.isImportant))
+                    .combinedClickable(
+                        onClick = { if (canPreview) model?.let(onClick) },
+                        onLongClick = { menuExpanded = true },
+                    )
+                    .secondaryClick { menuExpanded = true }
+                    .testTag("video_bubble_${message.messageId}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                thumbnail?.let { bitmap ->
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = message.fileName,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                if (thumbnail == null) {
+                    Icon(
+                        imageVector = Icons.Outlined.Videocam,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.48f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "播放视频",
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+            if (inProgress || failed) {
+                Column(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .width(ChatVideoBubbleWidth)
+                        .clip(HigShapes.large)
+                        .background(messageBubbleColor(isOutgoing, message.isImportant))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TransferStatusRow(message = message, isOutgoing = isOutgoing)
+                    if (inProgress) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(HigShapes.xsmall),
+                        )
+                    }
+                }
+            }
+        }
+        MessageActionMenu(
+            expanded = menuExpanded,
+            message = message,
+            onDismiss = { menuExpanded = false },
+            onToggleImportant = onToggleImportant,
+            onDelete = onDelete,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun FileBubble(
+    message: MessageEntity,
+    isOutgoing: Boolean,
+    onClick: () -> Unit,
+    onToggleImportant: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val completed = message.transferStatus == TransferStatus.COMPLETED.name
+    val inProgress = message.transferStatus == TransferStatus.SENDING.name ||
+        message.transferStatus == TransferStatus.RECEIVING.name
+    val progress = transferProgress(message)
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Box {
+        Surface(
+            shape = HigShapes.large,
+            color = if (message.isImportant) {
+                messageBubbleColor(isOutgoing, message.isImportant)
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+            shadowElevation = 0.dp,
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier
+                .width(ChatFileCardWidth)
+                .clip(HigShapes.large)
+                .combinedClickable(
+                    onClick = { if (completed) onClick() },
+                    onLongClick = { menuExpanded = true },
+                )
+                .secondaryClick { menuExpanded = true }
+                .testTag("file_bubble_${message.messageId}"),
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val kind = remember(message.mimeType, message.fileName) {
+                        fileKindOf(message.mimeType, message.fileName)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(HigShapes.medium)
+                            .background(fileKindColor(kind).copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = fileKindIcon(kind),
+                            contentDescription = null,
+                            tint = fileKindColor(kind),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = message.fileName.ifBlank { "未知文件" },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        val sizeText = FileHelper.formatFileSize(message.fileSizeBytes)
+                        val chunkTag = if (message.chunkCount > 1) " · ${message.chunkCount}片" else ""
+                        Text(
+                            text = "$sizeText$chunkTag",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                if (inProgress) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(HigShapes.xsmall),
+                    )
+                }
+
+                if (!completed) {
+                    TransferStatusRow(message = message, isOutgoing = isOutgoing)
+                }
+            }
+        }
+        MessageActionMenu(
+            expanded = menuExpanded,
+            message = message,
+            onDismiss = { menuExpanded = false },
+            onToggleImportant = onToggleImportant,
+            onDelete = onDelete,
+        )
+    }
+}

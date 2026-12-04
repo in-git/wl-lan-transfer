@@ -101,13 +101,18 @@ fun DeviceList(
 @Composable
 private fun PeerCard(
     onClick: () -> Unit,
+    isOnline: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     Surface(
         onClick = onClick,
         shape = HigShapes.large,
-        color = MaterialTheme.colorScheme.surface,
+        color = if (isOnline) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -129,9 +134,20 @@ private fun ConversationRow(
         ?.replace("\n", " ")
         ?: "$platform · ${peer.ipAddress}"
     val timestamp = if (peer.lastMessageTime > 0L) peer.lastMessageTime else peer.lastSeenAt
+    val nameColor = if (peer.isOnline) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val secondaryColor = if (peer.isOnline) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+    }
 
     PeerCard(
         onClick = onClick,
+        isOnline = peer.isOnline,
         modifier = Modifier.testTag("peer_card_${peer.deviceCode}"),
     ) {
         Row(
@@ -145,6 +161,7 @@ private fun ConversationRow(
                 platform = peer.platform,
                 isOnline = peer.isOnline,
                 size = 44.dp,
+                muted = !peer.isOnline,
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -152,7 +169,7 @@ private fun ConversationRow(
                     text = peer.nickname.ifBlank { "未命名设备" },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = nameColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -160,7 +177,7 @@ private fun ConversationRow(
                 Text(
                     text = preview,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = secondaryColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -174,7 +191,9 @@ private fun ConversationRow(
                     Text(
                         text = formatConversationTime(timestamp),
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = HigMono),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = if (peer.isOnline) 0.8f else 0.6f,
+                        ),
                     )
                 }
                 if (peer.unreadCount > 0) {
@@ -192,8 +211,18 @@ private fun ContactRow(
 ) {
     val isDesktop = peer.isDesktopPlatform()
     val platformLabel = if (isDesktop) "Windows" else "安卓"
+    val nameColor = if (peer.isOnline) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val secondaryColor = if (peer.isOnline) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+    }
 
-    PeerCard(onClick = onClick) {
+    PeerCard(onClick = onClick, isOnline = peer.isOnline) {
         Row(
             modifier = Modifier
                 .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -205,6 +234,7 @@ private fun ContactRow(
                 platform = peer.platform,
                 isOnline = peer.isOnline,
                 size = 44.dp,
+                muted = !peer.isOnline,
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -213,7 +243,7 @@ private fun ContactRow(
                         text = peer.nickname.ifBlank { "未命名设备" },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = nameColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("peer_name_${peer.deviceCode}"),
@@ -222,7 +252,7 @@ private fun ContactRow(
                     Icon(
                         imageVector = if (isDesktop) Icons.Outlined.Computer else Icons.Outlined.Smartphone,
                         contentDescription = platformLabel,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = secondaryColor,
                         modifier = Modifier.size(13.dp),
                     )
                 }
@@ -230,7 +260,7 @@ private fun ContactRow(
                 Text(
                     text = peer.ipAddress.ifBlank { "未知地址" },
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = secondaryColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("peer_ip_${peer.deviceCode}"),

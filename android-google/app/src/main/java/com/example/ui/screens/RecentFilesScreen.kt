@@ -105,16 +105,10 @@ fun RecentFilesScreen(
             modifier = Modifier
                 .widthIn(max = 680.dp)
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding(),
         ) {
-            HigLargeTitle(
-                title = "最近文件",
-                subtitle = if (recentFiles.isNotEmpty()) {
-                    "${recentFiles.size} 个文件"
-                } else {
-                    null
-                },
-            )
+            HigLargeTitle(title = "最近")
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()

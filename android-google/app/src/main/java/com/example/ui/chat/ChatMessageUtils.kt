@@ -1,0 +1,65 @@
+package com.example.ui.chat
+
+import android.net.Uri
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import com.example.data.local.MessageEntity
+import com.example.data.model.TransferStatus
+import java.io.File
+
+internal val ChatImageMaxWidth = 216.dp
+internal val ChatImageMaxHeight = 280.dp
+internal val ChatImagePlaceholderSize = DpSize(140.dp, 105.dp)
+internal val ChatFileCardWidth = 248.dp
+internal val ChatVideoBubbleWidth = 180.dp
+internal val ChatVideoBubbleHeight = 140.dp
+
+internal const val FileGroupPageSize = 10
+
+private val LinkTextRegex = Regex("""^(?:https?://|www\.)\S+$""", RegexOption.IGNORE_CASE)
+
+internal fun Modifier.secondaryClick(onSecondaryClick: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                event.changes.forEach { it.consume() }
+                onSecondaryClick()
+            }
+        }
+    }
+}
+
+internal fun textAsLink(text: String): String? {
+    val trimmed = text.trim()
+    if (!LinkTextRegex.matches(trimmed)) return null
+    return if (trimmed.startsWith("www.", ignoreCase = true)) "https://$trimmed" else trimmed
+}
+
+internal fun messageLocalModel(message: MessageEntity): Any? {
+    return when {
+        message.localPath.startsWith("content://") -> Uri.parse(message.localPath)
+        message.localPath.isNotBlank() && File(message.localPath).exists() -> File(message.localPath)
+        else -> null
+    }
+}
+
+internal fun canPreviewMedia(message: MessageEntity, isOutgoing: Boolean, model: Any?): Boolean {
+    return model != null && (isOutgoing || message.transferStatus == TransferStatus.COMPLETED.name)
+}
+
+internal fun transferProgress(message: MessageEntity): Float {
+    return if (message.fileSizeBytes > 0L) {
+        (message.bytesTransferred.toFloat() / message.fileSizeBytes.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+}
+
+internal fun transferPercent(message: MessageEntity): Int {
+    return if (message.fileSizeBytes > 0L) {
+        ((message.bytesTransferred * 100L) / message.fileSizeBytes).toInt().coerceIn(0, 100)
+    } else 0
+}

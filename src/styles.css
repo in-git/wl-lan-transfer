@@ -409,6 +409,34 @@ a:focus-visible {
   box-shadow: 0 0 0 4px var(--accent-soft);
 }
 
+.nickname-input-wrap {
+  position: relative;
+}
+
+.nickname-input.with-action {
+  padding-right: 44px;
+}
+
+.nickname-random-btn {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--label-2);
+  transition: color 160ms var(--spring), background 160ms var(--spring);
+}
+
+.nickname-random-btn:hover {
+  color: var(--accent);
+  background: var(--panel);
+}
+
 .primary-btn {
   width: 100%;
   height: 44px;

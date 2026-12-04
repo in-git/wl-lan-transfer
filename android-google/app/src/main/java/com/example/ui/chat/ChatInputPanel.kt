@@ -1,0 +1,324 @@
+package com.example.ui.chat
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.components.hig.HigButton
+import com.example.ui.components.hig.HigButtonSize
+import com.example.ui.components.hig.HigButtonVariant
+import com.example.ui.components.hig.HigIconButton
+import com.example.ui.theme.HigShapes
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private val ChatEmojis = listOf(
+    "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂",
+    "🙂", "🙃", "😉", "😊", "😇", "🥰", "😍", "🤩",
+    "😘", "😗", "😚", "😙", "😋", "😛", "😜", "😝",
+    "🤗", "🤭", "🤫", "🤔", "😐", "😑", "😶", "😏",
+    "😒", "🙄", "😬", "😌", "😔", "😪", "🤤", "😴",
+    "😷", "🤒", "🤕", "🤢", "🤮", "🥵", "🥶", "😵",
+    "🤯", "🤠", "🥳", "😎", "🤓", "😕", "😟", "🙁",
+    "😮", "😯", "😲", "😳", "🥺", "😦", "😧", "😨",
+    "😰", "😥", "😢", "😭", "😱", "😖", "😣", "😞",
+    "😓", "😩", "😫", "😤", "😡", "😠", "🤬", "😈",
+    "👻", "💀", "👍", "👎", "👌", "✌️", "🙏", "👏",
+    "💪", "🤝", "❤️", "💔", "🎉", "🔥", "⭐", "✅",
+)
+
+@Composable
+internal fun ChatTimeHeader(timestamp: Long) {
+    val now = Calendar.getInstance()
+    val value = Calendar.getInstance().apply { timeInMillis = timestamp }
+    val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
+    val text = when {
+        now.get(Calendar.YEAR) == value.get(Calendar.YEAR) &&
+            now.get(Calendar.DAY_OF_YEAR) == value.get(Calendar.DAY_OF_YEAR) -> time
+        (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }.let { yesterday ->
+            yesterday.get(Calendar.YEAR) == value.get(Calendar.YEAR) &&
+                yesterday.get(Calendar.DAY_OF_YEAR) == value.get(Calendar.DAY_OF_YEAR)
+        } -> "昨天 $time"
+        else -> SimpleDateFormat("M月d日 HH:mm", Locale.getDefault()).format(Date(timestamp))
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+internal fun EmojiPanel(
+    onEmoji: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(8),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(232.dp)
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .testTag("emoji_panel"),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        items(ChatEmojis.size) { index ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(HigShapes.small)
+                    .clickable { onEmoji(ChatEmojis[index]) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = ChatEmojis[index], fontSize = 24.sp)
+            }
+        }
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(HigShapes.small)
+                    .clickable(onClick = onDelete)
+                    .testTag("emoji_delete_button"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.Backspace,
+                    contentDescription = "删除",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ChatInputBar(
+    inputText: String,
+    onInputTextChange: (String) -> Unit,
+    showEmojiPanel: Boolean,
+    onToggleEmoji: () -> Unit,
+    showAttachmentPanel: Boolean,
+    onToggleAttachment: () -> Unit,
+    canSend: Boolean,
+    onSend: () -> Unit,
+    onPickAlbum: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onPickFile: () -> Unit,
+    onEmoji: (String) -> Unit,
+    onDeleteEmoji: () -> Unit,
+    inputFocusRequester: FocusRequester,
+    onInputFocused: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .navigationBarsPadding(),
+    ) {
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HigIconButton(
+                icon = if (showEmojiPanel) {
+                    Icons.Outlined.Keyboard
+                } else {
+                    Icons.Outlined.EmojiEmotions
+                },
+                contentDescription = if (showEmojiPanel) "键盘" else "表情",
+                onClick = onToggleEmoji,
+                containerSize = 36.dp,
+                iconSize = 22.dp,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("emoji_toggle_button"),
+            )
+
+            BasicTextField(
+                value = inputText,
+                onValueChange = onInputTextChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge,
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(inputFocusRequester)
+                    .onFocusChanged { if (it.isFocused) onInputFocused() }
+                    .height(40.dp)
+                    .clip(HigShapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, HigShapes.small)
+                    .padding(horizontal = 12.dp)
+                    .testTag("chat_message_input"),
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (inputText.isEmpty()) {
+                            Text(
+                                text = "发消息",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+            )
+
+            Spacer(Modifier.width(8.dp))
+
+            if (canSend) {
+                HigButton(
+                    text = "发送",
+                    onClick = onSend,
+                    variant = HigButtonVariant.Primary,
+                    size = HigButtonSize.Sm,
+                    modifier = Modifier.testTag("send_text_button"),
+                )
+            } else {
+                HigIconButton(
+                    icon = Icons.Outlined.AddCircleOutline,
+                    contentDescription = "更多功能",
+                    onClick = onToggleAttachment,
+                    containerSize = 36.dp,
+                    iconSize = 24.dp,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("chat_more_button"),
+                )
+            }
+        }
+
+        if (showEmojiPanel) {
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+            EmojiPanel(
+                onEmoji = onEmoji,
+                onDelete = onDeleteEmoji,
+            )
+        }
+
+        if (showAttachmentPanel) {
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                AttachOptionButton(
+                    icon = Icons.Outlined.PhotoLibrary,
+                    label = "相册",
+                    testTag = "pick_photos_button",
+                    onClick = onPickAlbum,
+                )
+                AttachOptionButton(
+                    icon = Icons.Outlined.PhotoCamera,
+                    label = "拍照",
+                    testTag = "take_photo_button",
+                    onClick = onTakePhoto,
+                )
+                AttachOptionButton(
+                    icon = Icons.AutoMirrored.Outlined.InsertDriveFile,
+                    label = "文件",
+                    testTag = "pick_files_button",
+                    onClick = onPickFile,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AttachOptionButton(
+    icon: ImageVector,
+    label: String,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(HigShapes.medium)
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(HigShapes.large)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(1.dp, MaterialTheme.colorScheme.outline, HigShapes.large),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

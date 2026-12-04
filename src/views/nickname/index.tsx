@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { open as pickDirectory } from '@tauri-apps/plugin-dialog'
+import { Shuffle } from 'lucide-react'
 import { IconFolder, IconLogo } from '../../components/Icons'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Card } from '../../components/ui/card'
+import { randomNickname } from '../../lib/randomNickname'
 
 interface NicknameViewProps {
   initialNickname: string
@@ -20,13 +22,20 @@ export default function NicknameView({
   configReady,
   onSubmit,
 }: NicknameViewProps) {
-  const [nickname, setNickname] = useState(initialNickname)
+  const [nickname, setNickname] = useState(() =>
+    initialNickname.trim() ? initialNickname : randomNickname(),
+  )
   const [downloadDir, setDownloadDir] = useState(initialDownloadDir)
   const edited = useRef(false)
 
   useEffect(() => {
-    if (!edited.current) setNickname(initialNickname)
+    if (!edited.current && initialNickname.trim()) setNickname(initialNickname)
   }, [initialNickname])
+
+  const rerollNickname = () => {
+    edited.current = true
+    setNickname((current) => randomNickname(current))
+  }
 
   useEffect(() => {
     setDownloadDir(initialDownloadDir)
@@ -75,17 +84,29 @@ export default function NicknameView({
           <label className="field-label" htmlFor="nickname">
             昵称
           </label>
-          <Input
-            id="nickname"
-            autoFocus
-            maxLength={16}
-            value={nickname}
-            placeholder="例如：小吴"
-            onChange={(event) => {
-              edited.current = true
-              setNickname(event.target.value)
-            }}
-          />
+          <div className="nickname-input-wrap">
+            <Input
+              id="nickname"
+              autoFocus
+              maxLength={16}
+              value={nickname}
+              placeholder="例如：小吴"
+              className="with-action"
+              onChange={(event) => {
+                edited.current = true
+                setNickname(event.target.value)
+              }}
+            />
+            <button
+              type="button"
+              className="nickname-random-btn"
+              title="换一个网名"
+              aria-label="换一个网名"
+              onClick={rerollNickname}
+            >
+              <Shuffle size={15} />
+            </button>
+          </div>
 
           <label className="field-label" htmlFor="download-dir">
             文件存放目录

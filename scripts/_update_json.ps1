@@ -82,7 +82,7 @@ function Bump-PC {
 
 function Update-AndroidRelease {
   param([string]$Dir, [string]$JsonPath)
-  $apk = Get-ChildItem $Dir -Filter '*.apk' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  $apk = Get-ChildItem $Dir -Filter 'lan-transfer-*.apk' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
   if (-not $apk) { Write-Host '  [SKIP] No APK found'; return }
   Write-Host "  APK: $($apk.Name)"
   if ($apk.Name -match '^lan-transfer-([\d.]+)-(\d+)-debug\.apk$') {
@@ -95,11 +95,26 @@ function Update-AndroidRelease {
   $j = Get-Content -Raw -Encoding UTF8 $JsonPath | ConvertFrom-Json
   $j.versionCode = $vc
   $j.versionName = $vn
-  $j.apkUrl = $apk.Name
+  # 安卓端固定从 /api/share/android-latest.apk 下载，apkUrl 必须用该文件名
+  $j.apkUrl = 'android-latest.apk'
   $j.sha256 = $sha
   $out = $j | ConvertTo-Json -Depth 5
   [System.IO.File]::WriteAllText($JsonPath, $out + "`r`n", $utf8NoBom)
   Write-Host '  [OK] android\update.json updated'
+
+  # 同步到 release/android 与 PC 共享目录
+  $latest = Join-Path $Dir 'android-latest.apk'
+  Copy-Item $apk.FullName $latest -Force
+  Write-Host "  android-latest.apk -> $Dir"
+
+  $shareDir = Join-Path $env:APPDATA 'com.wuwenlong.lanlink\share'
+  if (Test-Path $shareDir) {
+    Copy-Item $apk.FullName (Join-Path $shareDir 'android-latest.apk') -Force
+    Copy-Item $JsonPath (Join-Path $shareDir 'android-update.json') -Force
+    Write-Host "  android-latest.apk + android-update.json -> $shareDir"
+  } else {
+    Write-Host "  [SKIP] share dir not found: $shareDir"
+  }
 }
 
 function Update-PCRelease {
