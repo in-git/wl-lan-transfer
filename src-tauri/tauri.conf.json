@@ -22,19 +22,6 @@
         "decorations": false,
         "visible": false,
         "dragDropEnabled": false
-      },
-      {
-        "label": "drop-catcher",
-        "url": "/drop-catcher.html",
-        "width": 100,
-        "height": 100,
-        "decorations": false,
-        "transparent": true,
-        "alwaysOnTop": true,
-        "skipTaskbar": true,
-        "resizable": false,
-        "visible": false,
-        "dragDropEnabled": true
       }
     ],
     "security": {

@@ -1,0 +1,325 @@
+     Running BeforeDevCommand (`npm run dev`)
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+        Info Watching E:\git\lan-transfer\src-tauri for changes...
+[1m[92m   Compiling[0m lanlink v0.1.96 (E:\git\lan-transfer\src-tauri)
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink [1m[96m    Building[0m [=======================> ] 458/459: lanlink…                                                            [1m[92m    Finished[0m `dev` profile [unoptimized] target(s) in 7.43s
+[1m[92m     Running[0m `target\debug\lanlink.exe`
+[lanlink] 发布清单已就位，但 exe 不存在: E:\git\lan-transfer\src-tauri\target\debug\wenlong-lan-taransfer-0.1.63.exe
+        Info File src-tauri\tauri.conf.json changed. Rebuilding application...
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+        Info File src-tauri\src\lib.rs changed. Rebuilding application...
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+        Info File src-tauri\src\commands.rs changed. Rebuilding application...
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+        Info File src-tauri\src\drop_target.rs changed. Rebuilding application...
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+[1m[92m   Compiling[0m lanlink v0.1.96 (E:\git\lan-transfer\src-tauri)
+[1m[96m    Building[0m [=======================> ] 456/459: lanlink…[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0433][0m[1m[97m: cannot find `drop_target` in the crate root[0m
+  [1m[96m--> [0msrc\lib.rs:66:20
+   [1m[96m|[0m
+[1m[96m66[0m [1m[96m|[0m             crate::drop_target::install(app.handle().clone());
+   [1m[96m|[0m                    [1m[91m^^^^^^^^^^^[0m [1m[91mcould not find `drop_target` in the crate root[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0599][0m[1m[97m: no method named `get_webview_window` found for struct `AppHandle<R>` in the current scope[0m
+   [1m[96m--> [0msrc\commands.rs:27:10
+    [1m[96m|[0m
+[1m[96m 26[0m [1m[96m|[0m     let main = app
+[1m[96m 27[0m [1m[96m|[0m         .get_webview_window("main")
+    [1m[96m|[0m          [1m[91m^^^^^^^^^^^^^^^^^^[0m
+    [1m[96m|[0m
+   [1m[96m::: [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:603:6
+    [1m[96m|[0m
+[1m[96m603[0m [1m[96m|[0m   fn get_webview_window(&self, label: &str) -> Option<WebviewWindow<R>> {
+    [1m[96m|[0m      [1m[96m------------------[0m [1m[96mthe method is available for `AppHandle` here[0m
+    [1m[96m|[0m
+    [1m[96m= [0m[1m[97mhelp[0m: items from traits can only be used if the trait is in scope
+[1m[96mhelp[0m: there is a method `webview_windows` with a similar name, but with different arguments
+   [1m[96m--> [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:615:3
+    [1m[96m|[0m
+[1m[96m615[0m [1m[96m|[0m   fn webview_windows(&self) -> HashMap<String, WebviewWindow<R>> {
+    [1m[96m|[0m   [1m[96m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[96mhelp[0m: trait `Manager` which provides `get_webview_window` is implemented but not in scope; perhaps you want to import it
+    [1m[96m|[0m
+[1m[96m  1[0m [92m+ use tauri::Manager;[0m
+    [1m[96m|[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0599][0m[1m[97m: no method named `get_webview_window` found for struct `AppHandle<R>` in the current scope[0m
+   [1m[96m--> [0msrc\commands.rs:30:10
+    [1m[96m|[0m
+[1m[96m 29[0m [1m[96m|[0m     let drop = app
+[1m[96m 30[0m [1m[96m|[0m         .get_webview_window("drop-catcher")
+    [1m[96m|[0m          [1m[91m^^^^^^^^^^^^^^^^^^[0m
+    [1m[96m|[0m
+   [1m[96m::: [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:603:6
+    [1m[96m|[0m
+[1m[96m603[0m [1m[96m|[0m   fn get_webview_window(&self, label: &str) -> Option<WebviewWindow<R>> {
+    [1m[96m|[0m      [1m[96m------------------[0m [1m[96mthe method is available for `AppHandle` here[0m
+    [1m[96m|[0m
+    [1m[96m= [0m[1m[97mhelp[0m: items from traits can only be used if the trait is in scope
+[1m[96mhelp[0m: there is a method `webview_windows` with a similar name, but with different arguments
+   [1m[96m--> [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:615:3
+    [1m[96m|[0m
+[1m[96m615[0m [1m[96m|[0m   fn webview_windows(&self) -> HashMap<String, WebviewWindow<R>> {
+    [1m[96m|[0m   [1m[96m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[96mhelp[0m: trait `Manager` which provides `get_webview_window` is implemented but not in scope; perhaps you want to import it
+    [1m[96m|[0m
+[1m[96m  1[0m [92m+ use tauri::Manager;[0m
+    [1m[96m|[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0599][0m[1m[97m: no method named `get_webview_window` found for struct `AppHandle<R>` in the current scope[0m
+   [1m[96m--> [0msrc\commands.rs:45:10
+    [1m[96m|[0m
+[1m[96m 44[0m [1m[96m|[0m     let drop = app
+[1m[96m 45[0m [1m[96m|[0m         .get_webview_window("drop-catcher")
+    [1m[96m|[0m          [1m[91m^^^^^^^^^^^^^^^^^^[0m
+    [1m[96m|[0m
+   [1m[96m::: [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:603:6
+    [1m[96m|[0m
+[1m[96m603[0m [1m[96m|[0m   fn get_webview_window(&self, label: &str) -> Option<WebviewWindow<R>> {
+    [1m[96m|[0m      [1m[96m------------------[0m [1m[96mthe method is available for `AppHandle` here[0m
+    [1m[96m|[0m
+    [1m[96m= [0m[1m[97mhelp[0m: items from traits can only be used if the trait is in scope
+[1m[96mhelp[0m: there is a method `webview_windows` with a similar name, but with different arguments
+   [1m[96m--> [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:615:3
+    [1m[96m|[0m
+[1m[96m615[0m [1m[96m|[0m   fn webview_windows(&self) -> HashMap<String, WebviewWindow<R>> {
+    [1m[96m|[0m   [1m[96m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[96mhelp[0m: trait `Manager` which provides `get_webview_window` is implemented but not in scope; perhaps you want to import it
+    [1m[96m|[0m
+[1m[96m  1[0m [92m+ use tauri::Manager;[0m
+    [1m[96m|[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[97mSome errors have detailed explanations: E0433, E0599.[0m
+[1m[97mFor more information about an error, try `rustc --explain E0433`.[0m
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[0m: could not compile `lanlink` (lib) due to 4 previous errors
+        Info File src-tauri\src\lib.rs changed. Rebuilding application...
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+[1m[92m   Compiling[0m lanlink v0.1.96 (E:\git\lan-transfer\src-tauri)
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0599][0m[1m[97m: no method named `get_webview_window` found for struct `AppHandle<R>` in the current scope[0m
+   [1m[96m--> [0msrc\commands.rs:27:10
+    [1m[96m|[0m
+[1m[96m 26[0m [1m[96m|[0m     let main = app
+[1m[96m 27[0m [1m[96m|[0m         .get_webview_window("main")
+    [1m[96m|[0m          [1m[91m^^^^^^^^^^^^^^^^^^[0m
+    [1m[96m|[0m
+   [1m[96m::: [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:603:6
+    [1m[96m|[0m
+[1m[96m603[0m [1m[96m|[0m   fn get_webview_window(&self, label: &str) -> Option<WebviewWindow<R>> {
+    [1m[96m|[0m      [1m[96m------------------[0m [1m[96mthe method is available for `AppHandle` here[0m
+    [1m[96m|[0m
+    [1m[96m= [0m[1m[97mhelp[0m: items from traits can only be used if the trait is in scope
+[1m[96mhelp[0m: there is a method `webview_windows` with a similar name, but with different arguments
+   [1m[96m--> [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:615:3
+    [1m[96m|[0m
+[1m[96m615[0m [1m[96m|[0m   fn webview_windows(&self) -> HashMap<String, WebviewWindow<R>> {
+    [1m[96m|[0m   [1m[96m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[96mhelp[0m: trait `Manager` which provides `get_webview_window` is implemented but not in scope; perhaps you want to import it
+    [1m[96m|[0m
+[1m[96m  1[0m [92m+ use tauri::Manager;[0m
+    [1m[96m|[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0599][0m[1m[97m: no method named `get_webview_window` found for struct `AppHandle<R>` in the current scope[0m
+   [1m[96m--> [0msrc\commands.rs:30:10
+    [1m[96m|[0m
+[1m[96m 29[0m [1m[96m|[0m     let drop = app
+[1m[96m 30[0m [1m[96m|[0m         .get_webview_window("drop-catcher")
+    [1m[96m|[0m          [1m[91m^^^^^^^^^^^^^^^^^^[0m
+    [1m[96m|[0m
+   [1m[96m::: [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:603:6
+    [1m[96m|[0m
+[1m[96m603[0m [1m[96m|[0m   fn get_webview_window(&self, label: &str) -> Option<WebviewWindow<R>> {
+    [1m[96m|[0m      [1m[96m------------------[0m [1m[96mthe method is available for `AppHandle` here[0m
+    [1m[96m|[0m
+    [1m[96m= [0m[1m[97mhelp[0m: items from traits can only be used if the trait is in scope
+[1m[96mhelp[0m: there is a method `webview_windows` with a similar name, but with different arguments
+   [1m[96m--> [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:615:3
+    [1m[96m|[0m
+[1m[96m615[0m [1m[96m|[0m   fn webview_windows(&self) -> HashMap<String, WebviewWindow<R>> {
+    [1m[96m|[0m   [1m[96m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[96mhelp[0m: trait `Manager` which provides `get_webview_window` is implemented but not in scope; perhaps you want to import it
+    [1m[96m|[0m
+[1m[96m  1[0m [92m+ use tauri::Manager;[0m
+    [1m[96m|[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0599][0m[1m[97m: no method named `get_webview_window` found for struct `AppHandle<R>` in the current scope[0m
+   [1m[96m--> [0msrc\commands.rs:45:10
+    [1m[96m|[0m
+[1m[96m 44[0m [1m[96m|[0m     let drop = app
+[1m[96m 45[0m [1m[96m|[0m         .get_webview_window("drop-catcher")
+    [1m[96m|[0m          [1m[91m^^^^^^^^^^^^^^^^^^[0m
+    [1m[96m|[0m
+   [1m[96m::: [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:603:6
+    [1m[96m|[0m
+[1m[96m603[0m [1m[96m|[0m   fn get_webview_window(&self, label: &str) -> Option<WebviewWindow<R>> {
+    [1m[96m|[0m      [1m[96m------------------[0m [1m[96mthe method is available for `AppHandle` here[0m
+    [1m[96m|[0m
+    [1m[96m= [0m[1m[97mhelp[0m: items from traits can only be used if the trait is in scope
+[1m[96mhelp[0m: there is a method `webview_windows` with a similar name, but with different arguments
+   [1m[96m--> [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:615:3
+    [1m[96m|[0m
+[1m[96m615[0m [1m[96m|[0m   fn webview_windows(&self) -> HashMap<String, WebviewWindow<R>> {
+    [1m[96m|[0m   [1m[96m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[96mhelp[0m: trait `Manager` which provides `get_webview_window` is implemented but not in scope; perhaps you want to import it
+    [1m[96m|[0m
+[1m[96m  1[0m [92m+ use tauri::Manager;[0m
+    [1m[96m|[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[97mFor more information about this error, try `rustc --explain E0599`.[0m
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[0m: could not compile `lanlink` (lib) due to 3 previous errors
+        Info File src-tauri\src\lib.rs changed. Rebuilding application...
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+[1m[92m   Compiling[0m lanlink v0.1.96 (E:\git\lan-transfer\src-tauri)
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0599][0m[1m[97m: no method named `get_webview_window` found for struct `AppHandle<R>` in the current scope[0m
+   [1m[96m--> [0msrc\commands.rs:27:10
+    [1m[96m|[0m
+[1m[96m 26[0m [1m[96m|[0m     let main = app
+[1m[96m 27[0m [1m[96m|[0m         .get_webview_window("main")
+    [1m[96m|[0m          [1m[91m^^^^^^^^^^^^^^^^^^[0m
+    [1m[96m|[0m
+   [1m[96m::: [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:603:6
+    [1m[96m|[0m
+[1m[96m603[0m [1m[96m|[0m   fn get_webview_window(&self, label: &str) -> Option<WebviewWindow<R>> {
+    [1m[96m|[0m      [1m[96m------------------[0m [1m[96mthe method is available for `AppHandle` here[0m
+    [1m[96m|[0m
+    [1m[96m= [0m[1m[97mhelp[0m: items from traits can only be used if the trait is in scope
+[1m[96mhelp[0m: there is a method `webview_windows` with a similar name, but with different arguments
+   [1m[96m--> [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:615:3
+    [1m[96m|[0m
+[1m[96m615[0m [1m[96m|[0m   fn webview_windows(&self) -> HashMap<String, WebviewWindow<R>> {
+    [1m[96m|[0m   [1m[96m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[96mhelp[0m: trait `Manager` which provides `get_webview_window` is implemented but not in scope; perhaps you want to import it
+    [1m[96m|[0m
+[1m[96m  1[0m [92m+ use tauri::Manager;[0m
+    [1m[96m|[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0599][0m[1m[97m: no method named `get_webview_window` found for struct `AppHandle<R>` in the current scope[0m
+   [1m[96m--> [0msrc\commands.rs:30:10
+    [1m[96m|[0m
+[1m[96m 29[0m [1m[96m|[0m     let drop = app
+[1m[96m 30[0m [1m[96m|[0m         .get_webview_window("drop-catcher")
+    [1m[96m|[0m          [1m[91m^^^^^^^^^^^^^^^^^^[0m
+    [1m[96m|[0m
+   [1m[96m::: [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:603:6
+    [1m[96m|[0m
+[1m[96m603[0m [1m[96m|[0m   fn get_webview_window(&self, label: &str) -> Option<WebviewWindow<R>> {
+    [1m[96m|[0m      [1m[96m------------------[0m [1m[96mthe method is available for `AppHandle` here[0m
+    [1m[96m|[0m
+    [1m[96m= [0m[1m[97mhelp[0m: items from traits can only be used if the trait is in scope
+[1m[96mhelp[0m: there is a method `webview_windows` with a similar name, but with different arguments
+   [1m[96m--> [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:615:3
+    [1m[96m|[0m
+[1m[96m615[0m [1m[96m|[0m   fn webview_windows(&self) -> HashMap<String, WebviewWindow<R>> {
+    [1m[96m|[0m   [1m[96m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[96mhelp[0m: trait `Manager` which provides `get_webview_window` is implemented but not in scope; perhaps you want to import it
+    [1m[96m|[0m
+[1m[96m  1[0m [92m+ use tauri::Manager;[0m
+    [1m[96m|[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0599][0m[1m[97m: no method named `get_webview_window` found for struct `AppHandle<R>` in the current scope[0m
+   [1m[96m--> [0msrc\commands.rs:45:10
+    [1m[96m|[0m
+[1m[96m 44[0m [1m[96m|[0m     let drop = app
+[1m[96m 45[0m [1m[96m|[0m         .get_webview_window("drop-catcher")
+    [1m[96m|[0m          [1m[91m^^^^^^^^^^^^^^^^^^[0m
+    [1m[96m|[0m
+   [1m[96m::: [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:603:6
+    [1m[96m|[0m
+[1m[96m603[0m [1m[96m|[0m   fn get_webview_window(&self, label: &str) -> Option<WebviewWindow<R>> {
+    [1m[96m|[0m      [1m[96m------------------[0m [1m[96mthe method is available for `AppHandle` here[0m
+    [1m[96m|[0m
+    [1m[96m= [0m[1m[97mhelp[0m: items from traits can only be used if the trait is in scope
+[1m[96mhelp[0m: there is a method `webview_windows` with a similar name, but with different arguments
+   [1m[96m--> [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:615:3
+    [1m[96m|[0m
+[1m[96m615[0m [1m[96m|[0m   fn webview_windows(&self) -> HashMap<String, WebviewWindow<R>> {
+    [1m[96m|[0m   [1m[96m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[96mhelp[0m: trait `Manager` which provides `get_webview_window` is implemented but not in scope; perhaps you want to import it
+    [1m[96m|[0m
+[1m[96m  1[0m [92m+ use tauri::Manager;[0m
+    [1m[96m|[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[97mFor more information about this error, try `rustc --explain E0599`.[0m
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[0m: could not compile `lanlink` (lib) due to 3 previous errors
+        Info File src-tauri\src\lib.rs changed. Rebuilding application...
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+[1m[92m   Compiling[0m lanlink v0.1.96 (E:\git\lan-transfer\src-tauri)
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0599][0m[1m[97m: no method named `get_webview_window` found for struct `AppHandle<R>` in the current scope[0m
+   [1m[96m--> [0msrc\commands.rs:27:10
+    [1m[96m|[0m
+[1m[96m 26[0m [1m[96m|[0m     let main = app
+[1m[96m 27[0m [1m[96m|[0m         .get_webview_window("main")
+    [1m[96m|[0m          [1m[91m^^^^^^^^^^^^^^^^^^[0m
+    [1m[96m|[0m
+   [1m[96m::: [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:603:6
+    [1m[96m|[0m
+[1m[96m603[0m [1m[96m|[0m   fn get_webview_window(&self, label: &str) -> Option<WebviewWindow<R>> {
+    [1m[96m|[0m      [1m[96m------------------[0m [1m[96mthe method is available for `AppHandle` here[0m
+    [1m[96m|[0m
+    [1m[96m= [0m[1m[97mhelp[0m: items from traits can only be used if the trait is in scope
+[1m[96mhelp[0m: there is a method `webview_windows` with a similar name, but with different arguments
+   [1m[96m--> [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:615:3
+    [1m[96m|[0m
+[1m[96m615[0m [1m[96m|[0m   fn webview_windows(&self) -> HashMap<String, WebviewWindow<R>> {
+    [1m[96m|[0m   [1m[96m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[96mhelp[0m: trait `Manager` which provides `get_webview_window` is implemented but not in scope; perhaps you want to import it
+    [1m[96m|[0m
+[1m[96m  1[0m [92m+ use tauri::Manager;[0m
+    [1m[96m|[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0599][0m[1m[97m: no method named `get_webview_window` found for struct `AppHandle<R>` in the current scope[0m
+   [1m[96m--> [0msrc\commands.rs:30:10
+    [1m[96m|[0m
+[1m[96m 29[0m [1m[96m|[0m     let drop = app
+[1m[96m 30[0m [1m[96m|[0m         .get_webview_window("drop-catcher")
+    [1m[96m|[0m          [1m[91m^^^^^^^^^^^^^^^^^^[0m
+    [1m[96m|[0m
+   [1m[96m::: [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:603:6
+    [1m[96m|[0m
+[1m[96m603[0m [1m[96m|[0m   fn get_webview_window(&self, label: &str) -> Option<WebviewWindow<R>> {
+    [1m[96m|[0m      [1m[96m------------------[0m [1m[96mthe method is available for `AppHandle` here[0m
+    [1m[96m|[0m
+    [1m[96m= [0m[1m[97mhelp[0m: items from traits can only be used if the trait is in scope
+[1m[96mhelp[0m: there is a method `webview_windows` with a similar name, but with different arguments
+   [1m[96m--> [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:615:3
+    [1m[96m|[0m
+[1m[96m615[0m [1m[96m|[0m   fn webview_windows(&self) -> HashMap<String, WebviewWindow<R>> {
+    [1m[96m|[0m   [1m[96m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[96mhelp[0m: trait `Manager` which provides `get_webview_window` is implemented but not in scope; perhaps you want to import it
+    [1m[96m|[0m
+[1m[96m  1[0m [92m+ use tauri::Manager;[0m
+    [1m[96m|[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[E0599][0m[1m[97m: no method named `get_webview_window` found for struct `AppHandle<R>` in the current scope[0m
+   [1m[96m--> [0msrc\commands.rs:45:10
+    [1m[96m|[0m
+[1m[96m 44[0m [1m[96m|[0m     let drop = app
+[1m[96m 45[0m [1m[96m|[0m         .get_webview_window("drop-catcher")
+    [1m[96m|[0m          [1m[91m^^^^^^^^^^^^^^^^^^[0m
+    [1m[96m|[0m
+   [1m[96m::: [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:603:6
+    [1m[96m|[0m
+[1m[96m603[0m [1m[96m|[0m   fn get_webview_window(&self, label: &str) -> Option<WebviewWindow<R>> {
+    [1m[96m|[0m      [1m[96m------------------[0m [1m[96mthe method is available for `AppHandle` here[0m
+    [1m[96m|[0m
+    [1m[96m= [0m[1m[97mhelp[0m: items from traits can only be used if the trait is in scope
+[1m[96mhelp[0m: there is a method `webview_windows` with a similar name, but with different arguments
+   [1m[96m--> [0mD:\data\rust\cargo\registry\src\rsproxy.cn-e3de039b2554c837\tauri-2.12.7\src\lib.rs:615:3
+    [1m[96m|[0m
+[1m[96m615[0m [1m[96m|[0m   fn webview_windows(&self) -> HashMap<String, WebviewWindow<R>> {
+    [1m[96m|[0m   [1m[96m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[96mhelp[0m: trait `Manager` which provides `get_webview_window` is implemented but not in scope; perhaps you want to import it
+    [1m[96m|[0m
+[1m[96m  1[0m [92m+ use tauri::Manager;[0m
+    [1m[96m|[0m
+
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[97mFor more information about this error, try `rustc --explain E0599`.[0m
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink                                                             [1m[91merror[0m: could not compile `lanlink` (lib) due to 3 previous errors
+        Info File src-tauri\src\commands.rs changed. Rebuilding application...
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+[1m[92m   Compiling[0m lanlink v0.1.96 (E:\git\lan-transfer\src-tauri)
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink         Info File src-tauri\src\drop_target.rs changed. Rebuilding application...
+     Running DevCommand (`cargo  run --no-default-features --color always --`)
+[1m[92m   Compiling[0m lanlink v0.1.96 (E:\git\lan-transfer\src-tauri)
+[1m[96m    Building[0m [=======================> ] 457/459: lanlink [1m[96m    Building[0m [=======================> ] 458/459: lanlink…                                                            [1m[92m    Finished[0m `dev` profile [unoptimized] target(s) in 8.42s
+[1m[92m     Running[0m `target\debug\lanlink.exe`
+[lanlink] 发布清单已就位，但 exe 不存在: E:\git\lan-transfer\src-tauri\target\debug\wenlong-lan-taransfer-0.1.63.exe

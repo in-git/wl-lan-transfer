@@ -1,0 +1,17 @@
+============================================
+  LanLink 桌面端调试
+============================================
+
+正在关闭旧的 LanLink 进程...
+正在启动 Tauri 开发模式...
+前端地址：http://127.0.0.1:1420/
+
+
+> lanlink@0.1.97 tauri
+> tauri dev
+
+
+> lanlink@0.1.97 dev
+> vite
+
+[2m08:16:38[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m Re-optimizing dependencies because vite config has changed

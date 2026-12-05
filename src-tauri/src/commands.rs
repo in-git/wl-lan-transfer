@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 
 use crate::model::{
     ChatMessage, HistoryPage, MessageAction, MessagesCleared, PcUpdateInfo, Peer, SelfInfo,
@@ -18,33 +18,6 @@ pub fn get_config(state: State<'_, Arc<AppState>>) -> ConfigOut {
         nickname: state.nickname(),
         download_dir: state.download_dir.read().unwrap().to_string_lossy().to_string(),
     }
-}
-
-/// 把透明拖放窗口移动到主窗口上方并显示，用于接管原生文件拖放
-#[tauri::command]
-pub fn show_drop_window(app: AppHandle) -> Result<(), String> {
-    let main = app
-        .get_webview_window("main")
-        .ok_or_else(|| "主窗口不存在".to_string())?;
-    let drop = app
-        .get_webview_window("drop-catcher")
-        .ok_or_else(|| "拖放窗口不存在".to_string())?;
-    if let Ok(position) = main.outer_position() {
-        let _ = drop.set_position(position);
-    }
-    if let Ok(size) = main.outer_size() {
-        let _ = drop.set_size(size);
-    }
-    drop.show().map_err(|err| err.to_string())
-}
-
-/// 隐藏透明拖放窗口，让主窗口的 H5 交互恢复
-#[tauri::command]
-pub fn hide_drop_window(app: AppHandle) -> Result<(), String> {
-    let drop = app
-        .get_webview_window("drop-catcher")
-        .ok_or_else(|| "拖放窗口不存在".to_string())?;
-    drop.hide().map_err(|err| err.to_string())
 }
 
 /// 修改接收目录，新传输立即生效并写入配置

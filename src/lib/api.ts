@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { startDrag, type DragResult } from '@crabnebula/tauri-plugin-drag'
 import type { ChatMessage, ConfigOut, HistoryPage, PcUpdateInfo, Peer, SelfInfo } from '../types'
 
 const isAndroid = /Android/i.test(navigator.userAgent)
@@ -49,9 +50,14 @@ export const api = {
     invoke<void>('set_send_paused', { id, paused }),
   revealInFolder: (path: string) => invoke<void>('reveal_in_folder', { path }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
-  startNativeDrag: (path: string) => invoke<void>('start_native_drag', { path }),
-  showDropWindow: () => invoke<void>('show_drop_window'),
-  hideDropWindow: () => invoke<void>('hide_drop_window'),
+  startNativeDrag: (path: string, onDragEnd?: (result: DragResult) => void) =>
+    startDrag(
+      {
+        item: [path],
+        icon: '',
+      },
+      onDragEnd ? (payload) => onDragEnd(payload.result) : undefined,
+    ),
   checkUpdate: () => invoke<PcUpdateInfo | null>('check_update'),
   installUpdate: (info: PcUpdateInfo) => invoke<void>('install_update', { info }),
 }

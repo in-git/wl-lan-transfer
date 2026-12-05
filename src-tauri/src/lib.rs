@@ -26,6 +26,7 @@ pub fn run() {
             crate::tray::show_window(app);
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_drag::init())
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .app_name("LanLink")
@@ -71,9 +72,6 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // 关闭窗口时收到托盘，而不是退出程序；通过托盘菜单"退出程序"真正退出
                 api.prevent_close();
-                if let Some(drop) = window.app_handle().get_webview_window("drop-catcher") {
-                    let _ = drop.hide();
-                }
                 let _ = window.hide();
             }
         })
@@ -111,8 +109,6 @@ pub fn run() {
             commands::clipboard_files,
             commands::save_clipboard_image,
             commands::save_rich_html_file,
-            commands::show_drop_window,
-            commands::hide_drop_window,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

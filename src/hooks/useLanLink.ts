@@ -581,16 +581,17 @@ export function useLanLink() {
   )
 
   const startNativeDrag = useCallback(
-    async (path: string, shiftKey: boolean) => {
-      showToast('拖拽触发：' + path)
+    (path: string, shiftKey: boolean) => {
       if (shiftKey) return
       selfDragRef.current = true
-      try {
-        await api.startNativeDrag(path)
-      } catch (err) {
-        selfDragRef.current = false
-        showToast(`原生拖拽失败：${String(err)}`)
-      }
+      api
+        .startNativeDrag(path, () => {
+          selfDragRef.current = false
+        })
+        .catch((err) => {
+          selfDragRef.current = false
+          showToast(`原生拖拽失败：${String(err)}`)
+        })
     },
     [showToast],
   )

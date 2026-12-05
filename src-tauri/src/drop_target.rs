@@ -154,8 +154,8 @@ impl IDropTarget_Impl for DropTarget_Impl {
     }
 }
 
-/// 安装 drop target：等待透明拖放窗口出现后，把其 WebView 子窗口上的 drop target
-/// 替换为支持虚拟文件 / 位图的实现。主窗口保持 H5 拖拽可用。注册必须在带消息循环的主线程完成。
+/// 安装 drop target：把主窗口 WebView 子窗口上的 drop target 替换为支持虚拟文件 /
+/// 位图的实现。主窗口保持 H5 拖拽可用，不需要透明捕获窗口。注册必须在带消息循环的主线程完成。
 pub fn install(app: AppHandle) {
     let data_dir = app.state::<Arc<AppState>>().data_dir.clone();
     cleanup_old_files(&data_dir);
@@ -183,7 +183,7 @@ thread_local! {
 }
 
 fn inject(app: &AppHandle) -> bool {
-    let Some(window) = app.get_webview_window("drop-catcher") else {
+    let Some(window) = app.get_webview_window("main") else {
         return false;
     };
     let Ok(hwnd) = window.hwnd() else {

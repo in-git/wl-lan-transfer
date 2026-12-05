@@ -1,0 +1,14 @@
+     Running BeforeDevCommand (`npm run dev`)
+[31merror when starting dev server:
+Error: [safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":81,"threshold":50,"scope":"turn","targets":["e:\\git\\lan-transfer\\node_modules\\.vite\\deps"],"targetCount":1}
+    at checkBulkDeleteGuard (D:\program\CodeBuddy CN\resources\app\extensions\genie\out\vendor\shim\node-safe-delete-shim.cjs:273:19)
+    at tryTrash (D:\program\CodeBuddy CN\resources\app\extensions\genie\out\vendor\shim\node-safe-delete-shim.cjs:602:5)
+    at tryRm (D:\program\CodeBuddy CN\resources\app\extensions\genie\out\vendor\shim\node-safe-delete-shim.cjs:775:5)
+    at Object.wrappedPromisesRm [as rm] (D:\program\CodeBuddy CN\resources\app\extensions\genie\out\vendor\shim\node-safe-delete-shim.cjs:819:15)
+    at loadCachedDepOptimizationMetadata (file:///e:/git/lan-transfer/node_modules/vite/dist/node/chunks/dep-Cohbwjf9.js:14841:13)
+    at async Object.init (file:///e:/git/lan-transfer/node_modules/vite/dist/node/chunks/dep-Cohbwjf9.js:47307:28)
+    at async DevEnvironment.listen (file:///e:/git/lan-transfer/node_modules/vite/dist/node/chunks/dep-Cohbwjf9.js:48261:5)
+    at async Promise.all (index 0)
+    at async file:///e:/git/lan-transfer/node_modules/vite/dist/node/chunks/dep-Cohbwjf9.js:39061:9
+    at async httpServer.listen (file:///e:/git/lan-transfer/node_modules/vite/dist/node/chunks/dep-Cohbwjf9.js:39074:9)[39m
+       Error The "beforeDevCommand" terminated with a non-zero status code.
