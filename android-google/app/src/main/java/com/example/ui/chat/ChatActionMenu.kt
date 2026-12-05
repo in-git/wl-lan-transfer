@@ -21,9 +21,9 @@ import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -99,7 +99,7 @@ internal fun MessageActionMenu(
             },
         )
         HigMenuItem(
-            icon = if (message.isImportant) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+            icon = if (message.isImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
             label = if (message.isImportant) "取消重要" else "重要",
             accent = if (message.isImportant) {
                 com.example.ui.theme.WarningAmber
@@ -161,9 +161,9 @@ private fun HigMenuItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 19.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
             imageVector = icon,
@@ -171,7 +171,6 @@ private fun HigMenuItem(
             tint = iconColor,
             modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(2.dp))
         Text(
             text = label,
             fontSize = 14.sp,

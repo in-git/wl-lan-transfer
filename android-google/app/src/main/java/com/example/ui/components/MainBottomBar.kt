@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +33,7 @@ import com.example.ui.components.hig.HigUnreadBadge
 
 enum class MainTab(val label: String, val icon: ImageVector) {
     MESSAGES("会话", Icons.Outlined.ChatBubbleOutline),
-    IMPORTANT("重要", Icons.Outlined.Star),
+    IMPORTANT("重要", Icons.Outlined.BookmarkBorder),
     RECENT("最近", Icons.Outlined.History),
     SETTINGS("设置", Icons.Outlined.Settings),
 }

@@ -22,12 +22,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,7 +51,9 @@ import com.example.data.model.MessageType
 import com.example.data.model.TransferStatus
 import com.example.ui.LanViewModel
 import com.example.ui.components.HigAlertDialog
+import com.example.ui.components.RichHtmlMessageView
 import com.example.ui.components.hig.HigEmptyState
+import com.example.ui.components.isRichTextMessage
 import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.WarningAmber
@@ -71,10 +73,15 @@ fun ImportantScreen(
     val peerNames = remember(peers) { peers.associate { it.deviceCode to it.nickname } }
     val timeFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     var previewText by remember { mutableStateOf<String?>(null) }
+    var previewRichMessage by remember { mutableStateOf<MessageEntity?>(null) }
 
     val openMessage: (MessageEntity) -> Unit = { message ->
         if (message.messageType == MessageType.TEXT.name) {
-            previewText = message.textContent
+            if (isRichTextMessage(message)) {
+                previewRichMessage = message
+            } else {
+                previewText = message.textContent
+            }
         } else if (message.transferStatus != TransferStatus.COMPLETED.name) {
             Toast.makeText(context, "文件尚未接收完成", Toast.LENGTH_SHORT).show()
         } else {
@@ -112,9 +119,9 @@ fun ImportantScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     HigEmptyState(
-                        icon = Icons.Outlined.StarOutline,
+                        icon = Icons.Outlined.BookmarkBorder,
                         title = "暂无重要内容",
-                        description = "长按聊天消息并点击「星标」即可添加",
+                        description = "长按聊天消息并点击「标记为重要」即可添加",
                     )
                 }
             } else {
@@ -157,6 +164,23 @@ fun ImportantScreen(
             },
         )
     }
+
+    previewRichMessage?.let { message ->
+        HigAlertDialog(
+            title = "富文本消息",
+            onDismiss = { previewRichMessage = null },
+            confirmText = "知道了",
+            onConfirm = { previewRichMessage = null },
+            dismissText = null,
+            content = {
+                RichHtmlMessageView(
+                    message = message,
+                    modifier = Modifier.fillMaxWidth(),
+                    maxHeight = 380.dp,
+                )
+            },
+        )
+    }
 }
 
 @Composable
@@ -168,10 +192,15 @@ private fun ImportantRow(
     onUnstar: () -> Unit,
 ) {
     val isText = message.messageType == MessageType.TEXT.name
+    val isRich = isText && isRichTextMessage(message)
     val category = FileHelper.fileCategory(message.messageType, message.mimeType, message.fileName)
-    val title = if (isText) message.textContent else message.fileName.ifBlank { "未命名文件" }
+    val title = when {
+        isRich -> "富文本消息"
+        isText -> message.textContent
+        else -> message.fileName.ifBlank { "未命名文件" }
+    }
     val meta = if (isText) {
-        listOf("文字消息", timeText, peerName.ifBlank { "设备" })
+        listOf(if (isRich) "富文本" else "文字消息", timeText, peerName.ifBlank { "设备" })
             .filter { it.isNotBlank() }
             .joinToString(" · ")
     } else {
@@ -201,7 +230,7 @@ private fun ImportantRow(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = if (isText) {
-                        Icons.Outlined.ChatBubbleOutline
+                        if (isRich) Icons.Outlined.Description else Icons.Outlined.ChatBubbleOutline
                     } else {
                         when (category) {
                             FileCategory.IMAGE -> Icons.Outlined.Image
@@ -237,8 +266,8 @@ private fun ImportantRow(
         }
         IconButton(onClick = onUnstar) {
             Icon(
-                imageVector = Icons.Filled.Star,
-                contentDescription = "取消星标",
+                imageVector = Icons.Filled.Bookmark,
+                contentDescription = "取消重要",
                 tint = WarningAmber,
             )
         }

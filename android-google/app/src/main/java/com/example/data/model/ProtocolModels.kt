@@ -1,5 +1,6 @@
 package com.example.data.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 object TransferConstants {
@@ -91,4 +92,18 @@ data class ApiAckResponse(
     val ok: Boolean,
     val message: String = "",
     val savedFileName: String? = null,
+)
+
+/**
+ * 消息撤回/删除动作，与桌面端 MessageAction 协议一致：
+ * POST /api/message/remove，接收方按 id 删除本地对应消息。
+ */
+@Serializable
+data class MessageActionPayload(
+    val id: String = "",
+    val from: String = "",
+    @SerialName("from_name") val fromName: String = "",
+    @SerialName("from_ip") val fromIp: String = "",
+    val ts: Long = 0L,
+    val platform: String = "",
 )

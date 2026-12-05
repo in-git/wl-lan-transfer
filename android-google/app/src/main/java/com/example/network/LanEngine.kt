@@ -189,12 +189,37 @@ class LanEngine(context: Context) {
     fun deleteMessage(peerDeviceCode: String, messageId: String) {
         engineScope.launch {
             messageDao.deleteMessage(messageId)
-            val last = messageDao.getLastMessageForPeer(peerDeviceCode)
-            if (last != null) {
-                peerDao.updateLastMessage(peerDeviceCode, messagePreview(last), last.timestamp, false)
-            } else {
-                peerDao.updateLastMessage(peerDeviceCode, "", 0L, false)
+            refreshPeerLastMessage(peerDeviceCode)
+        }
+    }
+
+    /** 撤回消息：先通知对端删除，再清理本地记录。 */
+    fun recallMessage(peerDeviceCode: String, messageId: String) {
+        engineScope.launch {
+            runCatching {
+                peerDao.getPeer(peerDeviceCode)?.let { peer ->
+                    transferClient.recallMessage(peer, messageId)
+                }
             }
+            messageDao.deleteMessage(messageId)
+            refreshPeerLastMessage(peerDeviceCode)
+        }
+    }
+
+    /** 清空全部消息（所有会话），并重置各会话的最后一条消息预览。 */
+    fun clearAllMessages() {
+        engineScope.launch {
+            messageDao.clearAllMessages()
+            peerDao.resetAllPeersLastMessage()
+        }
+    }
+
+    private suspend fun refreshPeerLastMessage(peerDeviceCode: String) {
+        val last = messageDao.getLastMessageForPeer(peerDeviceCode)
+        if (last != null) {
+            peerDao.updateLastMessage(peerDeviceCode, messagePreview(last), last.timestamp, false)
+        } else {
+            peerDao.updateLastMessage(peerDeviceCode, "", 0L, false)
         }
     }
 

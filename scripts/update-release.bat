@@ -97,10 +97,19 @@ echo [Step 4/4] Publishing update files next to exe...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$root = '%ROOT%';" ^
   "$release = Join-Path $root 'release\pc';" ^
-  "$targets = @(" ^
-  "  (Join-Path $root 'src-tauri\target\release')," ^
-  "  (Join-Path $root 'src-tauri\target\debug')" ^
-  ");" ^
+  "$base = $env:CARGO_TARGET_DIR;" ^
+  "if (-not $base) {" ^
+  "  foreach ($cfg in @((Join-Path $root '.cargo\config.toml'), (Join-Path $env:USERPROFILE '.cargo\config.toml'))) {" ^
+  "    if (Test-Path $cfg) {" ^
+  "      foreach ($line in (Get-Content $cfg)) {" ^
+  "        if ($line -like '*target-dir*') { $base = ($line -split '=',2)[1].Trim().Trim([char]34,[char]39); break }" ^
+  "      }" ^
+  "    }" ^
+  "    if ($base) { break }" ^
+  "  }" ^
+  "}" ^
+  "if ($base) { if (-not [System.IO.Path]::IsPathRooted($base)) { $base = Join-Path $root $base } } else { $base = Join-Path $root 'src-tauri\target' };" ^
+  "$targets = @((Join-Path $base 'release'), (Join-Path $base 'debug'));" ^
   "$json = Join-Path $release 'pc-update.json';" ^
   "$exe = Get-ChildItem $release -Filter '*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1;" ^
   "foreach ($t in $targets) {" ^

@@ -32,6 +32,10 @@ const MIN_HEIGHT = 120
 // 输入框本体默认 200px，加上工具栏与内边距后容器约 262px
 const DEFAULT_HEIGHT = 262
 
+// 输入框级拖拽开关：PC 端富文本模式不需要接管 H5 拖拽事件。
+// 关闭后拖拽交给窗口级 drop target 处理，避免在富文本输入框内直接内联图片。
+const ENABLE_RICH_COMPOSER_DRAG_DROP = false
+
 const readImageAsDataUrl = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -438,6 +442,8 @@ export default function ChatView({
   }
 
   const handleComposerDragOver = (event: ReactDragEvent<HTMLDivElement | HTMLTextAreaElement>) => {
+    // 开关关闭时，富文本模式不处理输入框自身的 dragover，不拦截默认行为。
+    if (richMode && !ENABLE_RICH_COMPOSER_DRAG_DROP) return
     const types = event.dataTransfer?.types
     if (!types) return
     if (types.includes('application/x-lanlink-files') || types.includes('Files')) {
@@ -447,6 +453,8 @@ export default function ChatView({
   }
 
   const handleComposerDrop = (event: ReactDragEvent<HTMLDivElement | HTMLTextAreaElement>) => {
+    // 开关关闭时，富文本模式不处理输入框自身的 drop，交由窗口级拖放逻辑处理。
+    if (richMode && !ENABLE_RICH_COMPOSER_DRAG_DROP) return
     const transfer = event.dataTransfer
     if (!transfer) return
     const internal = transfer.types.includes('application/x-lanlink-files')

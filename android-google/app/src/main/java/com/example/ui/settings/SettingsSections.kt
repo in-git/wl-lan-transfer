@@ -4,8 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -14,11 +19,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.example.BuildConfig
 import com.example.data.prefs.UserProfile
 import com.example.network.NetworkUtils
 import com.example.ui.components.hig.HigAvatar
@@ -78,11 +84,6 @@ internal fun MyDeviceSection(
             value = localIps.firstOrNull() ?: "无局域网 IP",
             mono = true,
         )
-        HigInsetDivider()
-        HigValueRow(
-            label = "传输服务",
-            value = if (isServiceRunning) "运行中" else "未运行",
-        )
     }
 }
 
@@ -91,6 +92,7 @@ internal fun MessageSection(
     profile: UserProfile,
     onNotificationsChange: (Boolean) -> Unit,
     onMessageSoundChange: (Boolean) -> Unit,
+    onClearMessages: () -> Unit,
 ) {
     HigSectionLabel("消息")
     HigListSection {
@@ -109,6 +111,34 @@ internal fun MessageSection(
             onCheckedChange = onMessageSoundChange,
             testTag = "message_sound_switch",
         )
+        HigInsetDivider()
+        ClearMessagesRow(onClick = onClearMessages)
+    }
+}
+
+@Composable
+private fun ClearMessagesRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "清空全部消息",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.size(2.dp))
+            Text(
+                text = "删除所有会话的聊天记录，操作不可恢复",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -145,17 +175,6 @@ internal fun AppSection(
             modifier = Modifier.testTag("check_update_button"),
         )
     }
-}
-
-@Composable
-internal fun SettingsFooter() {
-    Spacer(Modifier.size(16.dp))
-    Text(
-        text = "文龙局域网传输 · v${BuildConfig.VERSION_NAME}",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 private fun copyDeviceCode(context: Context, deviceCode: String) {

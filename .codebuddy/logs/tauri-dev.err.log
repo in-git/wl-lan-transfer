@@ -323,3 +323,4 @@
 [1m[96m    Building[0m [=======================> ] 457/459: lanlink [1m[96m    Building[0m [=======================> ] 458/459: lanlink…                                                            [1m[92m    Finished[0m `dev` profile [unoptimized] target(s) in 8.42s
 [1m[92m     Running[0m `target\debug\lanlink.exe`
 [lanlink] 发布清单已就位，但 exe 不存在: E:\git\lan-transfer\src-tauri\target\debug\wenlong-lan-taransfer-0.1.63.exe
+[1205/172009.847:ERROR:ui\gfx\win\window_impl.cc:172] Failed to unregister class Chrome_WidgetWin_0. Error = 1412

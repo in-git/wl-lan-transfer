@@ -301,6 +301,14 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         engine.deleteMessage(message.peerDeviceCode, message.messageId)
     }
 
+    fun recallMessage(message: MessageEntity) {
+        engine.recallMessage(message.peerDeviceCode, message.messageId)
+    }
+
+    fun clearAllMessages() {
+        engine.clearAllMessages()
+    }
+
     fun toggleMessageImportant(message: MessageEntity) {
         engine.setMessageImportant(message.messageId, !message.isImportant)
     }

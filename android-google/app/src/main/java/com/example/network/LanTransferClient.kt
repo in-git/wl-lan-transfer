@@ -6,6 +6,7 @@ import com.example.data.local.MessageDao
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerDao
 import com.example.data.local.PeerEntity
+import com.example.data.model.MessageActionPayload
 import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
 import com.example.data.model.TextMessagePayload
@@ -118,6 +119,39 @@ class LanTransferClient(
                     IllegalStateException("本地文件不存在，无法转发"),
                 )
             sendUriFile(peer, uri)
+        }
+
+    /**
+     * 撤回一条已发送的消息：通知对端删除对应消息，与桌面端 /api/message/remove 协议一致。
+     */
+    suspend fun recallMessage(peer: PeerEntity, messageId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val profile = profileProvider()
+            val payload = MessageActionPayload(
+                id = messageId,
+                from = profile.deviceCode,
+                fromName = profile.nickname.ifBlank { "Android" },
+                fromIp = NetworkUtils.getLocalIpv4Addresses().firstOrNull().orEmpty(),
+                ts = System.currentTimeMillis(),
+                platform = "android",
+            )
+            try {
+                val body = json.encodeToString(MessageActionPayload.serializer(), payload)
+                    .toRequestBody("application/json; charset=utf-8".toMediaType())
+                val request = Request.Builder()
+                    .url("http://${peer.ipAddress}:${peer.httpPort}/api/message/remove")
+                    .post(body)
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        Result.success(Unit)
+                    } else {
+                        Result.failure(IllegalStateException("HTTP ${response.code}"))
+                    }
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
         }
 
     suspend fun sendUriFile(peer: PeerEntity, uri: Uri, overrideLocalPath: String? = null): Result<Unit> =

@@ -7,6 +7,7 @@ import com.example.data.local.PeerDao
 import com.example.data.local.PeerEntity
 import com.example.data.model.ApiAckResponse
 import com.example.data.model.DesktopTextPayload
+import com.example.data.model.MessageActionPayload
 import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
 import com.example.data.model.PeerInfoResponse
@@ -207,6 +208,10 @@ class LanHttpServer(
                     handleIncomingMessage(input, output, headers, remoteIp)
                 }
 
+                method == "POST" && path == "/api/message/remove" -> {
+                    handleMessageRemove(input, output, headers, remoteIp)
+                }
+
                 method == "POST" && path == "/api/upload" -> {
                     handleIncomingWholeUpload(input, output, headers, remoteIp)
                 }
@@ -279,6 +284,52 @@ class LanHttpServer(
         onIncomingAlert(peer, preview)
 
         sendJson(output, 200, ApiAckResponse(true, "Received"))
+    }
+
+    private suspend fun handleMessageRemove(
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+        remoteIp: String,
+    ) {
+        val contentLength = headers["content-length"]?.toLongOrNull() ?: 0L
+        if (contentLength <= 0L || contentLength > 1_000_000L) {
+            sendJson(output, 400, ApiAckResponse(false, "Invalid content length"))
+            return
+        }
+        val bodyBytes = readExactBytes(input, contentLength.toInt())
+        val action = try {
+            json.decodeFromString(
+                MessageActionPayload.serializer(),
+                String(bodyBytes, Charsets.UTF_8),
+            )
+        } catch (_: Exception) {
+            sendJson(output, 400, ApiAckResponse(false, "Invalid JSON"))
+            return
+        }
+        val peer = ensurePeerRecord(
+            senderCode = action.from.ifBlank { "ip_$remoteIp" },
+            senderName = action.fromName.ifBlank { remoteIp },
+            senderPlatform = action.platform.ifBlank { "desktop" },
+            remoteIp = remoteIp,
+        )
+        if (action.id.isNotBlank()) {
+            messageDao.deleteMessage(action.id)
+            val last = messageDao.getLastMessageForPeer(peer.deviceCode)
+            if (last != null) {
+                peerDao.updateLastMessage(peer.deviceCode, messagePreviewText(last), last.timestamp, false)
+            } else {
+                peerDao.updateLastMessage(peer.deviceCode, "", 0L, false)
+            }
+        }
+        sendJson(output, 200, ApiAckResponse(true, "ok"))
+    }
+
+    private fun messagePreviewText(message: MessageEntity): String = when (message.messageType) {
+        MessageType.TEXT.name -> message.textContent.replace("\n", " ").take(60)
+        MessageType.IMAGE.name -> "[图片] ${message.fileName}".take(60)
+        MessageType.VIDEO.name -> "[视频] ${message.fileName}".take(60)
+        else -> "[文件] ${message.fileName}".take(60)
     }
 
     private suspend fun handleIncomingWholeUpload(

@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.example.data.local.MessageEntity
 import com.example.data.model.TransferStatus
+import com.example.ui.components.isRichHtmlTextContent
+import com.example.ui.components.isRichTextMessage
 import java.io.File
 
 internal val ChatImageMaxWidth = 216.dp
@@ -59,16 +61,9 @@ internal fun textAsLink(text: String): String? {
     return if (trimmed.startsWith("www.", ignoreCase = true)) "https://$trimmed" else trimmed
 }
 
-internal fun isRichHtmlText(text: String): Boolean =
-    text.contains("data-lanlink-rich=\"1\"", ignoreCase = true)
+internal fun isRichHtmlText(text: String): Boolean = isRichHtmlTextContent(text)
 
-internal fun isRichHtmlBubbleMessage(message: MessageEntity): Boolean {
-    val name = message.fileName.trim().lowercase()
-    val fileIsHtml = name.endsWith(".html") || name.endsWith(".htm") ||
-        message.mimeType.equals("text/html", ignoreCase = true)
-    return isRichHtmlText(message.textContent) ||
-        (fileIsHtml && message.localPath.isNotBlank())
-}
+internal fun isRichHtmlBubbleMessage(message: MessageEntity): Boolean = isRichTextMessage(message)
 
 internal fun messageLocalModel(message: MessageEntity): Any? {
     return when {

@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,13 +33,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.LanViewModel
 import com.example.ui.UpdateUiState
+import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.components.hig.HigToolbar
 import com.example.ui.settings.AppSection
 import com.example.ui.settings.EditNicknameDialog
 import com.example.ui.settings.MessageSection
 import com.example.ui.settings.MyDeviceSection
-import com.example.ui.settings.SettingsFooter
 import com.example.ui.settings.UpdateDialog
 
 @Composable
@@ -54,6 +55,7 @@ fun SettingsScreen(
     val localIps by viewModel.localIps.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     var showEditNicknameDialog by rememberSaveable { mutableStateOf(false) }
+    var showClearConfirm by rememberSaveable { mutableStateOf(false) }
 
     val installPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -131,6 +133,7 @@ fun SettingsScreen(
                         profile = profile,
                         onNotificationsChange = viewModel::setNotificationsEnabled,
                         onMessageSoundChange = viewModel::setMessageSoundEnabled,
+                        onClearMessages = { showClearConfirm = true },
                     )
 
                     Spacer(Modifier.size(12.dp))
@@ -140,8 +143,6 @@ fun SettingsScreen(
                         onCheckUpdate = { viewModel.checkForUpdates() },
                         onBackgroundServiceChange = viewModel::setBackgroundServiceEnabled,
                     )
-
-                    SettingsFooter()
                 }
             }
         }
@@ -154,6 +155,27 @@ fun SettingsScreen(
             onConfirm = { newName ->
                 viewModel.updateNickname(newName)
                 showEditNicknameDialog = false
+            },
+        )
+    }
+
+    if (showClearConfirm) {
+        HigAlertDialog(
+            title = "清空全部消息",
+            onDismiss = { showClearConfirm = false },
+            confirmText = "清空",
+            onConfirm = {
+                showClearConfirm = false
+                viewModel.clearAllMessages()
+                Toast.makeText(context, "已清空全部消息", Toast.LENGTH_SHORT).show()
+            },
+            dismissText = "取消",
+            content = {
+                Text(
+                    text = "确定要删除所有会话的聊天记录吗？此操作不可恢复。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             },
         )
     }

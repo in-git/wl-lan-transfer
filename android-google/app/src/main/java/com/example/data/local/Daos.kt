@@ -61,6 +61,9 @@ interface PeerDao {
         timestamp: Long,
         incrementUnread: Boolean,
     )
+
+    @Query("UPDATE peers SET lastMessagePreview = '', lastMessageTime = 0, unreadCount = 0")
+    suspend fun resetAllPeersLastMessage()
 }
 
 @Dao
@@ -76,6 +79,9 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE messageId = :messageId")
     suspend fun deleteMessage(messageId: String)
+
+    @Query("DELETE FROM messages")
+    suspend fun clearAllMessages()
 
     @Query("UPDATE messages SET isImportant = :important WHERE messageId = :messageId")
     suspend fun setMessageImportant(messageId: String, important: Boolean)

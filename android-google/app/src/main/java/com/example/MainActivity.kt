@@ -184,6 +184,11 @@ class MainActivity : ComponentActivity() {
                                     peerDeviceCode = route.deviceCode,
                                     viewModel = viewModel,
                                     onBack = { navController.popBackStack() },
+                                    onOpenSettings = {
+                                        navController.navigate(SettingsRoute) {
+                                            launchSingleTop = true
+                                        }
+                                    },
                                 )
                             }
                         }

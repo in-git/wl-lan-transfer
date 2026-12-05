@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -67,6 +68,7 @@ import com.example.ui.chat.buildChatDisplayItems
 import com.example.ui.chat.shareMessage
 import com.example.ui.components.AlbumPickerDialog
 import com.example.ui.components.ImagePreviewDialog
+import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigToolbar
 import com.example.util.ApkInstallResult
 import com.example.util.FileHelper
@@ -80,6 +82,7 @@ fun ChatScreen(
     peerDeviceCode: String,
     viewModel: LanViewModel,
     onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -288,6 +291,14 @@ fun ChatScreen(
                     subtitle = peer?.let { "${it.ipAddress}:${it.httpPort}" },
                     onBack = onBack,
                     backButtonModifier = Modifier.testTag("chat_back_button"),
+                    trailing = {
+                        HigIconButton(
+                            icon = Icons.Outlined.MoreVert,
+                            contentDescription = "更多",
+                            onClick = onOpenSettings,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
                 )
 
                 Box(
@@ -327,7 +338,7 @@ fun ChatScreen(
                                     onVideoClick = { model -> previewVideoModel = model },
                                     onFileClick = openFile,
                                     onRecallMessage = { message ->
-                                        viewModel.deleteMessage(message)
+                                        viewModel.recallMessage(message)
                                         Toast.makeText(context, "已撤回", Toast.LENGTH_SHORT).show()
                                     },
                                     onDeleteMessage = { message ->
