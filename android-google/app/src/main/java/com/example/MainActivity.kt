@@ -44,6 +44,7 @@ import com.example.data.local.PeerEntity
 import com.example.data.model.TransferConstants
 import com.example.service.LanForegroundService
 import com.example.ui.LanViewModel
+import com.example.ui.components.AccessRequestDialog
 import com.example.ui.components.AbsoluteTrustDialog
 import com.example.ui.components.IncomingTrustDialog
 import com.example.ui.components.MainBottomBar
@@ -54,6 +55,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImportantScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.RecentFilesScreen
+import com.example.ui.screens.RemoteAccessScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ShareTargetDialog
 import com.example.ui.screens.SharedContent
@@ -77,6 +79,9 @@ data class ChatRoute(val deviceCode: String)
 
 @Serializable
 data class ChatSettingsRoute(val deviceCode: String)
+
+@Serializable
+data class RemoteAccessRoute(val deviceCode: String)
 
 class MainActivity : ComponentActivity() {
 
@@ -106,6 +111,7 @@ class MainActivity : ComponentActivity() {
                 val profile by viewModel.profile.collectAsStateWithLifecycle()
                 val incomingTrust by viewModel.incomingTrustRequest.collectAsStateWithLifecycle()
                 val absoluteTrust by viewModel.absoluteTrustState.collectAsStateWithLifecycle()
+                val incomingAccess by viewModel.incomingAccessRequest.collectAsStateWithLifecycle()
 
                 var notificationRequested by remember { mutableStateOf(false) }
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -178,6 +184,11 @@ class MainActivity : ComponentActivity() {
                                     onPeerClick = { peer ->
                                         navController.navigate(ChatRoute(peer.deviceCode))
                                     },
+                                    onOpenRemoteAccess = { peer ->
+                                        navController.navigate(RemoteAccessRoute(peer.deviceCode)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
                                 )
                             }
                             composable<SettingsRoute> {
@@ -207,6 +218,14 @@ class MainActivity : ComponentActivity() {
                                     onBack = { navController.popBackStack() },
                                 )
                             }
+                            composable<RemoteAccessRoute> { backStackEntry ->
+                                val route = backStackEntry.toRoute<RemoteAccessRoute>()
+                                RemoteAccessScreen(
+                                    peerDeviceCode = route.deviceCode,
+                                    viewModel = viewModel,
+                                    onBack = { navController.popBackStack() },
+                                )
+                            }
                         }
                     }
                 }
@@ -227,6 +246,15 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         onCancel = { viewModel.cancelAbsoluteTrust() },
                         onClose = { viewModel.dismissAbsoluteTrust() },
+                    )
+                }
+
+                incomingAccess?.let { request ->
+                    AccessRequestDialog(
+                        request = request,
+                        onSubmit = { requestId, approved, roots, onResult ->
+                            viewModel.respondAccessRequest(requestId, approved, roots, onResult)
+                        },
                     )
                 }
 
@@ -340,6 +368,7 @@ class MainActivity : ComponentActivity() {
 private fun MainShell(
     viewModel: LanViewModel,
     onPeerClick: (PeerEntity) -> Unit,
+    onOpenRemoteAccess: (PeerEntity) -> Unit,
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.MESSAGES) }
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
@@ -355,6 +384,7 @@ private fun MainShell(
                 MainTab.MESSAGES -> HomeScreen(
                     viewModel = viewModel,
                     onPeerClick = onPeerClick,
+                    onOpenRemoteAccess = onOpenRemoteAccess,
                 )
 
                 MainTab.IMPORTANT -> ImportantScreen(

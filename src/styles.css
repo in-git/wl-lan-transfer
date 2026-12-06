@@ -7080,15 +7080,6 @@ body.sidebar-resizing .sidebar-resizer::after {
   transition: width 180ms ease;
 }
 
-.trust-progress.success span {
-  width: 100%;
-  background: var(--green);
-}
-
-.trust-progress.failed span {
-  width: 100%;
-  background: var(--red);
-}
 
 @media (prefers-reduced-motion: no-preference) {
   .trust-progress.waiting span {
@@ -7103,6 +7094,21 @@ body.sidebar-resizing .sidebar-resizer::after {
       transform: translateX(320%);
     }
   }
+
+  .trust-result.success .trust-result-mark {
+    animation: trust-mark-in 220ms ease-out both;
+  }
+
+  @keyframes trust-mark-in {
+    from {
+      opacity: 0.4;
+      transform: scale(0.86);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
 }
 
 .trust-pair-status {
@@ -7111,12 +7117,70 @@ body.sidebar-resizing .sidebar-resizer::after {
   color: var(--label-3);
 }
 
-.trust-pair-status.success {
+/* ---------- 配对结果（紧凑确认） ---------- */
+
+.trust-result {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.trust-result-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.trust-result-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+}
+
+.trust-result.success .trust-result-mark {
+  background: color-mix(in srgb, var(--green) 14%, transparent);
   color: var(--green);
 }
 
-.trust-pair-status.failed {
+.trust-result.failed .trust-result-mark {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
   color: var(--red);
+}
+
+.trust-result-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.trust-result-title {
+  color: var(--label);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.trust-result-sub {
+  overflow: hidden;
+  color: var(--label-3);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trust-result-note {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--label-2);
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 
 .trust-code-input {
@@ -7144,4 +7208,674 @@ body.sidebar-resizing .sidebar-resizer::after {
   font-size: 12px;
   color: var(--red);
   text-align: center;
+}
+
+/* ---------- 远程文件访问 ---------- */
+
+.spin {
+  animation: lanlink-spin 0.9s linear infinite;
+}
+
+@keyframes lanlink-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.access-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--label-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.access-warning svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.access-tree {
+  max-height: 360px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+}
+
+.access-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding-right: 8px;
+  border-radius: 8px;
+}
+
+.access-tree-row:hover {
+  background: var(--fill);
+}
+
+.access-tree-arrow {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--label-3);
+  cursor: pointer;
+  transition: transform 140ms ease;
+}
+
+.access-tree-arrow.open {
+  transform: rotate(90deg);
+}
+
+.access-tree-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.access-tree-icon {
+  flex: none;
+  color: var(--label-3);
+}
+
+.access-tree-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--label);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.access-tree-hint {
+  padding: 4px 8px 4px 54px;
+  color: var(--label-3);
+  font-size: 12px;
+}
+
+.access-tree-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 12px;
+  color: var(--label-3);
+  font-size: 12.5px;
+}
+
+.remote-browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 6px;
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+  background: var(--fill);
+}
+
+.remote-browser-up {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-2);
+  cursor: pointer;
+}
+
+.remote-browser-up:hover:not(:disabled) {
+  background: var(--fill-strong);
+}
+
+.remote-browser-up:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.remote-breadcrumb {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.remote-breadcrumb button {
+  max-width: 160px;
+  overflow: hidden;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-2);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.remote-breadcrumb button:hover {
+  background: var(--fill-strong);
+}
+
+.remote-breadcrumb button.current {
+  color: var(--label);
+  font-weight: 500;
+  cursor: default;
+}
+
+.remote-breadcrumb button.current:hover {
+  background: transparent;
+}
+
+.remote-breadcrumb button:not(:last-child)::after {
+  content: '›';
+  margin-left: 6px;
+  color: var(--label-3);
+}
+
+.remote-file-list {
+  min-height: 220px;
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+}
+
+.remote-file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.remote-file-row:last-child {
+  border-bottom: none;
+}
+
+.remote-file-row:hover {
+  background: var(--fill);
+}
+
+.remote-file-row.dir {
+  cursor: pointer;
+}
+
+.remote-file-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--label-3);
+}
+
+.remote-file-row.dir .remote-file-icon {
+  color: var(--accent);
+}
+
+.remote-file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--label);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-file-size {
+  flex: none;
+  color: var(--label-3);
+  font-size: 11.5px;
+}
+
+.remote-file-action {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-2);
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.remote-file-row:hover .remote-file-action {
+  background: var(--fill-strong);
+  opacity: 1;
+}
+
+.remote-file-action:disabled {
+  cursor: default;
+}
+
+.remote-file-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  color: var(--label-3);
+  font-size: 12.5px;
+}
+
+.remote-file-empty.error {
+  color: var(--red);
+}
+
+.remote-browser-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.remote-file-tip {
+  color: var(--label-3);
+  font-size: 11.5px;
+}
+
+.chat-remote-icon.active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* ---------- 被远程访问提示 ---------- */
+
+.shared-access-banners {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.shared-access-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 12px;
+  border: 1px solid color-mix(in srgb, var(--red) 30%, var(--separator));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  color: var(--label);
+  font-size: 12.5px;
+  backdrop-filter: blur(18px);
+  pointer-events: auto;
+}
+
+.shared-access-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--red);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 18%, transparent);
+}
+
+.shared-access-text {
+  white-space: nowrap;
+}
+
+.shared-access-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shared-access-close:hover {
+  background: color-mix(in srgb, var(--red) 20%, transparent);
+}
+
+/* ---------- 远程文件资源管理器 ---------- */
+
+.remote-explorer-dialog {
+  width: min(920px, 94vw);
+}
+
+.explorer-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.explorer-nav {
+  display: flex;
+  gap: 2px;
+}
+
+.explorer-tool {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--label-2);
+  cursor: pointer;
+}
+
+.explorer-tool:hover:not(:disabled) {
+  background: var(--fill-strong);
+}
+
+.explorer-tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.explorer-address {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+  background: var(--fill);
+}
+
+.explorer-address button {
+  max-width: 150px;
+  overflow: hidden;
+  padding: 2px 5px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--label-2);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.explorer-address button:hover {
+  background: var(--fill-strong);
+}
+
+.explorer-address button.current {
+  color: var(--label);
+  font-weight: 500;
+  cursor: default;
+}
+
+.explorer-address button.current:hover {
+  background: transparent;
+}
+
+.explorer-address button:not(:last-child)::after {
+  content: '›';
+  margin-left: 6px;
+  color: var(--label-3);
+}
+
+.explorer-body {
+  display: flex;
+  height: 56vh;
+  min-height: 380px;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+}
+
+.explorer-tree {
+  flex: none;
+  width: 220px;
+  padding: 6px;
+  overflow: auto;
+  border-right: 1px solid var(--separator);
+  background: color-mix(in srgb, var(--fill) 60%, transparent);
+}
+
+.explorer-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding-right: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.explorer-tree-row:hover {
+  background: var(--fill-strong);
+}
+
+.explorer-tree-row.selected {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.explorer-tree-arrow {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--label-3);
+  cursor: pointer;
+  transition: transform 140ms ease;
+}
+
+.explorer-tree-arrow.open {
+  transform: rotate(90deg);
+}
+
+.explorer-tree-icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.explorer-tree-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--label);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explorer-tree-row.selected .explorer-tree-name {
+  color: var(--accent);
+}
+
+.explorer-tree-hint {
+  padding: 6px 8px 6px 40px;
+  color: var(--label-3);
+  font-size: 11.5px;
+}
+
+.explorer-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.explorer-columns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--separator);
+  background: var(--fill);
+  color: var(--label-3);
+  font-size: 11.5px;
+}
+
+.explorer-list {
+  flex: 1;
+  overflow: auto;
+}
+
+.explorer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--separator) 70%, transparent);
+}
+
+.explorer-row.dir {
+  cursor: pointer;
+}
+
+.explorer-row:hover {
+  background: var(--fill);
+}
+
+.explorer-row.selected {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.col-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.explorer-row-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--label);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explorer-row-icon {
+  flex: none;
+  color: var(--label-3);
+}
+
+.explorer-row-icon.dir {
+  color: var(--accent);
+}
+
+.col-date {
+  flex: none;
+  width: 132px;
+  color: var(--label-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.col-type {
+  flex: none;
+  width: 82px;
+  overflow: hidden;
+  color: var(--label-3);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.col-size {
+  flex: none;
+  width: 72px;
+  color: var(--label-3);
+  font-size: 11.5px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.col-action {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  width: 28px;
+}
+
+.explorer-download {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-2);
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.explorer-row:hover .explorer-download {
+  background: var(--fill-strong);
+  opacity: 1;
+}
+
+.explorer-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 200px;
+  color: var(--label-3);
+  font-size: 12.5px;
+}
+
+.explorer-empty.error {
+  color: var(--red);
+}
+
+.explorer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.explorer-count {
+  color: var(--label-3);
+  font-size: 11.5px;
 }

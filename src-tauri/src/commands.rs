@@ -2,8 +2,14 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+use futures_util::StreamExt;
 use tauri::{AppHandle, Emitter, State};
+use tokio::io::AsyncWriteExt;
 
+use crate::access::{
+    AccessEndedPayload, AccessGrant, AccessRequestPayload, AccessRespondPayload,
+    AccessRevokePayload, AccessSharedEvent, OutgoingAccessRequest, RemoteEntry, RemoteListing,
+};
 use crate::model::{
     ChatMessage, HistoryPage, MessageAction, MessagesCleared, PcUpdateInfo, Peer, SelfInfo,
     TrustCancelPayload, TrustPairingInfo, TrustRequestPayload, TrustRespondPayload, TrustedPeer,
@@ -409,6 +415,374 @@ pub async fn respond_trust_request(
         Ok(inner.trust.set_level(&pending.from, &pending.from_name, 2))
     } else {
         Ok(inner.trust.all())
+    }
+}
+
+/// 控制方发起远程访问：仅绝对信任设备可用，对方需选择共享目录
+#[tauri::command]
+pub async fn start_remote_access(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let trusted = inner
+        .trust
+        .all()
+        .iter()
+        .any(|peer| peer.id == peer_id && peer.level >= 2);
+    if !trusted {
+        return Err("仅绝对信任设备可发起远程访问".to_string());
+    }
+    let peer = inner
+        .peers
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .cloned()
+        .ok_or_else(|| "设备不在线".to_string())?;
+    if peer.port == 0 {
+        return Err("尚未获取对方端口，请稍后再试".to_string());
+    }
+
+    let request_id = uuid::Uuid::new_v4().to_string();
+    inner.access_outgoing.lock().unwrap().insert(
+        request_id.clone(),
+        OutgoingAccessRequest {
+            peer_id: peer.id.clone(),
+            peer_name: peer.nickname.clone(),
+            peer_ip: peer.ip.clone(),
+            peer_port: peer.port,
+        },
+    );
+
+    let payload = AccessRequestPayload {
+        request_id: request_id.clone(),
+        from: inner.self_id.clone(),
+        from_name: inner.nickname(),
+        from_ip: util::primary_ip(),
+        from_port: inner.http_port.load(Ordering::SeqCst),
+        ts: util::now_ms(),
+    };
+    let url = format!("http://{}:{}/api/access/request", peer.ip, peer.port);
+    let response = inner.client.post(url).json(&payload).send().await;
+    let response = match response {
+        Ok(response) => response,
+        Err(err) => {
+            inner.access_outgoing.lock().unwrap().remove(&request_id);
+            return Err(format!("无法连接对方设备：{err}"));
+        }
+    };
+    let status = response.status();
+    if !status.is_success() {
+        inner.access_outgoing.lock().unwrap().remove(&request_id);
+        return Err(match status.as_u16() {
+            404 => "无法连接对方设备".to_string(),
+            403 => "对方拒绝远程访问".to_string(),
+            code => format!("对方设备返回错误（HTTP {code}）"),
+        });
+    }
+    Ok(())
+}
+
+/// 共享方授权或拒绝远程访问；approved 时 roots 为选中的文件夹
+#[tauri::command]
+pub async fn respond_remote_access(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    request_id: String,
+    approved: bool,
+    roots: Vec<String>,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let pending = inner
+        .access_requests
+        .lock()
+        .unwrap()
+        .get(&request_id)
+        .cloned()
+        .ok_or_else(|| "访问申请已失效".to_string())?;
+    if pending.from_port == 0 {
+        return Err("对方设备地址未知，无法授权".to_string());
+    }
+
+    let mut normalized: Vec<PathBuf> = Vec::new();
+    if approved {
+        if roots.is_empty() {
+            return Err("请至少选择一个文件夹".to_string());
+        }
+        for raw in &roots {
+            let root = crate::access::normalize_root(raw)
+                .ok_or_else(|| format!("文件夹不可用：{raw}"))?;
+            normalized.push(root);
+        }
+        normalized = crate::access::dedupe_roots(normalized);
+        if normalized.is_empty() {
+            return Err("请至少选择一个有效文件夹".to_string());
+        }
+    }
+
+    let token = if approved {
+        uuid::Uuid::new_v4().to_string()
+    } else {
+        String::new()
+    };
+    let display_roots: Vec<String> = normalized
+        .iter()
+        .map(|path| crate::access::display_path(path))
+        .collect();
+
+    if approved {
+        inner.access_grants.lock().unwrap().insert(
+            pending.from.clone(),
+            AccessGrant {
+                token: token.clone(),
+                peer_name: pending.from_name.clone(),
+                peer_ip: pending.from_ip.clone(),
+                peer_port: pending.from_port,
+                roots: normalized,
+            },
+        );
+    }
+
+    let payload = AccessRespondPayload {
+        request_id: request_id.clone(),
+        approved,
+        from: inner.self_id.clone(),
+        from_name: inner.nickname(),
+        from_ip: util::primary_ip(),
+        token: token.clone(),
+        roots: display_roots.clone(),
+        ts: util::now_ms(),
+    };
+    let url = format!(
+        "http://{}:{}/api/access/respond",
+        pending.from_ip, pending.from_port
+    );
+    let ok = inner
+        .client
+        .post(url)
+        .json(&payload)
+        .send()
+        .await
+        .map(|resp| resp.status().is_success())
+        .unwrap_or(false);
+    if !ok {
+        if approved {
+            inner.access_grants.lock().unwrap().remove(&pending.from);
+        }
+        return Err("无法通知对方设备".to_string());
+    }
+
+    inner.access_requests.lock().unwrap().remove(&request_id);
+    if approved {
+        let _ = app.emit(
+            "access-shared",
+            AccessSharedEvent {
+                peer_id: pending.from.clone(),
+                peer_name: pending.from_name.clone(),
+                status: "active".to_string(),
+                roots: display_roots,
+            },
+        );
+    }
+    Ok(())
+}
+
+/// 共享方主动断开正在访问本机的设备
+#[tauri::command]
+pub async fn disconnect_remote_access(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let grant = inner
+        .access_grants
+        .lock()
+        .unwrap()
+        .remove(&peer_id)
+        .ok_or_else(|| "该设备已不在访问中".to_string())?;
+    let roots: Vec<String> = grant
+        .roots
+        .iter()
+        .map(|path| crate::access::display_path(path))
+        .collect();
+    let _ = app.emit(
+        "access-shared",
+        AccessSharedEvent {
+            peer_id: peer_id.clone(),
+            peer_name: grant.peer_name.clone(),
+            status: "ended".to_string(),
+            roots,
+        },
+    );
+    let payload = AccessEndedPayload {
+        from: inner.self_id.clone(),
+        token: grant.token.clone(),
+    };
+    let url = format!(
+        "http://{}:{}/api/access/ended",
+        grant.peer_ip, grant.peer_port
+    );
+    let _ = inner.client.post(url).json(&payload).send().await;
+    Ok(())
+}
+
+/// 控制方结束远程访问：撤销对方授权并清理本地会话
+#[tauri::command]
+pub async fn stop_remote_access(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let session = inner.access_sessions.lock().unwrap().remove(&peer_id);
+    if let Some(session) = session {
+        let payload = AccessRevokePayload {
+            from: inner.self_id.clone(),
+            token: session.token,
+        };
+        let url = format!(
+            "http://{}:{}/api/access/revoke",
+            session.peer_ip, session.peer_port
+        );
+        let _ = inner.client.post(url).json(&payload).send().await;
+    } else {
+        inner
+            .access_outgoing
+            .lock()
+            .unwrap()
+            .retain(|_, item| item.peer_id != peer_id);
+    }
+    Ok(())
+}
+
+/// 控制方浏览对方的授权目录；path 为空时返回授权根目录
+#[tauri::command]
+pub async fn list_remote_access(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    path: Option<String>,
+) -> Result<RemoteListing, String> {
+    let inner = state.inner().clone();
+    let session = inner
+        .access_sessions
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .cloned()
+        .ok_or_else(|| "远程访问未授权".to_string())?;
+    let target = path.unwrap_or_default();
+    let url = format!(
+        "http://{}:{}/api/access/list",
+        session.peer_ip, session.peer_port
+    );
+    let response = inner
+        .client
+        .get(url)
+        .query(&[("token", session.token.as_str()), ("path", target.as_str())])
+        .send()
+        .await
+        .map_err(|_| "无法连接对方设备".to_string())?;
+    let status = response.status();
+    if status.as_u16() == 403 {
+        inner.access_sessions.lock().unwrap().remove(&peer_id);
+        return Err("对方已撤销访问权限".to_string());
+    }
+    if !status.is_success() {
+        return Err(format!("对方返回错误（HTTP {}）", status));
+    }
+    let body = response
+        .text()
+        .await
+        .map_err(|_| "无法读取对方返回的目录".to_string())?;
+    if let Ok(listing) = serde_json::from_str::<RemoteListing>(&body) {
+        return Ok(listing);
+    }
+    if let Ok(entries) = serde_json::from_str::<Vec<RemoteEntry>>(&body) {
+        return Ok(RemoteListing {
+            path: target,
+            entries,
+        });
+    }
+    Err("无法解析对方返回的目录".to_string())
+}
+
+/// 控制方下载授权目录内的文件到本机接收目录
+#[tauri::command]
+pub async fn download_remote_access_file(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    path: String,
+) -> Result<String, String> {
+    let inner = state.inner().clone();
+    let session = inner
+        .access_sessions
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .cloned()
+        .ok_or_else(|| "远程访问未授权".to_string())?;
+
+    let file_name = PathBuf::from(&path)
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_else(|| "remote-file".to_string());
+    let download_dir = inner.download_dir.read().unwrap().clone();
+    let target = util::unique_path(download_dir.as_path(), &file_name);
+
+    let url = format!(
+        "http://{}:{}/api/access/download",
+        session.peer_ip, session.peer_port
+    );
+    let response = inner
+        .client
+        .get(url)
+        .query(&[("token", session.token.as_str()), ("path", path.as_str())])
+        .send()
+        .await
+        .map_err(|_| "无法连接对方设备".to_string())?;
+    let status = response.status();
+    if status.as_u16() == 403 {
+        inner.access_sessions.lock().unwrap().remove(&peer_id);
+        return Err("对方已撤销访问权限".to_string());
+    }
+    if !status.is_success() {
+        return Err(format!("下载失败（HTTP {}）", status));
+    }
+
+    let mut file = tokio::fs::File::create(&target)
+        .await
+        .map_err(|err| format!("无法写入接收目录：{err}"))?;
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|err| format!("下载中断：{err}"))?;
+        file.write_all(&chunk)
+            .await
+            .map_err(|err| format!("写入失败：{err}"))?;
+    }
+    file.flush()
+        .await
+        .map_err(|err| format!("写入失败：{err}"))?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+/// 共享方目录树：path 为空返回磁盘根目录，只列文件夹
+#[tauri::command]
+pub fn list_local_folders(path: Option<String>) -> Result<Vec<RemoteEntry>, String> {
+    match path {
+        Some(raw) if !raw.trim().is_empty() => {
+            let target = PathBuf::from(raw.trim())
+                .canonicalize()
+                .map_err(|_| "文件夹不可访问".to_string())?;
+            if !target.is_dir() {
+                return Err("不是文件夹".to_string());
+            }
+            Ok(crate::access::list_dir(&target)
+                .into_iter()
+                .filter(|entry| entry.is_dir)
+                .collect())
+        }
+        _ => Ok(crate::access::list_roots()),
     }
 }
 

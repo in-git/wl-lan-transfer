@@ -161,7 +161,7 @@ export default function FileTile({
       <div {...rootProps}>
         <div className="file-tile-card-media">
           <button type="button" className="file-tile-card-cover" onClick={open}>
-            <FileTypeIcon fileName={file.fileName} size={40} />
+            <FileTypeIcon fileName={file.fileName} size={56} />
           </button>
           <div className="file-tile-card-overlay">
             <button type="button" className="file-tile-card-info" onClick={open}>

@@ -8,10 +8,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.LanDropApplication
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerEntity
+import com.example.data.model.RemoteEntry
+import com.example.data.model.RemoteListing
 import com.example.data.model.TrustedPeerRecord
 import com.example.data.prefs.UserProfile
 import com.example.network.AbsoluteTrustState
+import com.example.network.IncomingAccessRequest
 import com.example.network.IncomingTrustRequest
+import com.example.network.RemoteAccessState
 import com.example.service.LanForegroundService
 import com.example.update.AppUpdateInfo
 import com.example.update.AppUpdateManager
@@ -62,6 +66,8 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
     val trustedPeers: StateFlow<List<TrustedPeerRecord>> = engine.trustedPeers
     val incomingTrustRequest: StateFlow<IncomingTrustRequest?> = engine.incomingTrustRequest
     val absoluteTrustState: StateFlow<AbsoluteTrustState?> = engine.absoluteTrustState
+    val remoteAccess: StateFlow<Map<String, RemoteAccessState>> = engine.remoteAccess
+    val incomingAccessRequest: StateFlow<IncomingAccessRequest?> = engine.incomingAccessRequest
 
     private val _peerFilter = MutableStateFlow(PeerFilter.ALL)
     val peerFilter: StateFlow<PeerFilter> = _peerFilter.asStateFlow()
@@ -301,6 +307,35 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startAbsoluteTrust(peer: PeerEntity) {
         engine.startAbsoluteTrust(peer)
+    }
+
+    fun startRemoteAccess(peer: PeerEntity) {
+        engine.startRemoteAccess(peer)
+    }
+
+    fun stopRemoteAccess(peerDeviceCode: String) {
+        engine.stopRemoteAccess(peerDeviceCode)
+    }
+
+    suspend fun listRemoteAccess(peerDeviceCode: String, path: String): Result<RemoteListing> =
+        engine.listRemoteAccess(peerDeviceCode, path)
+
+    suspend fun downloadRemoteAccessFile(
+        peerDeviceCode: String,
+        entry: RemoteEntry,
+        onProgress: (Long, Long) -> Unit,
+    ): Result<File> =
+        engine.downloadRemoteAccessFile(peerDeviceCode, entry, onProgress)
+
+    fun respondAccessRequest(
+        requestId: String,
+        approved: Boolean,
+        roots: List<Uri>,
+        onResult: (String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            onResult(engine.respondAccessRequest(requestId, approved, roots))
+        }
     }
 
     fun cancelAbsoluteTrust() {

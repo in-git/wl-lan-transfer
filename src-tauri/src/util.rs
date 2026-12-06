@@ -179,7 +179,7 @@ pub fn self_info(state: &AppState) -> SelfInfo {
 }
 
 pub fn app_version() -> &'static str {
-    "0.1.83"
+    env!("CARGO_PKG_VERSION")
 }
 
 pub fn open_path(path: &str) {

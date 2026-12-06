@@ -1,0 +1,199 @@
+package com.example.util
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import com.example.data.model.RemoteEntry
+import com.example.data.model.RemoteListing
+import java.io.InputStream
+import java.util.Locale
+
+/** 请求路径不在授权目录内 */
+class AccessPathDeniedException : Exception("不在授权范围内")
+
+/** 请求的目录或文件不存在 */
+class AccessEntryNotFoundException : Exception("文件不存在")
+
+/** SAF 目录访问：把授权 tree URI 当作不透明路径提供给控制方 */
+object SafAccessHelper {
+
+    private const val LOCAL_PROVIDER = "com.android.externalstorage.documents"
+
+    class SafFile(
+        val name: String,
+        val length: Long?,
+        val stream: InputStream,
+    )
+
+    fun isLocalTree(uri: Uri): Boolean = uri.authority == LOCAL_PROVIDER
+
+    fun takePersistablePermission(context: Context, uri: Uri): Boolean = runCatching {
+        context.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        )
+        true
+    }.getOrDefault(false)
+
+    fun displayName(context: Context, treeUri: Uri): String {
+        val documentUri = treeToDocumentUri(treeUri)
+        val name = documentUri?.let { queryName(context, it) }
+        return name?.takeIf { it.isNotBlank() } ?: (treeUri.lastPathSegment ?: "文件夹")
+    }
+
+    fun list(context: Context, roots: List<Uri>, path: String): RemoteListing {
+        if (path.isBlank()) {
+            val entries = roots.mapNotNull { root ->
+                if (!isLocalTree(root)) return@mapNotNull null
+                RemoteEntry(
+                    name = displayName(context, root),
+                    path = root.toString(),
+                    isDir = true,
+                    size = 0L,
+                )
+            }
+            return RemoteListing(path = "", entries = entries)
+        }
+
+        val (treeUri, documentUri) = resolveRoot(roots, path)
+            ?: throw AccessPathDeniedException()
+        val documentId = runCatching { DocumentsContract.getDocumentId(documentUri) }
+            .getOrElse { throw AccessPathDeniedException() }
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
+
+        val entries = mutableListOf<RemoteEntry>()
+        try {
+            context.contentResolver.query(
+                childrenUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                ),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                if (idIndex < 0 || nameIndex < 0) {
+                    throw AccessEntryNotFoundException()
+                }
+                while (cursor.moveToNext()) {
+                    val documentId = cursor.getString(idIndex) ?: continue
+                    val name = cursor.getString(nameIndex)?.takeIf { it.isNotBlank() } ?: continue
+                    val mime = if (mimeIndex >= 0) cursor.getString(mimeIndex).orEmpty() else ""
+                    val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                    val size = if (!isDir && sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                        cursor.getLong(sizeIndex)
+                    } else {
+                        0L
+                    }
+                    entries += RemoteEntry(
+                        name = name,
+                        path = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId).toString(),
+                        isDir = isDir,
+                        size = size,
+                    )
+                }
+            } ?: throw AccessEntryNotFoundException()
+        } catch (e: AccessPathDeniedException) {
+            throw e
+        } catch (e: SecurityException) {
+            throw AccessPathDeniedException()
+        }
+
+        entries.sortWith(
+            compareByDescending<RemoteEntry> { it.isDir }
+                .thenBy { it.name.lowercase(Locale.ROOT) },
+        )
+        return RemoteListing(path = path, entries = entries)
+    }
+
+    fun openFile(context: Context, roots: List<Uri>, path: String): SafFile {
+        val (_, documentUri) = resolveRoot(roots, path) ?: throw AccessPathDeniedException()
+        val meta = queryFileMeta(context, documentUri) ?: throw AccessEntryNotFoundException()
+        if (meta.isDir) throw AccessEntryNotFoundException()
+        val stream = try {
+            context.contentResolver.openInputStream(documentUri)
+        } catch (e: SecurityException) {
+            throw AccessPathDeniedException()
+        } ?: throw AccessEntryNotFoundException()
+        return SafFile(meta.name, meta.size, stream)
+    }
+
+    private data class FileMeta(val name: String, val isDir: Boolean, val size: Long?)
+
+    private fun queryFileMeta(context: Context, documentUri: Uri): FileMeta? = runCatching {
+        context.contentResolver.query(
+            documentUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+            val name = if (nameIndex >= 0) cursor.getString(nameIndex).orEmpty() else ""
+            val mime = if (mimeIndex >= 0) cursor.getString(mimeIndex).orEmpty() else ""
+            val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                cursor.getLong(sizeIndex)
+            } else {
+                null
+            }
+            FileMeta(
+                name = name.ifBlank { documentUri.lastPathSegment ?: "file" },
+                isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR,
+                size = size,
+            )
+        }
+    }.getOrElse {
+        if (it is SecurityException) throw AccessPathDeniedException()
+        throw AccessEntryNotFoundException()
+    }
+
+    private fun resolveRoot(roots: List<Uri>, path: String): Pair<Uri, Uri>? {
+        val documentUri = runCatching { Uri.parse(path) }.getOrNull() ?: return null
+        if (documentUri.authority != LOCAL_PROVIDER) return null
+        for (root in roots) {
+            if (!isLocalTree(root)) continue
+            if (documentUri.toString() == root.toString()) {
+                val document = treeToDocumentUri(root) ?: continue
+                return root to document
+            }
+            val inside = runCatching { DocumentsContract.isChildDocument(root, documentUri) }
+                .getOrDefault(false)
+            if (inside) return root to documentUri
+        }
+        return null
+    }
+
+    private fun treeToDocumentUri(treeUri: Uri): Uri? = runCatching {
+        DocumentsContract.buildDocumentUriUsingTree(
+            treeUri,
+            DocumentsContract.getTreeDocumentId(treeUri),
+        )
+    }.getOrNull()
+
+    private fun queryName(context: Context, documentUri: Uri): String? = runCatching {
+        context.contentResolver.query(
+            documentUri,
+            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()
+}

@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$Android,
     [switch]$PC,
     [switch]$Bump,
@@ -57,7 +57,9 @@ function Bump-Android {
 
 function Bump-PC {
   $pkgPath = Join-Path $root 'package.json'
-  Write-Host "  file: package.json"
+  $cargoPath = Join-Path $root 'src-tauri\Cargo.toml'
+  $tauriPath = Join-Path $root 'src-tauri\tauri.conf.json'
+  Write-Host "  files: package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json"
 
   $content = [System.IO.File]::ReadAllText($pkgPath)
 
@@ -65,8 +67,25 @@ function Bump-PC {
     $major = [int]$matches[1]; $minor = [int]$matches[2]; $patch = [int]$matches[3]
     $oldVer = "$major.$minor.$patch"
     $newVer = "$major.$minor.$($patch + 1)"
-    $content = [regex]::Replace($content, '"version"\s*:\s*"\d+\.\d+\.\d+"', "`"version`": `"$newVer`"")
+
+    # package.json / tauri.conf.json 中 version 字段唯一，直接替换
+    $jsonReplacement = '"version": "' + $newVer + '"'
+    $content = [regex]::Replace($content, '"version"\s*:\s*"\d+\.\d+\.\d+"', $jsonReplacement)
     [System.IO.File]::WriteAllText($pkgPath, $content, $utf8NoBom)
+
+    if (Test-Path $cargoPath) {
+      $cargo = [System.IO.File]::ReadAllText($cargoPath)
+      $cargoReplacement = 'version = "' + $newVer + '"'
+      $cargo = [regex]::Replace($cargo, '(?m)^version\s*=\s*"\d+\.\d+\.\d+"', $cargoReplacement)
+      [System.IO.File]::WriteAllText($cargoPath, $cargo, $utf8NoBom)
+    }
+
+    if (Test-Path $tauriPath) {
+      $tauri = [System.IO.File]::ReadAllText($tauriPath)
+      $tauri = [regex]::Replace($tauri, '"version"\s*:\s*"\d+\.\d+\.\d+"', $jsonReplacement)
+      [System.IO.File]::WriteAllText($tauriPath, $tauri, $utf8NoBom)
+    }
+
     Write-Host "  version: $oldVer -> $newVer"
     Write-Host '  [OK] PC version bumped'
     return $true

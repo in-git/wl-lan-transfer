@@ -24,6 +24,7 @@ import com.example.ui.components.hig.HigLargeTitle
 fun HomeScreen(
     viewModel: LanViewModel,
     onPeerClick: (PeerEntity) -> Unit,
+    onOpenRemoteAccess: ((PeerEntity) -> Unit)? = null,
 ) {
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
     val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
@@ -58,6 +59,7 @@ fun HomeScreen(
                 emptyText = "暂无会话",
                 trustedPeers = trustedPeers,
                 onSetTrust = { peer, level -> viewModel.setTrustLevel(peer, level) },
+                onOpenRemoteAccess = onOpenRemoteAccess,
             )
         }
     }

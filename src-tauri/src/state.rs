@@ -5,6 +5,9 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use tokio::sync::Notify;
 
+use crate::access::{
+    AccessGrant, AccessSession, IncomingAccessRequest, OutgoingAccessRequest,
+};
 use crate::history::History;
 use crate::model::Peer;
 use crate::shell_menu::PendingShare;
@@ -85,6 +88,14 @@ pub struct AppState {
     pub trust: TrustStore,
     pub trust_incoming: Mutex<HashMap<String, IncomingTrustRequest>>,
     pub trust_outgoing: Mutex<Option<OutgoingTrustRequest>>,
+    /// 远程访问：待处理的入站申请
+    pub access_requests: Mutex<HashMap<String, IncomingAccessRequest>>,
+    /// 远程访问：本机发起的等待申请，按 requestId
+    pub access_outgoing: Mutex<HashMap<String, OutgoingAccessRequest>>,
+    /// 远程访问：本机作为共享方保存的授权，按被授权设备 ID
+    pub access_grants: Mutex<HashMap<String, AccessGrant>>,
+    /// 远程访问：本机作为控制方保存的会话，按对方设备 ID
+    pub access_sessions: Mutex<HashMap<String, AccessSession>>,
     pub upload_cancels: Mutex<HashSet<String>>,
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
     /// 正在补发待发消息的设备，避免重复并发补发
@@ -120,6 +131,10 @@ impl AppState {
             trust,
             trust_incoming: Mutex::new(HashMap::new()),
             trust_outgoing: Mutex::new(None),
+            access_requests: Mutex::new(HashMap::new()),
+            access_outgoing: Mutex::new(HashMap::new()),
+            access_grants: Mutex::new(HashMap::new()),
+            access_sessions: Mutex::new(HashMap::new()),
             upload_cancels: Mutex::new(HashSet::new()),
             send_controls: Mutex::new(HashMap::new()),
             flushing: Mutex::new(HashSet::new()),

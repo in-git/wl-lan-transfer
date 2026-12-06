@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use axum::body::{Body, Bytes};
-use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -16,9 +16,14 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower_http::cors::{Any, CorsLayer};
 
+use crate::access::{
+    self, AccessEndedPayload, AccessRequestEvent, AccessRequestPayload, AccessRespondPayload,
+    AccessRevokePayload, AccessSession, AccessSharedEvent, AccessStateEvent,
+    IncomingAccessRequest, RemoteListing,
+};
 use crate::discovery;
 use crate::model::{
     ChatMessage, IncomingText, MessageAction, Peer, SelfInfo, SendRequest, TransferEvent,
@@ -236,6 +241,12 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/trust/request", post(trust_request))
         .route("/api/trust/respond", post(trust_respond))
         .route("/api/trust/cancel", post(trust_cancel))
+        .route("/api/access/request", post(access_request))
+        .route("/api/access/respond", post(access_respond))
+        .route("/api/access/revoke", post(access_revoke))
+        .route("/api/access/ended", post(access_ended))
+        .route("/api/access/list", get(access_list))
+        .route("/api/access/download", get(access_download))
         .route("/api/share/{name}", get(shared_file))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(cors)
@@ -513,6 +524,338 @@ async fn trust_cancel(
         let _ = ctx.app.emit("trust-cancel", &payload.request_id);
     }
     Json(json!({ "ok": true }))
+}
+
+/// 远程文件访问的查询参数
+#[derive(Deserialize)]
+struct AccessQuery {
+    token: String,
+    #[serde(default)]
+    path: String,
+}
+
+fn grant_for_token(ctx: &Ctx, token: &str) -> Option<access::AccessGrant> {
+    if token.trim().is_empty() {
+        return None;
+    }
+    ctx.state
+        .access_grants
+        .lock()
+        .unwrap()
+        .values()
+        .find(|grant| grant.token == token)
+        .cloned()
+}
+
+/// 收到远程访问申请：暂存并交给本机用户选择共享目录
+async fn access_request(
+    State(ctx): State<Ctx>,
+    Json(payload): Json<AccessRequestPayload>,
+) -> Json<Value> {
+    if payload.from.trim().is_empty() || payload.request_id.trim().is_empty() {
+        return Json(json!({ "ok": false, "message": "参数不完整" }));
+    }
+
+    ensure_peer(&ctx, &payload.from, &payload.from_name, &payload.from_ip);
+    if payload.from_port > 0 {
+        let changed = {
+            let mut peers = ctx.state.peers.lock().unwrap();
+            match peers.get_mut(&payload.from) {
+                Some(peer) if peer.port != payload.from_port => {
+                    peer.port = payload.from_port;
+                    peer.last_seen = now_ms();
+                    true
+                }
+                Some(peer) => {
+                    peer.last_seen = now_ms();
+                    false
+                }
+                None => false,
+            }
+        };
+        if changed {
+            discovery::emit_peers(&ctx.app, &ctx.state);
+        }
+    }
+
+    // 兼容旧版本未携带 fromIp/fromPort 的申请：回退到发现记录
+    let (from_ip, from_port) = {
+        let peers = ctx.state.peers.lock().unwrap();
+        let known = peers.get(&payload.from);
+        (
+            if payload.from_ip.trim().is_empty() {
+                known.map(|peer| peer.ip.clone()).unwrap_or_default()
+            } else {
+                payload.from_ip.clone()
+            },
+            if payload.from_port == 0 {
+                known.map(|peer| peer.port).unwrap_or(0)
+            } else {
+                payload.from_port
+            },
+        )
+    };
+
+    let now = now_ms();
+    {
+        let mut requests = ctx.state.access_requests.lock().unwrap();
+        requests.retain(|_, item| now - item.received_at < 300_000);
+        requests.retain(|_, item| item.from != payload.from);
+        requests.insert(
+            payload.request_id.clone(),
+            IncomingAccessRequest {
+                from: payload.from.clone(),
+                from_name: payload.from_name.clone(),
+                from_ip: from_ip.clone(),
+                from_port,
+                received_at: now,
+            },
+        );
+    }
+
+    let _ = ctx.app.emit(
+        "access-request",
+        AccessRequestEvent {
+            request_id: payload.request_id,
+            from: payload.from,
+            from_name: payload.from_name,
+            from_ip,
+        },
+    );
+    notify_incoming(&ctx.app);
+    Json(json!({ "ok": true }))
+}
+
+/// 共享方返回授权结果：记录 token 与目录范围，通知控制方
+async fn access_respond(
+    State(ctx): State<Ctx>,
+    Json(payload): Json<AccessRespondPayload>,
+) -> Json<Value> {
+    let pending = {
+        let mut outgoing = ctx.state.access_outgoing.lock().unwrap();
+        let matches = outgoing
+            .get(&payload.request_id)
+            .map(|item| item.peer_id == payload.from)
+            .unwrap_or(false);
+        if matches {
+            outgoing.remove(&payload.request_id)
+        } else {
+            None
+        }
+    };
+    let Some(pending) = pending else {
+        return Json(json!({ "ok": false, "message": "访问申请已失效" }));
+    };
+
+    if payload.approved {
+        if payload.token.trim().is_empty() || payload.roots.is_empty() {
+            let _ = ctx.app.emit(
+                "access-state",
+                AccessStateEvent {
+                    peer_id: pending.peer_id,
+                    peer_name: pending.peer_name,
+                    status: "denied".to_string(),
+                    roots: Vec::new(),
+                    message: Some("授权信息不完整".to_string()),
+                },
+            );
+            return Json(json!({ "ok": false, "message": "授权信息不完整" }));
+        }
+        let peer_name = if pending.peer_name.trim().is_empty() {
+            payload.from_name.clone()
+        } else {
+            pending.peer_name.clone()
+        };
+        ctx.state.access_sessions.lock().unwrap().insert(
+            pending.peer_id.clone(),
+            AccessSession {
+                peer_name: peer_name.clone(),
+                peer_ip: pending.peer_ip,
+                peer_port: pending.peer_port,
+                token: payload.token,
+            },
+        );
+        let _ = ctx.app.emit(
+            "access-state",
+            AccessStateEvent {
+                peer_id: pending.peer_id,
+                peer_name,
+                status: "granted".to_string(),
+                roots: payload.roots,
+                message: None,
+            },
+        );
+    } else {
+        let _ = ctx.app.emit(
+            "access-state",
+            AccessStateEvent {
+                peer_id: pending.peer_id,
+                peer_name: pending.peer_name,
+                status: "denied".to_string(),
+                roots: Vec::new(),
+                message: Some("对方拒绝了远程访问请求".to_string()),
+            },
+        );
+    }
+    Json(json!({ "ok": true }))
+}
+
+/// 控制方结束会话：共享方立即删除授权
+async fn access_revoke(
+    State(ctx): State<Ctx>,
+    Json(payload): Json<AccessRevokePayload>,
+) -> Json<Value> {
+    let removed = {
+        let mut grants = ctx.state.access_grants.lock().unwrap();
+        let matches = grants
+            .get(&payload.from)
+            .map(|grant| payload.token.is_empty() || grant.token == payload.token)
+            .unwrap_or(false);
+        if matches {
+            grants.remove(&payload.from)
+        } else {
+            None
+        }
+    };
+    if let Some(grant) = removed {
+        let roots = grant
+            .roots
+            .iter()
+            .map(|root| access::display_path(root))
+            .collect();
+        let _ = ctx.app.emit(
+            "access-shared",
+            AccessSharedEvent {
+                peer_id: payload.from,
+                peer_name: grant.peer_name,
+                status: "ended".to_string(),
+                roots,
+            },
+        );
+    }
+    Json(json!({ "ok": true }))
+}
+
+/// 共享方主动断开：控制方关闭浏览会话
+async fn access_ended(
+    State(ctx): State<Ctx>,
+    Json(payload): Json<AccessEndedPayload>,
+) -> Json<Value> {
+    let removed = {
+        let mut sessions = ctx.state.access_sessions.lock().unwrap();
+        let matches = sessions
+            .get(&payload.from)
+            .map(|session| payload.token.is_empty() || session.token == payload.token)
+            .unwrap_or(false);
+        if matches {
+            sessions.remove(&payload.from)
+        } else {
+            None
+        }
+    };
+    if let Some(session) = removed {
+        let _ = ctx.app.emit(
+            "access-state",
+            AccessStateEvent {
+                peer_id: payload.from,
+                peer_name: session.peer_name,
+                status: "revoked".to_string(),
+                roots: Vec::new(),
+                message: Some("对方已断开远程访问".to_string()),
+            },
+        );
+    }
+    Json(json!({ "ok": true }))
+}
+
+/// 控制方浏览授权目录；path 为空时返回授权根目录
+async fn access_list(State(ctx): State<Ctx>, Query(query): Query<AccessQuery>) -> Response {
+    let Some(grant) = grant_for_token(&ctx, &query.token) else {
+        return (StatusCode::FORBIDDEN, "授权已失效").into_response();
+    };
+
+    if query.path.trim().is_empty() {
+        let entries = grant
+            .roots
+            .iter()
+            .filter_map(|root| access::root_entry(root))
+            .collect();
+        return Json(RemoteListing {
+            path: String::new(),
+            entries,
+        })
+        .into_response();
+    }
+
+    let Some(target) = access::canonical_inside(&grant.roots, &query.path) else {
+        return (StatusCode::FORBIDDEN, "不在授权范围内").into_response();
+    };
+    if !target.is_dir() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    Json(RemoteListing {
+        path: access::display_path(&target),
+        entries: access::list_dir(&target),
+    })
+    .into_response()
+}
+
+/// 控制方下载授权目录内的文件
+async fn access_download(State(ctx): State<Ctx>, Query(query): Query<AccessQuery>) -> Response {
+    let Some(grant) = grant_for_token(&ctx, &query.token) else {
+        return (StatusCode::FORBIDDEN, "授权已失效").into_response();
+    };
+    let Some(target) = access::canonical_inside(&grant.roots, &query.path) else {
+        return (StatusCode::FORBIDDEN, "不在授权范围内").into_response();
+    };
+    let Ok(meta) = tokio::fs::metadata(&target).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !meta.is_file() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let Ok(mut file) = tokio::fs::File::open(&target).await else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+
+    let name = target
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_else(|| "file".to_string());
+    let safe_name: String = name
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_' | ' ' | '(' | ')') {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let size = meta.len();
+    let stream = async_stream::stream! {
+        let mut buffer = vec![0u8; 64 * 1024];
+        loop {
+            match file.read(&mut buffer).await {
+                Ok(0) => break,
+                Ok(read) => yield Ok::<Bytes, std::io::Error>(Bytes::copy_from_slice(&buffer[..read])),
+                Err(err) => {
+                    yield Err(err);
+                    break;
+                }
+            }
+        }
+    };
+
+    Response::builder()
+        .header(CONTENT_TYPE, "application/octet-stream")
+        .header(
+            CONTENT_DISPOSITION,
+            format!("attachment; filename=\"{safe_name}\""),
+        )
+        .header("content-length", size)
+        .body(Body::from_stream(stream))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
 /// 收到对方撤回/删除的消息后，同步删除本地记录

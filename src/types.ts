@@ -61,6 +61,52 @@ export interface TrustPairingState {
   message?: string
 }
 
+/** 收到的远程访问申请 */
+export interface RemoteAccessIncomingRequest {
+  requestId: string
+  from: string
+  fromName: string
+  fromIp: string
+}
+
+/** 远程访问会话状态事件 */
+export interface RemoteAccessStateEvent {
+  peerId: string
+  peerName: string
+  status: 'granted' | 'denied' | 'revoked'
+  roots: string[]
+  message?: string | null
+}
+
+/** 远程目录项 */
+export interface RemoteEntry {
+  name: string
+  path: string
+  isDir: boolean
+  size: number
+  modified: number
+}
+
+/** 本机被访问状态 */
+export interface RemoteSharedAccessState {
+  peerId: string
+  peerName: string
+  status: 'active' | 'ended'
+  roots: string[]
+}
+
+/** 远程目录浏览结果 */
+export interface RemoteListing {
+  path: string
+  entries: RemoteEntry[]
+}
+
+/** 本机发起的远程访问状态 */
+export interface RemoteAccessSessionState {
+  status: 'pending' | 'granted'
+  roots: string[]
+}
+
 export type MessageStatus = 'pending' | 'sending' | 'receiving' | 'paused' | 'done' | 'failed'
 
 export interface ChatMessage {

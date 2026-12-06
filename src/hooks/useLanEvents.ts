@@ -4,6 +4,9 @@ import type {
   ChatMessage,
   MessagesClearedEvent,
   Peer,
+  RemoteAccessIncomingRequest,
+  RemoteAccessStateEvent,
+  RemoteSharedAccessState,
   TransferEvent,
   TrustIncomingRequest,
   TrustResultEvent,
@@ -20,6 +23,9 @@ interface LanEventsOptions {
   onTrustRequest: (request: TrustIncomingRequest) => void
   onTrustResult: (result: TrustResultEvent) => void
   onTrustCancel: (requestId: string) => void
+  onAccessRequest: (request: RemoteAccessIncomingRequest) => void
+  onAccessState: (state: RemoteAccessStateEvent) => void
+  onAccessShared: (state: RemoteSharedAccessState) => void
   onDrop: (paths: string[], screenX: number, screenY: number) => void
   /** 外部文件拖拽移动时上报屏幕坐标（来自主窗口自定义 drop target） */
   onDragOver?: (screenX: number, screenY: number) => void
@@ -38,6 +44,9 @@ export function useLanEvents({
   onTrustRequest,
   onTrustResult,
   onTrustCancel,
+  onAccessRequest,
+  onAccessState,
+  onAccessShared,
   onDrop,
   onDragOver,
   onNativeDragEnd,
@@ -73,6 +82,17 @@ export function useLanEvents({
         )
         const offTrustCancel = await listen<string>('trust-cancel', (event) =>
           onTrustCancel(event.payload),
+        )
+        const offAccessRequest = await listen<RemoteAccessIncomingRequest>(
+          'access-request',
+          (event) => onAccessRequest(event.payload),
+        )
+        const offAccessState = await listen<RemoteAccessStateEvent>('access-state', (event) =>
+          onAccessState(event.payload),
+        )
+        const offAccessShared = await listen<RemoteSharedAccessState>(
+          'access-shared',
+          (event) => onAccessShared(event.payload),
         )
 
         const offExternalDrag = await listen<string>('external-drag', (event) => {
@@ -111,6 +131,9 @@ export function useLanEvents({
           offTrustRequest()
           offTrustResult()
           offTrustCancel()
+          offAccessRequest()
+          offAccessState()
+          offAccessShared()
           offExternalDrag()
           offExternalDragOver()
           offExternalDrop()
@@ -128,6 +151,9 @@ export function useLanEvents({
           offTrustRequest,
           offTrustResult,
           offTrustCancel,
+          offAccessRequest,
+          offAccessState,
+          offAccessShared,
           offExternalDrag,
           offExternalDragOver,
           offExternalDrop,
@@ -158,6 +184,9 @@ export function useLanEvents({
     onTrustCancel,
     onTrustRequest,
     onTrustResult,
+    onAccessRequest,
+    onAccessState,
+    onAccessShared,
   ])
 
   return dragging

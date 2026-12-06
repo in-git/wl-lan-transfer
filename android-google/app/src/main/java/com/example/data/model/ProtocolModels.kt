@@ -132,6 +132,53 @@ data class TrustedPeerRecord(
     val level: Int = 1,
 )
 
+/** 远程访问申请：控制方 → 共享方 */
+@Serializable
+data class AccessRequestPayload(
+    val requestId: String = "",
+    val from: String = "",
+    val fromName: String = "",
+    val fromIp: String = "",
+    val fromPort: Int = 0,
+    val ts: Long = 0L,
+)
+
+/** 远程访问授权结果：共享方 → 控制方 */
+@Serializable
+data class AccessRespondPayload(
+    val requestId: String = "",
+    val approved: Boolean = false,
+    val from: String = "",
+    val fromName: String = "",
+    val fromIp: String = "",
+    val token: String = "",
+    val roots: List<String> = emptyList(),
+    val ts: Long = 0L,
+)
+
+/** 控制方结束远程访问 */
+@Serializable
+data class AccessRevokePayload(
+    val from: String = "",
+    val token: String = "",
+)
+
+/** 远程目录项 */
+@Serializable
+data class RemoteEntry(
+    val name: String = "",
+    val path: String = "",
+    val isDir: Boolean = false,
+    val size: Long = 0L,
+)
+
+/** 远程目录浏览结果 */
+@Serializable
+data class RemoteListing(
+    val path: String = "",
+    val entries: List<RemoteEntry> = emptyList(),
+)
+
 /**
  * 消息撤回/删除动作，与桌面端 MessageAction 协议一致：
  * POST /api/message/remove，接收方按 id 删除本地对应消息。

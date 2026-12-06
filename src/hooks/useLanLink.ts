@@ -16,6 +16,10 @@ import type {
   FileSendConfirm,
   MessagesClearedEvent,
   Peer,
+  RemoteAccessIncomingRequest,
+  RemoteAccessSessionState,
+  RemoteAccessStateEvent,
+  RemoteSharedAccessState,
   SelfInfo,
   TransferEvent,
   TrustIncomingRequest,
@@ -52,6 +56,11 @@ export function useLanLink() {
   const [fileSendConfirm, setFileSendConfirm] = useState<FileSendConfirm | null>(null)
   const [trustPairing, setTrustPairing] = useState<TrustPairingState | null>(null)
   const [trustIncoming, setTrustIncoming] = useState<TrustIncomingRequest | null>(null)
+  const [accessIncoming, setAccessIncoming] = useState<RemoteAccessIncomingRequest | null>(null)
+  const [remoteAccess, setRemoteAccess] = useState<Record<string, RemoteAccessSessionState>>({})
+  const [sharedAccess, setSharedAccess] = useState<
+    Record<string, { peerName: string; roots: string[] }>
+  >({})
   const [activePeerId, setActivePeerId] = useState<string | null>(null)
   const [unread, setUnread] = useState<Record<string, number>>({})
   const [prefill, setPrefill] = useState('')
@@ -81,6 +90,8 @@ export function useLanLink() {
   const fileConfirmResolveRef = useRef<((approved: boolean) => void) | null>(null)
   /** 绝对信任配对超时定时器 */
   const trustTimeoutRef = useRef(0)
+  /** 远程访问申请超时定时器，按设备 ID */
+  const accessTimersRef = useRef<Record<string, number>>({})
   const { toast, showToast } = useToast()
 
   useEffect(() => {
@@ -261,6 +272,76 @@ export function useLanLink() {
     setTrustIncoming((prev) => (prev?.requestId === requestId ? null : prev))
   }, [])
 
+  const clearAccessTimer = useCallback((peerId: string) => {
+    const timer = accessTimersRef.current[peerId]
+    if (timer) {
+      window.clearTimeout(timer)
+      delete accessTimersRef.current[peerId]
+    }
+  }, [])
+
+  useEffect(
+    () => () => {
+      Object.values(accessTimersRef.current).forEach((timer) => window.clearTimeout(timer))
+      accessTimersRef.current = {}
+    },
+    [],
+  )
+
+  const handleAccessRequest = useCallback(
+    (request: RemoteAccessIncomingRequest) => {
+      setAccessIncoming(request)
+      showToast(`${request.fromName || '设备'} 请求访问你的文件`)
+    },
+    [showToast],
+  )
+
+  const handleAccessState = useCallback(
+    (event: RemoteAccessStateEvent) => {
+      clearAccessTimer(event.peerId)
+      if (event.status === 'granted') {
+        setRemoteAccess((prev) => ({
+          ...prev,
+          [event.peerId]: { status: 'granted', roots: event.roots },
+        }))
+        showToast(`已获得「${event.peerName || '对方设备'}」的文件访问权限`)
+        return
+      }
+      setRemoteAccess((prev) => {
+        if (!prev[event.peerId]) return prev
+        const next = { ...prev }
+        delete next[event.peerId]
+        return next
+      })
+      showToast(
+        event.message ||
+          (event.status === 'revoked' ? '对方已结束远程访问' : '对方拒绝了远程访问请求'),
+      )
+    },
+    [clearAccessTimer, showToast],
+  )
+
+  const handleAccessShared = useCallback(
+    (event: RemoteSharedAccessState) => {
+      if (event.status === 'active') {
+        setSharedAccess((prev) => ({
+          ...prev,
+          [event.peerId]: { peerName: event.peerName, roots: event.roots },
+        }))
+        showToast(`「${event.peerName || '对方设备'}」正在控制本机文件`)
+        return
+      }
+      setSharedAccess((prev) => {
+        if (!prev[event.peerId]) return prev
+        const next = { ...prev }
+        delete next[event.peerId]
+        return next
+      })
+      showToast(`已断开「${event.peerName || '对方设备'}」的访问`)
+    },
+    [showToast],
+  )
+
   const respondTrustRequest = useCallback(
     async (requestId: string, code: string, accept: boolean) => {
       try {
@@ -274,6 +355,100 @@ export function useLanLink() {
         const message = String(err)
         showToast(message)
         return message
+      }
+    },
+    [showToast],
+  )
+
+  const startRemoteAccess = useCallback(
+    async (peerId: string) => {
+      clearAccessTimer(peerId)
+      setRemoteAccess((prev) => ({ ...prev, [peerId]: { status: 'pending', roots: [] } }))
+      try {
+        await api.startRemoteAccess(peerId)
+        accessTimersRef.current[peerId] = window.setTimeout(() => {
+          delete accessTimersRef.current[peerId]
+          setRemoteAccess((prev) => {
+            if (prev[peerId]?.status !== 'pending') return prev
+            const next = { ...prev }
+            delete next[peerId]
+            return next
+          })
+          showToast('远程访问申请超时，请重试')
+        }, 120_000)
+      } catch (err) {
+        setRemoteAccess((prev) => {
+          if (!prev[peerId]) return prev
+          const next = { ...prev }
+          delete next[peerId]
+          return next
+        })
+        showToast(String(err))
+      }
+    },
+    [clearAccessTimer, showToast],
+  )
+
+  const stopRemoteAccess = useCallback(
+    async (peerId: string) => {
+      clearAccessTimer(peerId)
+      setRemoteAccess((prev) => {
+        if (!prev[peerId]) return prev
+        const next = { ...prev }
+        delete next[peerId]
+        return next
+      })
+      try {
+        await api.stopRemoteAccess(peerId)
+      } catch {
+        /* 网络断开时本地会话已结束 */
+      }
+      showToast('已断开远程访问')
+    },
+    [clearAccessTimer, showToast],
+  )
+
+  const respondAccessRequest = useCallback(
+    async (requestId: string, approved: boolean, roots: string[]) => {
+      try {
+        await api.respondRemoteAccess(requestId, approved, roots)
+        setAccessIncoming(null)
+        showToast(approved ? `已共享 ${roots.length} 个文件夹` : '已拒绝远程访问')
+        return null
+      } catch (err) {
+        const message = String(err)
+        showToast(message)
+        return message
+      }
+    },
+    [showToast],
+  )
+
+  const listRemoteAccess = useCallback(
+    (peerId: string, path: string) => api.listRemoteAccess(peerId, path),
+    [],
+  )
+
+  const downloadRemoteFile = useCallback(
+    async (peerId: string, path: string) => {
+      try {
+        const saved = await api.downloadRemoteAccessFile(peerId, path)
+        showToast(`已保存到接收目录：${saved.split(/[\\/]/).pop()}`)
+        return saved
+      } catch (err) {
+        showToast(String(err))
+        return null
+      }
+    },
+    [showToast],
+  )
+
+  const disconnectSharedAccess = useCallback(
+    async (peerId: string) => {
+      try {
+        await api.disconnectRemoteAccess(peerId)
+      } catch (err) {
+        showToast(String(err))
       }
     },
     [showToast],
@@ -428,6 +603,9 @@ export function useLanLink() {
     onTrustRequest: handleTrustRequest,
     onTrustResult: handleTrustResult,
     onTrustCancel: handleTrustCancel,
+    onAccessRequest: handleAccessRequest,
+    onAccessState: handleAccessState,
+    onAccessShared: handleAccessShared,
     onDrop: handleDrop,
     onDragOver: handleDragOver,
     onNativeDragEnd: handleNativeDragEnd,
@@ -919,6 +1097,16 @@ export function useLanLink() {
     cancelAbsoluteTrust,
     closeAbsoluteTrust,
     respondTrustRequest,
+    trustLevelOf,
+    accessIncoming,
+    remoteAccess,
+    startRemoteAccess,
+    stopRemoteAccess,
+    respondAccessRequest,
+    listRemoteAccess,
+    downloadRemoteFile,
+    sharedAccess,
+    disconnectSharedAccess,
     activePeerId,
     unread,
     prefill,

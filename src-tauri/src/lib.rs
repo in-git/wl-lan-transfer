@@ -1,4 +1,5 @@
 mod commands;
+mod access;
 mod discovery;
 #[cfg(target_os = "windows")]
 mod drop_target;
@@ -114,6 +115,13 @@ pub fn run() {
             commands::start_trust_pairing,
             commands::cancel_trust_pairing,
             commands::respond_trust_request,
+            commands::start_remote_access,
+            commands::respond_remote_access,
+            commands::stop_remote_access,
+            commands::disconnect_remote_access,
+            commands::list_remote_access,
+            commands::download_remote_access_file,
+            commands::list_local_folders,
             commands::clear_messages,
             commands::cancel_receive,
             commands::download_file,
@@ -148,6 +156,15 @@ pub fn run() {
 /// 把 exe 所在目录旁边的 `pc-update.json` 及其引用的 exe 发布到 `data_dir/share/`，
 /// 让局域网其他 PC 以及本机自更新都能通过 `/api/share/` 拉到更新清单。
 /// 如果 exe 目录旁边没有 pc-update.json（开发时常见），则安静跳过。
+fn manifest_version(path: &std::path::Path) -> Option<String> {
+    let body = std::fs::read_to_string(path).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&body).ok()?;
+    value
+        .get("version")
+        .and_then(|version| version.as_str())
+        .map(|version| version.trim().to_string())
+}
+
 fn publish_update_files(data_dir: &std::path::Path) {
     let exe_dir = match std::env::current_exe() {
         Ok(exe) => match exe.parent() {
@@ -168,8 +185,19 @@ fn publish_update_files(data_dir: &std::path::Path) {
         return;
     }
 
-    // 复制 pc-update.json 到 share
+    // 复制 pc-update.json 到 share；若 share 中已有更新版本，不要用旧清单覆盖
     let manifest_dst = share_dir.join("pc-update.json");
+    if let (Some(src_version), Some(dst_version)) = (
+        manifest_version(&manifest_src),
+        manifest_version(&manifest_dst),
+    ) {
+        if crate::updater::is_newer(&dst_version, &src_version) {
+            eprintln!(
+                "[lanlink] share 中已有更新版本 {dst_version}，跳过发布 {src_version}"
+            );
+            return;
+        }
+    }
     if let Err(err) = std::fs::copy(&manifest_src, &manifest_dst) {
         eprintln!("[lanlink] 发布 pc-update.json 失败: {err}");
         return;

@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
@@ -83,6 +84,7 @@ fun DeviceList(
     emptyText: String = "暂无设备",
     trustedPeers: List<TrustedPeerRecord> = emptyList(),
     onSetTrust: ((PeerEntity, Int) -> Unit)? = null,
+    onOpenRemoteAccess: ((PeerEntity) -> Unit)? = null,
 ) {
     if (peers.isEmpty()) {
         Box(
@@ -104,6 +106,7 @@ fun DeviceList(
             trustedPeers = trustedPeers,
             onPeerClick = onPeerClick,
             onSetTrust = onSetTrust,
+            onOpenRemoteAccess = onOpenRemoteAccess,
             modifier = modifier,
         )
 
@@ -125,6 +128,7 @@ private fun ConversationSections(
     trustedPeers: List<TrustedPeerRecord>,
     onPeerClick: (PeerEntity) -> Unit,
     onSetTrust: ((PeerEntity, Int) -> Unit)?,
+    onOpenRemoteAccess: ((PeerEntity) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val trustLevels = remember(trustedPeers) {
@@ -163,6 +167,7 @@ private fun ConversationSections(
                         trustLevel = trustLevels[peer.deviceCode] ?: 0,
                         onClick = { onPeerClick(peer) },
                         onSetTrust = onSetTrust,
+                        onOpenRemoteAccess = onOpenRemoteAccess,
                     )
                 }
             }
@@ -245,6 +250,7 @@ private fun ConversationRow(
     trustLevel: Int,
     onClick: () -> Unit,
     onSetTrust: ((PeerEntity, Int) -> Unit)?,
+    onOpenRemoteAccess: ((PeerEntity) -> Unit)?,
 ) {
     val platform = when {
         peer.platform.contains("win", true) || peer.platform.contains("desktop", true) -> "Windows"
@@ -270,9 +276,41 @@ private fun ConversationRow(
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     val density = LocalDensity.current
 
+    val menuItems = buildList {
+        if (trustLevel >= 2 && peer.isOnline && onOpenRemoteAccess != null) {
+            add(
+                HigContextMenuItem(
+                    icon = Icons.Outlined.FolderOpen,
+                    label = "远程文件",
+                    onClick = { onOpenRemoteAccess(peer) },
+                ),
+            )
+        }
+        onSetTrust?.let { setTrust ->
+            if (trustLevel > 0) {
+                add(
+                    HigContextMenuItem(
+                        icon = Icons.Outlined.Shield,
+                        label = "取消信任",
+                        destructive = true,
+                        onClick = { setTrust(peer, 0) },
+                    ),
+                )
+            } else {
+                add(
+                    HigContextMenuItem(
+                        icon = Icons.Outlined.VerifiedUser,
+                        label = "设为普通信任",
+                        onClick = { setTrust(peer, 1) },
+                    ),
+                )
+            }
+        }
+    }
+
     PeerCard(
         onClick = onClick,
-        onLongClick = if (onSetTrust != null) ({ menuExpanded = true }) else null,
+        onLongClick = if (menuItems.isNotEmpty()) ({ menuExpanded = true }) else null,
         isOnline = peer.isOnline,
         modifier = Modifier
             .testTag("peer_card_${peer.deviceCode}")
@@ -337,29 +375,12 @@ private fun ConversationRow(
                     }
                 }
             }
-            if (onSetTrust != null) {
+            if (menuItems.isNotEmpty()) {
                 HigContextMenu(
                     expanded = menuExpanded,
                     onDismiss = { menuExpanded = false },
                     offset = menuOffset,
-                    items = if (trustLevel > 0) {
-                        listOf(
-                            HigContextMenuItem(
-                                icon = Icons.Outlined.Shield,
-                                label = "取消信任",
-                                destructive = true,
-                                onClick = { onSetTrust(peer, 0) },
-                            ),
-                        )
-                    } else {
-                        listOf(
-                            HigContextMenuItem(
-                                icon = Icons.Outlined.VerifiedUser,
-                                label = "设为普通信任",
-                                onClick = { onSetTrust(peer, 1) },
-                            ),
-                        )
-                    },
+                    items = menuItems,
                 )
             }
         }

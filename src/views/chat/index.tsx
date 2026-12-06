@@ -1,8 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { AlignLeft, ChevronDown, ChevronUp, Search, Trash2, Type, X } from 'lucide-react'
+import {
+  AlignLeft,
+  ChevronDown,
+  ChevronUp,
+  FolderSearch,
+  Loader2,
+  Search,
+  Trash2,
+  Type,
+  X,
+} from 'lucide-react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import Avatar from '../../components/Avatar'
+import { RemoteFilesDialog } from '../../components/RemoteFilesDialog'
 import FileGroupItem from './FileGroupItem'
 import MessageItem from './MessageItem'
 import FileTypeIcon from '../../components/FileTypeIcon'
@@ -30,7 +41,14 @@ import {
   sanitizeRichHtml,
 } from '../../lib/richHtml'
 import { handlePasteFiles, type PendingFile } from './paste-files'
-import type { ChatMessage, ConversationTarget, DropRequest, SelfInfo } from '../../types'
+import type {
+  ChatMessage,
+  ConversationTarget,
+  DropRequest,
+  RemoteAccessSessionState,
+  RemoteListing,
+  SelfInfo,
+} from '../../types'
 
 const HEIGHT_KEY = 'lanlink.composerHeight'
 const MIN_HEIGHT = 120
@@ -176,6 +194,14 @@ interface ChatViewProps {
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onClear: (peerId: string) => void
   onShowToast?: (msg: string) => void
+  /** 当前设备信任级别，2 为绝对信任 */
+  trustLevel: number
+  /** 当前设备的远程访问会话 */
+  remoteAccess: RemoteAccessSessionState | null
+  onStartRemoteAccess: (peerId: string) => void
+  onStopRemoteAccess: (peerId: string) => void
+  onListRemoteAccess: (peerId: string, path: string) => Promise<RemoteListing>
+  onDownloadRemoteFile: (peerId: string, path: string) => Promise<string | null>
 }
 
 export default function ChatView({
@@ -208,6 +234,12 @@ export default function ChatView({
   onSendMessages,
   onClear,
   onShowToast,
+  trustLevel,
+  remoteAccess,
+  onStartRemoteAccess,
+  onStopRemoteAccess,
+  onListRemoteAccess,
+  onDownloadRemoteFile,
 }: ChatViewProps) {
   const [text, setText] = useState('')
   const [richMode, setRichMode] = useState(false)
@@ -812,6 +844,23 @@ export default function ChatView({
     window.addEventListener('pointercancel', stop)
   }
 
+  const accessActive = remoteAccess?.status === 'granted'
+  const accessPending = remoteAccess?.status === 'pending'
+  const isAndroidPeer =
+    (peer.platform ?? '').toLowerCase() === 'android' ||
+    (!peer.platform && /^\d{6,12}$/.test(peer.id))
+  const [remoteOpen, setRemoteOpen] = useState(false)
+  const previousAccessStatus = useRef<string | null>(null)
+
+  useEffect(() => {
+    const status = remoteAccess?.status ?? null
+    if (status === 'granted' && previousAccessStatus.current !== 'granted') {
+      setRemoteOpen(true)
+    }
+    if (!status) setRemoteOpen(false)
+    previousAccessStatus.current = status
+  }, [remoteAccess?.status])
+
   return (
     <section className={`chat-panel${peer.online ? '' : ' offline'}`}>
       <header className="chat-header">
@@ -838,6 +887,41 @@ export default function ChatView({
           </div>
         </div>
         <div className="chat-actions">
+          {trustLevel >= 2 && !isAndroidPeer && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="远程访问"
+                  className={`chat-remote-icon${accessActive ? ' active' : ''}`}
+                  disabled={!peer.online && !accessActive && !accessPending}
+                  onClick={() => {
+                    if (accessPending) onStopRemoteAccess(peer.id)
+                    else if (accessActive) setRemoteOpen((open) => !open)
+                    else onStartRemoteAccess(peer.id)
+                  }}
+                >
+                  {accessPending ? (
+                    <Loader2 size={17} className="spin" />
+                  ) : (
+                    <FolderSearch size={17} />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {accessPending
+                  ? '取消远程访问申请'
+                  : accessActive
+                    ? remoteOpen
+                      ? '关闭远程文件窗口'
+                      : '打开远程文件'
+                    : peer.online
+                      ? '远程访问'
+                      : '对方离线'}
+              </TooltipContent>
+            </Tooltip>
+          )}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -872,6 +956,18 @@ export default function ChatView({
           </Tooltip>
         </div>
       </header>
+
+      {remoteOpen && remoteAccess?.status === 'granted' && (
+        <RemoteFilesDialog
+          peerId={peer.id}
+          peerName={peer.name}
+          roots={remoteAccess.roots}
+          onList={onListRemoteAccess}
+          onDownload={onDownloadRemoteFile}
+          onClose={() => setRemoteOpen(false)}
+          onStop={() => onStopRemoteAccess(peer.id)}
+        />
+      )}
 
       {searchOpen && (
         <div className="chat-search-bar">

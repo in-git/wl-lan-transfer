@@ -23,6 +23,7 @@ pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateI
     let mut seen = HashSet::new();
     let mut last_error: Option<String> = None;
     let mut saw_manifest = false;
+    let mut best: Option<PcUpdateInfo> = None;
 
     for peer in peers {
         if peer.port == 0 || peer.id == state.self_id || !seen.insert(peer.ip.clone()) {
@@ -37,9 +38,18 @@ pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateI
             peer.ip, peer.port, MANIFEST_NAME
         );
         match fetch_manifest(state, &manifest_url).await {
-            Ok(Some(info)) => return Ok(Some(info)),
+            Ok((found, Some(info))) => {
+                saw_manifest |= found;
+                if best
+                    .as_ref()
+                    .map(|current| is_newer(&info.version, &current.version))
+                    .unwrap_or(true)
+                {
+                    best = Some(info);
+                }
+            }
             // 该设备没有清单，或清单里的版本不比当前新：继续检查其他设备
-            Ok(None) => saw_manifest = true,
+            Ok((found, None)) => saw_manifest |= found,
             Err(err) => last_error = Some(err),
         }
     }
@@ -50,17 +60,30 @@ pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateI
     if port > 0 {
         let self_url = format!("http://127.0.0.1:{}/api/share/{}", port, MANIFEST_NAME);
         match fetch_manifest(state, &self_url).await {
-            Ok(Some(info)) => return Ok(Some(info)),
-            Ok(None) => saw_manifest = true,
+            Ok((found, Some(info))) => {
+                saw_manifest |= found;
+                if best
+                    .as_ref()
+                    .map(|current| is_newer(&info.version, &current.version))
+                    .unwrap_or(true)
+                {
+                    best = Some(info);
+                }
+            }
+            Ok((found, None)) => saw_manifest |= found,
             Err(err) => last_error = Some(err),
         }
     }
 
-    // 404 表示"没有更新清单"，不是错误；只有真正读取/解析失败才报错。
+    if let Some(info) = best {
+        return Ok(Some(info));
+    }
+    // 只有真正读取到清单（即使版本不更新）才能判定为最新；
+    // 全部 404 时说明更新文件没有发布，不能误报“已是最新版本”。
     if saw_manifest {
         Ok(None)
     } else {
-        Err(last_error.unwrap_or_else(|| "未发现在线的电脑设备".to_string()))
+        Err(last_error.unwrap_or_else(|| "未检测到更新清单，请确认已发布更新文件".to_string()))
     }
 }
 
@@ -134,7 +157,10 @@ pub async fn install_update(
     Ok(())
 }
 
-async fn fetch_manifest(state: &Arc<AppState>, url: &str) -> Result<Option<PcUpdateInfo>, String> {
+async fn fetch_manifest(
+    state: &Arc<AppState>,
+    url: &str,
+) -> Result<(bool, Option<PcUpdateInfo>), String> {
     let response = state
         .client
         .get(url)
@@ -143,8 +169,8 @@ async fn fetch_manifest(state: &Arc<AppState>, url: &str) -> Result<Option<PcUpd
         .map_err(|err| format!("无法读取更新清单：{err}"))?;
     let status = response.status();
     if status == reqwest::StatusCode::NOT_FOUND {
-        // 对端没有发布更新清单，属于"暂无更新"，不应显示成检查失败
-        return Ok(None);
+        // 对端没有发布更新清单，不能当作“已是最新版本”
+        return Ok((false, None));
     }
     if !status.is_success() {
         return Err(format!("更新清单返回 HTTP {}", status));
@@ -163,7 +189,7 @@ async fn fetch_manifest(state: &Arc<AppState>, url: &str) -> Result<Option<PcUpd
         return Err("更新清单校验信息无效".to_string());
     }
     if !is_newer(&manifest.version, app_version()) {
-        return Ok(None);
+        return Ok((true, None));
     }
 
     let base = reqwest::Url::parse(url).map_err(|_| "更新清单地址无效".to_string())?;
@@ -174,16 +200,19 @@ async fn fetch_manifest(state: &Arc<AppState>, url: &str) -> Result<Option<PcUpd
         return Err("安装包地址只支持 http/https".to_string());
     }
 
-    Ok(Some(PcUpdateInfo {
-        version: manifest.version,
-        download_url: download_url.to_string(),
-        sha256: manifest.sha256,
-        release_notes: manifest.release_notes,
-    }))
+    Ok((
+        true,
+        Some(PcUpdateInfo {
+            version: manifest.version,
+            download_url: download_url.to_string(),
+            sha256: manifest.sha256,
+            release_notes: manifest.release_notes,
+        }),
+    ))
 }
 
 /// 比较 x.y.z 形式的版本号，仅比较数字段，忽略后缀
-fn is_newer(remote: &str, current: &str) -> bool {
+pub(crate) fn is_newer(remote: &str, current: &str) -> bool {
     let parse = |value: &str| -> Vec<u64> {
         value
             .trim()

@@ -3,7 +3,9 @@ package com.example.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,57 +46,64 @@ fun HigContextMenu(
     items: List<HigContextMenuItem>,
     offset: DpOffset = DpOffset.Zero,
 ) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        modifier = Modifier.background(Color.Transparent),
-        shape = HigShapes.medium,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shadowElevation = 10.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        offset = offset,
+    // 以触点位置作为菜单锚点，避免菜单从整块内容的底边再叠加触点偏移，导致 Y 轴离触点过远
+    Box(
+        modifier = Modifier
+            .absoluteOffset(x = offset.x, y = offset.y)
+            .size(0.dp),
     ) {
-        items.forEach { item ->
-            if (item.dividerBefore) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-            }
-            val labelColor = when {
-                item.destructive -> MaterialTheme.colorScheme.error
-                item.accentColor != null -> item.accentColor
-                else -> MaterialTheme.colorScheme.onSurface
-            }
-            val iconColor = when {
-                item.destructive -> MaterialTheme.colorScheme.error
-                item.accentColor != null -> item.accentColor
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) {
-                        onDismiss()
-                        item.onClick()
-                    }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = item.icon,
-                    contentDescription = null,
-                    tint = iconColor,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = item.label,
-                    fontSize = 14.sp,
-                    color = labelColor,
-                    maxLines = 1,
-                )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismiss,
+            modifier = Modifier.background(Color.Transparent),
+            shape = HigShapes.medium,
+            containerColor = MaterialTheme.colorScheme.surface,
+            shadowElevation = 10.dp,
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            offset = DpOffset.Zero,
+        ) {
+            items.forEach { item ->
+                if (item.dividerBefore) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                }
+                val labelColor = when {
+                    item.destructive -> MaterialTheme.colorScheme.error
+                    item.accentColor != null -> item.accentColor
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+                val iconColor = when {
+                    item.destructive -> MaterialTheme.colorScheme.error
+                    item.accentColor != null -> item.accentColor
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) {
+                            onDismiss()
+                            item.onClick()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = null,
+                        tint = iconColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = item.label,
+                        fontSize = 14.sp,
+                        color = labelColor,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

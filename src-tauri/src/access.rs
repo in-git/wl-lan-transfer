@@ -1,0 +1,288 @@
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// 远程目录项；isDir 为 true 时 size 为 0
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteEntry {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub is_dir: bool,
+    #[serde(default)]
+    pub size: u64,
+    /// 修改时间（毫秒时间戳），旧版本可能缺失
+    #[serde(default)]
+    pub modified: i64,
+}
+
+/// 一次目录浏览结果；path 为空时 entries 为已授权的根目录
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteListing {
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub entries: Vec<RemoteEntry>,
+}
+
+/// 发起远程访问：控制方 → 共享方
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessRequestPayload {
+    pub request_id: String,
+    pub from: String,
+    #[serde(default)]
+    pub from_name: String,
+    #[serde(default)]
+    pub from_ip: String,
+    #[serde(default)]
+    pub from_port: u16,
+    #[serde(default)]
+    pub ts: i64,
+}
+
+/// 远程访问授权结果：共享方 → 控制方
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessRespondPayload {
+    pub request_id: String,
+    pub approved: bool,
+    pub from: String,
+    #[serde(default)]
+    pub from_name: String,
+    #[serde(default)]
+    pub from_ip: String,
+    #[serde(default)]
+    pub token: String,
+    #[serde(default)]
+    pub roots: Vec<String>,
+    #[serde(default)]
+    pub ts: i64,
+}
+
+/// 控制方结束会话：控制方 → 共享方
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessRevokePayload {
+    pub from: String,
+    #[serde(default)]
+    pub token: String,
+}
+
+/// 共享方主动断开：共享方 → 控制方
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessEndedPayload {
+    pub from: String,
+    #[serde(default)]
+    pub token: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessRequestEvent {
+    pub request_id: String,
+    pub from: String,
+    pub from_name: String,
+    pub from_ip: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessStateEvent {
+    pub peer_id: String,
+    pub peer_name: String,
+    /// granted | denied | revoked
+    pub status: String,
+    pub roots: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// 本机被其他设备访问/停止访问
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessSharedEvent {
+    pub peer_id: String,
+    pub peer_name: String,
+    /// active | ended
+    pub status: String,
+    pub roots: Vec<String>,
+}
+
+/// 共享方收到的待处理申请
+#[derive(Clone)]
+pub struct IncomingAccessRequest {
+    pub from: String,
+    pub from_name: String,
+    pub from_ip: String,
+    pub from_port: u16,
+    pub received_at: i64,
+}
+
+/// 控制方等待中的申请
+#[derive(Clone)]
+pub struct OutgoingAccessRequest {
+    pub peer_id: String,
+    pub peer_name: String,
+    pub peer_ip: String,
+    pub peer_port: u16,
+}
+
+/// 共享方保存的授权：按被授权设备 ID 唯一
+#[derive(Clone)]
+pub struct AccessGrant {
+    pub token: String,
+    pub peer_name: String,
+    pub peer_ip: String,
+    pub peer_port: u16,
+    pub roots: Vec<PathBuf>,
+}
+
+/// 控制方保存的远程会话
+#[derive(Clone)]
+pub struct AccessSession {
+    pub peer_name: String,
+    pub peer_ip: String,
+    pub peer_port: u16,
+    pub token: String,
+}
+
+/// 去掉 Windows 扩展长度前缀，便于展示与回传
+pub fn display_path(path: &Path) -> String {
+    let raw = path.to_string_lossy().to_string();
+    raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string()
+}
+
+fn modified_ms(meta: &std::fs::Metadata) -> i64 {
+    meta.modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn entry_of(path: &Path) -> Option<RemoteEntry> {
+    let meta = std::fs::metadata(path).ok()?;
+    let name = path
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_else(|| display_path(path));
+    Some(RemoteEntry {
+        name,
+        path: display_path(path),
+        is_dir: meta.is_dir(),
+        size: if meta.is_dir() { 0 } else { meta.len() },
+        modified: modified_ms(&meta),
+    })
+}
+
+/// 根目录展示项，name 为 C: 这类短名
+pub fn root_entry(path: &Path) -> Option<RemoteEntry> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_dir() {
+        return None;
+    }
+    let display = display_path(path);
+    let name = display
+        .trim_end_matches(['\\', '/'])
+        .to_string();
+    if name.is_empty() {
+        return None;
+    }
+    Some(RemoteEntry {
+        name,
+        path: display,
+        is_dir: true,
+        size: 0,
+        modified: modified_ms(&meta),
+    })
+}
+
+/// 列出磁盘根目录（Windows 为 C:、D: 等）
+#[cfg(target_os = "windows")]
+pub fn list_roots() -> Vec<RemoteEntry> {
+    let mut roots = Vec::new();
+    for letter in b'A'..=b'Z' {
+        let path = PathBuf::from(format!("{}:\\", letter as char));
+        if let Some(entry) = root_entry(&path) {
+            roots.push(entry);
+        }
+    }
+    roots
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn list_roots() -> Vec<RemoteEntry> {
+    let mut roots = Vec::new();
+    if let Some(entry) = root_entry(Path::new("/")) {
+        roots.push(entry);
+    }
+    if let Some(home) = dirs::home_dir() {
+        if let Some(entry) = root_entry(&home) {
+            roots.push(entry);
+        }
+    }
+    roots
+}
+
+/// 列出一个目录下的子项，目录优先、名称升序
+pub fn list_dir(dir: &Path) -> Vec<RemoteEntry> {
+    let mut entries = Vec::new();
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return entries;
+    };
+    for item in read.flatten() {
+        if item.file_type().map(|kind| kind.is_symlink()).unwrap_or(true) {
+            continue;
+        }
+        let path = item.path();
+        if let Some(entry) = entry_of(&path) {
+            entries.push(entry);
+        }
+    }
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    entries
+}
+
+/// 规范化用户选择的根目录，必须是已存在的文件夹
+pub fn normalize_root(raw: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(raw.trim());
+    let canonical = path.canonicalize().ok()?;
+    if canonical.is_dir() {
+        Some(canonical)
+    } else {
+        None
+    }
+}
+
+/// 去掉被其他根目录包含的重复根
+pub fn dedupe_roots(mut roots: Vec<PathBuf>) -> Vec<PathBuf> {
+    roots.sort();
+    roots.dedup();
+    let mut result: Vec<PathBuf> = Vec::new();
+    for root in roots {
+        if !result.iter().any(|parent| root.starts_with(parent)) {
+            result.push(root);
+        }
+    }
+    result
+}
+
+/// 请求路径必须落在授权根目录内，返回规范化后的绝对路径
+pub fn canonical_inside(roots: &[PathBuf], raw: &str) -> Option<PathBuf> {
+    let canonical = PathBuf::from(raw).canonicalize().ok()?;
+    if roots.iter().any(|root| canonical.starts_with(root)) {
+        Some(canonical)
+    } else {
+        None
+    }
+}

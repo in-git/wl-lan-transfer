@@ -18,6 +18,8 @@ import {
 } from './components/ui/alert-dialog'
 import { TooltipProvider } from './components/ui/tooltip'
 import { AbsoluteTrustDialog, TrustRequestDialog } from './components/TrustDialogs'
+import { RemoteAccessRequestDialog } from './components/RemoteAccessRequestDialog'
+import { SharedAccessBanner } from './components/SharedAccessBanner'
 import { DevicePickerProvider, useDevicePicker } from './components/DevicePicker'
 import { deviceCode } from './lib/device'
 import { api } from './lib/api'
@@ -252,6 +254,12 @@ export default function App() {
             onSetSendPaused={lan.setSendPaused}
             onSendMessages={lan.sendMessagesTo}
             onClear={lan.clearMessages}
+            trustLevel={lan.trustLevelOf(lan.activePeer.id)}
+            remoteAccess={lan.remoteAccess[lan.activePeer.id] ?? null}
+            onStartRemoteAccess={(peerId) => void lan.startRemoteAccess(peerId)}
+            onStopRemoteAccess={(peerId) => void lan.stopRemoteAccess(peerId)}
+            onListRemoteAccess={lan.listRemoteAccess}
+            onDownloadRemoteFile={lan.downloadRemoteFile}
           />
         ) : importantOpen ? (
           <ImportantFilesView
@@ -296,6 +304,19 @@ export default function App() {
         onSubmit={(code, accept) =>
           lan.respondTrustRequest(lan.trustIncoming?.requestId ?? '', code, accept)
         }
+      />
+
+      <RemoteAccessRequestDialog
+        request={lan.accessIncoming}
+        onSubmit={lan.respondAccessRequest}
+      />
+
+      <SharedAccessBanner
+        items={Object.entries(lan.sharedAccess).map(([peerId, item]) => ({
+          peerId,
+          ...item,
+        }))}
+        onDisconnect={(peerId) => void lan.disconnectSharedAccess(peerId)}
       />
 
       <SettingsView

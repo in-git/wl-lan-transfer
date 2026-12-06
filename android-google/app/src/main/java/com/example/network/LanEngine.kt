@@ -6,7 +6,12 @@ import android.net.Uri
 import com.example.data.local.AppDatabase
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerEntity
+import com.example.data.model.AccessRequestPayload
+import com.example.data.model.AccessRespondPayload
+import com.example.data.model.AccessRevokePayload
 import com.example.data.model.MessageType
+import com.example.data.model.RemoteEntry
+import com.example.data.model.RemoteListing
 import com.example.data.model.TransferConstants
 import com.example.data.model.TrustCancelPayload
 import com.example.data.model.TrustRequestPayload
@@ -14,8 +19,11 @@ import com.example.data.model.TrustRespondPayload
 import com.example.data.model.TrustedPeerRecord
 import com.example.data.prefs.UserPreferencesRepository
 import com.example.data.prefs.UserProfile
+import com.example.util.SafAccessHelper
+import java.io.File
 import java.security.SecureRandom
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,6 +55,41 @@ data class IncomingTrustRequest(
 )
 
 enum class AbsoluteTrustStatus { WAITING, SUCCESS, FAILED }
+
+enum class RemoteAccessStatus { REQUESTING, GRANTED, DENIED, REVOKED, FAILED }
+
+/** 控制方本机维护的远程访问状态 */
+data class RemoteAccessState(
+    val peerId: String,
+    val peerName: String,
+    val status: RemoteAccessStatus,
+    val roots: List<String> = emptyList(),
+    val message: String? = null,
+)
+
+private data class PendingAccessRequest(
+    val requestId: String,
+    val peerDeviceCode: String,
+    val peerName: String,
+    val peerIp: String,
+    val peerPort: Int,
+)
+
+/** 收到的远程访问申请 */
+data class IncomingAccessRequest(
+    val requestId: String,
+    val fromDeviceCode: String,
+    val fromName: String,
+    val fromIp: String,
+    val fromPort: Int,
+    val receivedAt: Long,
+)
+
+/** 共享方保存的授权 */
+private data class AccessGrant(
+    val token: String,
+    val roots: List<Uri>,
+)
 
 /** 本机发起的绝对信任配对状态 */
 data class AbsoluteTrustState(
@@ -112,6 +155,16 @@ class LanEngine(context: Context) {
     private val _absoluteTrustState = MutableStateFlow<AbsoluteTrustState?>(null)
     val absoluteTrustState: StateFlow<AbsoluteTrustState?> = _absoluteTrustState.asStateFlow()
 
+    private val _remoteAccess = MutableStateFlow<Map<String, RemoteAccessState>>(emptyMap())
+    val remoteAccess: StateFlow<Map<String, RemoteAccessState>> = _remoteAccess.asStateFlow()
+
+    private val _incomingAccessRequest = MutableStateFlow<IncomingAccessRequest?>(null)
+    val incomingAccessRequest: StateFlow<IncomingAccessRequest?> = _incomingAccessRequest.asStateFlow()
+
+    private val pendingAccessRequests = ConcurrentHashMap<String, PendingAccessRequest>()
+    private val incomingAccessRequests = ConcurrentHashMap<String, IncomingAccessRequest>()
+    private val accessGrants = ConcurrentHashMap<String, AccessGrant>()
+
     private var absoluteTrustJob: Job? = null
 
     private val httpServer = LanHttpServer(
@@ -126,6 +179,10 @@ class LanEngine(context: Context) {
         onTrustRequest = { payload, remoteIp -> handleTrustRequestPayload(payload, remoteIp) },
         onTrustRespond = { payload -> handleTrustRespondPayload(payload) },
         onTrustCancel = { payload -> handleTrustCancelPayload(payload) },
+        onAccessRespond = { payload -> handleAccessRespondPayload(payload) },
+        onAccessRequest = { payload, remoteIp -> handleAccessRequestPayload(payload, remoteIp) },
+        onAccessRevoke = { payload -> handleAccessRevokePayload(payload) },
+        accessGrantProvider = { token -> accessGrantRoots(token) },
     )
 
     private val discoveryManager = LanDiscoveryManager(
@@ -173,6 +230,12 @@ class LanEngine(context: Context) {
         if (!_isRunning.value) return
         discoveryManager.stop()
         httpServer.stop()
+        pendingAccessRequests.clear()
+        incomingAccessRequests.clear()
+        accessGrants.clear()
+        _incomingAccessRequest.value = null
+        transferClient.clearAllRemoteSessions()
+        _remoteAccess.value = emptyMap()
         _isRunning.value = false
         engineScope.launch {
             peerDao.markAllOffline()
@@ -477,5 +540,252 @@ class LanEngine(context: Context) {
         ) {
             _incomingTrustRequest.value = null
         }
+    }
+
+    private fun isAbsoluteTrusted(deviceCode: String): Boolean =
+        _trustedPeers.value.firstOrNull { it.deviceCode == deviceCode }?.level == 2
+
+    private fun updateRemoteAccess(state: RemoteAccessState) {
+        _remoteAccess.value = _remoteAccess.value + (state.peerId to state)
+    }
+
+    private fun updateRemoteAccessState(
+        peerId: String,
+        status: RemoteAccessStatus,
+        roots: List<String> = emptyList(),
+        message: String? = null,
+    ) {
+        val name = _remoteAccess.value[peerId]?.peerName.orEmpty()
+        updateRemoteAccess(RemoteAccessState(peerId, name, status, roots, message))
+    }
+
+    /** 只有绝对信任设备才允许发起远程文件访问 */
+    fun startRemoteAccess(peer: PeerEntity) {
+        if (!peer.isOnline || !isAbsoluteTrusted(peer.deviceCode)) return
+        val current = _remoteAccess.value[peer.deviceCode]
+        if (current?.status == RemoteAccessStatus.REQUESTING ||
+            current?.status == RemoteAccessStatus.GRANTED
+        ) {
+            return
+        }
+
+        val requestId = UUID.randomUUID().toString()
+        pendingAccessRequests[requestId] = PendingAccessRequest(
+            requestId = requestId,
+            peerDeviceCode = peer.deviceCode,
+            peerName = peer.nickname,
+            peerIp = peer.ipAddress,
+            peerPort = peer.httpPort,
+        )
+        updateRemoteAccess(
+            RemoteAccessState(
+                peerId = peer.deviceCode,
+                peerName = peer.nickname,
+                status = RemoteAccessStatus.REQUESTING,
+            ),
+        )
+
+        engineScope.launch {
+            val sent = transferClient.requestRemoteAccess(peer, requestId)
+            if (sent.isFailure) {
+                pendingAccessRequests.remove(requestId)
+                updateRemoteAccessState(
+                    peer.deviceCode,
+                    RemoteAccessStatus.FAILED,
+                    message = "无法连接对方设备",
+                )
+                return@launch
+            }
+            delay(300_000L)
+            if (pendingAccessRequests.remove(requestId) != null) {
+                updateRemoteAccessState(
+                    peer.deviceCode,
+                    RemoteAccessStatus.FAILED,
+                    message = "等待对方授权超时",
+                )
+            }
+        }
+    }
+
+    fun stopRemoteAccess(peerDeviceCode: String) {
+        val session = transferClient.remoteSession(peerDeviceCode)
+        pendingAccessRequests.keys.toList().forEach { key ->
+            if (pendingAccessRequests[key]?.peerDeviceCode == peerDeviceCode) {
+                pendingAccessRequests.remove(key)
+            }
+        }
+        transferClient.clearRemoteSession(peerDeviceCode)
+        _remoteAccess.value = _remoteAccess.value - peerDeviceCode
+        if (session != null) {
+            engineScope.launch {
+                transferClient.revokeRemoteAccess(session, currentProfile.deviceCode)
+            }
+        }
+    }
+
+    suspend fun listRemoteAccess(peerDeviceCode: String, path: String): Result<RemoteListing> {
+        val session = transferClient.remoteSession(peerDeviceCode)
+            ?: return Result.failure(IllegalStateException("远程访问未授权"))
+        val result = transferClient.fetchRemoteListing(session, path)
+        handleRemoteAccessFailure(peerDeviceCode, result)
+        return result
+    }
+
+    suspend fun downloadRemoteAccessFile(
+        peerDeviceCode: String,
+        entry: RemoteEntry,
+        onProgress: (downloaded: Long, total: Long) -> Unit,
+    ): Result<File> {
+        val session = transferClient.remoteSession(peerDeviceCode)
+            ?: return Result.failure(IllegalStateException("远程访问未授权"))
+        val result = transferClient.downloadRemoteFile(session, entry, onProgress)
+        handleRemoteAccessFailure(peerDeviceCode, result)
+        return result
+    }
+
+    private fun handleRemoteAccessFailure(peerDeviceCode: String, result: Result<*>) {
+        if (result.exceptionOrNull() is RemoteAccessRevokedException) {
+            transferClient.clearRemoteSession(peerDeviceCode)
+            updateRemoteAccessState(
+                peerDeviceCode,
+                RemoteAccessStatus.REVOKED,
+                message = "对方已撤销访问权限",
+            )
+        }
+    }
+
+    private suspend fun handleAccessRespondPayload(payload: AccessRespondPayload) {
+        val pending = pendingAccessRequests.remove(payload.requestId) ?: return
+        if (pending.peerDeviceCode != payload.from) return
+
+        if (!payload.approved) {
+            updateRemoteAccessState(
+                pending.peerDeviceCode,
+                RemoteAccessStatus.DENIED,
+                message = "对方拒绝了远程访问请求",
+            )
+            return
+        }
+        if (payload.token.isBlank() || payload.roots.isEmpty()) {
+            updateRemoteAccessState(
+                pending.peerDeviceCode,
+                RemoteAccessStatus.DENIED,
+                message = "授权信息不完整",
+            )
+            return
+        }
+
+        transferClient.bindRemoteSession(
+            pending.peerDeviceCode,
+            RemoteAccessSession(
+                token = payload.token,
+                roots = payload.roots,
+                peerIp = pending.peerIp,
+                peerPort = pending.peerPort,
+            ),
+        )
+        updateRemoteAccessState(
+            pending.peerDeviceCode,
+            RemoteAccessStatus.GRANTED,
+            roots = payload.roots,
+        )
+    }
+
+    private suspend fun handleAccessRequestPayload(payload: AccessRequestPayload, remoteIp: String) {
+        val now = System.currentTimeMillis()
+        incomingAccessRequests.keys.toList().forEach { key ->
+            val item = incomingAccessRequests[key] ?: return@forEach
+            if (now - item.receivedAt > 300_000L || item.fromDeviceCode == payload.from) {
+                incomingAccessRequests.remove(key)
+            }
+        }
+
+        val existing = peerDao.getPeer(payload.from)
+        val name = payload.fromName.ifBlank { existing?.nickname ?: remoteIp }
+        val ip = payload.fromIp.ifBlank { remoteIp }
+        peerDao.upsertPeer(
+            PeerEntity(
+                deviceCode = payload.from,
+                nickname = name,
+                ipAddress = ip,
+                httpPort = payload.fromPort.takeIf { it > 0 }
+                    ?: existing?.httpPort
+                    ?: TransferConstants.DESKTOP_HTTP_PORT,
+                platform = existing?.platform ?: "desktop",
+                lastSeenAt = now,
+                isOnline = true,
+                unreadCount = existing?.unreadCount ?: 0,
+                lastMessagePreview = existing?.lastMessagePreview ?: "",
+                lastMessageTime = existing?.lastMessageTime ?: 0L,
+            ),
+        )
+
+        val request = IncomingAccessRequest(
+            requestId = payload.requestId,
+            fromDeviceCode = payload.from,
+            fromName = name,
+            fromIp = ip,
+            fromPort = payload.fromPort.takeIf { it > 0 }
+                ?: existing?.httpPort
+                ?: TransferConstants.DESKTOP_HTTP_PORT,
+            receivedAt = now,
+        )
+        incomingAccessRequests[request.requestId] = request
+        _incomingAccessRequest.value = request
+    }
+
+    /** 共享方处理访问申请；返回 null 表示成功，否则为错误提示 */
+    suspend fun respondAccessRequest(
+        requestId: String,
+        approved: Boolean,
+        roots: List<Uri>,
+    ): String? {
+        val pending = incomingAccessRequests[requestId] ?: return "访问申请已失效"
+        if (pending.fromPort <= 0) return "对方设备地址未知，无法授权"
+
+        val normalizedRoots = if (approved) {
+            roots.filter { SafAccessHelper.isLocalTree(it) }.distinct()
+        } else {
+            emptyList()
+        }
+        if (approved && normalizedRoots.isEmpty()) return "请至少选择一个文件夹"
+
+        val profile = currentProfile
+        val token = if (approved) UUID.randomUUID().toString() else ""
+        val payload = AccessRespondPayload(
+            requestId = requestId,
+            approved = approved,
+            from = profile.deviceCode,
+            fromName = profile.nickname.ifBlank { "Android" },
+            fromIp = NetworkUtils.getLocalIpv4Addresses().firstOrNull().orEmpty(),
+            token = token,
+            roots = normalizedRoots.map { it.toString() },
+            ts = System.currentTimeMillis(),
+        )
+        val sent = transferClient.sendAccessRespond(pending.fromIp, pending.fromPort, payload)
+        if (sent.isFailure) return "无法通知对方设备"
+
+        incomingAccessRequests.remove(requestId)
+        if (_incomingAccessRequest.value?.requestId == requestId) {
+            _incomingAccessRequest.value = null
+        }
+        if (approved) {
+            accessGrants[pending.fromDeviceCode] = AccessGrant(token, normalizedRoots)
+        } else {
+            accessGrants.remove(pending.fromDeviceCode)
+        }
+        return null
+    }
+
+    private fun handleAccessRevokePayload(payload: AccessRevokePayload) {
+        val grant = accessGrants[payload.from] ?: return
+        if (payload.token.isBlank() || grant.token == payload.token) {
+            accessGrants.remove(payload.from)
+        }
+    }
+
+    private fun accessGrantRoots(token: String): List<Uri>? {
+        if (token.isBlank()) return null
+        return accessGrants.values.firstOrNull { it.token == token }?.roots
     }
 }

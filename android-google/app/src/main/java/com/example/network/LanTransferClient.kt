@@ -6,9 +6,14 @@ import com.example.data.local.MessageDao
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerDao
 import com.example.data.local.PeerEntity
+import com.example.data.model.AccessRequestPayload
+import com.example.data.model.AccessRespondPayload
+import com.example.data.model.AccessRevokePayload
 import com.example.data.model.MessageActionPayload
 import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
+import com.example.data.model.RemoteEntry
+import com.example.data.model.RemoteListing
 import com.example.data.model.TextMessagePayload
 import com.example.data.model.TrustCancelPayload
 import com.example.data.model.TrustRequestPayload
@@ -22,6 +27,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -30,7 +36,19 @@ import java.io.File
 import java.io.FileInputStream
 import java.net.URLEncoder
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+
+/** 控制方保存的远程访问会话 */
+data class RemoteAccessSession(
+    val token: String,
+    val roots: List<String>,
+    val peerIp: String,
+    val peerPort: Int,
+)
+
+/** 对方撤销授权或 token 失效 */
+class RemoteAccessRevokedException : Exception("对方已撤销访问权限")
 
 class LanTransferClient(
     private val context: Context,
@@ -49,6 +67,13 @@ class LanTransferClient(
         .writeTimeout(5, TimeUnit.MINUTES)
         .readTimeout(2, TimeUnit.MINUTES)
         .build()
+
+    // 远程访问下载不限制读超时，避免大文件被截断
+    private val downloadClient = client.newBuilder()
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+
+    private val remoteSessions = ConcurrentHashMap<String, RemoteAccessSession>()
 
     suspend fun sendTextMessage(peer: PeerEntity, content: String): Result<Unit> = withContext(Dispatchers.IO) {
         val profile = profileProvider()
@@ -208,6 +233,142 @@ class LanTransferClient(
                 json.encodeToString(TrustCancelPayload.serializer(), payload),
             )
         }
+
+    /** 发起远程文件访问申请，结果通过 /api/access/respond 回传 */
+    suspend fun requestRemoteAccess(peer: PeerEntity, requestId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val profile = profileProvider()
+            val payload = AccessRequestPayload(
+                requestId = requestId,
+                from = profile.deviceCode,
+                fromName = profile.nickname.ifBlank { "Android" },
+                fromIp = NetworkUtils.getLocalIpv4Addresses().firstOrNull().orEmpty(),
+                fromPort = httpPortProvider(),
+                ts = System.currentTimeMillis(),
+            )
+            postTrustJson(
+                "http://${peer.ipAddress}:${peer.httpPort}/api/access/request",
+                json.encodeToString(AccessRequestPayload.serializer(), payload),
+            )
+        }
+
+    /** 共享方返回授权结果 */
+    suspend fun sendAccessRespond(
+        peerIp: String,
+        peerPort: Int,
+        payload: AccessRespondPayload,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        postTrustJson(
+            "http://$peerIp:$peerPort/api/access/respond",
+            json.encodeToString(AccessRespondPayload.serializer(), payload),
+        )
+    }
+
+    fun bindRemoteSession(peerDeviceCode: String, session: RemoteAccessSession) {
+        remoteSessions[peerDeviceCode] = session
+    }
+
+    fun remoteSession(peerDeviceCode: String): RemoteAccessSession? = remoteSessions[peerDeviceCode]
+
+    fun clearRemoteSession(peerDeviceCode: String) {
+        remoteSessions.remove(peerDeviceCode)
+    }
+
+    fun clearAllRemoteSessions() {
+        remoteSessions.clear()
+    }
+
+    /** 结束远程访问会话并通知共享方删除授权 */
+    suspend fun revokeRemoteAccess(session: RemoteAccessSession, from: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val payload = AccessRevokePayload(from = from, token = session.token)
+            postTrustJson(
+                "http://${session.peerIp}:${session.peerPort}/api/access/revoke",
+                json.encodeToString(AccessRevokePayload.serializer(), payload),
+            )
+        }
+
+    suspend fun fetchRemoteListing(
+        session: RemoteAccessSession,
+        path: String,
+    ): Result<RemoteListing> = withContext(Dispatchers.IO) {
+        try {
+            val url = "http://${session.peerIp}:${session.peerPort}/api/access/list".toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("token", session.token)
+                .addQueryParameter("path", path)
+                .build()
+            val request = Request.Builder().url(url).get().build()
+            client.newCall(request).execute().use { response ->
+                when {
+                    response.code == 403 -> Result.failure(RemoteAccessRevokedException())
+                    !response.isSuccessful -> Result.failure(
+                        IllegalStateException("读取目录失败（HTTP ${response.code}）"),
+                    )
+                    else -> {
+                        val raw = response.body?.string().orEmpty()
+                        Result.success(json.decodeFromString(RemoteListing.serializer(), raw))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun downloadRemoteFile(
+        session: RemoteAccessSession,
+        entry: RemoteEntry,
+        onProgress: (downloaded: Long, total: Long) -> Unit,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        try {
+            val url = "http://${session.peerIp}:${session.peerPort}/api/access/download".toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("token", session.token)
+                .addQueryParameter("path", entry.path)
+                .build()
+            val request = Request.Builder().url(url).get().build()
+            downloadClient.newCall(request).execute().use { response ->
+                when {
+                    response.code == 403 -> return@use Result.failure(RemoteAccessRevokedException())
+                    !response.isSuccessful -> return@use Result.failure(
+                        IllegalStateException("下载失败（HTTP ${response.code}）"),
+                    )
+                }
+                val body = response.body ?: return@use Result.failure(
+                    IllegalStateException("下载失败：响应为空"),
+                )
+                val total = body.contentLength().takeIf { it > 0L } ?: entry.size
+                val target = FileHelper.allocateUniqueFile(
+                    FileHelper.getAppDownloadsDir(context),
+                    entry.name.ifBlank { "remote-file" },
+                )
+                body.byteStream().use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(TransferConstants.IO_BUFFER_SIZE)
+                        var downloaded = 0L
+                        var lastTick = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastTick >= 150L) {
+                                lastTick = now
+                                onProgress(downloaded, total)
+                            }
+                        }
+                        output.flush()
+                        onProgress(downloaded, total)
+                    }
+                }
+                Result.success(target)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
     private fun postTrustJson(url: String, bodyJson: String): Result<Unit> = try {
         val body = bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType())

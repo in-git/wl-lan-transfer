@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ShieldCheck, ShieldQuestion } from 'lucide-react'
+import { Check, ShieldCheck, ShieldQuestion, X } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -43,6 +43,7 @@ export function AbsoluteTrustDialog({ state, onCancel, onClose }: AbsoluteTrustD
 
   if (!state) return null
   const waiting = state.status === 'waiting'
+  const failed = state.status === 'failed'
 
   const copyCode = async () => {
     try {
@@ -63,50 +64,64 @@ export function AbsoluteTrustDialog({ state, onCancel, onClose }: AbsoluteTrustD
       }}
     >
       <DialogContent className="max-w-[368px]" aria-describedby={undefined}>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <ShieldCheck size={16} />
-            绝对信任配对
-          </DialogTitle>
-          <DialogDescription>
-            {waiting
-              ? `请让「${state.peerName}」在设备上输入以下 4 位验证码`
-              : state.status === 'success'
-                ? `已与「${state.peerName}」建立绝对信任`
-                : `未能与「${state.peerName}」建立绝对信任`}
-          </DialogDescription>
-        </DialogHeader>
+        {waiting ? (
+          <>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ShieldCheck size={16} />
+                绝对信任配对
+              </DialogTitle>
+              <DialogDescription>
+                请让「{state.peerName}」在设备上输入以下 4 位验证码
+              </DialogDescription>
+            </DialogHeader>
 
-        <TrustSteps stage={waiting ? 'verify' : 'done'} />
+            <TrustSteps stage="verify" />
 
-        {waiting && <div className="trust-pair-code">{state.code}</div>}
-        <div className={`trust-progress ${state.status}`}>
-          <span />
-        </div>
-        <div className={`trust-pair-status ${state.status}`}>
-          {waiting
-            ? '等待对方确认…'
-            : state.status === 'success'
-              ? '配对成功'
-              : state.message || '配对失败'}
-        </div>
+            <div className="trust-pair-code">{state.code}</div>
+            <div className="trust-progress waiting">
+              <span />
+            </div>
+            <div className="trust-pair-status waiting">等待对方确认…</div>
 
-        <DialogFooter>
-          {waiting ? (
-            <>
+            <DialogFooter>
               <Button variant="outline" className="settings-footer-btn" onClick={() => void copyCode()}>
                 {copied ? '已复制' : '复制验证码'}
               </Button>
               <Button variant="outline" className="settings-footer-btn" onClick={onCancel}>
                 取消
               </Button>
-            </>
-          ) : (
-            <Button variant="default" className="settings-footer-btn" onClick={onClose}>
-              完成
-            </Button>
-          )}
-        </DialogFooter>
+            </DialogFooter>
+          </>
+        ) : (
+          <>
+            <DialogTitle className="sr-only">绝对信任配对</DialogTitle>
+            <div className={`trust-result ${failed ? 'failed' : 'success'}`}>
+              <div className="trust-result-head">
+                <span className="trust-result-mark">
+                  {failed ? <X size={16} strokeWidth={3} /> : <Check size={16} strokeWidth={3} />}
+                </span>
+                <div className="trust-result-text">
+                  <div className="trust-result-title">{failed ? '配对失败' : '配对成功'}</div>
+                  <div className="trust-result-sub">
+                    {failed ? '未能建立绝对信任' : `${state.peerName} · 已验证`}
+                  </div>
+                </div>
+              </div>
+              <div className="trust-result-note">
+                {failed
+                  ? state.message || '对方拒绝或验证超时，可稍后重试'
+                  : '对方可读取本机全部文件，可在设备信任中随时移除'}
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button variant="default" className="settings-footer-btn" onClick={onClose}>
+                {failed ? '关闭' : '完成'}
+              </Button>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   )

@@ -6,6 +6,8 @@ import type {
   HistoryPage,
   PcUpdateInfo,
   Peer,
+  RemoteEntry,
+  RemoteListing,
   SelfInfo,
   ShareRequest,
   TrustPairingInfo,
@@ -41,6 +43,18 @@ export const api = {
     invoke<void>('cancel_trust_pairing', { requestId }),
   respondTrustRequest: (requestId: string, code: string, accept: boolean) =>
     invoke<TrustedPeer[]>('respond_trust_request', { requestId, code, accept }),
+  startRemoteAccess: (peerId: string) => invoke<void>('start_remote_access', { peerId }),
+  stopRemoteAccess: (peerId: string) => invoke<void>('stop_remote_access', { peerId }),
+  disconnectRemoteAccess: (peerId: string) =>
+    invoke<void>('disconnect_remote_access', { peerId }),
+  respondRemoteAccess: (requestId: string, approved: boolean, roots: string[]) =>
+    invoke<void>('respond_remote_access', { requestId, approved, roots }),
+  listRemoteAccess: (peerId: string, path: string) =>
+    invoke<RemoteListing>('list_remote_access', { peerId, path }),
+  downloadRemoteAccessFile: (peerId: string, path: string) =>
+    invoke<string>('download_remote_access_file', { peerId, path }),
+  listLocalFolders: (path?: string | null) =>
+    invoke<RemoteEntry[]>('list_local_folders', { path: path ?? null }),
   cancelReceive: (id: string, peerId: string) =>
     invoke<void>('cancel_receive', { id, peerId }),
   downloadFile: (path: string) => invoke<string>('download_file', { path }),

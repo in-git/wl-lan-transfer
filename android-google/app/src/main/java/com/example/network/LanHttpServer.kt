@@ -1,16 +1,21 @@
 package com.example.network
 
 import android.content.Context
+import android.net.Uri
 import com.example.data.local.MessageDao
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerDao
 import com.example.data.local.PeerEntity
 import com.example.data.model.ApiAckResponse
+import com.example.data.model.AccessRequestPayload
+import com.example.data.model.AccessRespondPayload
+import com.example.data.model.AccessRevokePayload
 import com.example.data.model.DesktopTextPayload
 import com.example.data.model.MessageActionPayload
 import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
 import com.example.data.model.PeerInfoResponse
+import com.example.data.model.RemoteListing
 import com.example.data.model.TextMessagePayload
 import com.example.data.model.TransferConstants
 import com.example.data.model.TransferStatus
@@ -18,7 +23,10 @@ import com.example.data.model.TrustCancelPayload
 import com.example.data.model.TrustRequestPayload
 import com.example.data.model.TrustRespondPayload
 import com.example.data.prefs.UserProfile
+import com.example.util.AccessEntryNotFoundException
+import com.example.util.AccessPathDeniedException
 import com.example.util.FileHelper
+import com.example.util.SafAccessHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -54,6 +62,10 @@ class LanHttpServer(
     private val onTrustRequest: suspend (TrustRequestPayload, String) -> Unit = { _, _ -> },
     private val onTrustRespond: suspend (TrustRespondPayload) -> Unit = {},
     private val onTrustCancel: suspend (TrustCancelPayload) -> Unit = {},
+    private val onAccessRespond: suspend (AccessRespondPayload) -> Unit = {},
+    private val onAccessRequest: suspend (AccessRequestPayload, String) -> Unit = { _, _ -> },
+    private val onAccessRevoke: suspend (AccessRevokePayload) -> Unit = {},
+    private val accessGrantProvider: (String) -> List<Uri>? = { null },
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -181,7 +193,9 @@ class LanHttpServer(
                 return
             }
             val method = requestParts[0].uppercase()
-            val path = requestParts[1].substringBefore("?")
+            val rawPath = requestParts[1]
+            val path = rawPath.substringBefore("?")
+            val query = parseQuery(rawPath)
 
             val headers = HashMap<String, String>()
             for (i in 1 until lines.size) {
@@ -272,6 +286,56 @@ class LanHttpServer(
                         onTrustCancel(payload)
                         sendJson(output, 200, ApiAckResponse(true, "ok"))
                     }
+                }
+
+                method == "POST" && path == "/api/access/respond" -> {
+                    val payload = readTrustJsonBody(input, headers)?.let { raw ->
+                        runCatching {
+                            json.decodeFromString(AccessRespondPayload.serializer(), raw)
+                        }.getOrNull()
+                    }
+                    if (payload == null || payload.from.isBlank() || payload.requestId.isBlank()) {
+                        sendJson(output, 400, ApiAckResponse(false, "Invalid access respond"))
+                    } else {
+                        onAccessRespond(payload)
+                        sendJson(output, 200, ApiAckResponse(true, "ok"))
+                    }
+                }
+
+                method == "POST" && path == "/api/access/request" -> {
+                    val payload = readTrustJsonBody(input, headers)?.let { raw ->
+                        runCatching {
+                            json.decodeFromString(AccessRequestPayload.serializer(), raw)
+                        }.getOrNull()
+                    }
+                    if (payload == null || payload.from.isBlank() || payload.requestId.isBlank()) {
+                        sendJson(output, 400, ApiAckResponse(false, "Invalid access request"))
+                    } else {
+                        onAccessRequest(payload, remoteIp)
+                        sendJson(output, 200, ApiAckResponse(true, "ok"))
+                    }
+                }
+
+                method == "POST" && path == "/api/access/revoke" -> {
+                    val payload = readTrustJsonBody(input, headers)?.let { raw ->
+                        runCatching {
+                            json.decodeFromString(AccessRevokePayload.serializer(), raw)
+                        }.getOrNull()
+                    }
+                    if (payload == null || payload.from.isBlank()) {
+                        sendJson(output, 400, ApiAckResponse(false, "Invalid access revoke"))
+                    } else {
+                        onAccessRevoke(payload)
+                        sendJson(output, 200, ApiAckResponse(true, "ok"))
+                    }
+                }
+
+                method == "GET" && path == "/api/access/list" -> {
+                    handleAccessList(output, query)
+                }
+
+                method == "GET" && path == "/api/access/download" -> {
+                    handleAccessDownload(output, query)
                 }
 
                 else -> {
@@ -951,6 +1015,86 @@ class LanHttpServer(
         }
     }
 
+    private fun handleAccessList(output: OutputStream, query: Map<String, String>) {
+        val roots = accessGrantProvider(query["token"].orEmpty())
+        if (roots == null) {
+            sendJson(output, 403, ApiAckResponse(false, "授权已失效"))
+            return
+        }
+        try {
+            val listing = SafAccessHelper.list(context, roots, query["path"].orEmpty())
+            sendJsonRaw(output, 200, json.encodeToString(RemoteListing.serializer(), listing))
+        } catch (_: AccessPathDeniedException) {
+            sendJson(output, 403, ApiAckResponse(false, "不在授权范围内"))
+        } catch (_: AccessEntryNotFoundException) {
+            sendJson(output, 404, ApiAckResponse(false, "文件不存在"))
+        } catch (_: Exception) {
+            sendJson(output, 500, ApiAckResponse(false, "读取目录失败"))
+        }
+    }
+
+    private fun handleAccessDownload(output: OutputStream, query: Map<String, String>) {
+        val roots = accessGrantProvider(query["token"].orEmpty())
+        if (roots == null) {
+            sendJson(output, 403, ApiAckResponse(false, "授权已失效"))
+            return
+        }
+        val file = try {
+            SafAccessHelper.openFile(context, roots, query["path"].orEmpty())
+        } catch (_: AccessPathDeniedException) {
+            sendJson(output, 403, ApiAckResponse(false, "不在授权范围内"))
+            return
+        } catch (_: AccessEntryNotFoundException) {
+            sendJson(output, 404, ApiAckResponse(false, "文件不存在"))
+            return
+        } catch (_: Exception) {
+            sendJson(output, 500, ApiAckResponse(false, "读取文件失败"))
+            return
+        }
+        sendFileStream(output, file)
+    }
+
+    private fun sendFileStream(output: OutputStream, file: SafAccessHelper.SafFile) {
+        val safeName = file.name.map { ch ->
+            if (ch.code in 32..126 && ch != '"' && ch != '\\') ch else '_'
+        }.joinToString("")
+        val header = buildString {
+            append("HTTP/1.1 200 OK\r\n")
+            append("Content-Type: application/octet-stream\r\n")
+            append("Content-Disposition: attachment; filename=\"$safeName\"\r\n")
+            file.length?.takeIf { it >= 0L }?.let { append("Content-Length: $it\r\n") }
+            append("Connection: close\r\n\r\n")
+        }
+        output.write(header.toByteArray(Charsets.US_ASCII))
+        output.flush()
+        runCatching {
+            file.stream.use { input ->
+                val buffer = ByteArray(TransferConstants.IO_BUFFER_SIZE)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read == -1) break
+                    output.write(buffer, 0, read)
+                }
+                output.flush()
+            }
+        }
+    }
+
+    private fun parseQuery(rawPath: String): Map<String, String> {
+        val raw = rawPath.substringAfter('?', "")
+        if (raw.isBlank()) return emptyMap()
+        val result = HashMap<String, String>()
+        raw.split('&').forEach { pair ->
+            val separator = pair.indexOf('=')
+            if (separator > 0) {
+                val key = decodeHeader(pair.substring(0, separator))
+                val value = decodeHeader(pair.substring(separator + 1))
+                result[key] = value
+            }
+        }
+        return result
+    }
+
     private fun sendJson(output: OutputStream, statusCode: Int, ack: ApiAckResponse) {
         sendJsonRaw(output, statusCode, json.encodeToString(ApiAckResponse.serializer(), ack))
     }
@@ -960,6 +1104,7 @@ class LanHttpServer(
         val statusText = when (statusCode) {
             200 -> "OK"
             400 -> "Bad Request"
+            403 -> "Forbidden"
             404 -> "Not Found"
             411 -> "Length Required"
             else -> "Internal Server Error"
