@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>局域网传输工具 - 文龙局域网传输工具，开源免费文件互传</title>
+  <meta name="description" content="文龙局域网传输是一款开源免费的局域网传输工具，同一 Wi-Fi 下自动发现设备，支持 Windows 与 Android 之间高速互传文件、图片、视频和消息，点对点直传不经过云端，无需注册登录。" />
+  <meta name="keywords" content="局域网传输工具,局域网文件传输,局域网互传,电脑手机互传文件,局域网传输,开源传输工具,点对点传输,Windows传输,Android传输" />
+  <meta name="author" content="文龙局域网传输" />
+  <meta name="application-name" content="文龙局域网传输" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <meta name="theme-color" content="#05080a" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="文龙局域网传输" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:title" content="局域网传输工具 - 文龙局域网传输，开源免费文件互传" />
+  <meta property="og:description" content="开源免费的局域网传输工具，同一 Wi-Fi 下自动发现设备，Windows 与 Android 互传文件、图片、视频和消息，点对点直传不经过云端，无需注册登录。" />
+  <meta property="og:image" content="./assets/background-poster.webp" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="720" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="局域网传输工具 - 文龙局域网传输" />
+  <meta name="twitter:description" content="开源免费的局域网传输工具，Windows 与 Android 之间文件、图片、视频与消息点对点直传。" />
+  <meta name="twitter:image" content="./assets/background-poster.webp" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "文龙局域网传输",
+      "alternateName": "局域网传输工具",
+      "description": "开源免费的局域网传输工具，同一 Wi-Fi 下自动发现设备，支持 Windows 与 Android 之间互传文件、图片、视频和消息，点对点直传不经过云端。",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Windows 10 及以上, Android 7.0 及以上",
+      "url": "https://github.com/in-git/wl-lan-transfer",
+      "codeRepository": "https://github.com/in-git/wl-lan-transfer",
+      "downloadUrl": "https://github.com/in-git/wl-lan-transfer",
+      "inLanguage": "zh-CN",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "CNY"
+      },
+      "featureList": [
+        "局域网内自动发现设备",
+        "Windows 与 Android 互传文件",
+        "图片、视频与消息点对点直传",
+        "不经过云端，无需注册登录",
+        "开源免费"
+      ]
+    }
+  </script>
+  <style>
+    :root {
+      --font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      background: #05080a;
+      color: #fff;
+      font-family: var(--font-family);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .page {
+      align-items: center;
+      background: #05080a;
+      color: #fff;
+      display: flex;
+      isolation: isolate;
+      justify-content: center;
+      max-width: 100vw;
+      min-height: 100vh;
+      min-width: 0;
+      overflow: hidden;
+      position: relative;
+      width: 100%;
+    }
+
+    .media,
+    .media-scrim,
+    .poster,
+    .video {
+      height: 100%;
+      inset: 0;
+      position: absolute;
+      width: 100%;
+    }
+
+    .media {
+      background: #05080a;
+      overflow: hidden;
+    }
+
+    .poster,
+    .video {
+      display: block;
+      max-width: none;
+      object-fit: cover;
+      object-position: center;
+    }
+
+    .poster {
+      opacity: 1;
+      transition: opacity .24s ease;
+      z-index: 1;
+    }
+
+    .poster-hidden {
+      opacity: 0;
+    }
+
+    .video {
+      z-index: 0;
+    }
+
+    .media-scrim {
+      background: rgba(0, 0, 0, .5);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .content {
+      align-items: center;
+      display: flex;
+      flex-direction: column;
+      left: .38px;
+      padding: 48px 24px;
+      position: relative;
+      text-align: center;
+      width: min(100%, 972px);
+      z-index: 3;
+    }
+
+    .identity-row,
+    .logo-link {
+      align-items: center;
+      display: inline-flex;
+    }
+
+    .identity-row {
+      justify-content: center;
+    }
+
+    .logo-link {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .logo-link:focus-visible {
+      border-radius: 4px;
+      outline: 2px solid #fff;
+      outline-offset: 5px;
+    }
+
+    .brand-logo {
+      color: #fff;
+      display: block;
+      flex: 0 0 auto;
+      height: 32px;
+      width: auto;
+    }
+
+    .brand-logo path {
+      fill: currentColor;
+    }
+
+    .brand-logo-cn {
+      height: 36px;
+    }
+
+    .brand-divider {
+      background: hsla(0, 0%, 100%, .6);
+      height: 15px;
+      margin-left: 24.75px;
+      transform: translateY(2px);
+      width: 1px;
+    }
+
+    .product-name {
+      font-family: "FZYaShiHeiS", var(--font-family);
+      font-size: 24px;
+      font-synthesis: none;
+      font-weight: 400;
+      line-height: 32px;
+      margin: 0 0 0 15.75px;
+      transform: translateY(2px);
+      white-space: nowrap;
+    }
+
+    .hero-title {
+      color: #fff;
+      font-family: "PingFang SC", var(--font-family);
+      font-size: 48px;
+      font-weight: 500;
+      line-height: 72px;
+      margin: 12px 0 0;
+      white-space: nowrap;
+    }
+
+    .subtitle {
+      color: hsla(0, 0%, 100%, .55);
+      font-family: "PingFang SC", var(--font-family);
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 24px;
+      margin: 12px 0 0;
+    }
+
+    .downloads {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      margin-top: 48px;
+      width: 100%;
+    }
+
+    .download-button {
+      align-items: center;
+      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(20px);
+      background: hsla(0, 0%, 100%, .2);
+      border: 1px solid hsla(0, 0%, 100%, .08);
+      border-radius: 24px;
+      color: #fff;
+      display: flex;
+      gap: 12px;
+      height: 76px;
+      isolation: isolate;
+      min-width: 0;
+      padding: 15px 23px 15px 15px;
+      position: relative;
+      text-align: left;
+      text-decoration: none;
+      transition: border-color .16s ease, background .16s ease, color .16s ease;
+      width: 300px;
+    }
+
+    .download-button::after {
+      background:
+        radial-gradient(ellipse at 18% 50%, rgba(255, 126, 41, .36) 0, rgba(255, 191, 148, .2) 32%, transparent 62%),
+        radial-gradient(ellipse at 80% 50%, rgba(35, 217, 250, .36) 0, rgba(31, 126, 249, .18) 38%, transparent 68%),
+        hsla(0, 0%, 100%, .2);
+      border-radius: 9999px;
+      content: "";
+      -webkit-filter: blur(20px);
+      filter: blur(20px);
+      height: 44px;
+      left: 59px;
+      opacity: 0;
+      pointer-events: none;
+      position: absolute;
+      top: 15px;
+      transition: opacity .16s ease;
+      width: 186px;
+    }
+
+    .download-button > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .download-button:hover,
+    .download-button:active {
+      background: #fff;
+      color: #000;
+    }
+
+    .download-button:hover::after,
+    .download-button:active::after {
+      opacity: 1;
+    }
+
+    .download-button:hover .platform-icon,
+    .download-button:active .platform-icon {
+      background: rgba(0, 0, 0, .05);
+    }
+
+    .download-button:hover .download-copy small,
+    .download-button:active .download-copy small {
+      color: #8c8c8c;
+    }
+
+    .download-button:hover .download-icon,
+    .download-button:active .download-icon {
+      color: #737373;
+      opacity: 1;
+    }
+
+    .download-button:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 3px;
+    }
+
+    .platform-icon,
+    .download-icon {
+      align-items: center;
+      display: inline-flex;
+      flex: 0 0 auto;
+      justify-content: center;
+    }
+
+    .platform-icon {
+      background: hsla(0, 0%, 100%, .08);
+      border-radius: 12px;
+      height: 44px;
+      transition: background .16s ease;
+      width: 44px;
+    }
+
+    .platform-icon svg {
+      display: block;
+      flex: 0 0 auto;
+    }
+
+    .platform-icon-windows svg {
+      height: 24px;
+      width: 24px;
+    }
+
+    .platform-icon-android svg {
+      height: 24px;
+      width: 24px;
+    }
+
+    .download-copy {
+      align-items: flex-start;
+      display: flex;
+      flex: 1 1;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      padding-right: 4px;
+    }
+
+    .download-copy strong {
+      font-family: "PingFang SC", var(--font-family);
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 18px;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .download-copy small {
+      color: hsla(0, 0%, 100%, .6);
+      font-family: "PingFang SC", var(--font-family);
+      font-size: 12px;
+      letter-spacing: .6px;
+      line-height: 12px;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color .16s ease;
+      white-space: nowrap;
+    }
+
+    .download-icon {
+      color: rgba(255, 255, 255, .85);
+      height: 20px;
+      opacity: .7;
+      transition: color .16s ease, opacity .16s ease;
+      width: 20px;
+    }
+
+    .download-icon svg {
+      height: 15.8347px;
+      width: 15px;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 28px;
+      transform: translate(-50%, 16px);
+      z-index: 10;
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: rgba(24, 28, 34, .86);
+      border: 1px solid rgba(255, 255, 255, .14);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      font-size: 12px;
+      color: rgba(255, 255, 255, .92);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s ease, transform .2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    @media (min-width: 1921px) and (min-height: 1175px) {
+      .content {
+        transform: scale(min(.0520833333vw, .0851788756vh));
+      }
+    }
+
+    @media (max-height: 740px) {
+      .page {
+        flex-direction: column;
+        overflow: auto;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .page {
+        flex-direction: column;
+        min-height: 100dvh;
+        overflow: auto;
+      }
+
+      .content {
+        padding: 40px 18px;
+        width: 100%;
+      }
+
+      .brand-logo {
+        height: 24px;
+      }
+
+      .brand-divider {
+        height: 13px;
+        margin-left: 10px;
+      }
+
+      .product-name {
+        font-size: 18px;
+        line-height: 24px;
+        margin-left: 10px;
+      }
+
+      .hero-title {
+        font-size: clamp(30px, 9vw, 40px);
+        line-height: 1.25;
+        margin-top: 16px;
+        max-width: 100%;
+        white-space: normal;
+      }
+
+      .subtitle {
+        font-size: 14px;
+        line-height: 22px;
+        margin-top: 10px;
+        max-width: 520px;
+      }
+
+      .downloads {
+        flex-direction: column;
+        margin-top: 32px;
+        width: min(100%, 400px);
+      }
+
+      .download-button {
+        flex: none;
+        width: 100%;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .video {
+        display: none;
+      }
+
+      .download-button,
+      .download-button::after,
+      .download-copy small,
+      .download-icon,
+      .platform-icon,
+      .poster {
+        transition: none;
+      }
+
+      .poster-hidden {
+        opacity: 1;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page" data-lv-theme-force="dark">
+    <div class="media" aria-hidden="true">
+      <img class="poster" src="./assets/background-poster.webp" width="1280" height="720" alt="文龙局域网传输工具界面背景" fetchpriority="high" />
+      <video class="video" src="./assets/background.mp4" autoplay loop muted playsinline preload="auto"></video>
+      <span class="media-scrim"></span>
+    </div>
+
+    <section class="content" aria-labelledby="desktop-download-title">
+      <div class="identity-row">
+        <a class="logo-link" href="#" aria-label="返回首页">
+          <svg class="brand-logo brand-logo-cn" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5.2 4.2C9.8 6.4 13.7 7.1 20.4 6.5C15.9 9.5 14.3 12.6 14.6 19.6C11.4 15.1 8.8 13.4 3.4 13.8C7.6 11.4 7.8 8.6 5.2 4.2Z" />
+          </svg>
+        </a>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <div class="product-name" id="desktop-download-title">文龙局域网传输工具</div>
+      </div>
+
+      <h1 class="hero-title">局域网传输，发送文件跟复制粘贴一样快</h1>
+      <p class="subtitle">手机PC多端互传，无需注册登录免费无广，开源安全，局域网自动发现设备</p>
+
+      <div class="downloads" role="group" aria-label="下载客户端">
+        <a class="download-button" href="#windows" data-pkg="Windows 版（Windows 10 及以上）">
+          <span class="platform-icon platform-icon-windows">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z" />
+            </svg>
+          </span>
+          <span class="download-copy">
+            <strong>下载 Windows 版</strong>
+            <small>Windows 10 及以上版本</small>
+          </span>
+          <span class="download-icon">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2.5v7.5m0 0-2.8-2.8M8 10l2.8-2.8M3 13h10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        </a>
+
+        <a class="download-button" href="#android" data-pkg="Android 版（Android 7.0 及以上）">
+          <span class="platform-icon platform-icon-android">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-1.33-.62-2.83-.96-4.43-.96s-3.1.34-4.43.96L5.73 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z" />
+            </svg>
+          </span>
+          <span class="download-copy">
+            <strong>下载 Android 版</strong>
+            <small>Android 7.0 及以上</small>
+          </span>
+          <span class="download-icon">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2.5v7.5m0 0-2.8-2.8M8 10l2.8-2.8M3 13h10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const poster = document.querySelector(".poster");
+    const video = document.querySelector(".video");
+
+    video.addEventListener("loadeddata", () => poster.classList.add("poster-hidden"));
+
+    const toast = document.getElementById("toast");
+    let toastTimer;
+
+    document.querySelectorAll(".download-button").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        toast.textContent = `已选择：${btn.dataset.pkg}（安装包地址待配置）`;
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+      });
+    });
+  </script>
+</body>
+</html>

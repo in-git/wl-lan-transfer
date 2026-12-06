@@ -5,10 +5,14 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.drawable.ColorDrawable
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.view.Gravity
+import android.view.Window
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,12 +26,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -50,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,13 +67,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.ui.components.hig.HigButton
@@ -102,6 +113,10 @@ fun AlbumPickerDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val view = LocalView.current
+        val dialogWindow = remember(view) { (view.parent as? DialogWindowProvider)?.window }
+        val backgroundColor = MaterialTheme.colorScheme.surface.toArgb()
+        SideEffect { dialogWindow?.prepareAlbumPickerWindow(backgroundColor) }
         AlbumPickerScreen(onDismiss = onDismiss, onSend = onSend)
     }
 }
@@ -145,12 +160,25 @@ private fun AlbumPickerScreen(
     var originalQuality by remember { mutableStateOf(false) }
     var previewIndex by remember { mutableStateOf<Int?>(null) }
 
+    // Dialog 内拿到的系统栏安全区在部分机型为 0，这里用宿主 Activity 的 inset 兜底，
+    // 保证顶部标题和底部操作条都不会被系统栏挤出屏幕。
+    val density = LocalDensity.current
+    val activityInsets = rememberActivitySystemBarInsets()
+    val topInset: Dp = maxOf(
+        with(density) { WindowInsets.safeDrawing.getTop(density).toDp() },
+        activityInsets.first,
+    )
+    val bottomInset: Dp = maxOf(
+        with(density) { WindowInsets.safeDrawing.getBottom(density).toDp() },
+        activityInsets.second,
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        AlbumHeader(onDismiss = onDismiss)
+        AlbumHeader(onDismiss = onDismiss, topInset = topInset)
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
 
         Box(
@@ -224,6 +252,7 @@ private fun AlbumPickerScreen(
         AlbumBottomBar(
             selectedCount = selected.size,
             originalQuality = originalQuality,
+            bottomInset = bottomInset,
             onToggleOriginal = { originalQuality = !originalQuality },
             onPreview = {
                 if (selected.isNotEmpty()) {
@@ -248,11 +277,14 @@ private fun AlbumPickerScreen(
 }
 
 @Composable
-private fun AlbumHeader(onDismiss: () -> Unit) {
+private fun AlbumHeader(
+    onDismiss: () -> Unit,
+    topInset: Dp,
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .padding(top = topInset)
             .height(48.dp),
     ) {
         HigIconButton(
@@ -385,6 +417,7 @@ private fun AlbumVideoThumbnail(uri: Uri) {
 private fun AlbumBottomBar(
     selectedCount: Int,
     originalQuality: Boolean,
+    bottomInset: Dp,
     onToggleOriginal: () -> Unit,
     onPreview: () -> Unit,
     onSend: () -> Unit,
@@ -393,7 +426,7 @@ private fun AlbumBottomBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
-            .navigationBarsPadding(),
+            .padding(bottom = bottomInset),
     ) {
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
         Row(
@@ -526,6 +559,29 @@ private fun AlbumPreviewDialog(
                     modifier = Modifier.size(26.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * 把相册弹窗的 Window 配置为真正的全屏窗口：
+ * 铺满显示区域且不参与系统栏内边距分配，避免底部操作条被浮动窗口尺寸裁到屏幕外。
+ */
+private fun Window.prepareAlbumPickerWindow(backgroundColor: Int) {
+    setBackgroundDrawable(ColorDrawable(backgroundColor))
+    setGravity(Gravity.TOP or Gravity.START)
+    setLayout(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.MATCH_PARENT,
+    )
+    attributes = attributes.apply {
+        dimAmount = 0f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            fitInsetsTypes = 0
         }
     }
 }

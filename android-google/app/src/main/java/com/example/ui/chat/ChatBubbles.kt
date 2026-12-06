@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -415,6 +416,178 @@ internal fun ImageBubble(
             onDelete = onDelete,
             onForward = onForward,
         )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ImageGroupRow(
+    messages: List<MessageEntity>,
+    peer: PeerEntity?,
+    ownNickname: String,
+    onImageClick: (Any, MessageEntity) -> Unit,
+    onToggleImportant: (MessageEntity) -> Unit,
+    onDelete: (MessageEntity) -> Unit,
+    onForward: (MessageEntity) -> Unit,
+) {
+    val isOutgoing = messages.first().direction == MessageDirection.OUTGOING.name
+    val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: "设备"
+    val avatarSize = 36.dp
+    val shown = remember(messages) { messages.take(ChatImageGridMaxCount) }
+    val overflowCount = messages.size - shown.size
+    var menuExpanded by remember { mutableStateOf(false) }
+    var menuMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    val density = LocalDensity.current
+
+    Box {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = if (isOutgoing) Arrangement.End else Arrangement.Start,
+            verticalAlignment = Alignment.Top,
+        ) {
+            if (!isOutgoing) {
+                QqAvatar(
+                    nickname = peerNickname,
+                    platform = peer?.platform ?: "android",
+                    isOnline = peer?.isOnline == true,
+                    size = avatarSize,
+                    showStatusDot = false,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+
+            Column(
+                horizontalAlignment = if (isOutgoing) Alignment.End else Alignment.Start,
+                modifier = Modifier.widthIn(max = 300.dp),
+            ) {
+                if (!isOutgoing) {
+                    Text(
+                        text = peerNickname,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    shown.chunked(3).forEach { rowItems ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            rowItems.forEach { item ->
+                                val isLastCell = item == shown.last() && overflowCount > 0
+                                ImageGridCell(
+                                    message = item,
+                                    isOutgoing = isOutgoing,
+                                    overflowCount = if (isLastCell) overflowCount else 0,
+                                    onClick = {
+                                        val model = messageLocalModel(item)
+                                        if (canPreviewMedia(item, isOutgoing, model)) {
+                                            model?.let { onImageClick(it, item) }
+                                        }
+                                    },
+                                    onPressPosition = { pos ->
+                                        menuMessage = item
+                                        menuOffset = with(density) { toMenuOffset(pos) }
+                                    },
+                                    onLongClick = {
+                                        menuMessage = item
+                                        menuExpanded = true
+                                    },
+                                    onSecondaryClick = { pos ->
+                                        menuMessage = item
+                                        menuOffset = with(density) { toMenuOffset(pos) }
+                                        menuExpanded = true
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isOutgoing) {
+                Spacer(Modifier.width(8.dp))
+                QqAvatar(
+                    nickname = ownNickname.ifBlank { "我" },
+                    platform = "android",
+                    isOnline = true,
+                    size = avatarSize,
+                    showStatusDot = false,
+                )
+            }
+        }
+        val activeMessage = menuMessage ?: messages.first()
+        MessageActionMenu(
+            expanded = menuExpanded,
+            message = activeMessage,
+            offset = menuOffset,
+            onDismiss = {
+                menuExpanded = false
+                menuMessage = null
+            },
+            onToggleImportant = { onToggleImportant(activeMessage) },
+            onDelete = { onDelete(activeMessage) },
+            onForward = { onForward(activeMessage) },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ImageGridCell(
+    message: MessageEntity,
+    isOutgoing: Boolean,
+    overflowCount: Int,
+    onClick: () -> Unit,
+    onPressPosition: (Offset) -> Unit,
+    onLongClick: () -> Unit,
+    onSecondaryClick: (Offset) -> Unit,
+) {
+    val model: Any? = remember(message.localPath) { messageLocalModel(message) }
+    val canPreview = canPreviewMedia(message, isOutgoing, model)
+    Box(
+        modifier = Modifier
+            .size(ChatImageGridCellSize)
+            .clip(HigShapes.medium)
+            .background(messageBubbleColor(isOutgoing, message.isImportant))
+            .pressPosition(onPressPosition)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .secondaryClick(onSecondaryClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (canPreview) {
+            AsyncImage(
+                model = model,
+                contentDescription = message.fileName,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Outlined.PhotoLibrary,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        if (overflowCount > 0) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "+${overflowCount}张",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        }
     }
 }
 

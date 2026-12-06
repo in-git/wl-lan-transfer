@@ -20,6 +20,8 @@ import java.io.File
 internal val ChatImageMaxWidth = 216.dp
 internal val ChatImageMaxHeight = 280.dp
 internal val ChatImagePlaceholderSize = DpSize(140.dp, 105.dp)
+internal val ChatImageGridCellSize = 88.dp
+internal const val ChatImageGridMaxCount = 9
 internal val ChatFileCardWidth = 248.dp
 internal val ChatVideoBubbleWidth = 180.dp
 internal val ChatVideoBubbleHeight = 140.dp

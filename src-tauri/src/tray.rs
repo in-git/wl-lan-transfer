@@ -2,12 +2,16 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
 static FLASH_TOKEN: AtomicU64 = AtomicU64::new(0);
 static FLASHING: AtomicBool = AtomicBool::new(false);
 static STOP_FLASH: AtomicBool = AtomicBool::new(false);
+
+/// 上一次处理托盘点击的时间，用于合并按下/抬起、双击产生的多条消息。
+static LAST_CLICK_MS: AtomicU64 = AtomicU64::new(0);
+const CLICK_DEBOUNCE_MS: u64 = 400;
 
 fn blank_icon() -> Image<'static> {
     Image::new_owned(vec![0u8; 32 * 32 * 4], 32, 32)
@@ -45,13 +49,19 @@ pub fn setup(app: &AppHandle) {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                toggle_window(tray.app_handle());
+            // Windows 的 `^` 溢出弹层是一个独立窗口，点击图标后弹层关闭时可能只送达
+            // 按下消息而丢失抬起消息，因此按下/抬起都要接；再用时间去抖把一次点击
+            // 产生的多条消息（含双击）合并成一次动作。
+            match event {
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    ..
+                }
+                | TrayIconEvent::DoubleClick {
+                    button: MouseButton::Left,
+                    ..
+                } => handle_tray_click(tray.app_handle()),
+                _ => {}
             }
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -107,10 +117,21 @@ fn stop_flash(app: &AppHandle) {
     set_flash_icon(app, false);
 }
 
+fn handle_tray_click(app: &AppHandle) {
+    let now = crate::util::now_ms().max(0) as u64;
+    let last = LAST_CLICK_MS.load(Ordering::SeqCst);
+    if now.saturating_sub(last) < CLICK_DEBOUNCE_MS {
+        return;
+    }
+    LAST_CLICK_MS.store(now, Ordering::SeqCst);
+    toggle_window(app);
+}
+
 pub fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
+        // 先恢复最小化再显示：最小化状态下直接 show() 只会显示成最小化，窗口仍看不见。
         let _ = window.unminimize();
+        let _ = window.show();
         let _ = window.set_focus();
         let _ = window.request_user_attention(None);
     }
@@ -119,10 +140,16 @@ pub fn show_window(app: &AppHandle) {
 
 pub fn toggle_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        if window.is_visible().unwrap_or(false) {
+        // 最小化时 is_visible() 仍返回 true，不能用它判断用户是否真的看得到窗口，
+        // 否则点托盘会执行 hide()，表现为"点了没反应"。只有可见、未最小化且已
+        // 聚焦时才隐藏，其余情况一律恢复显示。
+        let visible = window.is_visible().unwrap_or(false);
+        let minimized = window.is_minimized().unwrap_or(false);
+        let focused = window.is_focused().unwrap_or(false);
+        if visible && !minimized && focused {
             let _ = window.hide();
-        } else {
-            show_window(app);
+            return;
         }
     }
+    show_window(app);
 }

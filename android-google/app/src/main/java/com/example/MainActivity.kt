@@ -47,6 +47,7 @@ import com.example.ui.LanViewModel
 import com.example.ui.components.MainBottomBar
 import com.example.ui.components.MainTab
 import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.ChatSettingsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImportantScreen
 import com.example.ui.screens.OnboardingScreen
@@ -71,6 +72,9 @@ data object SettingsRoute
 
 @Serializable
 data class ChatRoute(val deviceCode: String)
+
+@Serializable
+data class ChatSettingsRoute(val deviceCode: String)
 
 class MainActivity : ComponentActivity() {
 
@@ -184,11 +188,19 @@ class MainActivity : ComponentActivity() {
                                     peerDeviceCode = route.deviceCode,
                                     viewModel = viewModel,
                                     onBack = { navController.popBackStack() },
-                                    onOpenSettings = {
-                                        navController.navigate(SettingsRoute) {
+                                    onOpenChatSettings = {
+                                        navController.navigate(ChatSettingsRoute(route.deviceCode)) {
                                             launchSingleTop = true
                                         }
                                     },
+                                )
+                            }
+                            composable<ChatSettingsRoute> { backStackEntry ->
+                                val route = backStackEntry.toRoute<ChatSettingsRoute>()
+                                ChatSettingsScreen(
+                                    peerDeviceCode = route.deviceCode,
+                                    viewModel = viewModel,
+                                    onBack = { navController.popBackStack() },
                                 )
                             }
                         }

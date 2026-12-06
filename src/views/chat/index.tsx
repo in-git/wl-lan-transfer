@@ -274,13 +274,30 @@ export default function ChatView({
     setUnreadMessage(null)
     const el = scrollRef.current
     if (!el) return
-    const scrollToBottom = () => { el.scrollTop = el.scrollHeight }
+    const scrollToBottom = () => {
+      if (atBottomRef.current) el.scrollTop = el.scrollHeight
+    }
     scrollToBottom()
     const frame = requestAnimationFrame(scrollToBottom)
     const timer = window.setTimeout(scrollToBottom, 100)
+    // 图片等异步内容加载后会撑高滚动区，仅靠定时器容易停在“差一点”的位置。
+    // 首次进入时持续跟踪内容高度变化，只要仍在底部就重新贴底。
+    const resizeObserver = new ResizeObserver(scrollToBottom)
+    resizeObserver.observe(el)
+    const observeChildren = () => {
+      Array.from(el.children).forEach((child) => resizeObserver.observe(child))
+    }
+    observeChildren()
+    const mutationObserver = new MutationObserver(() => {
+      observeChildren()
+      scrollToBottom()
+    })
+    mutationObserver.observe(el, { childList: true, subtree: true })
     return () => {
       cancelAnimationFrame(frame)
       window.clearTimeout(timer)
+      resizeObserver.disconnect()
+      mutationObserver.disconnect()
     }
   }, [peer.id])
 

@@ -62,6 +62,7 @@ import com.example.ui.chat.ChatTimeHeader
 import com.example.ui.chat.FileGroupDialog
 import com.example.ui.chat.FileGroupRow
 import com.example.ui.chat.ForwardTargetDialog
+import com.example.ui.chat.ImageGroupRow
 import com.example.ui.chat.MessageRow
 import com.example.ui.chat.VideoPreviewDialog
 import com.example.ui.chat.buildChatDisplayItems
@@ -82,7 +83,7 @@ fun ChatScreen(
     peerDeviceCode: String,
     viewModel: LanViewModel,
     onBack: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenChatSettings: () -> Unit,
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -295,7 +296,7 @@ fun ChatScreen(
                         HigIconButton(
                             icon = Icons.Outlined.MoreVert,
                             contentDescription = "更多",
-                            onClick = onOpenSettings,
+                            onClick = onOpenChatSettings,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     },
@@ -358,6 +359,23 @@ fun ChatScreen(
                                     peer = peer,
                                     peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: "设备",
                                     onClick = { openedFileGroup = item.messages },
+                                )
+
+                                is ChatDisplayItem.Images -> ImageGroupRow(
+                                    messages = item.messages,
+                                    peer = peer,
+                                    ownNickname = profile.nickname,
+                                    onImageClick = { model, message -> previewImage = model to message },
+                                    onToggleImportant = { message ->
+                                        viewModel.toggleMessageImportant(message)
+                                    },
+                                    onDelete = { message ->
+                                        viewModel.deleteMessage(message)
+                                        Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onForward = { message ->
+                                        forwardSource = message
+                                    },
                                 )
                             }
                         }

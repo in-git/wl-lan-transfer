@@ -3,6 +3,7 @@ package com.example.ui.chat
 import com.example.data.local.MessageEntity
 import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
+import com.example.util.FileHelper
 
 internal sealed interface ChatDisplayItem {
     val key: String
@@ -20,13 +21,37 @@ internal sealed interface ChatDisplayItem {
         override val timestamp: Long get() = messages.first().timestamp
         override val lastTimestamp: Long get() = messages.last().timestamp
     }
+
+    data class Images(val messages: List<MessageEntity>) : ChatDisplayItem {
+        override val key: String get() = "images_${messages.first().messageId}"
+        override val timestamp: Long get() = messages.first().timestamp
+        override val lastTimestamp: Long get() = messages.last().timestamp
+    }
 }
+
+private fun isImageItem(message: MessageEntity): Boolean =
+    !isRichHtmlBubbleMessage(message) &&
+        (message.messageType == MessageType.IMAGE.name ||
+            FileHelper.isImageMimeOrExt(message.mimeType, message.fileName))
 
 internal fun buildChatDisplayItems(messages: List<MessageEntity>): List<ChatDisplayItem> {
     val items = ArrayList<ChatDisplayItem>()
     var index = 0
     while (index < messages.size) {
         val message = messages[index]
+        if (isImageItem(message)) {
+            var end = index
+            while (end + 1 < messages.size) {
+                val next = messages[end + 1]
+                if (next.direction != message.direction || !isImageItem(next)) break
+                end++
+            }
+            if (end > index) {
+                items.add(ChatDisplayItem.Images(messages.subList(index, end + 1).toList()))
+                index = end + 1
+                continue
+            }
+        }
         if (message.direction == MessageDirection.INCOMING.name &&
             message.messageType == MessageType.FILE.name &&
             !isRichHtmlBubbleMessage(message)

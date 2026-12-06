@@ -309,6 +309,10 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         engine.clearAllMessages()
     }
 
+    fun clearChat(peerDeviceCode: String) {
+        engine.clearChat(peerDeviceCode)
+    }
+
     fun toggleMessageImportant(message: MessageEntity) {
         engine.setMessageImportant(message.messageId, !message.isImportant)
     }

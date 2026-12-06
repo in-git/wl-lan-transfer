@@ -63,9 +63,7 @@ internal fun MessageActionMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier
-            .background(Color.Transparent)
-            .padding(4.dp),
+        modifier = Modifier.background(Color.Transparent),
         shape = HigShapes.medium,
         containerColor = MaterialTheme.colorScheme.surface,
         shadowElevation = 10.dp,
@@ -161,7 +159,7 @@ private fun HigMenuItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 19.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

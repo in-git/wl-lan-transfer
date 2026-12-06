@@ -309,7 +309,7 @@ private fun Window.prepareFullScreenPreview() {
  * 这里同时读取 Activity 窗口的 inset 作为兜底，保证底部操作条始终可见。
  */
 @Composable
-private fun rememberActivitySystemBarInsets(): Pair<Dp, Dp> {
+internal fun rememberActivitySystemBarInsets(): Pair<Dp, Dp> {
     val context = LocalContext.current
     val density = LocalDensity.current
     return remember(context, density) {
@@ -326,7 +326,7 @@ private fun rememberActivitySystemBarInsets(): Pair<Dp, Dp> {
     }
 }
 
-private fun Context.findActivity(): Activity? {
+internal fun Context.findActivity(): Activity? {
     var context: Context? = this
     while (context is ContextWrapper) {
         if (context is Activity) return context

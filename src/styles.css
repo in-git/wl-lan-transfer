@@ -2806,6 +2806,12 @@ a:focus-visible {
   object-fit: contain;
 }
 
+/* 富文本输入框内粘贴的图片：左右留白，避免紧贴输入框边缘 */
+.composer-rich-input .composer-image-item {
+  margin-left: 8px;
+  margin-right: 8px;
+}
+
 .composer-image-remove {
   position: absolute;
   top: 4px;
@@ -2818,7 +2824,7 @@ a:focus-visible {
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: rgb(0 0 0 / 55%);
+  background: var(--red, #ff3b30);
   color: #fff;
   font-size: 14px;
   line-height: 1;

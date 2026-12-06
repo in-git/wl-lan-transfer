@@ -214,6 +214,14 @@ class LanEngine(context: Context) {
         }
     }
 
+    /** 清空指定会话的消息，并重置该设备的消息预览。 */
+    fun clearChat(peerDeviceCode: String) {
+        engineScope.launch {
+            messageDao.clearChat(peerDeviceCode)
+            refreshPeerLastMessage(peerDeviceCode)
+        }
+    }
+
     private suspend fun refreshPeerLastMessage(peerDeviceCode: String) {
         val last = messageDao.getLastMessageForPeer(peerDeviceCode)
         if (last != null) {
