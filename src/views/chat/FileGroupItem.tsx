@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, ExternalLink, QrCode, Send, Star, Trash2, Undo2 } from 'lucide-react'
+import { Download, ExternalLink, QrCode, Send, Share2, Star, Trash2, Undo2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { FilePreviewTile } from '../../components/FilePreview'
 import FileTile from '../../components/FileTile'
@@ -31,6 +31,7 @@ interface FileGroupItemProps {
   onOpen: (path: string) => void
   onOpenImage: (path: string) => void
   onDownload: (path: string) => void
+  onShareFile: (file: ChatMessage) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onToggleStar: (id: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
@@ -43,6 +44,7 @@ export default function FileGroupItem({
   onOpen,
   onOpenImage,
   onDownload,
+  onShareFile,
   onDelete,
   onToggleStar,
   onNativeDrag,
@@ -110,6 +112,7 @@ export default function FileGroupItem({
                 : file.status === 'sending' || file.status === 'receiving' || file.status === 'paused'
                   ? `${percent}%`
                   : ''
+            const canUse = Boolean(file.filePath && !missing)
             return (
               <FileTile
                 key={file.id}
@@ -118,8 +121,45 @@ export default function FileGroupItem({
                 variant="grid"
                 onOpen={onOpen}
                 onOpenImage={onOpenImage}
+                onDownload={file.filePath ? onDownload : undefined}
+                onShare={file.filePath ? () => onShareFile(file) : undefined}
                 onShowDetails={() => setModalOpen(true)}
                 onNativeDrag={(path) => onNativeDrag(path, false)}
+                contextMenu={
+                  <ContextMenuContent>
+                    <ContextMenuItem
+                      disabled={!canUse}
+                      onSelect={() => {
+                        if (file.filePath && !missing) onDownload(file.filePath)
+                      }}
+                    >
+                      <Download size={14} />
+                      下载
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      disabled={!canUse}
+                      onSelect={() => {
+                        if (canUse) onShareFile(file)
+                      }}
+                    >
+                      <Share2 size={14} />
+                      分享
+                    </ContextMenuItem>
+                    <ContextMenuItem onSelect={() => onToggleStar(file.id)}>
+                      <Star size={14} fill={file.starred ? 'currentColor' : 'none'} />
+                      {file.starred ? '取消重要' : '重要'}
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      disabled={!canUse}
+                      onSelect={() => {
+                        if (file.filePath && !missing) setQrPath(file.filePath)
+                      }}
+                    >
+                      <QrCode size={14} />
+                      二维码
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                }
               >
                 {badge && <span className="file-grid-badge">{badge}</span>}
                 {index === tiles.length - 1 && extra > 0 && (
@@ -174,11 +214,20 @@ export default function FileGroupItem({
                       : file.status === 'failed'
                         ? 'failed'
                         : file.status
+                  const openFile = () => {
+                    if (!canPreview) return
+                    if (fileKind(file.fileName) === 'image') onOpenImage(file.filePath as string)
+                    else onOpen(file.filePath as string)
+                  }
                   return (
                     <div
-                      className="file-group-row"
+                      className="file-group-row grid"
                       key={file.id}
                       draggable={draggable}
+                      onClick={(event) => {
+                        if ((event.target as HTMLElement).closest('button, [role="button"]')) return
+                        openFile()
+                      }}
                       onDragStart={(event) => {
                         if (!file.filePath || missing) return
                         event.preventDefault()
@@ -190,12 +239,8 @@ export default function FileGroupItem({
                           <FilePreviewTile
                             path={file.filePath as string}
                             fileName={file.fileName}
-                            className="file-group-preview"
-                            onPreview={() =>
-                              fileKind(file.fileName) === 'image'
-                                ? onOpenImage(file.filePath as string)
-                                : onOpen(file.filePath as string)
-                            }
+                            className="file-group-preview file-preview-card"
+                            onPreview={openFile}
                             compact
                           />
                         ) : (
@@ -218,7 +263,7 @@ export default function FileGroupItem({
                           {file.filePath ?? '暂无本地路径'}
                         </span>
                       </span>
-                      <span className="file-group-actions">
+                      <span className="file-group-actions" onClick={(event) => event.stopPropagation()}>
                         {file.filePath && !missing && (
                           <>
                             <Tooltip>

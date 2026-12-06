@@ -85,9 +85,9 @@ export function DevicePickerProvider({ peers, children }: DevicePickerProviderPr
         <DialogContent className="device-picker-dialog">
           <DialogHeader>
             <DialogTitle>{request?.options.title ?? '发送到设备'}</DialogTitle>
-            <DialogDescription>
-              {request?.options.description ?? '选择一台在线设备接收这条消息'}
-            </DialogDescription>
+            {request?.options.description && (
+              <DialogDescription>{request.options.description}</DialogDescription>
+            )}
           </DialogHeader>
           <div className="peer-list device-picker-list">
             {targets.map((peer) => (
@@ -121,7 +121,56 @@ export function DevicePickerProvider({ peers, children }: DevicePickerProviderPr
               </div>
             ))}
             {targets.length === 0 && (
-              <div className="list-hint">暂未发现在线设备，请确认另一台设备已开启并处于同一局域网</div>
+              <div className="device-picker-empty">
+                <svg viewBox="0 0 120 120" fill="none" aria-hidden="true">
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="46"
+                    stroke="currentColor"
+                    strokeOpacity="0.18"
+                    strokeWidth="1.5"
+                    strokeDasharray="4 6"
+                  />
+                  <rect
+                    x="26"
+                    y="40"
+                    width="36"
+                    height="26"
+                    rx="4"
+                    stroke="currentColor"
+                    strokeOpacity="0.45"
+                    strokeWidth="2"
+                  />
+                  <path
+                    d="M22 70h44"
+                    stroke="currentColor"
+                    strokeOpacity="0.45"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                  <rect
+                    x="72"
+                    y="44"
+                    width="20"
+                    height="34"
+                    rx="4"
+                    stroke="currentColor"
+                    strokeOpacity="0.45"
+                    strokeWidth="2"
+                  />
+                  <circle cx="82" cy="72" r="1.6" fill="currentColor" fillOpacity="0.45" />
+                  <path
+                    d="M62 53h10"
+                    stroke="currentColor"
+                    strokeOpacity="0.3"
+                    strokeWidth="2"
+                    strokeDasharray="3 4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="list-hint">暂无设备</span>
+              </div>
             )}
           </div>
         </DialogContent>

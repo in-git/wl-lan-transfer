@@ -161,6 +161,7 @@ interface ChatViewProps {
   onPickFiles: () => void
   onSendFiles: (peerId: string, paths: string[]) => void
   onOpen: (path: string) => void
+  onFileOpening?: () => void
   onReveal: (path: string) => void
   onOpenDownloadDir: () => void
   onOpenUrl: (url: string) => void
@@ -192,6 +193,7 @@ export default function ChatView({
   onPickFiles,
   onSendFiles,
   onOpen,
+  onFileOpening,
   onReveal,
   onOpenDownloadDir,
   onOpenUrl,
@@ -450,6 +452,7 @@ export default function ChatView({
     return paths
   }, [messages])
   const openImage = (path: string) => {
+    onFileOpening?.()
     void api.openImages(pageImages, path)
   }
 
@@ -877,7 +880,7 @@ export default function ChatView({
             autoFocus
             className="chat-search-input"
             value={searchQuery}
-            placeholder="搜索聊天记录（模糊匹配）"
+            placeholder="搜索聊天记录"
             onChange={(event) => setSearchQuery(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
@@ -941,6 +944,7 @@ export default function ChatView({
                 onOpen={onOpen}
                 onOpenImage={openImage}
                 onDownload={onDownload}
+                onShareFile={(file) => void sendToDevice([file])}
                 onDelete={onDelete}
                 onToggleStar={onToggleStar}
                 onNativeDrag={onNativeDrag}

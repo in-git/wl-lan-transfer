@@ -1,7 +1,9 @@
-import type { CSSProperties, DragEvent, ReactNode } from 'react'
-import { Maximize2, Star } from 'lucide-react'
+import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from 'react'
+import { Download, QrCode, Share2, Star } from 'lucide-react'
+import FileActions, { type FileAction } from './FileActions'
 import { FilePreviewTile } from './FilePreview'
 import FileTypeIcon, { resolveFileIcon } from './FileTypeIcon'
+import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { fileKind, formatSize } from '../lib/format'
 import type { ChatMessage } from '../types'
 
@@ -13,10 +15,14 @@ interface FileTileProps {
   starred?: boolean
   onOpen: (path: string) => void
   onOpenImage: (path: string) => void
+  onDownload?: (path: string) => void
+  onShare?: () => void
+  onShowQr?: () => void
   onShowDetails?: () => void
   onToggleStar?: () => void
   onNativeDrag?: (path: string) => void
   className?: string
+  contextMenu?: ReactNode
   children?: ReactNode
 }
 
@@ -28,10 +34,14 @@ export default function FileTile({
   starred = true,
   onOpen,
   onOpenImage,
+  onDownload,
+  onShare,
+  onShowQr,
   onShowDetails,
   onToggleStar,
   onNativeDrag,
   className,
+  contextMenu,
   children,
 }: FileTileProps) {
   const kind = fileKind(file.fileName)
@@ -53,6 +63,22 @@ export default function FileTile({
     }
   }
 
+  const cardActions: FileAction[] = []
+  if (onDownload && file.filePath) {
+    cardActions.push({
+      icon: Download,
+      label: '下载',
+      tooltip: '下载',
+      onClick: () => onDownload(file.filePath as string),
+    })
+  }
+  if (onShare) {
+    cardActions.push({ icon: Share2, label: '分享', tooltip: '分享到设备', onClick: onShare })
+  }
+  if (onShowQr) {
+    cardActions.push({ icon: QrCode, label: '二维码', tooltip: '二维码', onClick: onShowQr })
+  }
+
   const rootProps = {
     className: `file-tile file-tile-${variant}${isMedia ? ' is-media' : ''}${className ? ` ${className}` : ''}`,
     style: tint,
@@ -62,47 +88,94 @@ export default function FileTile({
       event.preventDefault()
       onNativeDrag(file.filePath)
     },
+    ...(contextMenu
+      ? { onContextMenu: (event: MouseEvent<HTMLDivElement>) => event.stopPropagation() }
+      : {}),
   }
 
+  const withContextMenu = (node: ReactNode) =>
+    contextMenu ? (
+      <ContextMenu>
+        <ContextMenuTrigger asChild>{node}</ContextMenuTrigger>
+        {contextMenu}
+      </ContextMenu>
+    ) : (
+      node
+    )
+
   if (variant === 'card') {
-    return (
+    const starNode = onToggleStar ? (
+      <button
+        type="button"
+        className={`file-tile-star${starred ? ' is-on' : ''}`}
+        aria-label={starred ? '取消星标' : '标记为重要'}
+        onClick={(event) => {
+          event.stopPropagation()
+          onToggleStar()
+        }}
+      >
+        <Star size={14} fill={starred ? 'currentColor' : 'none'} />
+      </button>
+    ) : null
+
+    if (isMedia) {
+      return withContextMenu(
+        <div {...rootProps}>
+          <div className="file-tile-card-media">
+            {canOpen ? (
+              <FilePreviewTile
+                path={file.filePath as string}
+                fileName={file.fileName}
+                className="file-tile-card-preview file-preview-card"
+                onPreview={open}
+                compact
+              />
+            ) : (
+              <span className="file-tile-card-media-empty">
+                <FileTypeIcon fileName={file.fileName} size={34} />
+              </span>
+            )}
+            <div className="file-tile-card-overlay">
+              <button type="button" className="file-tile-card-info" onClick={open}>
+                <span className="file-tile-name">{file.fileName ?? '未命名文件'}</span>
+                <span className="file-tile-sub">
+                  {formatSize(file.fileSize)}
+                  {meta ? <span className="file-tile-sub-meta"> · {meta}</span> : null}
+                </span>
+              </button>
+            </div>
+            {cardActions.length > 0 && (
+              <div className="file-tile-card-actions is-overlay">
+                <FileActions actions={cardActions} />
+              </div>
+            )}
+            {starNode}
+            {children}
+          </div>
+        </div>,
+      )
+    }
+
+    return withContextMenu(
       <div {...rootProps}>
-        {isMedia && canOpen && (
-          <FilePreviewTile
-            path={file.filePath as string}
-            fileName={file.fileName}
-            className="file-tile-card-preview"
-            onPreview={open}
-            compact
-          />
-        )}
         <button type="button" className="file-tile-card-info" onClick={open}>
-          {(!isMedia || !canOpen) && (
-            <FileTypeIcon fileName={file.fileName} size={26} />
-          )}
+          <FileTypeIcon fileName={file.fileName} size={26} />
           <span className="file-tile-name">{file.fileName ?? '未命名文件'}</span>
           <span className="file-tile-size">{formatSize(file.fileSize)}</span>
         </button>
         {meta && <div className="file-tile-meta">{meta}</div>}
-        {onToggleStar && (
-          <button
-            type="button"
-            className={`file-tile-star${starred ? ' is-on' : ''}`}
-            aria-label={starred ? '取消星标' : '标记为重要'}
-            onClick={(event) => {
-              event.stopPropagation()
-              onToggleStar()
-            }}
-          >
-            <Star size={14} fill={starred ? 'currentColor' : 'none'} />
-          </button>
+        {cardActions.length > 0 && (
+          <div className="file-tile-card-actions">
+            <FileActions actions={cardActions} />
+          </div>
         )}
+        {starNode}
         {children}
-      </div>
+      </div>,
     )
   }
 
-  return (
+  return withContextMenu(
     <div {...rootProps}>
       {isMedia ? (
         canOpen ? (
@@ -115,24 +188,50 @@ export default function FileTile({
           />
         ) : (
           <button type="button" className="file-tile-fallback" onClick={() => onShowDetails?.()}>
-            <FileTypeIcon fileName={file.fileName} size={26} />
+            <FileTypeIcon fileName={file.fileName} size={34} />
           </button>
         )
       ) : (
         <button type="button" className="file-tile-main" onClick={open}>
-          <FileTypeIcon fileName={file.fileName} size={24} />
+          <FileTypeIcon fileName={file.fileName} size={34} />
           <span className="file-tile-name">{file.fileName ?? '未命名文件'}</span>
           <span className="file-tile-size">{formatSize(file.fileSize)}</span>
         </button>
       )}
-      {isMedia && canOpen && (
-        <span className="file-tile-hover">
-          <Maximize2 size={15} />
-          <span className="file-tile-hover-name">{file.fileName}</span>
-          <span className="file-tile-hover-size">{formatSize(file.fileSize)}</span>
+      {canOpen && (onDownload || onShare) && (
+        <span className={`file-tile-tools${isImage ? ' is-media' : ''}`}>
+          {!isImage && (
+            <span className="file-tile-tools-name">{file.fileName ?? '未命名文件'}</span>
+          )}
+          {onDownload && file.filePath && (
+            <button
+              type="button"
+              className="file-tile-tool-btn"
+              aria-label={`下载 ${file.fileName}`}
+              onClick={(event) => {
+                event.stopPropagation()
+                onDownload(file.filePath as string)
+              }}
+            >
+              <Download size={12} />
+            </button>
+          )}
+          {onShare && (
+            <button
+              type="button"
+              className="file-tile-tool-btn"
+              aria-label={`分享 ${file.fileName}`}
+              onClick={(event) => {
+                event.stopPropagation()
+                onShare()
+              }}
+            >
+              <Share2 size={12} />
+            </button>
+          )}
         </span>
       )}
       {children}
-    </div>
+    </div>,
   )
 }

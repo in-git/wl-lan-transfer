@@ -2,8 +2,14 @@ import { useState } from 'react'
 import { Copy, Download, Send, Star } from 'lucide-react'
 import FileActions from '../../components/FileActions'
 import FileTile from '../../components/FileTile'
-import FileViewer from '../../components/FileViewer'
+import NotePreview from '../../components/NotePreview'
+import QrCodeModal from '../../components/QrCodeModal'
 import { useDevicePicker } from '../../components/DevicePicker'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from '../../components/ui/context-menu'
 import {
   Dialog,
   DialogContent,
@@ -12,6 +18,12 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog'
 import { fileKind, formatTime } from '../../lib/format'
+import {
+  NOTE_COLORS,
+  getNoteColor,
+  setNoteColor,
+  type NoteColorId,
+} from '../../lib/noteColors'
 import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
 import { api } from '../../lib/api'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
@@ -23,7 +35,9 @@ interface ImportantFilesViewProps {
   onReveal: (path: string) => void
   onToggleStar: (id: string) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
+  onDownload?: (path: string) => void
   onNativeDrag?: (path: string, shiftKey: boolean) => void
+  onFileOpening?: () => void
 }
 
 export default function ImportantFilesView({
@@ -32,11 +46,16 @@ export default function ImportantFilesView({
   onReveal,
   onToggleStar,
   onSendMessages,
+  onDownload,
   onNativeDrag,
+  onFileOpening,
 }: ImportantFilesViewProps) {
   const { pickDevice } = useDevicePicker()
-  const [viewerFile, setViewerFile] = useState<ChatMessage | null>(null)
+  const [qrPath, setQrPath] = useState<string | null>(null)
+  const [previewNote, setPreviewNote] = useState<ChatMessage | null>(null)
   const [notesModalOpen, setNotesModalOpen] = useState(false)
+  const [colorMenuId, setColorMenuId] = useState<string | null>(null)
+  const [noteColors, setNoteColors] = useState<Record<string, NoteColorId>>({})
   const notes = files.filter((file) => file.kind === 'text')
   const visibleNotes = notes.slice(0, 6)
   const extraNotes = notes.length - visibleNotes.length
@@ -49,11 +68,38 @@ export default function ImportantFilesView({
     .filter((file) => file.filePath && fileKind(file.fileName) === 'image')
     .map((file) => file.filePath as string)
   const openImage = (path: string) => {
+    onFileOpening?.()
     void api.openImages(imagePaths, path)
+  }
+
+  const changeNoteColor = (id: string, color: NoteColorId) => {
+    setNoteColor(id, color)
+    setNoteColors((prev) => ({ ...prev, [id]: color }))
+    setColorMenuId(null)
   }
 
   const noteText = (note: ChatMessage) =>
     isRichHtmlMessage(note.text) ? plainTextFromRichHtml(note.text ?? '') : note.text ?? ''
+
+  const openNote = async (note: ChatMessage) => {
+    if (note.filePath) {
+      onOpen(note.filePath)
+      return
+    }
+    const value = note.text ?? ''
+    if (!value.trim()) return
+    try {
+      const path = isRichHtmlMessage(value)
+        ? await api.saveRichHtmlFile(value)
+        : await api.saveTextNote(value)
+      onOpen(path)
+    } catch { /* 保存失败时保持静默 */ }
+  }
+
+  const shareFile = async (file: ChatMessage) => {
+    const targetId = await pickDevice({ title: '分享文件' })
+    if (targetId) onSendMessages(targetId, [file])
+  }
 
   const copyNote = async (note: ChatMessage) => {
     const value = noteText(note)
@@ -82,21 +128,29 @@ export default function ImportantFilesView({
   }
 
   const sendNote = async (note: ChatMessage) => {
-    const targetId = await pickDevice({
-      title: '发送便签',
-      description: '选择一台在线设备接收这条便签',
-    })
+    const targetId = await pickDevice({ title: '发送便签' })
     if (targetId) onSendMessages(targetId, [note])
   }
 
   const renderNote = (note: ChatMessage, hasMore = false) => {
     const rich = isRichHtmlMessage(note.text)
     const open = () => {
-      if (hasMore) setNotesModalOpen(true)
-      else setViewerFile(note)
+      if (hasMore) {
+        setNotesModalOpen(true)
+        return
+      }
+      setNotesModalOpen(false)
+      setPreviewNote(note)
     }
+    const color = noteColors[note.id] ?? getNoteColor(note.id)
     return (
-      <div className={`important-note${hasMore ? ' has-more' : ''}`} key={note.id}>
+      <ContextMenu
+        key={note.id}
+        open={colorMenuId === note.id}
+        onOpenChange={(open) => setColorMenuId(open ? note.id : null)}
+      >
+        <ContextMenuTrigger asChild>
+      <div className={`important-note note-color-${color}${hasMore ? ' has-more' : ''}`}>
         <div className="important-note-head">
           <span className="important-note-meta">
             {formatTime(note.senderTs || note.ts)} · {note.peerName}
@@ -169,6 +223,24 @@ export default function ImportantFilesView({
         </div>
         <span className="important-note-fold" aria-hidden="true" />
       </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="note-color-menu">
+          <div className="note-color-menu-title">便签颜色</div>
+          <div className="note-color-menu-grid">
+            {NOTE_COLORS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`note-color-swatch${item.id === color ? ' active' : ''}`}
+                style={{ background: item.swatch }}
+                title={item.name}
+                aria-label={item.name}
+                onClick={() => changeNoteColor(note.id, item.id)}
+              />
+            ))}
+          </div>
+        </ContextMenuContent>
+      </ContextMenu>
     )
   }
 
@@ -227,6 +299,9 @@ export default function ImportantFilesView({
                         }
                         onOpen={onOpen}
                         onOpenImage={openImage}
+                        onDownload={!missing ? onDownload : undefined}
+                        onShare={path && !missing ? () => void shareFile(file) : undefined}
+                        onShowQr={path && !missing ? () => setQrPath(path) : undefined}
                         onNativeDrag={
                           onNativeDrag ? (target) => onNativeDrag(target, false) : undefined
                         }
@@ -241,11 +316,29 @@ export default function ImportantFilesView({
         )}
       </div>
 
-      <FileViewer
-        open={Boolean(viewerFile)}
-        file={viewerFile}
-        onClose={() => setViewerFile(null)}
-        onOpen={onOpen}
+      <QrCodeModal
+        open={Boolean(qrPath)}
+        path={qrPath}
+        title={fileMessages.find((file) => file.filePath === qrPath)?.fileName ?? '文件'}
+        onClose={() => setQrPath(null)}
+      />
+
+      <NotePreview
+        note={previewNote}
+        open={Boolean(previewNote)}
+        onClose={() => setPreviewNote(null)}
+        onCopy={previewNote ? () => void copyNote(previewNote) : undefined}
+        onDownload={previewNote ? () => void downloadNote(previewNote) : undefined}
+        onSend={previewNote ? () => void sendNote(previewNote) : undefined}
+        onOpenExternal={previewNote ? () => void openNote(previewNote) : undefined}
+        onToggleStar={
+          previewNote
+            ? () => {
+                onToggleStar(previewNote.id)
+                setPreviewNote((prev) => (prev ? { ...prev, starred: !prev.starred } : prev))
+              }
+            : undefined
+        }
       />
 
       <Dialog open={notesModalOpen} onOpenChange={setNotesModalOpen}>

@@ -70,6 +70,16 @@ export default function App() {
   const lan = useLanLink()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [importantOpen, setImportantOpen] = useState(false)
+  const [openingFile, setOpeningFile] = useState(false)
+  const openingTimer = useRef(0)
+
+  useEffect(() => () => window.clearTimeout(openingTimer.current), [])
+
+  const markFileOpening = () => {
+    setOpeningFile(true)
+    window.clearTimeout(openingTimer.current)
+    openingTimer.current = window.setTimeout(() => setOpeningFile(false), 1500)
+  }
 
   if (!lan.self) {
     const configured = Boolean(lan.prefill.trim())
@@ -156,7 +166,11 @@ export default function App() {
             onSendText={lan.sendText}
             onPickFiles={lan.pickFiles}
             onSendFiles={lan.sendFilesTo}
-            onOpen={lan.openFile}
+            onOpen={(path) => {
+              markFileOpening()
+              lan.openFile(path)
+            }}
+            onFileOpening={markFileOpening}
             onReveal={lan.revealFile}
             onOpenDownloadDir={lan.openDownloadDir}
             onOpenUrl={lan.openUrl}
@@ -174,10 +188,15 @@ export default function App() {
         ) : importantOpen ? (
           <ImportantFilesView
             files={lan.starredFiles}
-            onOpen={lan.openFile}
+            onOpen={(path) => {
+              markFileOpening()
+              lan.openFile(path)
+            }}
+            onFileOpening={markFileOpening}
             onReveal={lan.revealFile}
             onToggleStar={(id) => void lan.toggleStar(id)}
             onSendMessages={lan.sendMessagesTo}
+            onDownload={lan.downloadFile}
             onNativeDrag={lan.startNativeDrag}
           />
         ) : (
@@ -186,6 +205,12 @@ export default function App() {
       </main>
 
       {lan.toast && <div className="toast">{lan.toast}</div>}
+
+      {openingFile && (
+        <div className="file-opening-overlay" role="status" aria-live="polite">
+          <span className="toast">正在打开文件</span>
+        </div>
+      )}
 
       <SettingsView
         open={settingsOpen}

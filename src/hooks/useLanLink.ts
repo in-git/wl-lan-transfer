@@ -3,6 +3,7 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import { open, save } from '@tauri-apps/plugin-dialog'
 
 import { api } from '../lib/api'
+import { randomNoteColor, setNoteColor } from '../lib/noteColors'
 import {
   buildOfflineConversations,
   groupHistory,
@@ -356,6 +357,9 @@ export function useLanLink() {
       try {
         const updated = await api.setMessageStarred(id, next)
         if (updated) upsertMessage(updated)
+        if (next && current?.kind === 'text') {
+          setNoteColor(id, randomNoteColor())
+        }
         await loadStarredFiles()
         const isFileMessage = current?.kind === 'file'
         showToast(
