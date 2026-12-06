@@ -33,7 +33,7 @@ function inferPlatform(id: string): string {
 
 interface SidebarViewProps {
   self: SelfInfo
-  peers: Peer[]
+  onlineDevices: Peer[]
   offline: { id: string; name: string }[]
   activePeerId: string | null
   unread: Record<string, number>
@@ -49,7 +49,7 @@ interface SidebarViewProps {
 
 export default function SidebarView({
   self,
-  peers,
+  onlineDevices,
   offline,
   activePeerId,
   unread,
@@ -65,7 +65,7 @@ export default function SidebarView({
   const [keyword, setKeyword] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
-  const [openSection, setOpenSection] = useState<'online' | 'offline' | null>('online')
+  const [openSection, setOpenSection] = useState<'trusted' | 'online' | 'offline' | null>('online')
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem(WIDTH_KEY))
     return Number.isFinite(saved) && saved >= 240 ? Math.min(saved, 480) : 304
@@ -141,16 +141,16 @@ export default function SidebarView({
     if (paths.length > 0) onDropFiles(peerId, paths)
   }
 
-  const filteredPeers = useMemo(() => {
+  const filteredOnlineDevices = useMemo(() => {
     const key = keyword.trim().toLowerCase()
-    if (!key) return peers
-    return peers.filter(
+    if (!key) return onlineDevices
+    return onlineDevices.filter(
       (peer) =>
         peer.nickname.toLowerCase().includes(key) ||
         peer.ip.toLowerCase().includes(key) ||
         deviceCode(peer.id).toLowerCase().includes(key),
     )
-  }, [peers, keyword])
+  }, [onlineDevices, keyword])
 
   const filteredOffline = useMemo(() => {
     const key = keyword.trim().toLowerCase()
@@ -228,6 +228,25 @@ export default function SidebarView({
       </div>
 
       <div className="sidebar-mid">
+        <section className={`device-section ${openSection === 'trusted' ? 'open' : ''}`}>
+          <div className="section-head section-head-toggle">
+            <button
+              type="button"
+              className="section-head-button"
+              aria-expanded={openSection === 'trusted'}
+              onClick={() => setOpenSection((current) => (current === 'trusted' ? null : 'trusted'))}
+            >
+              <ChevronDown size={14} className={openSection === 'trusted' ? 'open' : ''} />
+              <span>信任设备 (0)</span>
+            </button>
+          </div>
+          {openSection === 'trusted' && (
+            <div className="peer-list device-list">
+              <div className="list-hint">暂无信任设备</div>
+            </div>
+          )}
+        </section>
+
         <section className={`device-section ${openSection === 'online' ? 'open' : ''}`}>
           <div className="section-head section-head-toggle">
             <button
@@ -237,7 +256,7 @@ export default function SidebarView({
               onClick={() => setOpenSection((current) => (current === 'online' ? null : 'online'))}
             >
               <ChevronDown size={14} className={openSection === 'online' ? 'open' : ''} />
-              <span>我的设备 ({peers.length})</span>
+              <span>在线设备 ({onlineDevices.length})</span>
             </button>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -256,7 +275,7 @@ export default function SidebarView({
           </div>
           {openSection === 'online' && (
             <div className="peer-list device-list online-list">
-              {filteredPeers.map((peer) => {
+              {filteredOnlineDevices.map((peer) => {
                 const count = unread[peer.id] ?? 0
                 return (
                   <div
@@ -294,10 +313,10 @@ export default function SidebarView({
                 )
               })}
 
-              {filteredPeers.length === 0 && peers.length === 0 && (
+              {filteredOnlineDevices.length === 0 && onlineDevices.length === 0 && (
                 <div className="list-hint">暂无设备</div>
               )}
-              {filteredPeers.length === 0 && peers.length > 0 && (
+              {filteredOnlineDevices.length === 0 && onlineDevices.length > 0 && (
                 <div className="list-hint">没有匹配的在线设备</div>
               )}
             </div>

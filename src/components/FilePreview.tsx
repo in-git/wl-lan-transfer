@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { ExternalLink, FileText, Play } from 'lucide-react'
-import { Button } from './ui/button'
-import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
+import { Play } from 'lucide-react'
 import FileTypeIcon from './FileTypeIcon'
-import { fileExt, fileKind, formatSize } from '../lib/format'
+import { fileExt, fileKind } from '../lib/format'
 
 const TEXT_EXTS = new Set([
   'txt', 'md', 'csv', 'log', 'json', 'js', 'jsx', 'ts', 'tsx',
@@ -116,111 +114,5 @@ export function FilePreviewTile({ path, fileName, className, onPreview, compact 
         </span>
       )}
     </div>
-  )
-}
-
-interface FilePreviewModalProps {
-  open: boolean
-  path: string | null
-  fileName?: string | null
-  fileSize?: number | null
-  onClose: () => void
-  onOpen?: (path: string) => void
-}
-
-export default function FilePreviewModal({
-  open,
-  path,
-  fileName,
-  fileSize,
-  onClose,
-  onOpen,
-}: FilePreviewModalProps) {
-  const kind = fileKind(fileName)
-  const [text, setText] = useState('')
-  const [textState, setTextState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
-  const [mediaFailed, setMediaFailed] = useState(false)
-
-  useEffect(() => setMediaFailed(false), [path, fileName])
-
-  const textMode = isTextPreview(fileName)
-  const pdfMode = isPdf(fileName)
-  const src = path ? toSrc(path) : ''
-
-  useEffect(() => {
-    if (!open || !path || !textMode) return
-    setTextState('loading')
-    const controller = new AbortController()
-    fetch(toSrc(path), { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error(String(response.status))
-        return response.text()
-      })
-      .then((content) => {
-        setText(content.slice(0, 200_000))
-        setTextState('done')
-      })
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === 'AbortError') return
-        setTextState('error')
-      })
-    return () => controller.abort()
-  }, [open, path, textMode])
-
-  let body: React.ReactNode
-
-  if (mediaFailed) {
-    body = (
-      <div className="file-preview-unsupported">
-        <PreviewIcon fileName={fileName} size={48} />
-        <p>此文件无法在当前窗口预览</p>
-      </div>
-    )
-  } else if (kind === 'image') {
-    body = <img className="file-preview-full" src={src} alt={fileName ?? '图片预览'} onError={() => setMediaFailed(true)} />
-  } else if (kind === 'video') {
-    body = <video className="file-preview-full" src={src} controls autoPlay playsInline onError={() => setMediaFailed(true)} />
-  } else if (kind === 'audio') {
-    body = (
-      <div className="file-preview-audio-full">
-        <FileTypeIcon fileName={fileName} size={56} />
-        <audio src={src} controls autoPlay onError={() => setMediaFailed(true)} />
-      </div>
-    )
-  } else if (pdfMode) {
-    body = <iframe className="file-preview-iframe" src={src} title={fileName ?? 'PDF 预览'} />
-  } else if (textMode) {
-    body = (
-      <div className="file-preview-text-wrap">
-        {textState === 'loading' && <p className="file-preview-hint">正在读取文件内容…</p>}
-        {textState === 'error' && <p className="file-preview-hint">文件读取失败，请尝试用系统程序打开。</p>}
-        {textState === 'done' && <pre className="file-preview-text">{text}</pre>}
-      </div>
-    )
-  } else {
-    body = (
-      <div className="file-preview-unsupported">
-        <PreviewIcon fileName={fileName} size={48} />
-        <p>{fileName ?? '未命名文件'}</p>
-        <p className="file-preview-hint">
-          {fileExt(fileName)} · {formatSize(fileSize)} · 此类型暂不支持内嵌预览
-        </p>
-        {path && onOpen && (
-          <Button variant="outline" size="sm" onClick={() => onOpen(path)}>
-            <ExternalLink size={14} />
-            使用系统程序打开
-          </Button>
-        )}
-      </div>
-    )
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-      <DialogContent className="file-preview-dialog">
-        <DialogTitle className="file-preview-title">{fileName ?? '文件预览'}</DialogTitle>
-        <div className="file-preview-stage">{body}</div>
-      </DialogContent>
-    </Dialog>
   )
 }

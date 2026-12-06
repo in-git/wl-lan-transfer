@@ -126,7 +126,7 @@ export default function App() {
       <div className={`app-shell${lan.activePeer || importantOpen ? ' chat-open' : ''}`}>
       <SidebarView
         self={lan.self}
-        peers={lan.peers}
+        onlineDevices={lan.peers}
         offline={lan.offline}
         activePeerId={lan.activePeerId}
         unread={lan.unread}
