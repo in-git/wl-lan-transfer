@@ -13,10 +13,15 @@ import {
 import type {
   ChatMessage,
   DropRequest,
+  FileSendConfirm,
   MessagesClearedEvent,
   Peer,
   SelfInfo,
   TransferEvent,
+  TrustIncomingRequest,
+  TrustPairingState,
+  TrustResultEvent,
+  TrustedPeer,
 } from '../types'
 import { useLanEvents } from './useLanEvents'
 import { useToast } from './useToast'
@@ -24,6 +29,15 @@ import { useToast } from './useToast'
 const PAGE_SIZE = 30
 /** 距窗口底部小于该距离视为输入框（composer）拖放区域 */
 const COMPOSER_DROP_ZONE = 280
+
+/** 将拖拽的屏幕坐标换算为窗口坐标，返回悬停的可接收设备 */
+function dropPeerAt(screenX: number, screenY: number): string | null {
+  const dpr = window.devicePixelRatio || 1
+  const row = document
+    .elementFromPoint(screenX / dpr - window.screenX, screenY / dpr - window.screenY)
+    ?.closest<HTMLElement>('[data-drop-peer-id]')
+  return row?.dataset.dropPeerId ?? null
+}
 
 /** 管理 LanLink 的会话状态、后端事件与发送操作 */
 export function useLanLink() {
@@ -34,6 +48,10 @@ export function useLanLink() {
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [starredFiles, setStarredFiles] = useState<ChatMessage[]>([])
+  const [trustedPeers, setTrustedPeers] = useState<TrustedPeer[]>([])
+  const [fileSendConfirm, setFileSendConfirm] = useState<FileSendConfirm | null>(null)
+  const [trustPairing, setTrustPairing] = useState<TrustPairingState | null>(null)
+  const [trustIncoming, setTrustIncoming] = useState<TrustIncomingRequest | null>(null)
   const [activePeerId, setActivePeerId] = useState<string | null>(null)
   const [unread, setUnread] = useState<Record<string, number>>({})
   const [prefill, setPrefill] = useState('')
@@ -42,8 +60,14 @@ export function useLanLink() {
   const [starting, setStarting] = useState(false)
   const [dropRequest, setDropRequest] = useState<DropRequest | null>(null)
   const [dragOverComposer, setDragOverComposer] = useState(false)
+  /** 外部/原生拖拽悬停的设备，用于侧边栏高亮 */
+  const [dragOverPeerId, setDragOverPeerId] = useState<string | null>(null)
 
   const activeRef = useRef<string | null>(null)
+  /** 供稳定回调读取最新设备/信任数据，避免频繁重建事件订阅 */
+  const peersRef = useRef<Peer[]>([])
+  const byPeerRef = useRef<Record<string, ChatMessage[]>>({})
+  const trustedRef = useRef<TrustedPeer[]>([])
   const pagePeerRef = useRef<string | null>(null)
   const loadingPageRef = useRef(false)
   const autoStarted = useRef(false)
@@ -51,11 +75,29 @@ export function useLanLink() {
   const dropRequestIdRef = useRef(0)
   /** 当前是否为应用内发起的原生拖拽，避免在消息区松手时误发送 */
   const selfDragRef = useRef(false)
+  /** 拖拽悬停的可接收设备，供松手时确定发送目标 */
+  const dragOverPeerRef = useRef<string | null>(null)
+  /** 陌生设备发文件确认弹窗的回调 */
+  const fileConfirmResolveRef = useRef<((approved: boolean) => void) | null>(null)
+  /** 绝对信任配对超时定时器 */
+  const trustTimeoutRef = useRef(0)
   const { toast, showToast } = useToast()
 
   useEffect(() => {
     activeRef.current = activePeerId
   }, [activePeerId])
+
+  useEffect(() => {
+    peersRef.current = peers
+  }, [peers])
+
+  useEffect(() => {
+    byPeerRef.current = byPeer
+  }, [byPeer])
+
+  useEffect(() => {
+    trustedRef.current = trustedPeers
+  }, [trustedPeers])
 
   const upsertMessage = useCallback((message: ChatMessage) => {
     setByPeer((prev) => ({
@@ -67,22 +109,174 @@ export function useLanLink() {
     }
   }, [])
 
+  const trustLevelOf = useCallback(
+    (peerId: string) => trustedRef.current.find((peer) => peer.id === peerId)?.level ?? 0,
+    [],
+  )
+
+  const requestFileSendConfirm = useCallback(
+    (peerId: string, peerName: string, paths: string[]) =>
+      new Promise<boolean>((resolve) => {
+        fileConfirmResolveRef.current?.(false)
+        fileConfirmResolveRef.current = resolve
+        setFileSendConfirm({ peerId, peerName, paths })
+      }),
+    [],
+  )
+
+  const resolveFileSendConfirm = useCallback(
+    async (approved: boolean, trust: boolean) => {
+      const pending = fileSendConfirm
+      const resolve = fileConfirmResolveRef.current
+      fileConfirmResolveRef.current = null
+      setFileSendConfirm(null)
+      if (approved && trust && pending) {
+        try {
+          const list = await api.setTrustLevel(pending.peerId, pending.peerName, 1)
+          trustedRef.current = list
+          setTrustedPeers(list)
+        } catch (err) {
+          showToast(String(err))
+        }
+      }
+      resolve?.(approved)
+    },
+    [fileSendConfirm, showToast],
+  )
+
   const sendFilesTo = useCallback(
     async (peerId: string, paths: string[]) => {
+      if (paths.length === 0) return false
+      if (trustLevelOf(peerId) === 0) {
+        const peer = peersRef.current.find((item) => item.id === peerId)
+        const history = byPeerRef.current[peerId] ?? []
+        const peerName =
+          peer?.nickname ?? history[history.length - 1]?.peerName ?? '陌生设备'
+        const approved = await requestFileSendConfirm(peerId, peerName, paths)
+        if (!approved) return false
+      }
       try {
         const checks = await Promise.all(
           paths.map(async (path) => [path, await api.fileExists(path).catch(() => false)] as const),
         )
         const valid = checks.filter(([, exists]) => exists).map(([path]) => path)
         if (valid.length < paths.length) showToast('文件已经失效')
-        if (valid.length === 0) return
+        if (valid.length === 0) return false
         const messages = await api.sendFiles(peerId, valid)
         messages.forEach(upsertMessage)
+        return messages.length > 0
+      } catch (err) {
+        showToast(String(err))
+        return false
+      }
+    },
+    [requestFileSendConfirm, showToast, trustLevelOf, upsertMessage],
+  )
+
+  const stopTrustTimeout = useCallback(() => {
+    if (trustTimeoutRef.current) {
+      window.clearTimeout(trustTimeoutRef.current)
+      trustTimeoutRef.current = 0
+    }
+  }, [])
+
+  useEffect(() => () => stopTrustTimeout(), [stopTrustTimeout])
+
+  const startAbsoluteTrust = useCallback(
+    async (peerId: string, nickname: string) => {
+      try {
+        const info = await api.startTrustPairing(peerId)
+        stopTrustTimeout()
+        setTrustPairing({
+          requestId: info.requestId,
+          code: info.code,
+          peerId: info.peerId,
+          peerName: info.peerName || nickname,
+          status: 'waiting',
+        })
+        trustTimeoutRef.current = window.setTimeout(() => {
+          trustTimeoutRef.current = 0
+          setTrustPairing((prev) =>
+            prev && prev.requestId === info.requestId && prev.status === 'waiting'
+              ? { ...prev, status: 'failed', message: '等待超时，请重新发起' }
+              : prev,
+          )
+          void api.cancelTrustPairing(info.requestId).catch(() => {})
+        }, 120_000)
       } catch (err) {
         showToast(String(err))
       }
     },
-    [showToast, upsertMessage],
+    [showToast, stopTrustTimeout],
+  )
+
+  const cancelAbsoluteTrust = useCallback(async () => {
+    const current = trustPairing
+    stopTrustTimeout()
+    setTrustPairing(null)
+    if (current?.status === 'waiting') {
+      await api.cancelTrustPairing(current.requestId).catch(() => {})
+    }
+  }, [trustPairing, stopTrustTimeout])
+
+  const closeAbsoluteTrust = useCallback(() => {
+    stopTrustTimeout()
+    setTrustPairing(null)
+  }, [stopTrustTimeout])
+
+  const handleTrustRequest = useCallback(
+    (request: TrustIncomingRequest) => {
+      setTrustIncoming(request)
+      showToast(`${request.fromName || '设备'} 请求建立绝对信任`)
+    },
+    [showToast],
+  )
+
+  const handleTrustResult = useCallback(
+    (result: TrustResultEvent) => {
+      stopTrustTimeout()
+      setTrustPairing((prev) =>
+        prev && prev.requestId === result.requestId
+          ? {
+              ...prev,
+              status: result.approved ? 'success' : 'failed',
+              message: result.approved ? undefined : '对方拒绝了配对请求',
+            }
+          : prev,
+      )
+      if (result.approved) {
+        void api
+          .getTrustedPeers()
+          .then((list) => {
+            trustedRef.current = list
+            setTrustedPeers(list)
+          })
+          .catch(() => {})
+      }
+    },
+    [stopTrustTimeout],
+  )
+
+  const handleTrustCancel = useCallback((requestId: string) => {
+    setTrustIncoming((prev) => (prev?.requestId === requestId ? null : prev))
+  }, [])
+
+  const respondTrustRequest = useCallback(
+    async (requestId: string, code: string, accept: boolean) => {
+      try {
+        const list = await api.respondTrustRequest(requestId, code, accept)
+        trustedRef.current = list
+        setTrustedPeers(list)
+        setTrustIncoming(null)
+        showToast(accept ? '已建立绝对信任' : '已拒绝配对请求')
+        return null
+      } catch (err) {
+        const message = String(err)
+        showToast(message)
+        return message
+      }
+    },
+    [showToast],
   )
 
   const handleIncoming = useCallback(
@@ -169,24 +363,41 @@ export function useLanLink() {
 
   const handleDrop = useCallback(
     (paths: string[], screenX: number, screenY: number) => {
+      // 计算 drop 点相对于窗口底部的距离
+      const windowBottom = window.screenY + window.innerHeight
+      const distanceToBottom = windowBottom - screenY
+      const inComposer = distanceToBottom <= COMPOSER_DROP_ZONE
+
+      // 落在设备列表的设备上 → 直接发送给该设备（外部文件与应用内文件均支持）
+      const dropPeerId = dragOverPeerRef.current ?? dropPeerAt(screenX, screenY)
+      if (dropPeerId) {
+        void sendFilesTo(dropPeerId, paths)
+        return
+      }
+
+      if (selfDragRef.current) {
+        // 应用内拖拽只有放到输入框才加入待发送区，其它区域忽略
+        if (!inComposer) return
+        const peerId = activeRef.current
+        if (!peerId) {
+          showToast('请先双击左侧设备打开聊天窗口')
+          return
+        }
+        dropRequestIdRef.current += 1
+        setDropRequest({ id: dropRequestIdRef.current, peerId, paths })
+        return
+      }
+
       const peerId = activeRef.current
       if (!peerId) {
         showToast('请先双击左侧设备打开聊天窗口')
         return
       }
-      // 计算 drop 点相对于窗口底部的距离
-      // 窗口底部 = screenY + innerHeight，drop 点 = screenY（参数）
-      // 距离底部 = windowBottom - dropY
-      const windowBottom = window.screenY + window.innerHeight
-      const distanceToBottom = windowBottom - screenY
 
-      if (distanceToBottom <= COMPOSER_DROP_ZONE) {
+      if (inComposer) {
         // 落在 composer / 输入框区域 → 生成预览图，不立即发送
         dropRequestIdRef.current += 1
         setDropRequest({ id: dropRequestIdRef.current, peerId, paths })
-      } else if (selfDragRef.current) {
-        // 应用内拖拽只有放到输入框才加入待发送区，其它区域忽略
-        return
       } else {
         // 外部文件落在消息窗口区域 → 直接发送
         void sendFilesTo(peerId, paths)
@@ -195,9 +406,12 @@ export function useLanLink() {
     [sendFilesTo, showToast],
   )
 
-  const handleDragOver = useCallback((_screenX: number, screenY: number) => {
+  const handleDragOver = useCallback((screenX: number, screenY: number) => {
     const windowBottom = window.screenY + window.innerHeight
     setDragOverComposer(windowBottom - screenY <= COMPOSER_DROP_ZONE)
+    const peerId = dropPeerAt(screenX, screenY)
+    dragOverPeerRef.current = peerId
+    setDragOverPeerId(peerId)
   }, [])
 
   const handleNativeDragEnd = useCallback(() => {
@@ -211,13 +425,20 @@ export function useLanLink() {
     onCleared: handleCleared,
     onTransfer: handleTransfer,
     onNotice: showToast,
+    onTrustRequest: handleTrustRequest,
+    onTrustResult: handleTrustResult,
+    onTrustCancel: handleTrustCancel,
     onDrop: handleDrop,
     onDragOver: handleDragOver,
     onNativeDragEnd: handleNativeDragEnd,
   })
 
   useEffect(() => {
-    if (!dragging) setDragOverComposer(false)
+    if (!dragging) {
+      setDragOverComposer(false)
+      setDragOverPeerId(null)
+      dragOverPeerRef.current = null
+    }
   }, [dragging])
 
   const start = useCallback(
@@ -227,15 +448,18 @@ export function useLanLink() {
       setStarting(true)
       try {
         const info = await api.startApp(nickname, downloadDir)
-        const [peerList, summaries, starred] = await Promise.all([
+        const [peerList, summaries, starred, trusted] = await Promise.all([
           api.getPeers(),
           api.getHistorySummaries(),
           api.getStarredFiles(),
+          api.getTrustedPeers(),
         ])
         setSelf(info)
         setPeers(peerList)
         setByPeer(groupHistory(summaries))
         setStarredFiles(starred)
+        trustedRef.current = trusted
+        setTrustedPeers(trusted)
       } catch (err) {
         showToast(String(err))
       } finally {
@@ -414,18 +638,14 @@ export function useLanLink() {
           )
           const valid = checks.filter(([, exists]) => exists).map(([path]) => path)
           if (valid.length < paths.length) showToast('部分文件已经失效')
-          if (valid.length) {
-            const sent = await api.sendFiles(peerId, valid)
-            sent.forEach(upsertMessage)
-            didSend = true
-          }
+          if (valid.length && (await sendFilesTo(peerId, valid))) didSend = true
         }
         if (didSend) showToast('已发送')
       } catch (err) {
         showToast(String(err))
       }
     },
-    [showToast, upsertMessage],
+    [sendFilesTo, showToast, upsertMessage],
   )
 
   const pickFiles = useCallback(async () => {
@@ -528,6 +748,20 @@ export function useLanLink() {
       }
     },
     [handleCleared, showToast],
+  )
+
+  const setTrustLevel = useCallback(
+    async (peerId: string, nickname: string, level: number) => {
+      try {
+        const list = await api.setTrustLevel(peerId, nickname, level)
+        trustedRef.current = list
+        setTrustedPeers(list)
+        showToast(level === 0 ? '已取消信任' : '已设为普通信任')
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
   )
 
   const deleteOfflineConversation = useCallback(
@@ -660,8 +894,8 @@ export function useLanLink() {
   const offline = useMemo(() => buildOfflineConversations(peers, byPeer), [peers, byPeer])
 
   const activePeer = useMemo(
-    () => resolveActivePeer(activePeerId, peers, byPeer),
-    [activePeerId, peers, byPeer],
+    () => resolveActivePeer(activePeerId, peers, byPeer, trustedPeers),
+    [activePeerId, peers, byPeer, trustedPeers],
   )
 
   return {
@@ -675,12 +909,23 @@ export function useLanLink() {
     starredFiles,
     loadStarredFiles,
     toggleStar,
+    trustedPeers,
+    setTrustLevel,
+    fileSendConfirm,
+    resolveFileSendConfirm,
+    trustPairing,
+    trustIncoming,
+    startAbsoluteTrust,
+    cancelAbsoluteTrust,
+    closeAbsoluteTrust,
+    respondTrustRequest,
     activePeerId,
     unread,
     prefill,
     starting,
     dragging,
     dragOverComposer,
+    dragOverPeerId,
     dropRequest,
     toast,
     offline,

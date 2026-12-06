@@ -94,6 +94,44 @@ data class ApiAckResponse(
     val savedFileName: String? = null,
 )
 
+/** 绝对信任配对请求：发起方 → 被请求方 */
+@Serializable
+data class TrustRequestPayload(
+    val requestId: String = "",
+    val code: String = "",
+    val from: String = "",
+    val fromName: String = "",
+    val fromIp: String = "",
+    val fromPort: Int = 0,
+    val ts: Long = 0L,
+)
+
+/** 绝对信任配对结果：被请求方 → 发起方 */
+@Serializable
+data class TrustRespondPayload(
+    val requestId: String = "",
+    val approved: Boolean = false,
+    val from: String = "",
+    val fromName: String = "",
+    val fromIp: String = "",
+    val ts: Long = 0L,
+)
+
+/** 发起方取消配对 */
+@Serializable
+data class TrustCancelPayload(
+    val requestId: String = "",
+    val from: String = "",
+)
+
+/** 信任设备记录：level 0 陌生 / 1 普通信任 / 2 绝对信任 */
+@Serializable
+data class TrustedPeerRecord(
+    val deviceCode: String = "",
+    val nickname: String = "",
+    val level: Int = 1,
+)
+
 /**
  * 消息撤回/删除动作，与桌面端 MessageAction 协议一致：
  * POST /api/message/remove，接收方按 id 删除本地对应消息。

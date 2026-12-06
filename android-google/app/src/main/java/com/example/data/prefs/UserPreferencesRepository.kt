@@ -8,9 +8,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.TrustedPeerRecord
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import java.security.SecureRandom
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "landrop_prefs")
@@ -27,6 +30,11 @@ data class UserProfile(
 
 class UserPreferencesRepository(private val context: Context) {
 
+    private val trustJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
     private object Keys {
         val DEVICE_CODE = stringPreferencesKey("device_code")
         val NICKNAME = stringPreferencesKey("nickname")
@@ -35,6 +43,7 @@ class UserPreferencesRepository(private val context: Context) {
         val MESSAGE_SOUND_ENABLED = booleanPreferencesKey("message_sound_enabled")
         val BACKGROUND_SERVICE_ENABLED = booleanPreferencesKey("background_service_enabled")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val TRUSTED_PEERS = stringPreferencesKey("trusted_peers")
     }
 
     val userProfileFlow: Flow<UserProfile> = context.dataStore.data.map { prefs ->
@@ -101,5 +110,42 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[Keys.NOTIFICATIONS_ENABLED] = enabled
         }
+    }
+
+    val trustedPeersFlow: Flow<List<TrustedPeerRecord>> = context.dataStore.data.map { prefs ->
+        parseTrustedPeers(prefs[Keys.TRUSTED_PEERS])
+    }
+
+    suspend fun setTrustLevel(
+        deviceCode: String,
+        nickname: String,
+        level: Int,
+    ): List<TrustedPeerRecord> {
+        if (deviceCode.isBlank()) return trustedPeersFlow.first()
+        var result = emptyList<TrustedPeerRecord>()
+        context.dataStore.edit { prefs ->
+            val list = parseTrustedPeers(prefs[Keys.TRUSTED_PEERS]).toMutableList()
+            if (level <= 0) {
+                list.removeAll { it.deviceCode == deviceCode }
+            } else {
+                val index = list.indexOfFirst { it.deviceCode == deviceCode }
+                val name = nickname.ifBlank {
+                    list.getOrNull(index)?.nickname ?: ""
+                }
+                val record = TrustedPeerRecord(deviceCode = deviceCode, nickname = name, level = level)
+                if (index >= 0) list[index] = record else list.add(record)
+            }
+            result = list.sortedBy { it.nickname }
+            prefs[Keys.TRUSTED_PEERS] =
+                trustJson.encodeToString(ListSerializer(TrustedPeerRecord.serializer()), result)
+        }
+        return result
+    }
+
+    private fun parseTrustedPeers(raw: String?): List<TrustedPeerRecord> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            trustJson.decodeFromString(ListSerializer(TrustedPeerRecord.serializer()), raw)
+        }.getOrDefault(emptyList())
     }
 }

@@ -7,6 +7,60 @@ export interface Peer {
   platform: string
 }
 
+/** 信任级别：0 陌生设备，1 普通信任，2 绝对信任 */
+export type TrustLevel = 0 | 1 | 2
+
+/** 信任设备记录 */
+export interface TrustedPeer {
+  id: string
+  nickname: string
+  level: TrustLevel
+  since: number
+}
+
+/** 向陌生设备发送文件前的确认请求 */
+export interface FileSendConfirm {
+  peerId: string
+  peerName: string
+  paths: string[]
+}
+
+/** 本机发起的绝对信任配对 */
+export interface TrustPairingInfo {
+  requestId: string
+  code: string
+  peerId: string
+  peerName: string
+  peerPort: number
+}
+
+/** 收到的绝对信任配对请求 */
+export interface TrustIncomingRequest {
+  requestId: string
+  code: string
+  from: string
+  fromName: string
+  fromIp: string
+}
+
+/** 配对结果事件 */
+export interface TrustResultEvent {
+  requestId: string
+  peerId: string
+  peerName: string
+  approved: boolean
+}
+
+/** 绝对信任配对弹窗状态 */
+export interface TrustPairingState {
+  requestId: string
+  code: string
+  peerId: string
+  peerName: string
+  status: 'waiting' | 'success' | 'failed'
+  message?: string
+}
+
 export type MessageStatus = 'pending' | 'sending' | 'receiving' | 'paused' | 'done' | 'failed'
 
 export interface ChatMessage {

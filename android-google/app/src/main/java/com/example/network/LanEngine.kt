@@ -8,11 +8,19 @@ import com.example.data.local.MessageEntity
 import com.example.data.local.PeerEntity
 import com.example.data.model.MessageType
 import com.example.data.model.TransferConstants
+import com.example.data.model.TrustCancelPayload
+import com.example.data.model.TrustRequestPayload
+import com.example.data.model.TrustRespondPayload
+import com.example.data.model.TrustedPeerRecord
 import com.example.data.prefs.UserPreferencesRepository
 import com.example.data.prefs.UserProfile
+import java.security.SecureRandom
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +33,29 @@ import kotlinx.coroutines.launch
 data class IncomingNotificationEvent(
     val peer: PeerEntity,
     val preview: String,
+)
+
+/** 收到的绝对信任配对请求 */
+data class IncomingTrustRequest(
+    val requestId: String,
+    val code: String,
+    val fromDeviceCode: String,
+    val fromName: String,
+    val fromIp: String,
+    val fromPort: Int,
+    val receivedAt: Long,
+)
+
+enum class AbsoluteTrustStatus { WAITING, SUCCESS, FAILED }
+
+/** 本机发起的绝对信任配对状态 */
+data class AbsoluteTrustState(
+    val requestId: String,
+    val code: String,
+    val peerDeviceCode: String,
+    val peerName: String,
+    val status: AbsoluteTrustStatus,
+    val message: String? = null,
 )
 
 class LanEngine(context: Context) {
@@ -72,6 +103,17 @@ class LanEngine(context: Context) {
     private val _incomingAlerts = MutableSharedFlow<IncomingNotificationEvent>(extraBufferCapacity = 16)
     val incomingAlerts: SharedFlow<IncomingNotificationEvent> = _incomingAlerts.asSharedFlow()
 
+    private val _trustedPeers = MutableStateFlow<List<TrustedPeerRecord>>(emptyList())
+    val trustedPeers: StateFlow<List<TrustedPeerRecord>> = _trustedPeers.asStateFlow()
+
+    private val _incomingTrustRequest = MutableStateFlow<IncomingTrustRequest?>(null)
+    val incomingTrustRequest: StateFlow<IncomingTrustRequest?> = _incomingTrustRequest.asStateFlow()
+
+    private val _absoluteTrustState = MutableStateFlow<AbsoluteTrustState?>(null)
+    val absoluteTrustState: StateFlow<AbsoluteTrustState?> = _absoluteTrustState.asStateFlow()
+
+    private var absoluteTrustJob: Job? = null
+
     private val httpServer = LanHttpServer(
         context = appContext,
         peerDao = peerDao,
@@ -81,6 +123,9 @@ class LanEngine(context: Context) {
         onIncomingAlert = { peer, preview ->
             _incomingAlerts.tryEmit(IncomingNotificationEvent(peer, preview))
         },
+        onTrustRequest = { payload, remoteIp -> handleTrustRequestPayload(payload, remoteIp) },
+        onTrustRespond = { payload -> handleTrustRespondPayload(payload) },
+        onTrustCancel = { payload -> handleTrustCancelPayload(payload) },
     )
 
     private val discoveryManager = LanDiscoveryManager(
@@ -96,6 +141,7 @@ class LanEngine(context: Context) {
         peerDao = peerDao,
         messageDao = messageDao,
         profileProvider = { currentProfile },
+        httpPortProvider = { _boundHttpPort.value },
     )
 
     init {
@@ -105,6 +151,9 @@ class LanEngine(context: Context) {
                 currentProfile = profile
                 _profileFlow.value = profile
             }
+        }
+        engineScope.launch {
+            prefs.trustedPeersFlow.collect { list -> _trustedPeers.value = list }
         }
         _localIps.value = NetworkUtils.getLocalIpv4Addresses()
     }
@@ -266,5 +315,167 @@ class LanEngine(context: Context) {
 
     suspend fun updateNotificationsEnabled(enabled: Boolean) {
         prefs.updateNotificationsEnabled(enabled)
+    }
+
+    fun setTrustLevel(deviceCode: String, nickname: String, level: Int) {
+        engineScope.launch {
+            prefs.setTrustLevel(deviceCode, nickname, level)
+        }
+    }
+
+    /** 向在线设备发起绝对信任配对 */
+    fun startAbsoluteTrust(peer: PeerEntity) {
+        if (!peer.isOnline) return
+        absoluteTrustJob?.cancel()
+        val code = (1000 + SecureRandom().nextInt(9000)).toString()
+        val requestId = UUID.randomUUID().toString()
+        _absoluteTrustState.value = AbsoluteTrustState(
+            requestId = requestId,
+            code = code,
+            peerDeviceCode = peer.deviceCode,
+            peerName = peer.nickname,
+            status = AbsoluteTrustStatus.WAITING,
+        )
+        absoluteTrustJob = engineScope.launch {
+            val sent = transferClient.sendTrustRequest(peer, requestId, code)
+            if (sent.isFailure) {
+                val current = _absoluteTrustState.value
+                if (current?.requestId == requestId &&
+                    current.status == AbsoluteTrustStatus.WAITING
+                ) {
+                    _absoluteTrustState.value = current.copy(
+                        status = AbsoluteTrustStatus.FAILED,
+                        message = "无法连接对方设备",
+                    )
+                }
+                return@launch
+            }
+            delay(120_000L)
+            val current = _absoluteTrustState.value
+            if (current?.requestId == requestId && current.status == AbsoluteTrustStatus.WAITING) {
+                _absoluteTrustState.value = current.copy(
+                    status = AbsoluteTrustStatus.FAILED,
+                    message = "等待超时，请重新发起",
+                )
+                transferClient.cancelTrustRequest(peer, requestId)
+            }
+        }
+    }
+
+    /** 取消本机发起的配对请求 */
+    fun cancelAbsoluteTrust() {
+        val current = _absoluteTrustState.value ?: return
+        absoluteTrustJob?.cancel()
+        absoluteTrustJob = null
+        _absoluteTrustState.value = null
+        if (current.status == AbsoluteTrustStatus.WAITING) {
+            engineScope.launch {
+                peerDao.getPeer(current.peerDeviceCode)?.let { peer ->
+                    transferClient.cancelTrustRequest(peer, current.requestId)
+                }
+            }
+        }
+    }
+
+    /** 关闭配对结果弹窗 */
+    fun dismissAbsoluteTrust() {
+        absoluteTrustJob?.cancel()
+        absoluteTrustJob = null
+        _absoluteTrustState.value = null
+    }
+
+    /** 被请求方输入验证码：匹配后建立双向绝对信任 */
+    suspend fun respondTrustRequest(
+        requestId: String,
+        inputCode: String,
+        accept: Boolean,
+    ): String? {
+        val pending = _incomingTrustRequest.value ?: return "配对请求已失效"
+        if (pending.requestId != requestId) return "配对请求已失效"
+        if (accept && pending.code != inputCode.trim()) return "验证码不一致，请重新输入"
+
+        if (pending.fromPort > 0) {
+            val target = PeerEntity(
+                deviceCode = pending.fromDeviceCode,
+                nickname = pending.fromName,
+                ipAddress = pending.fromIp,
+                httpPort = pending.fromPort,
+                platform = "desktop",
+                lastSeenAt = System.currentTimeMillis(),
+                isOnline = true,
+            )
+            val result = transferClient.sendTrustRespond(target, requestId, accept)
+            if (accept && result.isFailure) return "无法通知对方设备"
+        } else if (accept) {
+            return "对方设备地址未知，无法建立绝对信任"
+        }
+
+        _incomingTrustRequest.value = null
+        if (accept) {
+            prefs.setTrustLevel(pending.fromDeviceCode, pending.fromName, 2)
+        }
+        return null
+    }
+
+    private suspend fun handleTrustRequestPayload(payload: TrustRequestPayload, remoteIp: String) {
+        val now = System.currentTimeMillis()
+        val existing = peerDao.getPeer(payload.from)
+        val name = payload.fromName.ifBlank { existing?.nickname ?: remoteIp }
+        val ip = payload.fromIp.ifBlank { remoteIp }
+        peerDao.upsertPeer(
+            PeerEntity(
+                deviceCode = payload.from,
+                nickname = name,
+                ipAddress = ip,
+                httpPort = payload.fromPort.takeIf { it > 0 }
+                    ?: existing?.httpPort
+                    ?: TransferConstants.DESKTOP_HTTP_PORT,
+                platform = existing?.platform ?: "desktop",
+                lastSeenAt = now,
+                isOnline = true,
+                unreadCount = existing?.unreadCount ?: 0,
+                lastMessagePreview = existing?.lastMessagePreview ?: "",
+                lastMessageTime = existing?.lastMessageTime ?: 0L,
+            ),
+        )
+        _incomingTrustRequest.value = IncomingTrustRequest(
+            requestId = payload.requestId,
+            code = payload.code,
+            fromDeviceCode = payload.from,
+            fromName = name,
+            fromIp = ip,
+            fromPort = payload.fromPort,
+            receivedAt = now,
+        )
+    }
+
+    private suspend fun handleTrustRespondPayload(payload: TrustRespondPayload) {
+        val current = _absoluteTrustState.value ?: return
+        if (current.requestId != payload.requestId) return
+        if (current.peerDeviceCode != payload.from) return
+        absoluteTrustJob?.cancel()
+        absoluteTrustJob = null
+        if (payload.approved) {
+            prefs.setTrustLevel(
+                payload.from,
+                payload.fromName.ifBlank { current.peerName },
+                2,
+            )
+            _absoluteTrustState.value = current.copy(status = AbsoluteTrustStatus.SUCCESS)
+        } else {
+            _absoluteTrustState.value = current.copy(
+                status = AbsoluteTrustStatus.FAILED,
+                message = "对方拒绝了配对请求",
+            )
+        }
+    }
+
+    private suspend fun handleTrustCancelPayload(payload: TrustCancelPayload) {
+        val current = _incomingTrustRequest.value ?: return
+        if (current.requestId == payload.requestId &&
+            current.fromDeviceCode == payload.from
+        ) {
+            _incomingTrustRequest.value = null
+        }
     }
 }

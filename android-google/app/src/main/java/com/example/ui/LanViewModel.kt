@@ -8,7 +8,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.LanDropApplication
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerEntity
+import com.example.data.model.TrustedPeerRecord
 import com.example.data.prefs.UserProfile
+import com.example.network.AbsoluteTrustState
+import com.example.network.IncomingTrustRequest
 import com.example.service.LanForegroundService
 import com.example.update.AppUpdateInfo
 import com.example.update.AppUpdateManager
@@ -56,6 +59,9 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
     val profile: StateFlow<UserProfile> = engine.profileFlow
     val isServiceRunning: StateFlow<Boolean> = engine.isRunning
     val localIps: StateFlow<List<String>> = engine.localIps
+    val trustedPeers: StateFlow<List<TrustedPeerRecord>> = engine.trustedPeers
+    val incomingTrustRequest: StateFlow<IncomingTrustRequest?> = engine.incomingTrustRequest
+    val absoluteTrustState: StateFlow<AbsoluteTrustState?> = engine.absoluteTrustState
 
     private val _peerFilter = MutableStateFlow(PeerFilter.ALL)
     val peerFilter: StateFlow<PeerFilter> = _peerFilter.asStateFlow()
@@ -287,6 +293,34 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
 
     fun sendText(peer: PeerEntity, content: String) {
         engine.sendText(peer, content)
+    }
+
+    fun setTrustLevel(peer: PeerEntity, level: Int) {
+        engine.setTrustLevel(peer.deviceCode, peer.nickname, level)
+    }
+
+    fun startAbsoluteTrust(peer: PeerEntity) {
+        engine.startAbsoluteTrust(peer)
+    }
+
+    fun cancelAbsoluteTrust() {
+        engine.cancelAbsoluteTrust()
+    }
+
+    fun dismissAbsoluteTrust() {
+        engine.dismissAbsoluteTrust()
+    }
+
+    fun respondTrustRequest(
+        requestId: String,
+        code: String,
+        accept: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val error = engine.respondTrustRequest(requestId, code, accept)
+            onResult(error == null, error)
+        }
     }
 
     fun sendUris(peer: PeerEntity, uris: List<Uri>, overrideLocalPaths: Map<Uri, String> = emptyMap()) {

@@ -38,6 +38,7 @@ import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.components.hig.HigToolbar
 import com.example.ui.settings.AppSection
 import com.example.ui.settings.EditNicknameDialog
+import com.example.ui.settings.FilingSection
 import com.example.ui.settings.MessageSection
 import com.example.ui.settings.MyDeviceSection
 import com.example.ui.settings.UpdateDialog
@@ -143,6 +144,9 @@ fun SettingsScreen(
                         onCheckUpdate = { viewModel.checkForUpdates() },
                         onBackgroundServiceChange = viewModel::setBackgroundServiceEnabled,
                     )
+
+                    Spacer(Modifier.size(12.dp))
+                    FilingSection()
                 }
             }
         }

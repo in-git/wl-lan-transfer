@@ -21,6 +21,90 @@ fn default_windows_platform() -> String {
     "windows".to_string()
 }
 
+/// 信任设备记录：level 0 陌生设备 / 1 普通信任 / 2 绝对信任
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustedPeer {
+    pub id: String,
+    #[serde(default)]
+    pub nickname: String,
+    pub level: u8,
+    #[serde(default)]
+    pub since: i64,
+}
+
+/// 绝对信任配对请求：发起方 → 被请求方
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustRequestPayload {
+    pub request_id: String,
+    pub code: String,
+    pub from: String,
+    #[serde(default)]
+    pub from_name: String,
+    #[serde(default)]
+    pub from_ip: String,
+    #[serde(default)]
+    pub from_port: u16,
+    #[serde(default)]
+    pub ts: i64,
+}
+
+/// 绝对信任配对结果：被请求方 → 发起方
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustRespondPayload {
+    pub request_id: String,
+    pub approved: bool,
+    pub from: String,
+    #[serde(default)]
+    pub from_name: String,
+    #[serde(default)]
+    pub from_ip: String,
+    #[serde(default)]
+    pub ts: i64,
+}
+
+/// 发起方取消配对：发起方 → 被请求方
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustCancelPayload {
+    pub request_id: String,
+    pub from: String,
+}
+
+/// 推送给前端的配对请求事件
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustRequestEvent {
+    pub request_id: String,
+    pub code: String,
+    pub from: String,
+    pub from_name: String,
+    pub from_ip: String,
+}
+
+/// 推送给前端的配对结果事件
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustResultEvent {
+    pub request_id: String,
+    pub peer_id: String,
+    pub peer_name: String,
+    pub approved: bool,
+}
+
+/// 发起绝对信任后返回给前端的信息
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustPairingInfo {
+    pub request_id: String,
+    pub code: String,
+    pub peer_id: String,
+    pub peer_name: String,
+    pub peer_port: u16,
+}
+
 /// 聊天消息（文本或文件）
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

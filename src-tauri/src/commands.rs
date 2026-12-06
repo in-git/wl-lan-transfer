@@ -6,8 +6,10 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::model::{
     ChatMessage, HistoryPage, MessageAction, MessagesCleared, PcUpdateInfo, Peer, SelfInfo,
+    TrustCancelPayload, TrustPairingInfo, TrustRequestPayload, TrustRespondPayload, TrustedPeer,
 };
 use crate::state::AppState;
+use crate::trust::OutgoingTrustRequest;
 use crate::util::{self, ConfigOut};
 use crate::{discovery, sender, server};
 
@@ -136,7 +138,7 @@ pub fn exit_app(app: AppHandle) {
 pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
     let inner = state.inner().clone();
     let data_dir = inner.data_dir.clone();
-    for name in ["config.json", "history.json"] {
+    for name in ["config.json", "history.json", "trust.json"] {
         let _ = std::fs::remove_file(data_dir.join(name));
     }
     let _ = std::fs::remove_dir_all(data_dir.join("share"));
@@ -220,6 +222,194 @@ pub fn set_message_starred(
 #[tauri::command]
 pub fn get_starred_files(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
     state.history.starred_messages()
+}
+
+/// 获取信任设备列表
+#[tauri::command]
+pub fn get_trusted_peers(state: State<'_, Arc<AppState>>) -> Vec<TrustedPeer> {
+    state.trust.all()
+}
+
+/// 设置设备信任级别：0 取消信任，1 普通信任（暂不支持绝对信任）
+#[tauri::command]
+pub fn set_trust_level(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    nickname: String,
+    level: u8,
+) -> Result<Vec<TrustedPeer>, String> {
+    if peer_id.trim().is_empty() {
+        return Err("设备信息不正确".to_string());
+    }
+    if level > 1 {
+        return Err("暂不支持该信任级别".to_string());
+    }
+    Ok(state
+        .trust
+        .set_level(peer_id.trim(), nickname.trim(), level))
+}
+
+/// 发起绝对信任配对：生成 4 位验证码并通知对方设备确认
+#[tauri::command]
+pub async fn start_trust_pairing(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+) -> Result<TrustPairingInfo, String> {
+    let inner = state.inner().clone();
+    let peer = inner
+        .peers
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .cloned()
+        .ok_or_else(|| "设备不在线".to_string())?;
+    if peer.port == 0 {
+        return Err("尚未获取对方端口，请稍后再试".to_string());
+    }
+
+    let request_id = uuid::Uuid::new_v4().to_string();
+    let code = format!("{:04}", (uuid::Uuid::new_v4().as_u128() % 10_000) as u32);
+    let payload = TrustRequestPayload {
+        request_id: request_id.clone(),
+        code: code.clone(),
+        from: inner.self_id.clone(),
+        from_name: inner.nickname(),
+        from_ip: util::primary_ip(),
+        from_port: inner.http_port.load(Ordering::SeqCst),
+        ts: util::now_ms(),
+    };
+
+    *inner.trust_outgoing.lock().unwrap() = Some(OutgoingTrustRequest {
+        request_id: request_id.clone(),
+        peer_id: peer.id.clone(),
+        peer_name: peer.nickname.clone(),
+        peer_ip: peer.ip.clone(),
+        peer_port: peer.port,
+    });
+
+    let url = format!("http://{}:{}/api/trust/request", peer.ip, peer.port);
+    let response = inner.client.post(url).json(&payload).send().await;
+    match response {
+        Ok(resp) if resp.status().is_success() => Ok(TrustPairingInfo {
+            request_id,
+            code,
+            peer_id: peer.id,
+            peer_name: peer.nickname,
+            peer_port: peer.port,
+        }),
+        Ok(resp) => {
+            let mut outgoing = inner.trust_outgoing.lock().unwrap();
+            if outgoing.as_ref().map(|item| item.request_id.as_str()) == Some(request_id.as_str()) {
+                *outgoing = None;
+            }
+            Err(format!("对方设备未响应（HTTP {}）", resp.status()))
+        }
+        Err(_) => {
+            let mut outgoing = inner.trust_outgoing.lock().unwrap();
+            if outgoing.as_ref().map(|item| item.request_id.as_str()) == Some(request_id.as_str()) {
+                *outgoing = None;
+            }
+            Err("无法连接对方设备".to_string())
+        }
+    }
+}
+
+/// 取消本机发起的绝对信任配对
+#[tauri::command]
+pub async fn cancel_trust_pairing(
+    state: State<'_, Arc<AppState>>,
+    request_id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let pending = {
+        let mut outgoing = inner.trust_outgoing.lock().unwrap();
+        let matches = outgoing
+            .as_ref()
+            .map(|item| item.request_id == request_id)
+            .unwrap_or(false);
+        if matches {
+            outgoing.take()
+        } else {
+            None
+        }
+    };
+    if let Some(pending) = pending {
+        let payload = TrustCancelPayload {
+            request_id: pending.request_id,
+            from: inner.self_id.clone(),
+        };
+        let url = format!(
+            "http://{}:{}/api/trust/cancel",
+            pending.peer_ip, pending.peer_port
+        );
+        let _ = inner.client.post(url).json(&payload).send().await;
+    }
+    Ok(())
+}
+
+/// 被请求方输入验证码：匹配后建立双向绝对信任
+#[tauri::command]
+pub async fn respond_trust_request(
+    state: State<'_, Arc<AppState>>,
+    request_id: String,
+    code: String,
+    accept: bool,
+) -> Result<Vec<TrustedPeer>, String> {
+    let inner = state.inner().clone();
+    let pending = inner
+        .trust_incoming
+        .lock()
+        .unwrap()
+        .get(&request_id)
+        .cloned()
+        .ok_or_else(|| "配对请求已失效".to_string())?;
+
+    if accept && pending.code != code.trim() {
+        return Err("验证码不一致，请重新输入".to_string());
+    }
+
+    let payload = TrustRespondPayload {
+        request_id: pending.request_id.clone(),
+        approved: accept,
+        from: inner.self_id.clone(),
+        from_name: inner.nickname(),
+        from_ip: util::primary_ip(),
+        ts: util::now_ms(),
+    };
+
+    if accept {
+        if pending.from_port == 0 {
+            return Err("对方设备地址未知，无法建立绝对信任".to_string());
+        }
+        let url = format!(
+            "http://{}:{}/api/trust/respond",
+            pending.from_ip, pending.from_port
+        );
+        let ok = inner
+            .client
+            .post(url)
+            .json(&payload)
+            .send()
+            .await
+            .map(|resp| resp.status().is_success())
+            .unwrap_or(false);
+        if !ok {
+            return Err("无法通知对方设备".to_string());
+        }
+    } else if pending.from_port > 0 {
+        let url = format!(
+            "http://{}:{}/api/trust/respond",
+            pending.from_ip, pending.from_port
+        );
+        let _ = inner.client.post(url).json(&payload).send().await;
+    }
+
+    inner.trust_incoming.lock().unwrap().remove(&request_id);
+    if accept {
+        Ok(inner.trust.set_level(&pending.from, &pending.from_name, 2))
+    } else {
+        Ok(inner.trust.all())
+    }
 }
 
 /// 清空当前设备的聊天记录；keep_starred 为 true 时保留重要文件

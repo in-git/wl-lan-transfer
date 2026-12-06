@@ -123,6 +123,9 @@ export default function FileGroupItem({
                 onOpenImage={onOpenImage}
                 onDownload={file.filePath ? onDownload : undefined}
                 onShare={file.filePath ? () => onShareFile(file) : undefined}
+                onShowQr={
+                  canUse ? () => setQrPath(file.filePath as string) : undefined
+                }
                 onShowDetails={() => setModalOpen(true)}
                 onNativeDrag={(path) => onNativeDrag(path, false)}
                 contextMenu={

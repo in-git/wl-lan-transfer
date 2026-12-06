@@ -8,6 +8,7 @@ use tokio::sync::Notify;
 use crate::history::History;
 use crate::model::Peer;
 use crate::shell_menu::PendingShare;
+use crate::trust::{IncomingTrustRequest, OutgoingTrustRequest, TrustStore};
 use crate::util::Config;
 
 struct SendControlState {
@@ -81,6 +82,9 @@ pub struct AppState {
     pub context_menu: AtomicBool,
     pub pending_share: Mutex<Option<PendingShare>>,
     pub history: History,
+    pub trust: TrustStore,
+    pub trust_incoming: Mutex<HashMap<String, IncomingTrustRequest>>,
+    pub trust_outgoing: Mutex<Option<OutgoingTrustRequest>>,
     pub upload_cancels: Mutex<HashSet<String>>,
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
     /// 正在补发待发消息的设备，避免重复并发补发
@@ -88,7 +92,13 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(config: Config, data_dir: PathBuf, download_dir: PathBuf, history: History) -> Self {
+    pub fn new(
+        config: Config,
+        data_dir: PathBuf,
+        download_dir: PathBuf,
+        history: History,
+        trust: TrustStore,
+    ) -> Self {
         let client = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(8))
             .build()
@@ -107,6 +117,9 @@ impl AppState {
             context_menu: AtomicBool::new(config.context_menu),
             pending_share: Mutex::new(None),
             history,
+            trust,
+            trust_incoming: Mutex::new(HashMap::new()),
+            trust_outgoing: Mutex::new(None),
             upload_cancels: Mutex::new(HashSet::new()),
             send_controls: Mutex::new(HashMap::new()),
             flushing: Mutex::new(HashSet::new()),

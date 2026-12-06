@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -34,9 +35,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.LanViewModel
 import com.example.ui.components.HigAlertDialog
+import com.example.ui.components.TrustLevelDialog
+import com.example.ui.components.hig.HigListRow
 import com.example.ui.components.hig.HigListSection
 import com.example.ui.components.hig.HigSectionLabel
 import com.example.ui.components.hig.HigToolbar
+import com.example.ui.components.trustLevelName
 
 @Composable
 fun ChatSettingsScreen(
@@ -48,6 +52,9 @@ fun ChatSettingsScreen(
     val peer by viewModel.observePeer(peerDeviceCode).collectAsStateWithLifecycle(initialValue = null)
     val peerName = peer?.nickname?.takeIf { it.isNotBlank() } ?: "该设备"
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
+    var showTrustDialog by rememberSaveable { mutableStateOf(false) }
+    val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
+    val trustLevel = trustedPeers.firstOrNull { it.deviceCode == peerDeviceCode }?.level ?: 0
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -75,6 +82,24 @@ fun ChatSettingsScreen(
                         .padding(bottom = 24.dp),
                 ) {
                     Spacer(Modifier.size(8.dp))
+                    HigSectionLabel("信任")
+                    HigListSection {
+                        HigListRow(
+                            title = "设备信任",
+                            subtitle = trustLevelSubtitle(trustLevel),
+                            onClick = { showTrustDialog = true },
+                            leading = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Security,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                            showChevron = true,
+                        )
+                    }
+                    Spacer(Modifier.size(16.dp))
                     HigSectionLabel("消息")
                     HigListSection {
                         ClearChatRow(
@@ -85,6 +110,18 @@ fun ChatSettingsScreen(
                 }
             }
         }
+    }
+
+    if (showTrustDialog) {
+        TrustLevelDialog(
+            peerName = peerName,
+            currentLevel = trustLevel,
+            canPair = peer?.isOnline == true,
+            onDismiss = { showTrustDialog = false },
+            onSelectNormal = { peer?.let { viewModel.setTrustLevel(it, 1) } },
+            onSelectAbsolute = { peer?.let { viewModel.startAbsoluteTrust(it) } },
+            onRemove = { peer?.let { viewModel.setTrustLevel(it, 0) } },
+        )
     }
 
     if (showClearConfirm) {
@@ -108,6 +145,12 @@ fun ChatSettingsScreen(
             },
         )
     }
+}
+
+private fun trustLevelSubtitle(level: Int): String = when (level) {
+    2 -> "${trustLevelName(level)} · 已完成验证码配对"
+    1 -> "${trustLevelName(level)} · 发送文件无需确认"
+    else -> "${trustLevelName(level)} · 发送文件前需要确认"
 }
 
 @Composable

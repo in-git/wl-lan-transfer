@@ -4,6 +4,7 @@ import FileActions, { type FileAction } from './FileActions'
 import { FilePreviewTile } from './FilePreview'
 import FileTypeIcon, { resolveFileIcon } from './FileTypeIcon'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { fileKind, formatSize } from '../lib/format'
 import type { ChatMessage } from '../types'
 
@@ -158,19 +159,27 @@ export default function FileTile({
 
     return withContextMenu(
       <div {...rootProps}>
-        <button type="button" className="file-tile-card-info" onClick={open}>
-          <FileTypeIcon fileName={file.fileName} size={26} />
-          <span className="file-tile-name">{file.fileName ?? '未命名文件'}</span>
-          <span className="file-tile-size">{formatSize(file.fileSize)}</span>
-        </button>
-        {meta && <div className="file-tile-meta">{meta}</div>}
-        {cardActions.length > 0 && (
-          <div className="file-tile-card-actions">
-            <FileActions actions={cardActions} />
+        <div className="file-tile-card-media">
+          <button type="button" className="file-tile-card-cover" onClick={open}>
+            <FileTypeIcon fileName={file.fileName} size={40} />
+          </button>
+          <div className="file-tile-card-overlay">
+            <button type="button" className="file-tile-card-info" onClick={open}>
+              <span className="file-tile-name">{file.fileName ?? '未命名文件'}</span>
+              <span className="file-tile-sub">
+                {formatSize(file.fileSize)}
+                {meta ? <span className="file-tile-sub-meta"> · {meta}</span> : null}
+              </span>
+            </button>
           </div>
-        )}
-        {starNode}
-        {children}
+          {cardActions.length > 0 && (
+            <div className="file-tile-card-actions is-overlay">
+              <FileActions actions={cardActions} />
+            </div>
+          )}
+          {starNode}
+          {children}
+        </div>
       </div>,
     )
   }
@@ -198,36 +207,61 @@ export default function FileTile({
           <span className="file-tile-size">{formatSize(file.fileSize)}</span>
         </button>
       )}
-      {canOpen && (onDownload || onShare) && (
-        <span className={`file-tile-tools${isImage ? ' is-media' : ''}`}>
-          {!isImage && (
-            <span className="file-tile-tools-name">{file.fileName ?? '未命名文件'}</span>
-          )}
+      {canOpen && (onDownload || onShare || onShowQr) && (
+        <span className="file-tile-tools">
           {onDownload && file.filePath && (
-            <button
-              type="button"
-              className="file-tile-tool-btn"
-              aria-label={`下载 ${file.fileName}`}
-              onClick={(event) => {
-                event.stopPropagation()
-                onDownload(file.filePath as string)
-              }}
-            >
-              <Download size={12} />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="file-tile-tool-btn"
+                  aria-label={`下载 ${file.fileName}`}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onDownload(file.filePath as string)
+                  }}
+                >
+                  <Download size={12} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>下载</TooltipContent>
+            </Tooltip>
           )}
           {onShare && (
-            <button
-              type="button"
-              className="file-tile-tool-btn"
-              aria-label={`分享 ${file.fileName}`}
-              onClick={(event) => {
-                event.stopPropagation()
-                onShare()
-              }}
-            >
-              <Share2 size={12} />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="file-tile-tool-btn"
+                  aria-label={`分享 ${file.fileName}`}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onShare()
+                  }}
+                >
+                  <Share2 size={12} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>分享</TooltipContent>
+            </Tooltip>
+          )}
+          {onShowQr && file.filePath && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="file-tile-tool-btn"
+                  aria-label={`二维码 ${file.fileName}`}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onShowQr()
+                  }}
+                >
+                  <QrCode size={12} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>二维码</TooltipContent>
+            </Tooltip>
           )}
         </span>
       )}

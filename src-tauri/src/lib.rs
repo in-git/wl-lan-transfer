@@ -10,6 +10,7 @@ mod server;
 mod shell_menu;
 mod state;
 mod tray;
+mod trust;
 mod updater;
 mod util;
 
@@ -62,7 +63,14 @@ pub fn run() {
             config.download_dir = Some(download_dir.to_string_lossy().to_string());
 
             let history = History::load(data_dir.join("history.json"));
-            let state = Arc::new(AppState::new(config, data_dir.clone(), download_dir, history));
+            let trust = crate::trust::TrustStore::load(data_dir.join("trust.json"));
+            let state = Arc::new(AppState::new(
+                config,
+                data_dir.clone(),
+                download_dir,
+                history,
+                trust,
+            ));
             app.manage(state.clone());
 
             // 文件右键菜单：按当前设置注册，并处理由菜单启动时的分享参数
@@ -101,6 +109,11 @@ pub fn run() {
             commands::delete_message,
             commands::set_message_starred,
             commands::get_starred_files,
+            commands::get_trusted_peers,
+            commands::set_trust_level,
+            commands::start_trust_pairing,
+            commands::cancel_trust_pairing,
+            commands::respond_trust_request,
             commands::clear_messages,
             commands::cancel_receive,
             commands::download_file,

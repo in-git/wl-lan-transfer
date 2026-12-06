@@ -1,6 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,24 +18,39 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.PeerEntity
+import com.example.data.model.TrustedPeerRecord
+import com.example.ui.chat.pressPosition
+import com.example.ui.chat.toMenuOffset
 import com.example.ui.components.hig.HigAvatar
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigUnreadBadge
@@ -62,6 +81,8 @@ fun DeviceList(
     onPeerClick: (PeerEntity) -> Unit,
     modifier: Modifier = Modifier,
     emptyText: String = "暂无设备",
+    trustedPeers: List<TrustedPeerRecord> = emptyList(),
+    onSetTrust: ((PeerEntity, Int) -> Unit)? = null,
 ) {
     if (peers.isEmpty()) {
         Box(
@@ -77,36 +98,131 @@ fun DeviceList(
         return
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        itemsIndexed(peers, key = { _, peer -> peer.deviceCode }) { _, peer ->
-            when (style) {
-                DeviceListStyle.Conversation -> ConversationRow(
-                    peer = peer,
-                    onClick = { onPeerClick(peer) },
-                )
+    when (style) {
+        DeviceListStyle.Conversation -> ConversationSections(
+            peers = peers,
+            trustedPeers = trustedPeers,
+            onPeerClick = onPeerClick,
+            onSetTrust = onSetTrust,
+            modifier = modifier,
+        )
 
-                DeviceListStyle.Contact -> ContactRow(
-                    peer = peer,
-                    onClick = { onPeerClick(peer) },
-                )
+        DeviceListStyle.Contact -> LazyColumn(
+            modifier = modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(peers, key = { _, peer -> peer.deviceCode }) { _, peer ->
+                ContactRow(peer = peer, onClick = { onPeerClick(peer) })
             }
         }
     }
 }
 
 @Composable
+private fun ConversationSections(
+    peers: List<PeerEntity>,
+    trustedPeers: List<TrustedPeerRecord>,
+    onPeerClick: (PeerEntity) -> Unit,
+    onSetTrust: ((PeerEntity, Int) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val trustLevels = remember(trustedPeers) {
+        trustedPeers.associate { it.deviceCode to it.level }
+    }
+    val sections = remember(peers, trustLevels) {
+        listOf(
+            "在线设备" to peers.filter { it.isOnline },
+            "信任设备" to peers.filter { !it.isOnline && (trustLevels[it.deviceCode] ?: 0) > 0 },
+            "离线设备" to peers.filter { !it.isOnline && (trustLevels[it.deviceCode] ?: 0) == 0 },
+        ).filter { it.second.isNotEmpty() }
+    }
+    var collapsed by remember { mutableStateOf(emptySet<String>()) }
+
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        sections.forEach { (title, list) ->
+            val expanded = title !in collapsed
+            item(key = "section_$title") {
+                SectionHeader(
+                    title = title,
+                    count = list.size,
+                    expanded = expanded,
+                    onToggle = {
+                        collapsed = if (expanded) collapsed + title else collapsed - title
+                    },
+                )
+            }
+            if (expanded) {
+                items(list, key = { it.deviceCode }) { peer ->
+                    ConversationRow(
+                        peer = peer,
+                        trustLevel = trustLevels[peer.deviceCode] ?: 0,
+                        onClick = { onPeerClick(peer) },
+                        onSetTrust = onSetTrust,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    title: String,
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 0f else -90f,
+        label = "sectionChevron",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(HigShapes.small)
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.KeyboardArrowDown,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .size(18.dp)
+                .rotate(rotation),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun PeerCard(
     onClick: () -> Unit,
     isOnline: Boolean,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Surface(
-        onClick = onClick,
         shape = HigShapes.large,
         color = if (isOnline) {
             MaterialTheme.colorScheme.surface
@@ -114,16 +230,21 @@ private fun PeerCard(
             MaterialTheme.colorScheme.surfaceVariant
         },
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         content()
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationRow(
     peer: PeerEntity,
+    trustLevel: Int,
     onClick: () -> Unit,
+    onSetTrust: ((PeerEntity, Int) -> Unit)?,
 ) {
     val platform = when {
         peer.platform.contains("win", true) || peer.platform.contains("desktop", true) -> "Windows"
@@ -144,62 +265,130 @@ private fun ConversationRow(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
     }
+    var menuExpanded by remember { mutableStateOf(false) }
+    // 菜单位置必须跟随用户长按的坐标，禁止修改此逻辑
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    val density = LocalDensity.current
 
     PeerCard(
         onClick = onClick,
+        onLongClick = if (onSetTrust != null) ({ menuExpanded = true }) else null,
         isOnline = peer.isOnline,
-        modifier = Modifier.testTag("peer_card_${peer.deviceCode}"),
+        modifier = Modifier
+            .testTag("peer_card_${peer.deviceCode}")
+            .pressPosition { menuOffset = with(density) { toMenuOffset(it) } },
     ) {
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .heightIn(min = 56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HigAvatar(
-                nickname = peer.nickname,
-                platform = peer.platform,
-                isOnline = peer.isOnline,
-                size = 44.dp,
-                muted = !peer.isOnline,
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = peer.nickname.ifBlank { "未命名设备" },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = nameColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = preview,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                    color = secondaryColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+        Box {
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (timestamp > 0L) {
+                HigAvatar(
+                    nickname = peer.nickname,
+                    platform = peer.platform,
+                    isOnline = peer.isOnline,
+                    size = 44.dp,
+                    muted = !peer.isOnline,
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = peer.nickname.ifBlank { "未命名设备" },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = nameColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (trustLevel > 0) {
+                            Spacer(Modifier.width(6.dp))
+                            TrustBadge(trustLevel)
+                        }
+                    }
+                    Spacer(Modifier.height(3.dp))
                     Text(
-                        text = formatConversationTime(timestamp),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = HigMono),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                            alpha = if (peer.isOnline) 0.8f else 0.6f,
-                        ),
+                        text = preview,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                        color = secondaryColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (peer.unreadCount > 0) {
-                    HigUnreadBadge(count = peer.unreadCount)
+                Spacer(Modifier.width(8.dp))
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (timestamp > 0L) {
+                        Text(
+                            text = formatConversationTime(timestamp),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = HigMono),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (peer.isOnline) 0.8f else 0.6f,
+                            ),
+                        )
+                    }
+                    if (peer.unreadCount > 0) {
+                        HigUnreadBadge(count = peer.unreadCount)
+                    }
                 }
             }
+            if (onSetTrust != null) {
+                HigContextMenu(
+                    expanded = menuExpanded,
+                    onDismiss = { menuExpanded = false },
+                    offset = menuOffset,
+                    items = if (trustLevel > 0) {
+                        listOf(
+                            HigContextMenuItem(
+                                icon = Icons.Outlined.Shield,
+                                label = "取消信任",
+                                destructive = true,
+                                onClick = { onSetTrust(peer, 0) },
+                            ),
+                        )
+                    } else {
+                        listOf(
+                            HigContextMenuItem(
+                                icon = Icons.Outlined.VerifiedUser,
+                                label = "设为普通信任",
+                                onClick = { onSetTrust(peer, 1) },
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrustBadge(level: Int) {
+    Surface(
+        shape = HigShapes.small,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.VerifiedUser,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(10.dp),
+            )
+            Spacer(Modifier.width(3.dp))
+            Text(
+                text = if (level >= 2) "绝对信任" else "普通信任",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }

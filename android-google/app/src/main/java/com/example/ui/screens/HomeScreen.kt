@@ -26,6 +26,7 @@ fun HomeScreen(
     onPeerClick: (PeerEntity) -> Unit,
 ) {
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
+    val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
 
     Box(
@@ -55,6 +56,8 @@ fun HomeScreen(
                 onPeerClick = onPeerClick,
                 modifier = Modifier.weight(1f),
                 emptyText = "暂无会话",
+                trustedPeers = trustedPeers,
+                onSetTrust = { peer, level -> viewModel.setTrustLevel(peer, level) },
             )
         }
     }

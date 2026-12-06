@@ -8,6 +8,8 @@ import type {
   Peer,
   SelfInfo,
   ShareRequest,
+  TrustPairingInfo,
+  TrustedPeer,
 } from '../types'
 
 const isAndroid = /Android/i.test(navigator.userAgent)
@@ -30,6 +32,15 @@ export const api = {
   setMessageStarred: (id: string, starred: boolean) =>
     invoke<ChatMessage | null>('set_message_starred', { id, starred }),
   getStarredFiles: () => invoke<ChatMessage[]>('get_starred_files'),
+  getTrustedPeers: () => invoke<TrustedPeer[]>('get_trusted_peers'),
+  setTrustLevel: (peerId: string, nickname: string, level: number) =>
+    invoke<TrustedPeer[]>('set_trust_level', { peerId, nickname, level }),
+  startTrustPairing: (peerId: string) =>
+    invoke<TrustPairingInfo>('start_trust_pairing', { peerId }),
+  cancelTrustPairing: (requestId: string) =>
+    invoke<void>('cancel_trust_pairing', { requestId }),
+  respondTrustRequest: (requestId: string, code: string, accept: boolean) =>
+    invoke<TrustedPeer[]>('respond_trust_request', { requestId, code, accept }),
   cancelReceive: (id: string, peerId: string) =>
     invoke<void>('cancel_receive', { id, peerId }),
   downloadFile: (path: string) => invoke<string>('download_file', { path }),

@@ -14,6 +14,9 @@ import com.example.data.model.PeerInfoResponse
 import com.example.data.model.TextMessagePayload
 import com.example.data.model.TransferConstants
 import com.example.data.model.TransferStatus
+import com.example.data.model.TrustCancelPayload
+import com.example.data.model.TrustRequestPayload
+import com.example.data.model.TrustRespondPayload
 import com.example.data.prefs.UserProfile
 import com.example.util.FileHelper
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +51,9 @@ class LanHttpServer(
     private val profileProvider: () -> UserProfile,
     private val activeChatPeerProvider: () -> String?,
     private val onIncomingAlert: (peer: PeerEntity, preview: String) -> Unit,
+    private val onTrustRequest: suspend (TrustRequestPayload, String) -> Unit = { _, _ -> },
+    private val onTrustRespond: suspend (TrustRespondPayload) -> Unit = {},
+    private val onTrustCancel: suspend (TrustCancelPayload) -> Unit = {},
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -224,6 +230,48 @@ class LanHttpServer(
                     path == "/api/upload/complete" || path == "/api/upload/abort") -> {
                     discardRequestBody(input, headers)
                     sendJson(output, 200, ApiAckResponse(true, "ok"))
+                }
+
+                method == "POST" && path == "/api/trust/request" -> {
+                    val payload = readTrustJsonBody(input, headers)?.let { raw ->
+                        runCatching {
+                            json.decodeFromString(TrustRequestPayload.serializer(), raw)
+                        }.getOrNull()
+                    }
+                    if (payload == null || payload.from.isBlank() || payload.requestId.isBlank()) {
+                        sendJson(output, 400, ApiAckResponse(false, "Invalid trust request"))
+                    } else {
+                        onTrustRequest(payload, remoteIp)
+                        sendJson(output, 200, ApiAckResponse(true, "ok"))
+                    }
+                }
+
+                method == "POST" && path == "/api/trust/respond" -> {
+                    val payload = readTrustJsonBody(input, headers)?.let { raw ->
+                        runCatching {
+                            json.decodeFromString(TrustRespondPayload.serializer(), raw)
+                        }.getOrNull()
+                    }
+                    if (payload == null || payload.from.isBlank() || payload.requestId.isBlank()) {
+                        sendJson(output, 400, ApiAckResponse(false, "Invalid trust respond"))
+                    } else {
+                        onTrustRespond(payload)
+                        sendJson(output, 200, ApiAckResponse(true, "ok"))
+                    }
+                }
+
+                method == "POST" && path == "/api/trust/cancel" -> {
+                    val payload = readTrustJsonBody(input, headers)?.let { raw ->
+                        runCatching {
+                            json.decodeFromString(TrustCancelPayload.serializer(), raw)
+                        }.getOrNull()
+                    }
+                    if (payload == null) {
+                        sendJson(output, 400, ApiAckResponse(false, "Invalid trust cancel"))
+                    } else {
+                        onTrustCancel(payload)
+                        sendJson(output, 200, ApiAckResponse(true, "ok"))
+                    }
                 }
 
                 else -> {
@@ -861,6 +909,17 @@ class LanHttpServer(
             }
             if (baos.size() > 64 * 1024) return null
         }
+    }
+
+    private suspend fun readTrustJsonBody(
+        input: InputStream,
+        headers: Map<String, String>,
+    ): String? = withContext(Dispatchers.IO) {
+        val length = headers["content-length"]?.toLongOrNull() ?: return@withContext null
+        if (length <= 0L || length > 64 * 1024L) return@withContext null
+        runCatching {
+            String(readExactBytes(input, length.toInt()), Charsets.UTF_8)
+        }.getOrNull()
     }
 
     private suspend fun discardRequestBody(input: InputStream, headers: Map<String, String>) {

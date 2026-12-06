@@ -10,6 +10,9 @@ import com.example.data.model.MessageActionPayload
 import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
 import com.example.data.model.TextMessagePayload
+import com.example.data.model.TrustCancelPayload
+import com.example.data.model.TrustRequestPayload
+import com.example.data.model.TrustRespondPayload
 import com.example.data.model.TransferConstants
 import com.example.data.model.TransferStatus
 import com.example.data.prefs.UserProfile
@@ -34,6 +37,7 @@ class LanTransferClient(
     private val peerDao: PeerDao,
     private val messageDao: MessageDao,
     private val profileProvider: () -> UserProfile,
+    private val httpPortProvider: () -> Int = { TransferConstants.HTTP_SERVER_PORT },
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -153,6 +157,71 @@ class LanTransferClient(
                 Result.failure(e)
             }
         }
+
+    /** 发起绝对信任配对：把本机生成的 4 位验证码发给对方确认 */
+    suspend fun sendTrustRequest(peer: PeerEntity, requestId: String, code: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val profile = profileProvider()
+            val payload = TrustRequestPayload(
+                requestId = requestId,
+                code = code,
+                from = profile.deviceCode,
+                fromName = profile.nickname.ifBlank { "Android" },
+                fromIp = NetworkUtils.getLocalIpv4Addresses().firstOrNull().orEmpty(),
+                fromPort = httpPortProvider(),
+                ts = System.currentTimeMillis(),
+            )
+            postTrustJson(
+                "http://${peer.ipAddress}:${peer.httpPort}/api/trust/request",
+                json.encodeToString(TrustRequestPayload.serializer(), payload),
+            )
+        }
+
+    /** 被请求方确认/拒绝配对 */
+    suspend fun sendTrustRespond(peer: PeerEntity, requestId: String, approved: Boolean): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val profile = profileProvider()
+            val payload = TrustRespondPayload(
+                requestId = requestId,
+                approved = approved,
+                from = profile.deviceCode,
+                fromName = profile.nickname.ifBlank { "Android" },
+                fromIp = NetworkUtils.getLocalIpv4Addresses().firstOrNull().orEmpty(),
+                ts = System.currentTimeMillis(),
+            )
+            postTrustJson(
+                "http://${peer.ipAddress}:${peer.httpPort}/api/trust/respond",
+                json.encodeToString(TrustRespondPayload.serializer(), payload),
+            )
+        }
+
+    /** 发起方取消配对 */
+    suspend fun cancelTrustRequest(peer: PeerEntity, requestId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val profile = profileProvider()
+            val payload = TrustCancelPayload(
+                requestId = requestId,
+                from = profile.deviceCode,
+            )
+            postTrustJson(
+                "http://${peer.ipAddress}:${peer.httpPort}/api/trust/cancel",
+                json.encodeToString(TrustCancelPayload.serializer(), payload),
+            )
+        }
+
+    private fun postTrustJson(url: String, bodyJson: String): Result<Unit> = try {
+        val body = bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder().url(url).post(body).build()
+        client.newCall(request).execute().use { response ->
+            if (response.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                Result.failure(IllegalStateException("HTTP ${response.code}"))
+            }
+        }
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
 
     suspend fun sendUriFile(peer: PeerEntity, uri: Uri, overrideLocalPath: String? = null): Result<Unit> =
         withContext(Dispatchers.IO) {

@@ -44,6 +44,8 @@ import com.example.data.local.PeerEntity
 import com.example.data.model.TransferConstants
 import com.example.service.LanForegroundService
 import com.example.ui.LanViewModel
+import com.example.ui.components.AbsoluteTrustDialog
+import com.example.ui.components.IncomingTrustDialog
 import com.example.ui.components.MainBottomBar
 import com.example.ui.components.MainTab
 import com.example.ui.screens.ChatScreen
@@ -102,6 +104,8 @@ class MainActivity : ComponentActivity() {
             LanDropTheme {
                 val viewModel: LanViewModel = viewModel()
                 val profile by viewModel.profile.collectAsStateWithLifecycle()
+                val incomingTrust by viewModel.incomingTrustRequest.collectAsStateWithLifecycle()
+                val absoluteTrust by viewModel.absoluteTrustState.collectAsStateWithLifecycle()
 
                 var notificationRequested by remember { mutableStateOf(false) }
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -205,6 +209,25 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+
+                incomingTrust?.let { request ->
+                    IncomingTrustDialog(
+                        request = request,
+                        onSubmit = { code, accept, onResult ->
+                            viewModel.respondTrustRequest(request.requestId, code, accept) { ok, error ->
+                                onResult(if (ok) null else (error ?: "配对失败"))
+                            }
+                        },
+                    )
+                }
+
+                absoluteTrust?.let { state ->
+                    AbsoluteTrustDialog(
+                        state = state,
+                        onCancel = { viewModel.cancelAbsoluteTrust() },
+                        onClose = { viewModel.dismissAbsoluteTrust() },
+                    )
                 }
 
                 val activeShare = pendingShare

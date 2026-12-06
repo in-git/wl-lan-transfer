@@ -7,7 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { ChevronDown, Star, Trash2 } from 'lucide-react'
+import { ChevronDown, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import {
   AlertDialog,
@@ -21,9 +21,16 @@ import {
 } from '../../components/ui/alert-dialog'
 import { IconRefresh, IconSearch, IconSettings } from '../../components/Icons'
 import { Button } from '../../components/ui/button'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '../../components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { deviceCode } from '../../lib/device'
-import type { Peer, SelfInfo } from '../../types'
+import type { Peer, SelfInfo, TrustedPeer } from '../../types'
 
 const WIDTH_KEY = 'lanlink.sidebarWidth'
 
@@ -34,30 +41,56 @@ function inferPlatform(id: string): string {
 interface SidebarViewProps {
   self: SelfInfo
   onlineDevices: Peer[]
+  trustedPeers: TrustedPeer[]
   offline: { id: string; name: string }[]
   activePeerId: string | null
+  externalDragPeerId?: string | null
   unread: Record<string, number>
   importantActive: boolean
   importantCount: number
   onOpen: (peerId: string) => void
   onOpenImportant: () => void
   onDropFiles: (peerId: string, paths: string[]) => void
+  onSetTrust: (peerId: string, nickname: string, level: number) => void
+  onStartAbsoluteTrust: (peerId: string, nickname: string) => void
   onDeleteOffline: (peerId: string) => void
   onRefresh: () => void
   onOpenSettings: () => void
 }
 
+function TrustBadge({ level }: { level: number }) {
+  const absolute = level >= 2
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className={`trust-shield level-${absolute ? 2 : 1}`}
+          aria-label={absolute ? '绝对信任' : '普通信任'}
+        >
+          <ShieldCheck size={13} strokeWidth={2.2} />
+          {absolute && <ShieldCheck size={13} strokeWidth={2.2} className="trust-shield-extra" />}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{absolute ? '绝对信任' : '普通信任'}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 export default function SidebarView({
   self,
   onlineDevices,
+  trustedPeers,
   offline,
   activePeerId,
+  externalDragPeerId,
   unread,
   importantActive,
   importantCount,
   onOpen,
   onOpenImportant,
   onDropFiles,
+  onSetTrust,
+  onStartAbsoluteTrust,
   onDeleteOffline,
   onRefresh,
   onOpenSettings,
@@ -134,6 +167,12 @@ export default function SidebarView({
     setDropTargetId(peerId)
   }
 
+  const handleDragLeave = (event: ReactDragEvent<HTMLDivElement>, peerId: string) => {
+    const next = event.relatedTarget as Node | null
+    if (next && event.currentTarget.contains(next)) return
+    setDropTargetId((current) => (current === peerId ? null : current))
+  }
+
   const handleDrop = (event: ReactDragEvent<HTMLDivElement>, peerId: string) => {
     event.preventDefault()
     setDropTargetId(null)
@@ -141,16 +180,22 @@ export default function SidebarView({
     if (paths.length > 0) onDropFiles(peerId, paths)
   }
 
+  const trustedIds = useMemo(
+    () => new Set(trustedPeers.map((peer) => peer.id)),
+    [trustedPeers],
+  )
+
   const filteredOnlineDevices = useMemo(() => {
+    const available = onlineDevices.filter((peer) => !trustedIds.has(peer.id))
     const key = keyword.trim().toLowerCase()
-    if (!key) return onlineDevices
-    return onlineDevices.filter(
+    if (!key) return available
+    return available.filter(
       (peer) =>
         peer.nickname.toLowerCase().includes(key) ||
         peer.ip.toLowerCase().includes(key) ||
         deviceCode(peer.id).toLowerCase().includes(key),
     )
-  }, [onlineDevices, keyword])
+  }, [onlineDevices, keyword, trustedIds])
 
   const filteredOffline = useMemo(() => {
     const key = keyword.trim().toLowerCase()
@@ -162,6 +207,54 @@ export default function SidebarView({
         deviceCode(item.id).toLowerCase().includes(key),
     )
   }, [offline, keyword])
+
+  const filteredTrusted = useMemo(() => {
+    const key = keyword.trim().toLowerCase()
+    if (!key) return trustedPeers
+    return trustedPeers.filter(
+      (peer) =>
+        peer.nickname.toLowerCase().includes(key) ||
+        peer.id.toLowerCase().includes(key) ||
+        deviceCode(peer.id).toLowerCase().includes(key),
+    )
+  }, [trustedPeers, keyword])
+
+  const trustLevelOf = (peerId: string) =>
+    trustedPeers.find((peer) => peer.id === peerId)?.level ?? 0
+
+  const renderTrustMenu = (
+    peerId: string,
+    nickname: string,
+    level: number,
+    online: boolean,
+  ) => (
+    <ContextMenuContent>
+      <ContextMenuItem
+        disabled={level === 1}
+        startContent={<ShieldCheck size={14} />}
+        onSelect={() => onSetTrust(peerId, nickname, 1)}
+      >
+        普通信任
+      </ContextMenuItem>
+      {online && level < 2 && (
+        <ContextMenuItem
+          startContent={<ShieldCheck size={14} />}
+          onSelect={() => onStartAbsoluteTrust(peerId, nickname)}
+        >
+          设为绝对信任
+        </ContextMenuItem>
+      )}
+      <ContextMenuSeparator />
+      <ContextMenuItem
+        disabled={level === 0}
+        destructive
+        startContent={<ShieldOff size={14} />}
+        onSelect={() => onSetTrust(peerId, nickname, 0)}
+      >
+        取消信任
+      </ContextMenuItem>
+    </ContextMenuContent>
+  )
 
   return (
     <aside className="sidebar" style={{ width }}>
@@ -237,12 +330,87 @@ export default function SidebarView({
               onClick={() => setOpenSection((current) => (current === 'trusted' ? null : 'trusted'))}
             >
               <ChevronDown size={14} className={openSection === 'trusted' ? 'open' : ''} />
-              <span>信任设备 (0)</span>
+              <span>信任设备 ({trustedPeers.length})</span>
             </button>
           </div>
           {openSection === 'trusted' && (
-            <div className="peer-list device-list">
-              <div className="list-hint">暂无信任设备</div>
+            <div className="peer-list device-list trusted-list">
+              {filteredTrusted.map((item) => {
+                const online = onlineDevices.find((peer) => peer.id === item.id)
+                const count = unread[item.id] ?? 0
+                return (
+                  <ContextMenu key={item.id}>
+                    <ContextMenuTrigger asChild>
+                      <div
+                        className={`peer-item ${online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${online && (dropTargetId === item.id || externalDragPeerId === item.id) ? 'drop-target' : ''}`}
+                        data-drop-peer-id={online ? item.id : undefined}
+                        role="button"
+                        tabIndex={0}
+                        aria-current={activePeerId === item.id}
+                        onClick={() => onOpen(item.id)}
+                        onDoubleClick={() => onOpen(item.id)}
+                        onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
+                        onDragOver={
+                          online ? (event) => handleDragOver(event, item.id) : undefined
+                        }
+                        onDragLeave={
+                          online ? (event) => handleDragLeave(event, item.id) : undefined
+                        }
+                        onDrop={online ? (event) => handleDrop(event, item.id) : undefined}
+                      >
+                        <Avatar
+                          name={online?.nickname ?? item.nickname}
+                          size={42}
+                          status={online ? 'online' : 'offline'}
+                          platform={online?.platform ?? inferPlatform(item.id)}
+                        />
+                        <div className="peer-info">
+                          <div className="peer-name-row">
+                            <span className="peer-name">{online?.nickname ?? item.nickname}</span>
+                            <TrustBadge level={item.level} />
+                            {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
+                          </div>
+                          <div className="peer-sub">
+                            <span className="peer-sub-text">
+                              {online ? `${online.ip}:${online.port}` : '离线'}
+                            </span>
+                          </div>
+                          <div className="peer-code">
+                            设备码 <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
+                          </div>
+                        </div>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="offline-delete-btn"
+                              aria-label={`取消信任 ${item.nickname}`}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                onSetTrust(item.id, item.nickname, 0)
+                              }}
+                              onDoubleClick={(event) => event.stopPropagation()}
+                              onKeyDown={(event) => event.stopPropagation()}
+                            >
+                              <ShieldOff size={15} />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>取消信任</TooltipContent>
+                        </Tooltip>
+                      </div>
+                    </ContextMenuTrigger>
+                    {renderTrustMenu(item.id, item.nickname, item.level, Boolean(online))}
+                  </ContextMenu>
+                )
+              })}
+              {filteredTrusted.length === 0 && (
+                <div className="list-hint">
+                  暂无信任设备
+                  <br />
+                  右键任意设备可设为普通信任
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -277,39 +445,46 @@ export default function SidebarView({
             <div className="peer-list device-list online-list">
               {filteredOnlineDevices.map((peer) => {
                 const count = unread[peer.id] ?? 0
+                const level = trustLevelOf(peer.id)
                 return (
-                  <div
-                    key={peer.id}
-                    className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${dropTargetId === peer.id ? 'drop-target' : ''}`}
-                    role="button"
-                    tabIndex={0}
-                    aria-current={activePeerId === peer.id}
-                    onClick={() => onOpen(peer.id)}
-                    onDoubleClick={() => onOpen(peer.id)}
-                    onKeyDown={(event) => openPeerOnKeyDown(event, peer.id)}
-                    onDragOver={(event) => handleDragOver(event, peer.id)}
-                    onDragLeave={() => setDropTargetId((current) => (current === peer.id ? null : current))}
-                    onDrop={(event) => handleDrop(event, peer.id)}
-                  >
-                    <Avatar
-                      name={peer.nickname}
-                      size={42}
-                      status="online"
-                      platform={peer.platform}
-                    />
-                    <div className="peer-info">
-                      <div className="peer-name-row">
-                        <span className="peer-name">{peer.nickname}</span>
-                        {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
+                  <ContextMenu key={peer.id}>
+                    <ContextMenuTrigger asChild>
+                      <div
+                        className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${dropTargetId === peer.id || externalDragPeerId === peer.id ? 'drop-target' : ''}`}
+                        data-drop-peer-id={peer.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-current={activePeerId === peer.id}
+                        onClick={() => onOpen(peer.id)}
+                        onDoubleClick={() => onOpen(peer.id)}
+                        onKeyDown={(event) => openPeerOnKeyDown(event, peer.id)}
+                        onDragOver={(event) => handleDragOver(event, peer.id)}
+                        onDragLeave={(event) => handleDragLeave(event, peer.id)}
+                        onDrop={(event) => handleDrop(event, peer.id)}
+                      >
+                        <Avatar
+                          name={peer.nickname}
+                          size={42}
+                          status="online"
+                          platform={peer.platform}
+                        />
+                        <div className="peer-info">
+                          <div className="peer-name-row">
+                            <span className="peer-name">{peer.nickname}</span>
+                            {level > 0 && <TrustBadge level={level} />}
+                            {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
+                          </div>
+                          <div className="peer-sub">
+                            <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
+                          </div>
+                          <div className="peer-code">
+                            设备码 <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
+                          </div>
+                        </div>
                       </div>
-                      <div className="peer-sub">
-                        <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
-                      </div>
-                      <div className="peer-code">
-                        设备码 <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
-                      </div>
-                    </div>
-                  </div>
+                    </ContextMenuTrigger>
+                    {renderTrustMenu(peer.id, peer.nickname, level, true)}
+                  </ContextMenu>
                 )
               })}
 
@@ -340,56 +515,62 @@ export default function SidebarView({
               <div className="peer-list device-list offline-list">
                 {filteredOffline.map((item) => {
                   const count = unread[item.id] ?? 0
+                  const level = trustLevelOf(item.id)
                   return (
-                    <div
-                      key={item.id}
-                      className={`peer-item offline ${activePeerId === item.id ? 'active' : ''}`}
-                      role="button"
-                      tabIndex={0}
-                      aria-current={activePeerId === item.id}
-                      onClick={() => onOpen(item.id)}
-                      onDoubleClick={() => onOpen(item.id)}
-                      onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
-                    >
-                      <Avatar
-                        name={item.name}
-                        size={42}
-                        status="offline"
-                        platform={inferPlatform(item.id)}
-                      />
-                      <div className="peer-info">
-                        <div className="peer-name-row">
-                          <span className="peer-name">{item.name}</span>
-                          {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
+                    <ContextMenu key={item.id}>
+                      <ContextMenuTrigger asChild>
+                        <div
+                          className={`peer-item offline ${activePeerId === item.id ? 'active' : ''}`}
+                          role="button"
+                          tabIndex={0}
+                          aria-current={activePeerId === item.id}
+                          onClick={() => onOpen(item.id)}
+                          onDoubleClick={() => onOpen(item.id)}
+                          onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
+                        >
+                          <Avatar
+                            name={item.name}
+                            size={42}
+                            status="offline"
+                            platform={inferPlatform(item.id)}
+                          />
+                          <div className="peer-info">
+                            <div className="peer-name-row">
+                              <span className="peer-name">{item.name}</span>
+                              {level > 0 && <TrustBadge level={level} />}
+                              {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
+                            </div>
+                            <div className="peer-sub">
+                              <span className="offline-dot" />
+                              <span className="peer-sub-text">离线会话</span>
+                            </div>
+                            <div className="peer-code">
+                              设备码 <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
+                            </div>
+                          </div>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="offline-delete-btn"
+                                aria-label={`删除与 ${item.name} 的离线会话`}
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  setDeleteTarget(item)
+                                }}
+                                onDoubleClick={(event) => event.stopPropagation()}
+                                onKeyDown={(event) => event.stopPropagation()}
+                              >
+                                <Trash2 size={15} />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>删除会话</TooltipContent>
+                          </Tooltip>
                         </div>
-                        <div className="peer-sub">
-                          <span className="offline-dot" />
-                          <span className="peer-sub-text">离线会话</span>
-                        </div>
-                        <div className="peer-code">
-                          设备码 <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
-                        </div>
-                      </div>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="offline-delete-btn"
-                            aria-label={`删除与 ${item.name} 的离线会话`}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              setDeleteTarget(item)
-                            }}
-                            onDoubleClick={(event) => event.stopPropagation()}
-                            onKeyDown={(event) => event.stopPropagation()}
-                          >
-                            <Trash2 size={15} />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>删除会话</TooltipContent>
-                      </Tooltip>
-                    </div>
+                      </ContextMenuTrigger>
+                      {renderTrustMenu(item.id, item.name, level, false)}
+                    </ContextMenu>
                   )
                 })}
               </div>

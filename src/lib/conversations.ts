@@ -1,4 +1,4 @@
-import type { ChatMessage, ConversationTarget, Peer } from '../types'
+import type { ChatMessage, ConversationTarget, Peer, TrustedPeer } from '../types'
 import { isLargeFileMessage } from './format'
 
 /** 合并一条消息（同 ID 覆盖），保持时间顺序 */
@@ -82,6 +82,7 @@ export function resolveActivePeer(
   activePeerId: string | null,
   peers: Peer[],
   byPeer: Record<string, ChatMessage[]>,
+  trusted: TrustedPeer[] = [],
 ): ConversationTarget | null {
   if (!activePeerId) return null
 
@@ -99,9 +100,10 @@ export function resolveActivePeer(
 
   const list = byPeer[activePeerId] ?? []
   const last = list[list.length - 1]
+  const trustedName = trusted.find((peer) => peer.id === activePeerId)?.nickname
   return {
     id: activePeerId,
-    name: last?.peerName ?? '未知设备',
+    name: last?.peerName ?? trustedName ?? '未知设备',
     ip: '',
     port: 0,
     online: false,

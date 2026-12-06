@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
-import type { ChatMessage, MessagesClearedEvent, Peer, TransferEvent } from '../types'
+import type {
+  ChatMessage,
+  MessagesClearedEvent,
+  Peer,
+  TransferEvent,
+  TrustIncomingRequest,
+  TrustResultEvent,
+} from '../types'
 import { playIncomingSound } from '../lib/sound'
 
 interface LanEventsOptions {
@@ -10,6 +17,9 @@ interface LanEventsOptions {
   onCleared: (event: MessagesClearedEvent) => void
   onTransfer: (event: TransferEvent) => void
   onNotice: (text: string) => void
+  onTrustRequest: (request: TrustIncomingRequest) => void
+  onTrustResult: (result: TrustResultEvent) => void
+  onTrustCancel: (requestId: string) => void
   onDrop: (paths: string[], screenX: number, screenY: number) => void
   /** 外部文件拖拽移动时上报屏幕坐标（来自主窗口自定义 drop target） */
   onDragOver?: (screenX: number, screenY: number) => void
@@ -25,6 +35,9 @@ export function useLanEvents({
   onCleared,
   onTransfer,
   onNotice,
+  onTrustRequest,
+  onTrustResult,
+  onTrustCancel,
   onDrop,
   onDragOver,
   onNativeDragEnd,
@@ -52,6 +65,15 @@ export function useLanEvents({
           onTransfer(event.payload),
         )
         const offNotice = await listen<string>('notice', (event) => onNotice(event.payload))
+        const offTrustRequest = await listen<TrustIncomingRequest>('trust-request', (event) =>
+          onTrustRequest(event.payload),
+        )
+        const offTrustResult = await listen<TrustResultEvent>('trust-result', (event) =>
+          onTrustResult(event.payload),
+        )
+        const offTrustCancel = await listen<string>('trust-cancel', (event) =>
+          onTrustCancel(event.payload),
+        )
 
         const offExternalDrag = await listen<string>('external-drag', (event) => {
           setDragging(event.payload === 'enter')
@@ -86,6 +108,9 @@ export function useLanEvents({
           offCleared()
           offTransfer()
           offNotice()
+          offTrustRequest()
+          offTrustResult()
+          offTrustCancel()
           offExternalDrag()
           offExternalDragOver()
           offExternalDrop()
@@ -100,6 +125,9 @@ export function useLanEvents({
           offCleared,
           offTransfer,
           offNotice,
+          offTrustRequest,
+          offTrustResult,
+          offTrustCancel,
           offExternalDrag,
           offExternalDragOver,
           offExternalDrop,
@@ -117,7 +145,20 @@ export function useLanEvents({
       disposed = true
       disposers.forEach((dispose) => dispose())
     }
-  }, [onCleared, onDragOver, onDrop, onMessage, onNativeDragEnd, onNotice, onPeers, onRemoved, onTransfer])
+  }, [
+    onCleared,
+    onDragOver,
+    onDrop,
+    onMessage,
+    onNativeDragEnd,
+    onNotice,
+    onPeers,
+    onRemoved,
+    onTransfer,
+    onTrustCancel,
+    onTrustRequest,
+    onTrustResult,
+  ])
 
   return dragging
 }

@@ -7,13 +7,77 @@ import NicknameView from './views/nickname'
 import SettingsView from './views/settings'
 import SidebarView from './views/sidebar'
 import TitleBar from './views/title-bar'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './components/ui/alert-dialog'
 import { TooltipProvider } from './components/ui/tooltip'
+import { AbsoluteTrustDialog, TrustRequestDialog } from './components/TrustDialogs'
 import { DevicePickerProvider, useDevicePicker } from './components/DevicePicker'
 import { deviceCode } from './lib/device'
 import { api } from './lib/api'
 import { useLanLink } from './hooks/useLanLink'
 import { useWindowSize } from './hooks/useWindowSize'
-import type { ShareRequest } from './types'
+import type { FileSendConfirm, ShareRequest } from './types'
+
+/** 向陌生设备发送文件前的确认弹窗 */
+function SendConfirmDialog({
+  request,
+  onResolve,
+}: {
+  request: FileSendConfirm | null
+  onResolve: (approved: boolean, trust: boolean) => void
+}) {
+  const [trust, setTrust] = useState(false)
+
+  useEffect(() => {
+    if (request) setTrust(false)
+  }, [request])
+
+  if (!request) return null
+  const names = request.paths.map((path) => path.split(/[\\/]/).pop() || path)
+  const shown = names.slice(0, 5)
+
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onResolve(false, false)
+      }}
+    >
+      <AlertDialogContent aria-describedby={undefined}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>向陌生设备发送文件</AlertDialogTitle>
+        </AlertDialogHeader>
+        <ul className="send-confirm-files">
+          {shown.map((name, index) => (
+            <li key={`${index}-${name}`} title={name}>{name}</li>
+          ))}
+          {names.length > shown.length && <li>…等共 {names.length} 个文件</li>}
+        </ul>
+        <label className="send-confirm-trust">
+          <input
+            type="checkbox"
+            checked={trust}
+            onChange={(event) => setTrust(event.target.checked)}
+          />
+          <span>设为普通信任，以后不再提示</span>
+        </label>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => onResolve(false, false)}>取消</AlertDialogCancel>
+          <AlertDialogAction variant="default" onClick={() => onResolve(true, trust)}>
+            发送
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
 
 /** 处理右键菜单「分享到其他设备」的请求：选择设备并发送 */
 function ContextShareBridge({
@@ -127,8 +191,10 @@ export default function App() {
       <SidebarView
         self={lan.self}
         onlineDevices={lan.peers}
+        trustedPeers={lan.trustedPeers}
         offline={lan.offline}
         activePeerId={lan.activePeerId}
+        externalDragPeerId={lan.dragOverPeerId}
         unread={lan.unread}
         importantActive={importantOpen}
         importantCount={lan.starredFiles.length}
@@ -142,6 +208,8 @@ export default function App() {
           setImportantOpen(true)
         }}
         onDropFiles={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}
+        onSetTrust={(peerId, nickname, level) => void lan.setTrustLevel(peerId, nickname, level)}
+        onStartAbsoluteTrust={(peerId, nickname) => void lan.startAbsoluteTrust(peerId, nickname)}
         onDeleteOffline={lan.deleteOfflineConversation}
         onRefresh={lan.refreshPeers}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -211,6 +279,24 @@ export default function App() {
           <span className="toast">正在打开文件</span>
         </div>
       )}
+
+      <SendConfirmDialog
+        request={lan.fileSendConfirm}
+        onResolve={(approved, trust) => void lan.resolveFileSendConfirm(approved, trust)}
+      />
+
+      <AbsoluteTrustDialog
+        state={lan.trustPairing}
+        onCancel={() => void lan.cancelAbsoluteTrust()}
+        onClose={lan.closeAbsoluteTrust}
+      />
+
+      <TrustRequestDialog
+        request={lan.trustIncoming}
+        onSubmit={(code, accept) =>
+          lan.respondTrustRequest(lan.trustIncoming?.requestId ?? '', code, accept)
+        }
+      />
 
       <SettingsView
         open={settingsOpen}
