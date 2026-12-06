@@ -11,6 +11,7 @@ import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +25,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
@@ -49,13 +51,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,14 +66,9 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import coil.compose.AsyncImage
-import com.example.ui.theme.HigShapes
 
 /**
- * 通用图片预览弹层（macOS HIG 风格）。
- *
- * 整屏黑色背景 + 顶部关闭按钮 + 中部可缩放图片 + 底部操作条。
- * 弹层强制铺满整屏并自行处理系统栏安全区，底部操作条不会被导航栏挤出屏幕。
- * 所有操作均为可选：传入对应回调即显示按钮，全部为 null 时只展示图片与关闭按钮。
+ * 单图预览弹层，等同于只有一张图片的图集预览。
  *
  * @param model Coil 支持的图片模型（Uri / File / String 等）。
  * @param onDismiss 关闭回调。
@@ -90,14 +86,42 @@ fun ImagePreviewDialog(
     onForward: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
 ) {
-    val actions = buildList {
-        onDownload?.let { add(PreviewAction(Icons.Outlined.Download, "下载", "download_image", it)) }
-        onSaveToGallery?.let {
-            add(PreviewAction(Icons.Outlined.SaveAlt, "存相册", "save_image_to_gallery", it))
-        }
-        onForward?.let { add(PreviewAction(Icons.AutoMirrored.Outlined.Send, "转发", "forward_image", it)) }
-        onShare?.let { add(PreviewAction(Icons.Outlined.Share, "分享", "share_image", it)) }
-    }
+    ImageGalleryPreviewDialog(
+        models = listOf(model),
+        initialIndex = 0,
+        onDismiss = onDismiss,
+        onDownload = onDownload?.let { { _: Int -> it() } },
+        onSaveToGallery = onSaveToGallery?.let { { _: Int -> it() } },
+        onForward = onForward?.let { { _: Int -> it() } },
+        onShare = onShare?.let { { _: Int -> it() } },
+    )
+}
+
+/**
+ * 图集预览弹层（macOS HIG 风格）。
+ *
+ * 整屏黑色背景 + 顶部关闭按钮 + 中部可缩放图片 + 底部图标操作条。
+ * 多张图片时支持左右滑动切换，单击图片即可关闭。
+ *
+ * @param models Coil 支持的图片模型列表。
+ * @param initialIndex 初始展示位置。
+ * @param onDismiss 关闭回调。
+ * @param onDownload 下载指定下标图片到系统下载目录。
+ * @param onSaveToGallery 保存指定下标图片到系统相册。
+ * @param onForward 转发指定下标图片。
+ * @param onShare 分享指定下标图片。
+ */
+@Composable
+fun ImageGalleryPreviewDialog(
+    models: List<Any>,
+    initialIndex: Int,
+    onDismiss: () -> Unit,
+    onDownload: ((Int) -> Unit)? = null,
+    onSaveToGallery: ((Int) -> Unit)? = null,
+    onForward: ((Int) -> Unit)? = null,
+    onShare: ((Int) -> Unit)? = null,
+) {
+    if (models.isEmpty()) return
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -123,6 +147,26 @@ fun ImagePreviewDialog(
             activityInsets.second,
         )
 
+        val pagerState = rememberPagerState(
+            initialPage = initialIndex.coerceIn(models.indices),
+        ) { models.size }
+        val currentIndex = pagerState.currentPage
+
+        val actions = buildList {
+            onDownload?.let { action ->
+                add(PreviewAction(Icons.Outlined.Download, "下载", "download_image") { action(currentIndex) })
+            }
+            onSaveToGallery?.let { action ->
+                add(PreviewAction(Icons.Outlined.SaveAlt, "存相册", "save_image_to_gallery") { action(currentIndex) })
+            }
+            onForward?.let { action ->
+                add(PreviewAction(Icons.AutoMirrored.Outlined.Send, "转发", "forward_image") { action(currentIndex) })
+            }
+            onShare?.let { action ->
+                add(PreviewAction(Icons.Outlined.Share, "分享", "share_image") { action(currentIndex) })
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -136,6 +180,14 @@ fun ImagePreviewDialog(
                         .height(52.dp)
                         .padding(horizontal = 12.dp),
                 ) {
+                    if (models.size > 1) {
+                        Text(
+                            text = "${currentIndex + 1}/${models.size}",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
                     PreviewCloseButton(
                         onClick = onDismiss,
                         modifier = Modifier
@@ -144,13 +196,20 @@ fun ImagePreviewDialog(
                     )
                 }
 
-                ZoomableImage(
-                    model = model,
+                HorizontalPager(
+                    state = pagerState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
+                        .weight(1f),
+                ) { page ->
+                    ZoomableImage(
+                        model = models[page],
+                        onTap = onDismiss,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
 
                 if (actions.isNotEmpty()) {
                     PreviewActionBar(
@@ -171,8 +230,7 @@ private data class PreviewAction(
 )
 
 /**
- * 底部迷你操作条：居中的磨砂胶囊，操作项等分宽度，
- * 图标与文字尺寸收紧，无论操作数量多少都不会横向溢出屏幕。
+ * 底部迷你操作条：居中的磨砂胶囊，只使用图标，尽量少占屏幕高度。
  */
 @Composable
 private fun PreviewActionBar(
@@ -187,40 +245,27 @@ private fun PreviewActionBar(
     ) {
         Row(
             modifier = Modifier
-                .widthIn(max = 340.dp)
-                .fillMaxWidth()
-                .clip(HigShapes.xlarge)
+                .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.10f))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), HigShapes.xlarge)
-                .padding(horizontal = 3.dp, vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(1.dp),
+                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             actions.forEach { action ->
-                Column(
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(HigShapes.large)
+                        .size(44.dp)
+                        .clip(CircleShape)
                         .clickable(onClick = action.onClick)
-                        .padding(vertical = 6.dp)
                         .testTag(action.testTag),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = action.icon,
                         contentDescription = action.label,
                         tint = Color.White,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = action.label,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.9f),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
@@ -228,11 +273,12 @@ private fun PreviewActionBar(
     }
 }
 
-/** 支持双指缩放与拖动的图片。 */
+/** 支持双指缩放与拖动的图片，可选单击回调。 */
 @Composable
 fun ZoomableImage(
     model: Any,
     modifier: Modifier = Modifier,
+    onTap: (() -> Unit)? = null,
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -252,7 +298,14 @@ fun ZoomableImage(
                 translationX = offset.x
                 translationY = offset.y
             }
-            .transformable(transformState),
+            .transformable(transformState)
+            .then(
+                onTap?.let { tap ->
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures { tap() }
+                    }
+                } ?: Modifier,
+            ),
         contentScale = ContentScale.Fit,
     )
 }

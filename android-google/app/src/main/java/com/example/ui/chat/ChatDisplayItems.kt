@@ -34,6 +34,8 @@ private fun isImageItem(message: MessageEntity): Boolean =
         (message.messageType == MessageType.IMAGE.name ||
             FileHelper.isImageMimeOrExt(message.mimeType, message.fileName))
 
+internal fun isChatImageMessage(message: MessageEntity): Boolean = isImageItem(message)
+
 internal fun buildChatDisplayItems(messages: List<MessageEntity>): List<ChatDisplayItem> {
     val items = ArrayList<ChatDisplayItem>()
     var index = 0

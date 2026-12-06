@@ -13,7 +13,6 @@ import android.provider.MediaStore
 import android.view.Gravity
 import android.view.Window
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -91,7 +90,6 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val MAX_SELECTION = 9
 private const val MAX_ALBUM_ITEMS = 300
 
 private data class AlbumItem(
@@ -230,16 +228,10 @@ private fun AlbumPickerScreen(
                                 item = item,
                                 selectionIndex = selected.indexOf(item),
                                 onClick = {
-                                    when {
-                                        selected.contains(item) -> selected.remove(item)
-                                        selected.size >= MAX_SELECTION -> {
-                                            Toast.makeText(
-                                                context,
-                                                "最多选择 $MAX_SELECTION 个",
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                        }
-                                        else -> selected.add(item)
+                                    if (selected.contains(item)) {
+                                        selected.remove(item)
+                                    } else {
+                                        selected.add(item)
                                     }
                                 },
                             )

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { listen } from '@tauri-apps/api/event'
 import ChatView from './views/chat'
 import EmptyStateView from './views/empty-state'
 import ImportantFilesView from './views/important-files'
@@ -7,10 +8,62 @@ import SettingsView from './views/settings'
 import SidebarView from './views/sidebar'
 import TitleBar from './views/title-bar'
 import { TooltipProvider } from './components/ui/tooltip'
-import { DevicePickerProvider } from './components/DevicePicker'
+import { DevicePickerProvider, useDevicePicker } from './components/DevicePicker'
 import { deviceCode } from './lib/device'
+import { api } from './lib/api'
 import { useLanLink } from './hooks/useLanLink'
 import { useWindowSize } from './hooks/useWindowSize'
+import type { ShareRequest } from './types'
+
+/** 处理右键菜单「分享到其他设备」的请求：选择设备并发送 */
+function ContextShareBridge({
+  onSend,
+  onSent,
+}: {
+  onSend: (peerId: string, paths: string[]) => void
+  onSent: (peerId: string) => void
+}) {
+  const { pickDevice } = useDevicePicker()
+  const sendRef = useRef(onSend)
+  const sentRef = useRef(onSent)
+  sendRef.current = onSend
+  sentRef.current = onSent
+
+  useEffect(() => {
+    let alive = true
+    const stops: Array<() => void> = []
+
+    const share = async (request: ShareRequest | null) => {
+      if (!alive || !request || request.paths.length === 0) return
+      if (request.peerId) {
+        sendRef.current(request.peerId, request.paths)
+        return
+      }
+      const peerId = await pickDevice({
+        title: '分享到其他设备',
+        description: '选择一台在线设备接收文件',
+      })
+      if (alive && peerId) sendRef.current(peerId, request.paths)
+    }
+
+    const take = () => {
+      void api.takePendingShare().then(share).catch(() => {})
+    }
+
+    take()
+    void listen('context-share-pick', take).then((stop) => stops.push(stop))
+    void listen<{ peerId: string }>('context-share-sent', (event) =>
+      sentRef.current(event.payload.peerId),
+    ).then((stop) => stops.push(stop))
+
+    return () => {
+      alive = false
+      stops.forEach((stop) => stop())
+    }
+  }, [pickDevice])
+
+  return null
+}
 
 export default function App() {
   useWindowSize()
@@ -54,6 +107,10 @@ export default function App() {
   return (
     <TooltipProvider delayDuration={180}>
     <DevicePickerProvider peers={lan.peers}>
+    <ContextShareBridge
+      onSend={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}
+      onSent={(peerId) => lan.openChat(peerId)}
+    />
     <div className="app-frame">
       <TitleBar />
       <div className={`app-shell${lan.activePeer || importantOpen ? ' chat-open' : ''}`}>

@@ -7,6 +7,7 @@ mod model;
 mod native_drag;
 mod sender;
 mod server;
+mod shell_menu;
 mod state;
 mod tray;
 mod updater;
@@ -22,7 +23,12 @@ use crate::state::AppState;
 
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some((peer_id, paths)) = crate::shell_menu::parse_launch_args(&args) {
+                if let Some(state) = app.try_state::<Arc<AppState>>() {
+                    crate::shell_menu::queue_share(app, &state.inner().clone(), peer_id, paths);
+                }
+            }
             crate::tray::show_window(app);
         }))
         .plugin(tauri_plugin_dialog::init())
@@ -57,7 +63,15 @@ pub fn run() {
 
             let history = History::load(data_dir.join("history.json"));
             let state = Arc::new(AppState::new(config, data_dir.clone(), download_dir, history));
-            app.manage(state);
+            app.manage(state.clone());
+
+            // 文件右键菜单：按当前设置注册，并处理由菜单启动时的分享参数
+            crate::shell_menu::sync(&state);
+            if let Some((peer_id, paths)) =
+                crate::shell_menu::parse_launch_args(&std::env::args().collect::<Vec<_>>())
+            {
+                crate::shell_menu::queue_share(&handle, &state, peer_id, paths);
+            }
 
             // 把 exe 旁边的 pc-update.json + exe 发布到 share 目录，
             // 让局域网其他 PC（以及本机自更新）能通过 /api/share/ 拉到更新
@@ -77,6 +91,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
+            commands::set_context_menu,
+            commands::take_pending_share,
             commands::start_app,
             commands::set_download_dir,
             commands::exit_app,
@@ -103,6 +119,7 @@ pub fn run() {
             commands::set_send_paused,
             commands::reveal_in_folder,
             commands::open_path,
+            commands::open_images,
             commands::check_update,
             commands::install_update,
             commands::start_native_drag,

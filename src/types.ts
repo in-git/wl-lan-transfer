@@ -65,6 +65,13 @@ export interface ConfigOut {
   selfId: string
   nickname: string
   downloadDir: string
+  contextMenuEnabled: boolean
+}
+
+/** 右键菜单「分享到其他设备」待处理请求 */
+export interface ShareRequest {
+  peerId: string | null
+  paths: string[]
 }
 
 export interface ConversationTarget {

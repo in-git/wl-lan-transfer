@@ -1,10 +1,19 @@
 import { useState } from 'react'
-import { ExternalLink, FolderOpen, Star } from 'lucide-react'
+import { Star } from 'lucide-react'
 import FileActions from '../../components/FileActions'
-import FileCard from '../../components/FileCard'
+import FileTile from '../../components/FileTile'
 import FileViewer from '../../components/FileViewer'
-import { formatSize, formatTime } from '../../lib/format'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog'
+import { fileKind, formatTime } from '../../lib/format'
 import { isRichHtmlMessage } from '../../lib/richHtml'
+import { api } from '../../lib/api'
+import { useMissingFiles } from '../../hooks/useMissingFiles'
 import type { ChatMessage } from '../../types'
 
 interface ImportantFilesViewProps {
@@ -18,11 +27,86 @@ interface ImportantFilesViewProps {
 export default function ImportantFilesView({
   files,
   onOpen,
-  onReveal,
   onToggleStar,
   onNativeDrag,
 }: ImportantFilesViewProps) {
   const [viewerFile, setViewerFile] = useState<ChatMessage | null>(null)
+  const [notesModalOpen, setNotesModalOpen] = useState(false)
+  const notes = files.filter((file) => file.kind === 'text')
+  const visibleNotes = notes.slice(0, 6)
+  const extraNotes = notes.length - visibleNotes.length
+  const fileMessages = files.filter((file) => file.kind !== 'text')
+  const paths = fileMessages
+    .map((file) => file.filePath)
+    .filter((path): path is string => Boolean(path))
+  const missingFiles = useMissingFiles(paths)
+  const imagePaths = fileMessages
+    .filter((file) => file.filePath && fileKind(file.fileName) === 'image')
+    .map((file) => file.filePath as string)
+  const openImage = (path: string) => {
+    void api.openImages(imagePaths, path)
+  }
+
+  const renderNote = (note: ChatMessage, index: number, hasMore = false) => {
+    const rich = isRichHtmlMessage(note.text)
+    const open = () => {
+      if (hasMore) setNotesModalOpen(true)
+      else setViewerFile(note)
+    }
+    return (
+      <div
+        className={`important-note tone-${index % 4}${hasMore ? ' has-more' : ''}`}
+        key={note.id}
+      >
+        <div className="important-note-head">
+          <span className="important-note-meta">
+            {formatTime(note.senderTs || note.ts)} · {note.peerName}
+          </span>
+          <span onClick={(event) => event.stopPropagation()}>
+            <FileActions
+              actions={[
+                {
+                  icon: Star,
+                  iconProps: { fill: 'currentColor' },
+                  label: '取消星标',
+                  tooltip: '取消星标',
+                  onClick: () => onToggleStar(note.id),
+                  className: 'starred',
+                },
+              ]}
+            />
+          </span>
+        </div>
+        <div
+          className="important-note-body"
+          role="button"
+          tabIndex={0}
+          onClick={open}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            open()
+          }}
+        >
+          {rich ? (
+            <div className="important-note-hint">富文本，点击查看</div>
+          ) : (
+            <div className="important-note-text">{note.text}</div>
+          )}
+        </div>
+        {hasMore && (
+          <button
+            type="button"
+            className="important-note-more"
+            aria-label={`查看全部 ${notes.length} 条便签`}
+            onClick={() => setNotesModalOpen(true)}
+          >
+            +{extraNotes}
+          </button>
+        )}
+      </div>
+    )
+  }
 
   return (
     <section className="important-panel">
@@ -42,105 +126,54 @@ export default function ImportantFilesView({
             <p>在聊天消息或文件列表上点击星标图标即可添加</p>
           </div>
         ) : (
-          files.map((file) => {
-            if (file.kind === 'text') {
-              const rich = isRichHtmlMessage(file.text)
-              return (
-                <div className="important-card" key={file.id}>
-                  <div
-                    className="important-text-card"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setViewerFile(file)}
-                    onKeyDown={(event) => {
-                      if (event.key !== 'Enter' && event.key !== ' ') return
-                      event.preventDefault()
-                      setViewerFile(file)
-                    }}
-                  >
-                    <div className="important-text-head">
-                      <span className="important-text-meta">
-                        {formatTime(file.senderTs || file.ts)} · {file.peerName}
-                      </span>
-                      <span onClick={(event) => event.stopPropagation()}>
-                        <FileActions
-                          actions={[
-                            {
-                              icon: Star,
-                              iconProps: { fill: 'currentColor' },
-                              label: '取消星标',
-                              tooltip: '取消星标',
-                              onClick: () => onToggleStar(file.id),
-                              className: 'starred',
-                            },
-                          ]}
-                        />
-                      </span>
-                    </div>
-                    {rich ? (
-                      <div className="important-text-hint">富文本，点击查看</div>
-                    ) : (
-                      <div className="important-text-line">{file.text}</div>
-                    )}
-                  </div>
+          <>
+            {notes.length > 0 && (
+              <section className="important-section">
+                <div className="important-section-head">
+                  便签<em>({notes.length})</em>
                 </div>
-              )
-            }
-            const path = file.filePath
-            const missing = !path
-            return (
-              <div className="important-card" key={file.id}>
-                <FileCard
-                  fileName={file.fileName}
-                  meta={
-                    <>
-                      {formatSize(file.fileSize)} · {formatTime(file.senderTs || file.ts)} · {file.peerName}
-                    </>
-                  }
-                  path={path}
-                  draggable={Boolean(path)}
-                  onClick={path ? () => setViewerFile(file) : undefined}
-                  onDragStart={(event) => {
-                    if (!path) return
-                    event.preventDefault()
-                    onNativeDrag?.(path, false)
-                  }}
-                >
-                  <div
-                    className="important-card-actions"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <FileActions
-                      actions={[
-                        {
-                          icon: ExternalLink,
-                          label: '打开',
-                          tooltip: '打开',
-                          onClick: () => path && onOpen(path),
-                          disabled: missing,
-                        },
-                        {
-                          icon: FolderOpen,
-                          label: '打开所在文件夹',
-                          tooltip: '打开所在文件夹',
-                          onClick: () => path && onReveal(path),
-                          disabled: missing,
-                        },
-                        {
-                          icon: Star,
-                          iconProps: { fill: 'currentColor' },
-                          label: '取消星标',
-                          tooltip: '取消星标',
-                          onClick: () => onToggleStar(file.id),
-                          className: 'starred',
-                        },
-                      ]}
-                    />
-                  </div>
-                </FileCard>
-              </div>
-            )
-          })
+                <div className="important-notes">
+                  {visibleNotes.map((note, index) =>
+                    renderNote(note, index, extraNotes > 0 && index === visibleNotes.length - 1),
+                  )}
+                </div>
+              </section>
+            )}
+
+            {fileMessages.length > 0 && (
+              <section className="important-section">
+                <div className="important-section-head">
+                  文件<em>({fileMessages.length})</em>
+                </div>
+                <div className="important-file-grid">
+                  {fileMessages.map((file) => {
+                    const path = file.filePath
+                    const missing = !path || missingFiles.has(path)
+                    return (
+                      <FileTile
+                        key={file.id}
+                        file={file}
+                        missing={missing}
+                        variant="card"
+                        meta={
+                          <>
+                            {formatTime(file.senderTs || file.ts)} · {file.peerName}
+                            {missing ? ' · 文件已失效' : ''}
+                          </>
+                        }
+                        onOpen={onOpen}
+                        onOpenImage={openImage}
+                        onNativeDrag={
+                          onNativeDrag ? (target) => onNativeDrag(target, false) : undefined
+                        }
+                        onToggleStar={() => onToggleStar(file.id)}
+                      />
+                    )
+                  })}
+                </div>
+              </section>
+            )}
+          </>
         )}
       </div>
 
@@ -150,6 +183,18 @@ export default function ImportantFilesView({
         onClose={() => setViewerFile(null)}
         onOpen={onOpen}
       />
+
+      <Dialog open={notesModalOpen} onOpenChange={setNotesModalOpen}>
+        <DialogContent className="notes-modal">
+          <DialogHeader>
+            <DialogTitle>全部便签 · {notes.length}</DialogTitle>
+            <DialogDescription>点击任意便签查看完整内容</DialogDescription>
+          </DialogHeader>
+          <div className="notes-modal-grid">
+            {notes.map((note, index) => renderNote(note, index))}
+          </div>
+        </DialogContent>
+      </Dialog>
     </section>
   )
 }

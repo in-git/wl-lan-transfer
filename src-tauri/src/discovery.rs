@@ -43,6 +43,18 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
         });
     }
 
+    // 右键菜单分享：目标设备上线后自动发送
+    {
+        let app = app.clone();
+        let state = state.clone();
+        tokio::spawn(async move {
+            loop {
+                sleep(Duration::from_secs(1)).await;
+                crate::shell_menu::flush_pending(&app, &state);
+            }
+        });
+    }
+
     // 清理超时设备
     {
         let app = app.clone();
@@ -175,4 +187,6 @@ pub fn emit_peers(app: &AppHandle, state: &Arc<AppState>) {
     let mut list: Vec<Peer> = state.peers.lock().unwrap().values().cloned().collect();
     list.sort_by(|a, b| a.nickname.cmp(&b.nickname));
     let _ = app.emit("peers-updated", list);
+    // 让文件右键菜单的二级设备列表跟随在线设备变化
+    crate::shell_menu::sync(state);
 }

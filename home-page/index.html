@@ -403,6 +403,49 @@
       transform: translate(-50%, 0);
     }
 
+    .site-footer {
+      align-items: center;
+      background: linear-gradient(to top, rgba(5, 8, 10, .62), transparent);
+      bottom: 0;
+      color: hsla(0, 0%, 100%, .5);
+      display: flex;
+      flex-wrap: wrap;
+      font-size: 12px;
+      gap: 6px 14px;
+      justify-content: center;
+      left: 0;
+      line-height: 18px;
+      padding: 40px 24px calc(18px + env(safe-area-inset-bottom));
+      pointer-events: none;
+      position: fixed;
+      right: 0;
+      z-index: 4;
+    }
+
+    .footer-link {
+      color: inherit;
+      pointer-events: auto;
+      text-decoration: none;
+      transition: color .16s ease;
+    }
+
+    .footer-link:hover,
+    .footer-link:focus-visible {
+      color: rgba(255, 255, 255, .92);
+    }
+
+    .footer-link:focus-visible {
+      border-radius: 3px;
+      outline: 2px solid #fff;
+      outline-offset: 3px;
+    }
+
+    .footer-divider {
+      background: hsla(0, 0%, 100%, .22);
+      height: 10px;
+      width: 1px;
+    }
+
     @media (min-width: 1921px) and (min-height: 1175px) {
       .content {
         transform: scale(min(.0520833333vw, .0851788756vh));
@@ -549,6 +592,14 @@
       </div>
     </section>
   </main>
+
+  <footer class="site-footer">
+    <a class="footer-link" href="https://beian.mps.gov.cn/#/query/webSearch?code=44011202003613" target="_blank" rel="noopener noreferrer">粤公网安备44011202003613号</a>
+    <span class="footer-divider" aria-hidden="true"></span>
+    <a class="footer-link" href="https://github.com/in-git/wl-lan-transfer" target="_blank" rel="noopener noreferrer">开源地址</a>
+    <span class="footer-divider" aria-hidden="true"></span>
+    <a class="footer-link" href="https://space.bilibili.com/3706965849016893" target="_blank" rel="noopener noreferrer">B站</a>
+  </footer>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

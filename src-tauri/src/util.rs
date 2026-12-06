@@ -24,6 +24,13 @@ pub struct Config {
     pub nickname: String,
     #[serde(default)]
     pub download_dir: Option<String>,
+    /// 是否在文件右键菜单中注册「分享到其他设备」
+    #[serde(default = "default_true")]
+    pub context_menu: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Serialize)]
@@ -32,6 +39,7 @@ pub struct ConfigOut {
     pub self_id: String,
     pub nickname: String,
     pub download_dir: String,
+    pub context_menu_enabled: bool,
 }
 
 /// Windows canonicalize() 会返回 \\?\ 前缀路径，界面显示和配置文件都不需要它。
@@ -64,6 +72,7 @@ pub fn load_config(data_dir: &Path) -> Config {
         self_id: uuid::Uuid::new_v4().to_string(),
         nickname: String::new(),
         download_dir: None,
+        context_menu: true,
     }
 }
 
@@ -72,6 +81,9 @@ pub fn save_config(state: &AppState, nickname: &str) {
         self_id: state.self_id.clone(),
         nickname: nickname.to_string(),
         download_dir: Some(state.download_dir.read().unwrap().to_string_lossy().to_string()),
+        context_menu: state
+            .context_menu
+            .load(std::sync::atomic::Ordering::SeqCst),
     };
     if let Ok(raw) = serde_json::to_string_pretty(&cfg) {
         let _ = std::fs::write(state.data_dir.join("config.json"), raw);
@@ -200,6 +212,82 @@ pub fn open_path(path: &str) {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    }
+}
+
+/// 用系统图片查看器打开图片，并把当前页所有图片集中到临时目录以便前后翻看
+pub fn open_images(paths: &[String], start: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::collections::HashSet;
+        use std::path::PathBuf;
+
+        let mut files: Vec<PathBuf> = Vec::new();
+        let mut seen = HashSet::new();
+        for path in paths {
+            let file = PathBuf::from(path);
+            if file.is_file() && seen.insert(file.clone()) {
+                files.push(file);
+            }
+        }
+        if files.is_empty() {
+            open_path(start);
+            return;
+        }
+
+        use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+        let root = std::env::temp_dir().join("lanlink-image-preview");
+        let _ = std::fs::create_dir_all(&root);
+        // 清理一天前的预览目录，避免临时文件堆积
+        if let Ok(entries) = std::fs::read_dir(&root) {
+            let now = SystemTime::now();
+            for entry in entries.flatten() {
+                let stale = entry
+                    .metadata()
+                    .ok()
+                    .and_then(|meta| meta.modified().ok())
+                    .map(|modified| now.duration_since(modified).unwrap_or_default() > Duration::from_secs(24 * 3600))
+                    .unwrap_or(false);
+                if stale {
+                    let _ = std::fs::remove_dir_all(entry.path());
+                }
+            }
+        }
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        let dir = root.join(stamp.to_string());
+        if std::fs::create_dir_all(&dir).is_err() {
+            open_path(start);
+            return;
+        }
+
+        let start_path = PathBuf::from(start);
+        let mut target = start.to_string();
+        for (index, file) in files.iter().enumerate() {
+            let name = file
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| format!("image-{index}"));
+            let dest = dir.join(format!("{:04}-{name}", index + 1));
+            // 优先符号链接/硬链接，跨盘且无权限时再复制文件
+            let linked = std::os::windows::fs::symlink_file(file, &dest).is_ok()
+                || std::fs::hard_link(file, &dest).is_ok();
+            if !linked && std::fs::copy(file, &dest).is_err() {
+                continue;
+            }
+            if file == &start_path {
+                target = dest.to_string_lossy().to_string();
+            }
+        }
+        open_path(&target);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = paths;
+        open_path(start);
     }
 }
 

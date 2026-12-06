@@ -53,6 +53,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerEntity
+import com.example.data.model.MessageDirection
 import com.example.data.model.TransferStatus
 import com.example.network.NetworkUtils
 import com.example.ui.LanViewModel
@@ -66,9 +67,12 @@ import com.example.ui.chat.ImageGroupRow
 import com.example.ui.chat.MessageRow
 import com.example.ui.chat.VideoPreviewDialog
 import com.example.ui.chat.buildChatDisplayItems
+import com.example.ui.chat.canPreviewMedia
+import com.example.ui.chat.isChatImageMessage
+import com.example.ui.chat.messageLocalModel
 import com.example.ui.chat.shareMessage
 import com.example.ui.components.AlbumPickerDialog
-import com.example.ui.components.ImagePreviewDialog
+import com.example.ui.components.ImageGalleryPreviewDialog
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigToolbar
 import com.example.util.ApkInstallResult
@@ -97,7 +101,7 @@ fun ChatScreen(
     var showAttachmentPanel by rememberSaveable { mutableStateOf(false) }
     var showEmojiPanel by rememberSaveable { mutableStateOf(false) }
     var showAlbumPicker by rememberSaveable { mutableStateOf(false) }
-    var previewImage by remember { mutableStateOf<Pair<Any, MessageEntity>?>(null) }
+    var previewImages by remember { mutableStateOf<Pair<List<ChatImagePreviewEntry>, Int>?>(null) }
     var previewVideoModel by remember { mutableStateOf<Any?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
@@ -107,6 +111,23 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
 
     val displayItems = remember(messages) { buildChatDisplayItems(messages) }
+
+    // 当前聊天窗口内所有可预览图片，用于左右滑动预览。
+    val chatImagePreviews = remember(messages) {
+        messages.mapNotNull { message ->
+            if (!isChatImageMessage(message)) return@mapNotNull null
+            val model = messageLocalModel(message) ?: return@mapNotNull null
+            if (!canPreviewMedia(message, message.direction == MessageDirection.OUTGOING.name, model)) {
+                return@mapNotNull null
+            }
+            ChatImagePreviewEntry(model, message)
+        }
+    }
+
+    val openImagePreview: (Any, MessageEntity) -> Unit = { _, message ->
+        val index = chatImagePreviews.indexOfFirst { it.message.messageId == message.messageId }
+        if (index >= 0) previewImages = chatImagePreviews to index
+    }
 
     val listState = rememberLazyListState()
     val inputFocusRequester = remember { FocusRequester() }
@@ -335,7 +356,7 @@ fun ChatScreen(
                                     message = item.message,
                                     peer = peer,
                                     ownNickname = profile.nickname,
-                                    onImageClick = { model -> previewImage = model to item.message },
+                                    onImageClick = { model -> openImagePreview(model, item.message) },
                                     onVideoClick = { model -> previewVideoModel = model },
                                     onFileClick = openFile,
                                     onRecallMessage = { message ->
@@ -358,14 +379,25 @@ fun ChatScreen(
                                     messages = item.messages,
                                     peer = peer,
                                     peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: "设备",
-                                    onClick = { openedFileGroup = item.messages },
+                                    onFileClick = openFile,
+                                    onOpenAll = { openedFileGroup = item.messages },
+                                    onToggleImportant = { message ->
+                                        viewModel.toggleMessageImportant(message)
+                                    },
+                                    onDelete = { message ->
+                                        viewModel.deleteMessage(message)
+                                        Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onForward = { message ->
+                                        forwardSource = message
+                                    },
                                 )
 
                                 is ChatDisplayItem.Images -> ImageGroupRow(
                                     messages = item.messages,
                                     peer = peer,
                                     ownNickname = profile.nickname,
-                                    onImageClick = { model, message -> previewImage = model to message },
+                                    onImageClick = { model, message -> openImagePreview(model, message) },
                                     onToggleImportant = { message ->
                                         viewModel.toggleMessageImportant(message)
                                     },
@@ -521,17 +553,18 @@ fun ChatScreen(
         )
     }
 
-    previewImage?.let { (model, message) ->
-        ImagePreviewDialog(
-            model = model,
-            onSaveToGallery = { requestSaveImage(message) },
-            onDownload = { downloadToDownloads(message) },
-            onForward = {
-                previewImage = null
-                forwardSource = message
+    previewImages?.let { (entries, initialIndex) ->
+        ImageGalleryPreviewDialog(
+            models = entries.map { it.model },
+            initialIndex = initialIndex,
+            onSaveToGallery = { index -> requestSaveImage(entries[index].message) },
+            onDownload = { index -> downloadToDownloads(entries[index].message) },
+            onForward = { index ->
+                previewImages = null
+                forwardSource = entries[index].message
             },
-            onShare = { shareMessage(context, message) },
-            onDismiss = { previewImage = null },
+            onShare = { index -> shareMessage(context, entries[index].message) },
+            onDismiss = { previewImages = null },
         )
     }
 
@@ -550,3 +583,8 @@ fun ChatScreen(
         )
     }
 }
+
+private data class ChatImagePreviewEntry(
+    val model: Any,
+    val message: MessageEntity,
+)

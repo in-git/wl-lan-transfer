@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import {
   Ban,
@@ -16,7 +16,7 @@ import {
 import Avatar from '../../components/Avatar'
 import FileActions from '../../components/FileActions'
 import FileCard from '../../components/FileCard'
-import FilePreviewModal, { FilePreviewTile } from '../../components/FilePreview'
+import { FilePreviewTile } from '../../components/FilePreview'
 import QrCodeModal from '../../components/QrCodeModal'
 import { Button } from '../../components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
@@ -40,10 +40,16 @@ import {
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import type { ChatMessage } from '../../types'
 
+/** 文本消息超过该高度时折叠，并显示「查看更多」 */
+const TEXT_CLAMP_HEIGHT = 200
+/** 每次点击「查看更多」继续展开的高度 */
+const TEXT_EXPAND_STEP = 200
+
 interface MessageItemProps {
   message: ChatMessage
   selfName: string
   onOpen: (path: string) => void
+  onOpenImage: (path: string) => void
   onReveal: (path: string) => void
   onOpenUrl: (url: string) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
@@ -61,6 +67,7 @@ export default function MessageItem({
   message,
   selfName,
   onOpen,
+  onOpenImage,
   onReveal,
   onOpenUrl,
   onDelete,
@@ -77,12 +84,63 @@ export default function MessageItem({
   const displayName = isOut ? selfName : message.peerName
   const time = formatTime(message.senderTs || message.ts)
   const [qrOpen, setQrOpen] = useState(false)
-  const [previewOpen, setPreviewOpen] = useState(false)
   const [imageLoadFailed, setImageLoadFailed] = useState(false)
   const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null)
+  const [textHeight, setTextHeight] = useState(0)
+  const [expandStep, setExpandStep] = useState(0)
+  const contentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => setImageLoadFailed(false), [message.filePath])
   useEffect(() => setImageSize(null), [message.filePath])
+  useEffect(() => setExpandStep(0), [message.id, message.text])
+
+  useLayoutEffect(() => {
+    if (message.kind !== 'text') return
+    const el = contentRef.current
+    if (!el) return
+    const measure = () => setTextHeight(el.scrollHeight)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [message.kind, message.text])
+
+  const textOverflowing = textHeight > TEXT_CLAMP_HEIGHT + 2
+  // 第一次点击展开一部分，第二次点击直接展开全部
+  const shownTextHeight = !textOverflowing
+    ? undefined
+    : expandStep >= 2
+      ? textHeight
+      : expandStep === 1
+        ? Math.min(textHeight, TEXT_CLAMP_HEIGHT + TEXT_EXPAND_STEP)
+        : TEXT_CLAMP_HEIGHT
+  const textFullyShown =
+    textOverflowing && (shownTextHeight ?? 0) >= textHeight - 1
+  const textClampStyle =
+    shownTextHeight === undefined ? undefined : { maxHeight: shownTextHeight, overflow: 'hidden' as const }
+  const moreButton = textOverflowing ? (
+    <button
+      type="button"
+      className="msg-more-btn"
+      onClick={() => setExpandStep((step) => (textFullyShown ? 0 : step + 1))}
+    >
+      {textFullyShown ? '收起' : '查看更多'}
+    </button>
+  ) : null
+  const plainText =
+    message.kind === 'text'
+      ? isRichHtmlMessage(message.text)
+        ? plainTextFromRichHtml(message.text as string)
+        : (message.text ?? '')
+      : ''
+  const textLength = plainText.length
+  const textFooter =
+    moreButton || textLength > 200 ? (
+      <div className="msg-text-footer">
+        {moreButton}
+        {textLength > 200 && <span className="msg-text-count">{textLength} 字</span>}
+      </div>
+    ) : null
 
   const isFile = message.kind !== 'text'
   const isReceiving = isFile && !isOut && (message.status === 'receiving' || message.status === 'sending')
@@ -262,7 +320,9 @@ export default function MessageItem({
             {message.rich ? (
               <div className="rich-text-card">
                 <div
+                  ref={contentRef}
                   className="rich-text-content"
+                  style={textClampStyle}
                   onDoubleClick={() => void copy()}
                   onClick={(event) => {
                     const link = (event.target as HTMLElement).closest('a[href]')
@@ -296,10 +356,16 @@ export default function MessageItem({
                 />
               </div>
             ) : (
-              <div className="bubble text-bubble" onDoubleClick={() => void copy()}>
+              <div
+                ref={contentRef}
+                className="bubble text-bubble"
+                style={textClampStyle}
+                onDoubleClick={() => void copy()}
+              >
                 {renderedParts}
               </div>
             )}
+            {textFooter}
           </div>
         </div>
       </div>
@@ -389,19 +455,19 @@ export default function MessageItem({
                 className="chat-image-only"
                 role="button"
                 tabIndex={0}
-                aria-label="预览图片"
+                aria-label="用系统查看器打开图片"
                 draggable={Boolean(message.filePath && !missing)}
                 onDragStart={(event) => {
                   if (!message.filePath || missing) return
                   event.preventDefault()
                   onNativeDrag(message.filePath, false)
                 }}
-                onClick={() => setPreviewOpen(true)}
+                onClick={() => onOpenImage(message.filePath as string)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     if (event.target !== event.currentTarget) return
                     event.preventDefault()
-                    setPreviewOpen(true)
+                    onOpenImage(message.filePath as string)
                   }
                 }}
               >
@@ -506,7 +572,9 @@ export default function MessageItem({
                 path={message.filePath as string}
                 fileName={message.fileName}
                 className="file-card-preview"
-                onPreview={() => setPreviewOpen(true)}
+                onPreview={() =>
+                  isImage ? onOpenImage(message.filePath as string) : onOpen(message.filePath as string)
+                }
               />
               <div className="preview-overlay">
                   <span className="file-size-badge">{formatSize(size)}</span>
@@ -572,6 +640,11 @@ export default function MessageItem({
               }
               statusClassName={message.status}
               path={isOut && message.status === 'done' ? message.filePath : null}
+              onClick={
+                message.filePath && !missing
+                  ? () => onOpen(message.filePath as string)
+                  : undefined
+              }
               draggable={Boolean(message.filePath && !missing)}
               onDragStart={(event) => {
                 if (!message.filePath || missing) return
@@ -636,14 +709,6 @@ export default function MessageItem({
       path={message.filePath ?? null}
       title={message.fileName ?? '文件'}
       onClose={() => setQrOpen(false)}
-    />
-    <FilePreviewModal
-      open={previewOpen}
-      path={message.filePath ?? null}
-      fileName={message.fileName}
-      fileSize={message.fileSize}
-      onClose={() => setPreviewOpen(false)}
-      onOpen={onOpen}
     />
     </>
   )

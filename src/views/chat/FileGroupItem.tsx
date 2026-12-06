@@ -1,8 +1,8 @@
-import { useState, type MouseEvent } from 'react'
-import { Download, ExternalLink, FolderOpen, QrCode, Send, Star, Trash2, Undo2 } from 'lucide-react'
+import { useState } from 'react'
+import { Download, ExternalLink, QrCode, Send, Star, Trash2, Undo2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
-import FileActions from '../../components/FileActions'
-import FilePreviewModal, { FilePreviewTile } from '../../components/FilePreview'
+import { FilePreviewTile } from '../../components/FilePreview'
+import FileTile from '../../components/FileTile'
 import FileTypeIcon from '../../components/FileTypeIcon'
 import QrCodeModal from '../../components/QrCodeModal'
 import { Button } from '../../components/ui/button'
@@ -21,7 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../components/ui/dialog'
-import { fileExt, formatSize, formatTime } from '../../lib/format'
+import { fileExt, fileKind, formatSize, formatTime } from '../../lib/format'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import type { ChatMessage } from '../../types'
 
@@ -29,7 +29,7 @@ interface FileGroupItemProps {
   files: ChatMessage[]
   selfName: string
   onOpen: (path: string) => void
-  onReveal: (path: string) => void
+  onOpenImage: (path: string) => void
   onDownload: (path: string) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onToggleStar: (id: string) => void
@@ -41,7 +41,7 @@ export default function FileGroupItem({
   files,
   selfName,
   onOpen,
-  onReveal,
+  onOpenImage,
   onDownload,
   onDelete,
   onToggleStar,
@@ -50,26 +50,18 @@ export default function FileGroupItem({
 }: FileGroupItemProps) {
   const [modalOpen, setModalOpen] = useState(false)
   const [qrPath, setQrPath] = useState<string | null>(null)
-  const [previewFile, setPreviewFile] = useState<ChatMessage | null>(null)
   const first = files[0]
   const isOut = first.direction === 'out'
   const displayName = isOut ? selfName : first.peerName
+  // 3x3 宫格最多展示 9 个，超出的数量叠加在第 9 个上
+  const tiles = files.slice(0, 9)
+  const extra = files.length - tiles.length
   const total = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
   const done = files.filter((file) => file.status === 'done').length
   const missingFiles = useMissingFiles(files.map((file) => file.filePath ?? ''))
   const missingCount = files.filter(
     (file) => file.filePath && missingFiles.has(file.filePath),
   ).length
-  // 整个文件组是否都已标记为重要
-  const allStarred = files.length > 0 && files.every((file) => file.starred)
-  const toggleGroupStar = () => {
-    const next = !allStarred
-    // 只切换状态不一致的文件，已符合目标的保持不变
-    files.forEach((file) => {
-      if (Boolean(file.starred) !== next) onToggleStar(file.id)
-    })
-  }
-
   const menu = (
     <ContextMenuContent>
       <ContextMenuItem
@@ -106,65 +98,43 @@ export default function FileGroupItem({
         <div className="msg-meta">
           {displayName} · {formatTime(first.senderTs || first.ts)}
         </div>
-        <div className={`file-group${isOut ? ' out' : ''}`}>
-          <div className="file-group-head">
-            <div
-              className="file-group-open"
-              role="button"
-              tabIndex={0}
-              aria-haspopup="dialog"
-              onClick={() => setModalOpen(true)}
-              onKeyDown={(event) => {
-                if (event.target !== event.currentTarget) return
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  setModalOpen(true)
-                }
-              }}
-            >
-              <span className="file-group-icon">
-                <FolderOpen size={28} />
-              </span>
-              <span className="file-group-copy">
-                <span className="file-group-title">
-                  {files.length} 个文件 · {formatSize(total)}
-                </span>
-                <span className="file-group-sub">
-                  {done}/{files.length} 已完成{missingCount > 0 ? ` · ${missingCount} 个文件已失效` : ''}
-                </span>
-                <FileActions
-                  as="span"
-                  actions={[
-                    ...(first.filePath && !missingFiles.has(first.filePath)
-                      ? [
-                          {
-                            icon: FolderOpen,
-                            label: '所在文件夹',
-                            tooltip: '所在文件夹',
-                            onClick: (event: MouseEvent<HTMLButtonElement>) => {
-                              event.stopPropagation()
-                              onReveal(first.filePath as string)
-                            },
-                          },
-                        ]
-                      : []),
-                    {
-                      icon: Star,
-                      iconProps: { fill: allStarred ? 'currentColor' : 'none' },
-                      label: allStarred ? '取消全部重要文件' : '全部标记为重要',
-                      tooltip: allStarred ? '取消全部重要文件' : '全部标记为重要',
-                      onClick: (event) => {
-                        event.stopPropagation()
-                        toggleGroupStar()
-                      },
-                      className: allStarred ? 'starred' : '',
-                    },
-                  ]}
-                />
-              </span>
-            </div>
-          </div>
-
+        <div className="file-grid" role="group" aria-label={`${files.length} 个文件`}>
+          {tiles.map((file, index) => {
+            const missing = Boolean(file.filePath && missingFiles.has(file.filePath))
+            const size = file.fileSize ?? 0
+            const percent = size > 0 ? Math.min(100, Math.round(((file.transferred ?? (file.status === 'done' ? size : 0)) / size) * 100)) : 0
+            const badge = missing
+              ? '已失效'
+              : file.status === 'failed'
+                ? '失败'
+                : file.status === 'sending' || file.status === 'receiving' || file.status === 'paused'
+                  ? `${percent}%`
+                  : ''
+            return (
+              <FileTile
+                key={file.id}
+                file={file}
+                missing={missing}
+                variant="grid"
+                onOpen={onOpen}
+                onOpenImage={onOpenImage}
+                onShowDetails={() => setModalOpen(true)}
+                onNativeDrag={(path) => onNativeDrag(path, false)}
+              >
+                {badge && <span className="file-grid-badge">{badge}</span>}
+                {index === tiles.length - 1 && extra > 0 && (
+                  <button
+                    type="button"
+                    className="file-grid-more"
+                    aria-label={`查看全部 ${files.length} 个文件`}
+                    onClick={() => setModalOpen(true)}
+                  >
+                    +{extra}
+                  </button>
+                )}
+              </FileTile>
+            )
+          })}
         </div>
       </div>
     </div>
@@ -181,7 +151,7 @@ export default function FileGroupItem({
           </DialogDescription>
         </DialogHeader>
         <div
-          className="file-group-list list"
+          className="file-group-list grid"
           id={`file-group-list-${first.id}`}
         >
                 {files.map((file) => {
@@ -221,7 +191,11 @@ export default function FileGroupItem({
                             path={file.filePath as string}
                             fileName={file.fileName}
                             className="file-group-preview"
-                            onPreview={() => setPreviewFile(file)}
+                            onPreview={() =>
+                              fileKind(file.fileName) === 'image'
+                                ? onOpenImage(file.filePath as string)
+                                : onOpen(file.filePath as string)
+                            }
                             compact
                           />
                         ) : (
@@ -349,14 +323,6 @@ export default function FileGroupItem({
       path={qrPath}
       title={files.find((file) => file.filePath === qrPath)?.fileName ?? '文件'}
       onClose={() => setQrPath(null)}
-    />
-    <FilePreviewModal
-      open={Boolean(previewFile)}
-      path={previewFile?.filePath ?? null}
-      fileName={previewFile?.fileName}
-      fileSize={previewFile?.fileSize}
-      onClose={() => setPreviewFile(null)}
-      onOpen={onOpen}
     />
     </>
   )

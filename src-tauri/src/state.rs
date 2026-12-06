@@ -7,6 +7,7 @@ use tokio::sync::Notify;
 
 use crate::history::History;
 use crate::model::Peer;
+use crate::shell_menu::PendingShare;
 use crate::util::Config;
 
 struct SendControlState {
@@ -77,6 +78,8 @@ pub struct AppState {
     pub data_dir: PathBuf,
     pub download_dir: RwLock<PathBuf>,
     pub started: AtomicBool,
+    pub context_menu: AtomicBool,
+    pub pending_share: Mutex<Option<PendingShare>>,
     pub history: History,
     pub upload_cancels: Mutex<HashSet<String>>,
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
@@ -101,6 +104,8 @@ impl AppState {
             data_dir,
             download_dir: RwLock::new(download_dir),
             started: AtomicBool::new(false),
+            context_menu: AtomicBool::new(config.context_menu),
+            pending_share: Mutex::new(None),
             history,
             upload_cancels: Mutex::new(HashSet::new()),
             send_controls: Mutex::new(HashMap::new()),

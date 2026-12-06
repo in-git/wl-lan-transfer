@@ -26,7 +26,7 @@ internal val ChatFileCardWidth = 248.dp
 internal val ChatVideoBubbleWidth = 180.dp
 internal val ChatVideoBubbleHeight = 140.dp
 
-internal const val FileGroupPageSize = 10
+internal const val CollapsedTextMaxLines = 8
 
 private val LinkTextRegex = Regex("""^(?:https?://|www\.)\S+$""", RegexOption.IGNORE_CASE)
 

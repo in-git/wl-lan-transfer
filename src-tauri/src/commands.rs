@@ -17,7 +17,33 @@ pub fn get_config(state: State<'_, Arc<AppState>>) -> ConfigOut {
         self_id: state.self_id.clone(),
         nickname: state.nickname(),
         download_dir: state.download_dir.read().unwrap().to_string_lossy().to_string(),
+        context_menu_enabled: state.context_menu.load(Ordering::SeqCst),
     }
+}
+
+/// 开启/关闭文件右键菜单中的「分享到其他设备」
+#[tauri::command]
+pub fn set_context_menu(
+    state: State<'_, Arc<AppState>>,
+    enabled: bool,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    inner.context_menu.store(enabled, Ordering::SeqCst);
+    util::save_config(&inner, &inner.nickname());
+    if enabled {
+        crate::shell_menu::sync(&inner);
+    } else {
+        crate::shell_menu::disable();
+    }
+    Ok(())
+}
+
+/// 取出右键菜单「选择设备」发起的待处理分享，交给前端弹出设备选择器
+#[tauri::command]
+pub fn take_pending_share(
+    state: State<'_, Arc<AppState>>,
+) -> Option<crate::shell_menu::ShareRequest> {
+    crate::shell_menu::take_orphan(state.inner())
 }
 
 /// 修改接收目录，新传输立即生效并写入配置
@@ -512,6 +538,11 @@ pub fn reveal_in_folder(path: String) {
 #[tauri::command]
 pub fn open_path(path: String) {
     util::open_path(&path);
+}
+
+#[tauri::command]
+pub fn open_images(paths: Vec<String>, start: String) {
+    util::open_images(&paths, &start);
 }
 
 /// 启动 Windows 原生拖放，把文件拖出到资源管理器等外部程序；

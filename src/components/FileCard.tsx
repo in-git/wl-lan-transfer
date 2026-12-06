@@ -41,7 +41,15 @@ export default function FileCard({
       className={`file-card kind-${visualKind}${className ? ` ${className}` : ''}`}
       draggable={draggable}
       onDragStart={onDragStart}
-      onClick={onClick}
+      onClick={
+        onClick
+          ? (event) => {
+              // 卡片内的按钮点击不触发整卡打开
+              if ((event.target as HTMLElement).closest('button, a, input, textarea')) return
+              onClick()
+            }
+          : undefined
+      }
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
       onKeyDown={

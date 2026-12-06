@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { AlignLeft, ChevronDown, ChevronUp, Trash2, Type, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { AlignLeft, ChevronDown, ChevronUp, Search, Trash2, Type, X } from 'lucide-react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import Avatar from '../../components/Avatar'
@@ -23,7 +23,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/too
 import { api } from '../../lib/api'
 import { groupFileMessages } from '../../lib/conversations'
 import { fileExt, fileKind, formatSize } from '../../lib/format'
-import { buildRichHtmlFile, sanitizeRichHtml } from '../../lib/richHtml'
+import {
+  buildRichHtmlFile,
+  isRichHtmlMessage,
+  plainTextFromRichHtml,
+  sanitizeRichHtml,
+} from '../../lib/richHtml'
 import { handlePasteFiles, type PendingFile } from './paste-files'
 import type { ChatMessage, ConversationTarget, DropRequest, SelfInfo } from '../../types'
 
@@ -35,6 +40,18 @@ const DEFAULT_HEIGHT = 262
 // 输入框级拖拽开关：PC 端富文本模式不需要接管 H5 拖拽事件。
 // 关闭后拖拽交给窗口级 drop target 处理，避免在富文本输入框内直接内联图片。
 const ENABLE_RICH_COMPOSER_DRAG_DROP = false
+
+/** 模糊匹配：忽略大小写与空白，查询字符按顺序出现即可命中 */
+const fuzzyMatch = (text: string, query: string) => {
+  const target = query.toLowerCase().replace(/\s+/g, '')
+  if (!target) return true
+  const source = text.toLowerCase()
+  let index = 0
+  for (let i = 0; i < source.length && index < target.length; i += 1) {
+    if (source[i] === target[index]) index += 1
+  }
+  return index === target.length
+}
 
 const readImageAsDataUrl = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -199,6 +216,8 @@ export default function ChatView({
   const [richSending, setRichSending] = useState(false)
   const [previewsCollapsed, setPreviewsCollapsed] = useState(false)
   const [unreadMessage, setUnreadMessage] = useState<{ id: string; count: number } | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
   const { pickDevice } = useDevicePicker()
   const [composerHeight, setComposerHeight] = useState(() => {
     const saved = Number(localStorage.getItem(HEIGHT_KEY))
@@ -396,7 +415,48 @@ export default function ChatView({
     text.trim().length > 0 || Boolean(richMode && richInputRef.current?.querySelector('.composer-image-item'))
   )
   const canSendPending = peer.online && !pastePreparing && !richSending && pendingFiles.length > 0
-  const messageGroups = groupFileMessages(messages)
+  const messageGroups = useMemo(() => groupFileMessages(messages), [messages])
+  const searchActive = searchOpen && searchQuery.trim().length > 0
+  const visibleGroups = useMemo(() => {
+    if (!searchActive) return messageGroups
+    return messageGroups.filter((group) => {
+      const items = Array.isArray(group) ? group : [group]
+      return items.some((item) => {
+        const content =
+          item.kind === 'text'
+            ? isRichHtmlMessage(item.text)
+              ? plainTextFromRichHtml(item.text as string)
+              : (item.text ?? '')
+            : `${item.fileName ?? ''} ${item.filePath ?? ''}`
+        return fuzzyMatch(content, searchQuery)
+      })
+    })
+  }, [messageGroups, searchActive, searchQuery])
+  const searchCount = useMemo(
+    () => visibleGroups.reduce((sum, group) => sum + (Array.isArray(group) ? group.length : 1), 0),
+    [visibleGroups],
+  )
+  // 当前页所有图片，点击任意图片时交给系统查看器统一翻看
+  const pageImages = useMemo(() => {
+    const seen = new Set<string>()
+    const paths: string[] = []
+    for (const item of messages) {
+      if (item.kind === 'text' || !item.filePath) continue
+      if (fileKind(item.fileName ?? '') !== 'image') continue
+      if (seen.has(item.filePath)) continue
+      seen.add(item.filePath)
+      paths.push(item.filePath)
+    }
+    return paths
+  }, [messages])
+  const openImage = (path: string) => {
+    void api.openImages(pageImages, path)
+  }
+
+  useEffect(() => {
+    setSearchOpen(false)
+    setSearchQuery('')
+  }, [peer.id])
 
   const sendToDevice = async (items: ChatMessage[]) => {
     const targetId = await pickDevice({ currentPeerId: peer.id })
@@ -780,6 +840,24 @@ export default function ChatView({
               <Button
                 variant="ghost"
                 size="icon"
+                aria-label="搜索聊天记录"
+                onClick={() => {
+                  setSearchOpen((open) => {
+                    if (open) setSearchQuery('')
+                    return !open
+                  })
+                }}
+              >
+                <Search size={17} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>搜索</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
                 aria-label="清空当前会话记录"
                 disabled={!messages.length}
                 onClick={() => setClearOpen(true)}
@@ -791,6 +869,37 @@ export default function ChatView({
           </Tooltip>
         </div>
       </header>
+
+      {searchOpen && (
+        <div className="chat-search-bar">
+          <Search size={15} className="chat-search-icon" />
+          <input
+            autoFocus
+            className="chat-search-input"
+            value={searchQuery}
+            placeholder="搜索聊天记录（模糊匹配）"
+            onChange={(event) => setSearchQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setSearchOpen(false)
+                setSearchQuery('')
+              }
+            }}
+          />
+          {searchActive && <span className="chat-search-count">{searchCount} 条</span>}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="关闭搜索"
+            onClick={() => {
+              setSearchOpen(false)
+              setSearchQuery('')
+            }}
+          >
+            <X size={15} />
+          </Button>
+        </div>
+      )}
 
       <div className="messages-wrap">
       <div
@@ -817,15 +926,20 @@ export default function ChatView({
             <p>还没有消息</p>
             <span>发送第一句话，或直接把文件拖进窗口</span>
           </div>
+        ) : visibleGroups.length === 0 ? (
+          <div className="chat-empty">
+            <p>没有匹配的消息</p>
+            <span>换个关键词试试</span>
+          </div>
         ) : (
-          messageGroups.map((group, index) =>
+          visibleGroups.map((group, index) =>
             Array.isArray(group) ? (
               <FileGroupItem
                 key={group[0].id}
                 files={group}
                 selfName={self.nickname}
                 onOpen={onOpen}
-                onReveal={onReveal}
+                onOpenImage={openImage}
                 onDownload={onDownload}
                 onDelete={onDelete}
                 onToggleStar={onToggleStar}
@@ -838,6 +952,7 @@ export default function ChatView({
                 message={group}
                 selfName={self.nickname}
                 onOpen={onOpen}
+                onOpenImage={openImage}
                 onReveal={onReveal}
                 onOpenUrl={onOpenUrl}
                 onDelete={onDelete}

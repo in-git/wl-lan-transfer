@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -265,6 +267,8 @@ internal fun TextBubble(
     val link = remember(message.textContent) { textAsLink(message.textContent) }
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    var textExpanded by rememberSaveable(message.messageId) { mutableStateOf(false) }
+    var textOverflows by remember(message.messageId) { mutableStateOf(false) }
     val density = LocalDensity.current
     val shape = HigShapes.large
     Box {
@@ -294,12 +298,34 @@ internal fun TextBubble(
                     menuExpanded = true
                 },
         ) {
-            Text(
-                text = message.textContent,
-                color = messageTextColor(isOutgoing, message.isImportant),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            )
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Text(
+                    text = message.textContent,
+                    color = messageTextColor(isOutgoing, message.isImportant),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = if (textExpanded) Int.MAX_VALUE else CollapsedTextMaxLines,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { result ->
+                        if (!textExpanded) textOverflows = result.hasVisualOverflow
+                    },
+                )
+                if (!textExpanded && textOverflows) {
+                    Text(
+                        text = "显示更多",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isOutgoing) {
+                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .clip(HigShapes.small)
+                            .clickable { textExpanded = true }
+                            .padding(vertical = 2.dp, horizontal = 2.dp),
+                    )
+                }
+            }
         }
         MessageActionMenu(
             expanded = menuExpanded,

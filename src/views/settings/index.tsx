@@ -112,6 +112,7 @@ export default function SettingsView({
   const [copied, setCopied] = useState(false)
   const [sound, setSound] = useState(isSoundEnabled)
   const [autoStart, setAutoStart] = useState(false)
+  const [contextMenu, setContextMenu] = useState(true)
   const [updateInfo, setUpdateInfo] = useState<PcUpdateInfo | null>(null)
   const [updateChecked, setUpdateChecked] = useState(false)
   const [updateBusy, setUpdateBusy] = useState(false)
@@ -129,6 +130,14 @@ export default function SettingsView({
         .catch(() => setAutoStart(false))
     }
   }, [open, downloadDir, nickname])
+
+  useEffect(() => {
+    if (!open || isAndroid) return
+    api
+      .getConfig()
+      .then((config) => setContextMenu(config.contextMenuEnabled))
+      .catch(() => {})
+  }, [open])
 
   useEffect(() => {
     if (!open || isAndroid) return
@@ -227,6 +236,16 @@ export default function SettingsView({
       setError(String(err))
     } finally {
       setSaving(false)
+    }
+  }
+
+  const toggleContextMenu = async (value: boolean) => {
+    setContextMenu(value)
+    try {
+      await api.setContextMenu(value)
+    } catch (err) {
+      setContextMenu(!value)
+      setError(String(err))
     }
   }
 
@@ -335,6 +354,15 @@ export default function SettingsView({
             onBlur={(event) => void saveSettings(path, event.currentTarget.value)}
           />
         </QqRow>
+        {!isAndroid && (
+          <QqRow label="右键分享菜单" hint="在文件右键菜单中显示「分享到其他设备」">
+            <QqSwitch
+              label="右键分享菜单"
+              checked={contextMenu}
+              onChange={(v) => void toggleContextMenu(v)}
+            />
+          </QqRow>
+        )}
         {!isAndroid && (
           <QqRow label="开机启动">
             <QqSwitch label="开机启动" checked={autoStart} onChange={(v) => void toggleAutoStart(v)} />

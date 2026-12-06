@@ -1,6 +1,14 @@
 import { invoke } from '@tauri-apps/api/core'
 import { startDrag, type DragResult } from '@crabnebula/tauri-plugin-drag'
-import type { ChatMessage, ConfigOut, HistoryPage, PcUpdateInfo, Peer, SelfInfo } from '../types'
+import type {
+  ChatMessage,
+  ConfigOut,
+  HistoryPage,
+  PcUpdateInfo,
+  Peer,
+  SelfInfo,
+  ShareRequest,
+} from '../types'
 
 const isAndroid = /Android/i.test(navigator.userAgent)
 
@@ -12,6 +20,9 @@ export const api = {
     invoke<SelfInfo>('start_app', { nickname, downloadDir }),
   setDownloadDir: (path: string) => invoke<SelfInfo>('set_download_dir', { path }),
   setNickname: (nickname: string) => invoke<SelfInfo>('set_nickname', { nickname }),
+  setContextMenu: (enabled: boolean) => invoke<void>('set_context_menu', { enabled }),
+  openImages: (paths: string[], start: string) => invoke<void>('open_images', { paths, start }),
+  takePendingShare: () => invoke<ShareRequest | null>('take_pending_share'),
   deleteMessage: (id: string, peerId: string, recall: boolean) =>
     invoke<void>('delete_message', { id, peerId, recall }),
   clearMessages: (peerId: string, keepStarred: boolean) =>
