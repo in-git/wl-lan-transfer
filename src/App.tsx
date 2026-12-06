@@ -177,6 +177,7 @@ export default function App() {
             onOpen={lan.openFile}
             onReveal={lan.revealFile}
             onToggleStar={(id) => void lan.toggleStar(id)}
+            onSendMessages={lan.sendMessagesTo}
             onNativeDrag={lan.startNativeDrag}
           />
         ) : (

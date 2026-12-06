@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Star } from 'lucide-react'
+import { Copy, Download, Send, Star } from 'lucide-react'
 import FileActions from '../../components/FileActions'
 import FileTile from '../../components/FileTile'
 import FileViewer from '../../components/FileViewer'
+import { useDevicePicker } from '../../components/DevicePicker'
 import {
   Dialog,
   DialogContent,
@@ -11,7 +12,7 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog'
 import { fileKind, formatTime } from '../../lib/format'
-import { isRichHtmlMessage } from '../../lib/richHtml'
+import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
 import { api } from '../../lib/api'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import type { ChatMessage } from '../../types'
@@ -21,15 +22,19 @@ interface ImportantFilesViewProps {
   onOpen: (path: string) => void
   onReveal: (path: string) => void
   onToggleStar: (id: string) => void
+  onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onNativeDrag?: (path: string, shiftKey: boolean) => void
 }
 
 export default function ImportantFilesView({
   files,
   onOpen,
+  onReveal,
   onToggleStar,
+  onSendMessages,
   onNativeDrag,
 }: ImportantFilesViewProps) {
+  const { pickDevice } = useDevicePicker()
   const [viewerFile, setViewerFile] = useState<ChatMessage | null>(null)
   const [notesModalOpen, setNotesModalOpen] = useState(false)
   const notes = files.filter((file) => file.kind === 'text')
@@ -47,22 +52,66 @@ export default function ImportantFilesView({
     void api.openImages(imagePaths, path)
   }
 
-  const renderNote = (note: ChatMessage, index: number, hasMore = false) => {
+  const noteText = (note: ChatMessage) =>
+    isRichHtmlMessage(note.text) ? plainTextFromRichHtml(note.text ?? '') : note.text ?? ''
+
+  const copyNote = async (note: ChatMessage) => {
+    const value = noteText(note)
+    if (!value) return
+    try {
+      await navigator.clipboard.writeText(value)
+    } catch {
+      const input = document.createElement('textarea')
+      input.value = value
+      input.style.position = 'fixed'
+      input.style.opacity = '0'
+      document.body.appendChild(input)
+      input.select()
+      document.execCommand('copy')
+      input.remove()
+    }
+  }
+
+  const downloadNote = async (note: ChatMessage) => {
+    const value = noteText(note)
+    if (!value) return
+    try {
+      const path = await api.saveTextNote(value)
+      onReveal(path)
+    } catch { /* 保存失败时保持静默 */ }
+  }
+
+  const sendNote = async (note: ChatMessage) => {
+    const targetId = await pickDevice({
+      title: '发送便签',
+      description: '选择一台在线设备接收这条便签',
+    })
+    if (targetId) onSendMessages(targetId, [note])
+  }
+
+  const renderNote = (note: ChatMessage, hasMore = false) => {
     const rich = isRichHtmlMessage(note.text)
     const open = () => {
       if (hasMore) setNotesModalOpen(true)
       else setViewerFile(note)
     }
     return (
-      <div
-        className={`important-note tone-${index % 4}${hasMore ? ' has-more' : ''}`}
-        key={note.id}
-      >
+      <div className={`important-note${hasMore ? ' has-more' : ''}`} key={note.id}>
         <div className="important-note-head">
           <span className="important-note-meta">
             {formatTime(note.senderTs || note.ts)} · {note.peerName}
           </span>
-          <span onClick={(event) => event.stopPropagation()}>
+          {hasMore && (
+            <button
+              type="button"
+              className="important-note-more"
+              aria-label={`查看全部 ${notes.length} 条便签`}
+              onClick={() => setNotesModalOpen(true)}
+            >
+              +{extraNotes}
+            </button>
+          )}
+          <span className="important-note-star" onClick={(event) => event.stopPropagation()}>
             <FileActions
               actions={[
                 {
@@ -94,16 +143,31 @@ export default function ImportantFilesView({
             <div className="important-note-text">{note.text}</div>
           )}
         </div>
-        {hasMore && (
-          <button
-            type="button"
-            className="important-note-more"
-            aria-label={`查看全部 ${notes.length} 条便签`}
-            onClick={() => setNotesModalOpen(true)}
-          >
-            +{extraNotes}
-          </button>
-        )}
+        <div className="important-note-actions">
+          <FileActions
+            actions={[
+              {
+                icon: Copy,
+                label: '复制便签',
+                tooltip: '复制便签',
+                onClick: () => void copyNote(note),
+              },
+              {
+                icon: Download,
+                label: '下载便签',
+                tooltip: '下载为 txt',
+                onClick: () => void downloadNote(note),
+              },
+              {
+                icon: Send,
+                label: '发送便签',
+                tooltip: '发送到设备',
+                onClick: () => void sendNote(note),
+              },
+            ]}
+          />
+        </div>
+        <span className="important-note-fold" aria-hidden="true" />
       </div>
     )
   }
@@ -134,7 +198,7 @@ export default function ImportantFilesView({
                 </div>
                 <div className="important-notes">
                   {visibleNotes.map((note, index) =>
-                    renderNote(note, index, extraNotes > 0 && index === visibleNotes.length - 1),
+                    renderNote(note, extraNotes > 0 && index === visibleNotes.length - 1),
                   )}
                 </div>
               </section>
@@ -191,7 +255,7 @@ export default function ImportantFilesView({
             <DialogDescription>点击任意便签查看完整内容</DialogDescription>
           </DialogHeader>
           <div className="notes-modal-grid">
-            {notes.map((note, index) => renderNote(note, index))}
+            {notes.map((note) => renderNote(note))}
           </div>
         </DialogContent>
       </Dialog>

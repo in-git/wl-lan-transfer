@@ -660,3 +660,20 @@ pub fn save_rich_html_file(
     std::fs::write(&target, html.as_bytes()).map_err(|err| format!("保存富文本失败：{err}"))?;
     Ok(target.to_string_lossy().to_string())
 }
+
+/// 把重要便签保存为 txt 文件到接收目录。
+#[tauri::command]
+pub fn save_text_note(
+    text: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<String, String> {
+    if text.trim().is_empty() {
+        return Err("便签内容为空".to_string());
+    }
+    let dir = state.download_dir.read().unwrap().clone();
+    std::fs::create_dir_all(&dir).map_err(|err| format!("无法创建接收目录：{err}"))?;
+    let file_name = format!("便签-{}.txt", util::now_ms());
+    let target = util::unique_path(&dir, &file_name);
+    std::fs::write(&target, text.as_bytes()).map_err(|err| format!("保存便签失败：{err}"))?;
+    Ok(target.to_string_lossy().to_string())
+}

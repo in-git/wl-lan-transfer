@@ -126,6 +126,7 @@ pub fn run() {
             commands::clipboard_files,
             commands::save_clipboard_image,
             commands::save_rich_html_file,
+            commands::save_text_note,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

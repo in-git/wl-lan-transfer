@@ -7,7 +7,6 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,21 +18,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
@@ -41,12 +35,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.MessageEntity
 import com.example.data.model.MessageType
+import com.example.ui.components.HigContextMenu
+import com.example.ui.components.HigContextMenuItem
 import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
 
 /**
- * 消息右键 / 长按菜单（macOS HIG 风格）：
- * 圆角浮层 + 1px 细边框 + 图标 + 13px 文字 + 危险项红色，底部用细分隔线分组。
+ * 消息右键 / 长按菜单，基于通用 [HigContextMenu] 组装常用消息操作。
  */
 @Composable
 internal fun MessageActionMenu(
@@ -60,123 +55,68 @@ internal fun MessageActionMenu(
     onRecall: (() -> Unit)? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        modifier = Modifier.background(Color.Transparent),
-        shape = HigShapes.medium,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shadowElevation = 10.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        offset = offset,
-    ) {
-        HigMenuItem(
-            icon = Icons.Outlined.ContentCopy,
-            label = "复制",
-            onClick = {
-                onDismiss()
-                copyMessageToClipboard(context, message)
-            },
+    val items = buildList {
+        add(
+            HigContextMenuItem(
+                icon = Icons.Outlined.ContentCopy,
+                label = "复制",
+                onClick = { copyMessageToClipboard(context, message) },
+            ),
         )
         if (onForward != null) {
-            HigMenuItem(
-                icon = Icons.AutoMirrored.Outlined.Forward,
-                label = "转发",
-                onClick = {
-                    onDismiss()
-                    onForward()
-                },
+            add(
+                HigContextMenuItem(
+                    icon = Icons.AutoMirrored.Outlined.Forward,
+                    label = "转发",
+                    onClick = onForward,
+                ),
             )
         }
-        HigMenuItem(
-            icon = Icons.Outlined.IosShare,
-            label = "分享",
-            onClick = {
-                onDismiss()
-                shareMessage(context, message)
-            },
+        add(
+            HigContextMenuItem(
+                icon = Icons.Outlined.IosShare,
+                label = "分享",
+                onClick = { shareMessage(context, message) },
+            ),
         )
-        HigMenuItem(
-            icon = if (message.isImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
-            label = if (message.isImportant) "取消重要" else "重要",
-            accent = if (message.isImportant) {
-                com.example.ui.theme.WarningAmber
-            } else {
-                null
-            },
-            onClick = {
-                onDismiss()
-                onToggleImportant()
-            },
+        add(
+            HigContextMenuItem(
+                icon = if (message.isImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                label = if (message.isImportant) "取消重要" else "重要",
+                onClick = onToggleImportant,
+                accentColor = if (message.isImportant) {
+                    com.example.ui.theme.WarningAmber
+                } else {
+                    null
+                },
+            ),
         )
         if (onRecall != null) {
-            HigMenuItem(
-                icon = Icons.AutoMirrored.Outlined.Undo,
-                label = "撤回",
-                onClick = {
-                    onDismiss()
-                    onRecall()
-                },
+            add(
+                HigContextMenuItem(
+                    icon = Icons.AutoMirrored.Outlined.Undo,
+                    label = "撤回",
+                    onClick = onRecall,
+                ),
             )
         }
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outline,
-        )
-        HigMenuItem(
-            icon = Icons.Outlined.DeleteOutline,
-            label = "删除",
-            destructive = true,
-            onClick = {
-                onDismiss()
-                onDelete()
-            },
+        add(
+            HigContextMenuItem(
+                icon = Icons.Outlined.DeleteOutline,
+                label = "删除",
+                onClick = onDelete,
+                destructive = true,
+                dividerBefore = true,
+            ),
         )
     }
-}
 
-/** 菜单项：18px 图标 + 14px 文字，接近微信长按菜单的字号与间距。 */
-@Composable
-private fun HigMenuItem(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    destructive: Boolean = false,
-    accent: Color? = null,
-) {
-    val labelColor = when {
-        destructive -> MaterialTheme.colorScheme.error
-        accent != null -> accent
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    val iconColor = when {
-        destructive -> MaterialTheme.colorScheme.error
-        accent != null -> accent
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconColor,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Normal,
-            color = labelColor,
-            maxLines = 1,
-        )
-    }
+    HigContextMenu(
+        expanded = expanded,
+        onDismiss = onDismiss,
+        items = items,
+        offset = offset,
+    )
 }
 
 internal fun copyMessageToClipboard(context: Context, message: MessageEntity) {

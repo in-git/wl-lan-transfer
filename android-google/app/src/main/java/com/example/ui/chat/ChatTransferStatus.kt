@@ -33,6 +33,9 @@ internal fun TransferStatusRow(
     isOutgoing: Boolean,
     completedIncomingText: String = "点击打开",
 ) {
+    // 已发送完成的提示不再展示。
+    if (isOutgoing && message.transferStatus == TransferStatus.COMPLETED.name) return
+
     val pct = transferPercent(message)
 
     val (statusText, statusColor, icon) = when (message.transferStatus) {
