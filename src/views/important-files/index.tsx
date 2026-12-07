@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Copy, Download, Send, Star } from 'lucide-react'
-import FileActions from '../../components/FileActions'
-import FileTile from '../../components/FileTile'
-import NotePreview from '../../components/NotePreview'
+import FileActions from '../../components/file/FileActions'
+import FileTile from '../../components/file/FileTile'
+import NotePreview from '../../components/file/NotePreview'
 import QrCodeModal from '../../components/QrCodeModal'
 import { useDevicePicker } from '../../components/DevicePicker'
 import {

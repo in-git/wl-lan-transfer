@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { Play } from 'lucide-react'
 import FileTypeIcon from './FileTypeIcon'
-import { fileExt, fileKind } from '../lib/format'
-import { useT } from '../i18n'
+import { fileExt, fileKind } from '../../lib/format'
+import { useT } from '../../i18n'
 
 const TEXT_EXTS = new Set([
   'txt', 'md', 'csv', 'log', 'json', 'js', 'jsx', 'ts', 'tsx',

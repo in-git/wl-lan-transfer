@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
-import { Button, type ButtonProps } from './ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
+import { Button, type ButtonProps } from '../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 
 export interface FileAction {
   /** 图标组件，来自 lucide-react */

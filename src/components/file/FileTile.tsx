@@ -3,11 +3,11 @@ import { Download, QrCode, Share2, Star } from 'lucide-react'
 import FileActions, { type FileAction } from './FileActions'
 import { FilePreviewTile } from './FilePreview'
 import FileTypeIcon, { resolveFileIcon } from './FileTypeIcon'
-import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
-import { fileKind, formatSize } from '../lib/format'
-import { useT } from '../i18n'
-import type { ChatMessage } from '../types'
+import { ContextMenu, ContextMenuTrigger } from '../ui/context-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
+import { fileKind, formatSize } from '../../lib/format'
+import { useT } from '../../i18n'
+import type { ChatMessage } from '../../types'
 
 interface FileTileProps {
   file: ChatMessage

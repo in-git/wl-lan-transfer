@@ -14,9 +14,9 @@ import {
   Undo2,
 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
-import FileActions from '../../components/FileActions'
-import FileCard from '../../components/FileCard'
-import { FilePreviewTile } from '../../components/FilePreview'
+import FileActions from '../../components/file/FileActions'
+import FileCard from '../../components/file/FileCard'
+import { FilePreviewTile } from '../../components/file/FilePreview'
 import QrCodeModal from '../../components/QrCodeModal'
 import { Button } from '../../components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'

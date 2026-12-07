@@ -5,11 +5,11 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from './ui/dialog'
-import { formatTime } from '../lib/format'
-import { isRichHtmlMessage, sanitizeRichHtml } from '../lib/richHtml'
-import { useT } from '../i18n'
-import type { ChatMessage } from '../types'
+} from '../ui/dialog'
+import { formatTime } from '../../lib/format'
+import { isRichHtmlMessage, sanitizeRichHtml } from '../../lib/richHtml'
+import { useT } from '../../i18n'
+import type { ChatMessage } from '../../types'
 
 interface NotePreviewProps {
   note: ChatMessage | null

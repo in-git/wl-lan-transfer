@@ -4,7 +4,7 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
-import FileTypeIcon from '../../components/FileTypeIcon'
+import FileTypeIcon from '../../components/file/FileTypeIcon'
 import { useT } from '../../i18n'
 import { formatSize } from '../../lib/format'
 import type { RemoteEntry } from '../../types'

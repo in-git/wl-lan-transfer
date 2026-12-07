@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Download, ExternalLink, QrCode, Send, Share2, Star, Trash2, Undo2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
-import { FilePreviewTile } from '../../components/FilePreview'
-import FileTile from '../../components/FileTile'
-import FileTypeIcon from '../../components/FileTypeIcon'
+import { FilePreviewTile } from '../../components/file/FilePreview'
+import FileTile from '../../components/file/FileTile'
+import FileTypeIcon from '../../components/file/FileTypeIcon'
 import QrCodeModal from '../../components/QrCodeModal'
 import { Button } from '../../components/ui/button'
 import {

@@ -1,7 +1,7 @@
 import type { DragEvent, ReactNode } from 'react'
 import FileTypeIcon from './FileTypeIcon'
-import { fileExt, fileKind } from '../lib/format'
-import { useT } from '../i18n'
+import { fileExt, fileKind } from '../../lib/format'
+import { useT } from '../../i18n'
 
 interface FileCardProps {
   fileName?: string | null

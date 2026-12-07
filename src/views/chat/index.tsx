@@ -17,7 +17,7 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import Avatar from '../../components/Avatar'
 import FileGroupItem from './FileGroupItem'
 import MessageItem from './MessageItem'
-import FileTypeIcon from '../../components/FileTypeIcon'
+import FileTypeIcon from '../../components/file/FileTypeIcon'
 import { useDevicePicker } from '../../components/DevicePicker'
 import { IconBack, IconPaperclip, IconSend } from '../../components/Icons'
 import {
