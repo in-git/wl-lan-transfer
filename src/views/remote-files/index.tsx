@@ -1,5 +1,10 @@
-import { FolderSearch, Loader2 } from 'lucide-react'
+import { ArrowLeft, FolderSearch, Loader2 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '../../components/ui/tooltip'
 import { RemoteExplorer } from '../../components/RemoteExplorer'
 import type {
   Peer,
@@ -22,6 +27,7 @@ interface RemoteFilesViewProps {
   onZipDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
   onOpenFile: (path: string) => void
   onNativeDrag: (path: string) => void
+  onBack: () => void
 }
 
 /** 独立的远程文件访问模块 */
@@ -38,6 +44,7 @@ export default function RemoteFilesView({
   onZipDownload,
   onOpenFile,
   onNativeDrag,
+  onBack,
 }: RemoteFilesViewProps) {
   const onlinePeer = peers.find((peer) => peer.id === selectedPeerId)
   const trusted = trustedPeers.find((peer) => peer.id === selectedPeerId)
@@ -54,7 +61,20 @@ export default function RemoteFilesView({
   return (
     <div className="remote-module">
       <header className="remote-module-head">
-        <div>
+        <div className="remote-module-title">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="remote-module-back"
+                aria-label="返回聊天"
+                onClick={onBack}
+              >
+                <ArrowLeft size={16} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>返回聊天</TooltipContent>
+          </Tooltip>
           <h1>{selected ? selected.name : '远程文件'}</h1>
         </div>
         <span className="remote-module-badge">

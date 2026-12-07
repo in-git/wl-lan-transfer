@@ -224,7 +224,9 @@ export default function App() {
         onlineDevices={lan.peers}
         trustedPeers={lan.trustedPeers}
         offline={lan.offline}
-        activePeerId={lan.activePeerId}
+        activePeerId={
+          lan.activePeerId ?? (remoteOpen ? remotePeerId : sharedOpen ? sharedPeerId : null)
+        }
         externalDragPeerId={lan.dragOverPeerId}
         unread={lan.unread}
         controlledPeerIds={Object.keys(lan.sharedAccess)}
@@ -337,6 +339,11 @@ export default function App() {
             onZipDownload={lan.downloadRemoteSelection}
             onOpenFile={lan.openFile}
             onNativeDrag={(path) => lan.startNativeDrag(path, false)}
+            onBack={() => {
+              if (remotePeerId) lan.openChat(remotePeerId)
+              setRemoteOpen(false)
+              setRemotePeerId(null)
+            }}
           />
         ) : sharedOpen && sharedPeerId && sharedInfo ? (
           <SharedAccessView
@@ -353,7 +360,10 @@ export default function App() {
               void lan.disconnectSharedAccess(peerId)
               setSharedOpen(false)
             }}
-            onBack={() => setSharedOpen(false)}
+            onBack={() => {
+              if (sharedPeerId) lan.openChat(sharedPeerId)
+              setSharedOpen(false)
+            }}
           />
         ) : (
           <EmptyStateView />

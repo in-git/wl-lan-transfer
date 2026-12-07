@@ -240,7 +240,8 @@ pub fn get_trusted_peers(state: State<'_, Arc<AppState>>) -> Vec<TrustedPeer> {
 
 /// 设置设备信任级别：0 取消信任，1 普通信任（暂不支持绝对信任）
 #[tauri::command]
-pub fn set_trust_level(
+pub async fn set_trust_level(
+    app: AppHandle,
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     nickname: String,
@@ -252,9 +253,25 @@ pub fn set_trust_level(
     if level > 1 {
         return Err("暂不支持该信任级别".to_string());
     }
-    Ok(state
-        .trust
-        .set_level(peer_id.trim(), nickname.trim(), level))
+    let inner = state.inner().clone();
+    let id = peer_id.trim().to_string();
+    let list = inner.trust.set_level(&id, nickname.trim(), level);
+    if level == 0 {
+        let peer = inner.peers.lock().unwrap().get(&id).cloned();
+        match peer {
+            Some(peer) => {
+                let state_inner = inner.clone();
+                tauri::async_runtime::spawn(async move {
+                    if !crate::trust::send_trust_removal(&state_inner, &peer).await {
+                        state_inner.mark_trust_removal_pending(&peer.id);
+                    }
+                });
+            }
+            None => inner.mark_trust_removal_pending(&id),
+        }
+        server::revoke_peer_access(&app, &inner, &id, "信任已取消");
+    }
+    Ok(list)
 }
 
 /// 发起绝对信任配对：生成 4 位验证码并通知对方设备确认

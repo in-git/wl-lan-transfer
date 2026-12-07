@@ -73,6 +73,25 @@ pub struct TrustCancelPayload {
     pub from: String,
 }
 
+/// 一方取消信任：本机 → 对方，对方收到后直接移除，无需确认
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustRevokePayload {
+    pub from: String,
+    #[serde(default)]
+    pub from_name: String,
+    #[serde(default)]
+    pub ts: i64,
+}
+
+/// 对方取消信任后推送给前端
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustRevokedEvent {
+    pub peer_id: String,
+    pub peer_name: String,
+}
+
 /// 推送给前端的配对请求事件
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

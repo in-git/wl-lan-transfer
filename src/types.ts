@@ -43,6 +43,12 @@ export interface TrustIncomingRequest {
   fromIp: string
 }
 
+/** 对方取消信任 */
+export interface TrustRevokedEvent {
+  peerId: string
+  peerName: string
+}
+
 /** 配对结果事件 */
 export interface TrustResultEvent {
   requestId: string

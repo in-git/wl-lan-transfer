@@ -1,6 +1,8 @@
 import {
   Activity,
+  ArrowLeft,
   CheckCircle2,
+  CircleStop,
   Download,
   Eye,
   FolderOpen,
@@ -12,6 +14,11 @@ import {
   ShieldX,
   X,
 } from 'lucide-react'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '../../components/ui/tooltip'
 import { formatSize } from '../../lib/format'
 import type { SharedActivityEntry, SharedDownloadEvent } from '../../types'
 
@@ -65,6 +72,41 @@ const timeText = (ts: number) => {
   })
 }
 
+const shortTime = (ts: number) => {
+  if (!ts) return ''
+  const date = new Date(ts)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
+/** 连续操作归为一个批次，间隔超过 5 分钟或重新发起访问时开启新批次 */
+const BATCH_GAP = 5 * 60 * 1000
+
+const buildBatches = (items: SharedActivityEntry[]) => {
+  const sorted = [...items].sort((a, b) => a.ts - b.ts)
+  const batches: { start: number; end: number; items: SharedActivityEntry[] }[] = []
+  for (const entry of sorted) {
+    const last = batches[batches.length - 1]
+    const startsNew =
+      !last ||
+      entry.ts - last.end > BATCH_GAP ||
+      (entry.kind === 'request' && last.items.length > 0)
+    if (startsNew) {
+      batches.push({ start: entry.ts, end: entry.ts, items: [entry] })
+    } else {
+      last.items.push(entry)
+      last.end = entry.ts
+    }
+  }
+  return batches.reverse()
+}
+
 const percentOf = (total: number, received: number) => {
   if (total <= 0) return 0
   return Math.min(100, Math.round((received / total) * 100))
@@ -106,18 +148,46 @@ export default function SharedAccessView({
   const activeTasks = tasks.filter(
     (task) => task.status === 'downloading' || task.status === 'paused',
   )
+  const batches = buildBatches(items)
 
   return (
     <div className="remote-module shared-monitor">
-      <header className="remote-module-head">
-        <div>
+      <header className="remote-module-head shared-monitor-head">
+        <div className="remote-module-title">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="remote-module-back"
+                aria-label="返回聊天"
+                onClick={onBack}
+              >
+                <ArrowLeft size={16} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>返回聊天</TooltipContent>
+          </Tooltip>
           <h1>{peerName || '远程设备'}</h1>
-          <p>对方正在访问你共享的文件夹，可随时断开或取消下载。</p>
         </div>
-        <span className="remote-module-badge shared-monitor-badge">
-          <Eye size={15} />
-          共享中
-        </span>
+        <div className="remote-module-head-actions">
+          <span className="remote-module-badge shared-monitor-badge">
+            <Eye size={15} />
+            共享中
+          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="shared-access-close"
+                aria-label="停止共享"
+                onClick={() => onDisconnect(peerId)}
+              >
+                <CircleStop size={16} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>停止共享并断开对方访问</TooltipContent>
+          </Tooltip>
+        </div>
       </header>
 
       <div className="shared-monitor-roots">
@@ -143,18 +213,31 @@ export default function SharedAccessView({
             {items.length === 0 && (
               <div className="shared-monitor-empty">对方还没有进行操作</div>
             )}
-            {items
-              .slice()
-              .reverse()
-              .map((entry) => (
-                <div key={entry.id} className={`shared-activity-row ${entry.kind}`}>
-                  <span className="shared-activity-icon">{kindIcon(entry.kind)}</span>
-                  <div className="shared-activity-main">
-                    <div className="shared-activity-detail">{entry.detail}</div>
-                    <div className="shared-activity-time">{timeText(entry.ts)}</div>
-                  </div>
+            {batches.map((batch, index) => (
+              <div key={`${batch.start}-${index}`} className="shared-activity-batch">
+                <div className="shared-activity-batch-head">
+                  <span>{index === 0 ? '最近批次' : '访问批次'}</span>
+                  <em>
+                    {shortTime(batch.start)}
+                    {batch.end - batch.start >= 60_000
+                      ? ` - ${shortTime(batch.end)}`
+                      : ''}
+                  </em>
                 </div>
-              ))}
+                {batch.items
+                  .slice()
+                  .reverse()
+                  .map((entry) => (
+                    <div key={entry.id} className={`shared-activity-row ${entry.kind}`}>
+                      <span className="shared-activity-icon">{kindIcon(entry.kind)}</span>
+                      <div className="shared-activity-main">
+                        <div className="shared-activity-detail">{entry.detail}</div>
+                        <div className="shared-activity-time">{timeText(entry.ts)}</div>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            ))}
           </div>
         </section>
 
@@ -240,19 +323,6 @@ export default function SharedAccessView({
             })}
           </div>
         </section>
-      </div>
-
-      <div className="shared-monitor-footer">
-        <button type="button" className="shared-monitor-back" onClick={onBack}>
-          返回
-        </button>
-        <button
-          type="button"
-          className="shared-monitor-disconnect"
-          onClick={() => onDisconnect(peerId)}
-        >
-          断开对方访问
-        </button>
       </div>
     </div>
   )

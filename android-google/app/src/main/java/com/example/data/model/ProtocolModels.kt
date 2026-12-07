@@ -124,6 +124,14 @@ data class TrustCancelPayload(
     val from: String = "",
 )
 
+/** 取消信任通知：一方取消后同步给另一方，无需对方确认 */
+@Serializable
+data class TrustRevokePayload(
+    val from: String = "",
+    val fromName: String = "",
+    val ts: Long = 0L,
+)
+
 /** 信任设备记录：level 0 陌生 / 1 普通信任 / 2 绝对信任 */
 @Serializable
 data class TrustedPeerRecord(

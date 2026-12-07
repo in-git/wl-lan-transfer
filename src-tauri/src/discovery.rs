@@ -140,6 +140,19 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
                     emit_peers(&app, &state);
                 }
 
+                // 对方离线时未送达的取消信任，上线后补发
+                if state.has_pending_trust_removal(&peer_id) {
+                    let peer = state.peers.lock().unwrap().get(&peer_id).cloned();
+                    if let Some(peer) = peer.filter(|item| item.port > 0) {
+                        let state = state.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if crate::trust::send_trust_removal(&state, &peer).await {
+                                state.clear_pending_trust_removal(&peer.id);
+                            }
+                        });
+                    }
+                }
+
                 // 设备重新上线后自动补发离线期间积压的消息
                 if state.history.has_pending(&peer_id) {
                     let peer = state.peers.lock().unwrap().get(&peer_id).cloned();

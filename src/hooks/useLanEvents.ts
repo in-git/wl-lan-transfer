@@ -12,6 +12,7 @@ import type {
   SharedDownloadEvent,
   TransferEvent,
   TrustIncomingRequest,
+  TrustRevokedEvent,
   TrustResultEvent,
 } from '../types'
 import { playIncomingSound } from '../lib/sound'
@@ -26,6 +27,7 @@ interface LanEventsOptions {
   onTrustRequest: (request: TrustIncomingRequest) => void
   onTrustResult: (result: TrustResultEvent) => void
   onTrustCancel: (requestId: string) => void
+  onTrustRevoked: (event: TrustRevokedEvent) => void
   onAccessRequest: (request: RemoteAccessIncomingRequest) => void
   onAccessState: (state: RemoteAccessStateEvent) => void
   onAccessShared: (state: RemoteSharedAccessState) => void
@@ -50,6 +52,7 @@ export function useLanEvents({
   onTrustRequest,
   onTrustResult,
   onTrustCancel,
+  onTrustRevoked,
   onAccessRequest,
   onAccessState,
   onAccessShared,
@@ -91,6 +94,9 @@ export function useLanEvents({
         )
         const offTrustCancel = await listen<string>('trust-cancel', (event) =>
           onTrustCancel(event.payload),
+        )
+        const offTrustRevoked = await listen<TrustRevokedEvent>('trust-revoked', (event) =>
+          onTrustRevoked(event.payload),
         )
         const offAccessRequest = await listen<RemoteAccessIncomingRequest>(
           'access-request',
@@ -149,6 +155,7 @@ export function useLanEvents({
           offTrustRequest()
           offTrustResult()
           offTrustCancel()
+          offTrustRevoked()
           offAccessRequest()
           offAccessState()
           offAccessShared()
@@ -172,6 +179,7 @@ export function useLanEvents({
           offTrustRequest,
           offTrustResult,
           offTrustCancel,
+          offTrustRevoked,
           offAccessRequest,
           offAccessState,
           offAccessShared,
@@ -206,6 +214,7 @@ export function useLanEvents({
     onRemoved,
     onTransfer,
     onTrustCancel,
+    onTrustRevoked,
     onTrustRequest,
     onTrustResult,
     onAccessRequest,

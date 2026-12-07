@@ -1,14 +1,4 @@
-import { useState } from 'react'
-import {
-  AlertCircle,
-  Check,
-  ChevronDown,
-  Download,
-  Eye,
-  Pause,
-  Play,
-  X,
-} from 'lucide-react'
+import { AlertCircle, Check, Download, Eye, Pause, Play, X } from 'lucide-react'
 import { formatSize } from '../lib/format'
 import type { RemoteDownloadEvent, SharedDownloadEvent } from '../types'
 
@@ -169,62 +159,42 @@ export function TaskDock({
   onDismiss,
   onDismissShared,
 }: TaskDockProps) {
-  const [collapsed, setCollapsed] = useState(false)
-  const total = remoteTasks.length + sharedTasks.length
-  if (total === 0) return null
-  const active =
-    remoteTasks.filter((task) => !finishedStatus.has(task.status)).length +
-    sharedTasks.filter((task) => !finishedStatus.has(task.status)).length
+  if (remoteTasks.length + sharedTasks.length === 0) return null
 
   return (
-    <section className={`task-dock${collapsed ? ' collapsed' : ''}`} aria-label="下载任务">
-      <button
-        type="button"
-        className="task-dock-head"
-        aria-expanded={!collapsed}
-        onClick={() => setCollapsed((value) => !value)}
-      >
-        <Download size={14} />
-        <span>下载任务</span>
-        <span className="task-dock-count">
-          {active > 0 ? `${active} 个进行中` : `${total} 个任务`}
-        </span>
-        <ChevronDown size={14} className="task-dock-chevron" />
-      </button>
-      {!collapsed && (
-        <div className="task-dock-list">
-          {remoteTasks.map((task) => (
-            <TaskRow
-              key={`remote-${task.id}`}
-              fileName={task.fileName}
-              peerName={task.peerName}
-              total={task.total}
-              received={task.received}
-              status={task.status}
-              shared={false}
-              onPause={() => onPause(task.id)}
-              onResume={() => onResume(task.id)}
-              onCancel={() => onCancel(task.id)}
-              onDismiss={() => onDismiss(task.id)}
-            />
-          ))}
-          {sharedTasks.map((task) => (
-            <TaskRow
-              key={`shared-${task.id}`}
-              fileName={task.fileName}
-              peerName={task.peerName}
-              total={task.total}
-              received={task.received}
-              status={task.status}
-              shared
-              onPause={() => onPauseShared(task.id)}
-              onResume={() => onResumeShared(task.id)}
-              onCancel={() => onCancelShared(task.id)}
-              onDismiss={() => onDismissShared(task.id)}
-            />
-          ))}
-        </div>
-      )}
+    <section className="task-dock" aria-label="下载任务">
+      <div className="task-dock-list">
+        {remoteTasks.map((task) => (
+          <TaskRow
+            key={`remote-${task.id}`}
+            fileName={task.fileName}
+            peerName={task.peerName}
+            total={task.total}
+            received={task.received}
+            status={task.status}
+            shared={false}
+            onPause={() => onPause(task.id)}
+            onResume={() => onResume(task.id)}
+            onCancel={() => onCancel(task.id)}
+            onDismiss={() => onDismiss(task.id)}
+          />
+        ))}
+        {sharedTasks.map((task) => (
+          <TaskRow
+            key={`shared-${task.id}`}
+            fileName={task.fileName}
+            peerName={task.peerName}
+            total={task.total}
+            received={task.received}
+            status={task.status}
+            shared
+            onPause={() => onPauseShared(task.id)}
+            onResume={() => onResumeShared(task.id)}
+            onCancel={() => onCancelShared(task.id)}
+            onDismiss={() => onDismissShared(task.id)}
+          />
+        ))}
+      </div>
     </section>
   )
 }

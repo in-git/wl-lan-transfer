@@ -28,6 +28,7 @@ import type {
   TransferEvent,
   TrustIncomingRequest,
   TrustPairingState,
+  TrustRevokedEvent,
   TrustResultEvent,
   TrustedPeer,
 } from '../types'
@@ -282,6 +283,18 @@ export function useLanLink() {
   const handleTrustCancel = useCallback((requestId: string) => {
     setTrustIncoming((prev) => (prev?.requestId === requestId ? null : prev))
   }, [])
+
+  const handleTrustRevoked = useCallback(
+    (event: TrustRevokedEvent) => {
+      setTrustedPeers((prev) => {
+        const next = prev.filter((peer) => peer.id !== event.peerId)
+        trustedRef.current = next
+        return next
+      })
+      showToast(`「${event.peerName || '对方设备'}」已取消信任`)
+    },
+    [showToast],
+  )
 
   const clearAccessTimer = useCallback((peerId: string) => {
     const timer = accessTimersRef.current[peerId]
@@ -767,6 +780,7 @@ export function useLanLink() {
     onTrustRequest: handleTrustRequest,
     onTrustResult: handleTrustResult,
     onTrustCancel: handleTrustCancel,
+    onTrustRevoked: handleTrustRevoked,
     onAccessRequest: handleAccessRequest,
     onAccessState: handleAccessState,
     onAccessShared: handleAccessShared,

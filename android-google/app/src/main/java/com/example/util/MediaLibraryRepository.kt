@@ -67,6 +67,32 @@ object MediaLibraryRepository {
             isGranted(context, Manifest.permission.READ_MEDIA_AUDIO)
     }
 
+    fun permissionsFor(category: MediaCategory): Array<String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return when (category) {
+                MediaCategory.ALL -> emptyArray()
+                else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+        }
+        return when (category) {
+            MediaCategory.IMAGE -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+            MediaCategory.VIDEO -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
+            else -> emptyArray()
+        }
+    }
+
+    fun hasPermissionFor(context: Context, category: MediaCategory): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return isGranted(context, Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        if (category == MediaCategory.IMAGE || category == MediaCategory.VIDEO) {
+            val visual = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                isGranted(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            if (visual) return true
+        }
+        return permissionsFor(category).all { isGranted(context, it) }
+    }
+
     suspend fun loadSummary(context: Context): Map<MediaCategory, MediaCategorySummary> =
         withContext(Dispatchers.IO) {
             val buckets = HashMap<MediaCategory, Pair<Int, Long>>()

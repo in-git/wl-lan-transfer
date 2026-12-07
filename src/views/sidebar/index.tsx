@@ -275,7 +275,7 @@ export default function SidebarView({
           startContent={<ShieldCheck size={14} />}
           onSelect={() => onStartAbsoluteTrust(peerId, nickname)}
         >
-          设为绝对信任
+          绝对信任
         </ContextMenuItem>
       )}
       <ContextMenuSeparator />

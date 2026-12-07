@@ -328,13 +328,14 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         peerDeviceCode: String,
         entry: RemoteEntry,
         onProgress: (Long, Long) -> Unit,
+        preview: Boolean = false,
     ): Result<File> =
-        engine.downloadRemoteAccessFile(peerDeviceCode, entry, onProgress)
+        engine.downloadRemoteAccessFile(peerDeviceCode, entry, onProgress, preview)
 
     fun respondAccessRequest(
         requestId: String,
         approved: Boolean,
-        roots: List<Uri>,
+        roots: List<String>,
         onResult: (String?) -> Unit,
     ) {
         viewModelScope.launch {

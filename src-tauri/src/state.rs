@@ -228,6 +228,9 @@ pub struct AppState {
     pub shared_downloads: Mutex<HashMap<String, Arc<SharedDownloadTask>>>,
     /// 远程访问：共享方操作轨迹，最新条目在尾部
     pub shared_activity: Mutex<VecDeque<SharedActivityEvent>>,
+    /// 待同步的取消信任设备，对方上线后补发
+    pub pending_trust_removals: Mutex<HashSet<String>>,
+    pending_trust_removals_path: PathBuf,
     pub upload_cancels: Mutex<HashSet<String>>,
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
     /// 正在补发待发消息的设备，避免重复并发补发
@@ -246,6 +249,13 @@ impl AppState {
             .connect_timeout(std::time::Duration::from_secs(8))
             .build()
             .expect("build reqwest client");
+
+        let pending_trust_removals_path = data_dir.join("pending_trust_revocations.json");
+        let pending_trust_removals = std::fs::read_to_string(&pending_trust_removals_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
+            .map(|list| list.into_iter().collect())
+            .unwrap_or_default();
 
         Self {
             self_id: config.self_id,
@@ -270,6 +280,8 @@ impl AppState {
             remote_downloads: Mutex::new(HashMap::new()),
             shared_downloads: Mutex::new(HashMap::new()),
             shared_activity: Mutex::new(VecDeque::new()),
+            pending_trust_removals: Mutex::new(pending_trust_removals),
+            pending_trust_removals_path,
             upload_cancels: Mutex::new(HashSet::new()),
             send_controls: Mutex::new(HashMap::new()),
             flushing: Mutex::new(HashSet::new()),
@@ -282,6 +294,48 @@ impl AppState {
 
     pub fn end_flush(&self, peer_id: &str) {
         self.flushing.lock().unwrap().remove(peer_id);
+    }
+
+    pub fn has_pending_trust_removal(&self, peer_id: &str) -> bool {
+        self.pending_trust_removals
+            .lock()
+            .unwrap()
+            .contains(peer_id)
+    }
+
+    pub fn mark_trust_removal_pending(&self, peer_id: &str) {
+        let changed = self
+            .pending_trust_removals
+            .lock()
+            .unwrap()
+            .insert(peer_id.to_string());
+        if changed {
+            self.save_pending_trust_removals();
+        }
+    }
+
+    pub fn clear_pending_trust_removal(&self, peer_id: &str) {
+        let changed = self
+            .pending_trust_removals
+            .lock()
+            .unwrap()
+            .remove(peer_id);
+        if changed {
+            self.save_pending_trust_removals();
+        }
+    }
+
+    fn save_pending_trust_removals(&self) {
+        let list: Vec<String> = self
+            .pending_trust_removals
+            .lock()
+            .unwrap()
+            .iter()
+            .cloned()
+            .collect();
+        if let Ok(raw) = serde_json::to_vec_pretty(&list) {
+            let _ = std::fs::write(&self.pending_trust_removals_path, raw);
+        }
     }
 
     pub fn mark_upload_cancelled(&self, id: &str) {

@@ -1,4 +1,9 @@
-import { Eye, X } from 'lucide-react'
+import { CircleStop, Eye } from 'lucide-react'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from './ui/tooltip'
 
 interface SharedAccessItem {
   peerId: string
@@ -24,15 +29,19 @@ export function SharedAccessBanner({ items, onDisconnect }: SharedAccessBannerPr
           <span className="shared-access-text">
             「{item.peerName || '对方设备'}」正在控制本机文件
           </span>
-          <button
-            type="button"
-            className="shared-access-close"
-            aria-label="断开远程访问"
-            onClick={() => onDisconnect(item.peerId)}
-          >
-            <X size={13} />
-            断开
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="shared-access-close"
+                aria-label="停止共享并断开访问"
+                onClick={() => onDisconnect(item.peerId)}
+              >
+                <CircleStop size={14} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>停止共享并断开访问</TooltipContent>
+          </Tooltip>
         </div>
       ))}
     </div>

@@ -16,9 +16,11 @@ import com.example.data.model.TransferConstants
 import com.example.data.model.TrustCancelPayload
 import com.example.data.model.TrustRequestPayload
 import com.example.data.model.TrustRespondPayload
+import com.example.data.model.TrustRevokePayload
 import com.example.data.model.TrustedPeerRecord
 import com.example.data.prefs.UserPreferencesRepository
 import com.example.data.prefs.UserProfile
+import com.example.util.AccessRootsHelper
 import com.example.util.SafAccessHelper
 import java.io.File
 import java.security.SecureRandom
@@ -37,6 +39,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+private const val KEY_PENDING_REVOCATIONS = "pending_codes"
 
 data class IncomingNotificationEvent(
     val peer: PeerEntity,
@@ -88,7 +92,7 @@ data class IncomingAccessRequest(
 /** 共享方保存的授权 */
 private data class AccessGrant(
     val token: String,
-    val roots: List<Uri>,
+    val roots: List<String>,
 )
 
 /** 本机发起的绝对信任配对状态 */
@@ -167,6 +171,10 @@ class LanEngine(context: Context) {
 
     private var absoluteTrustJob: Job? = null
 
+    private val revokePrefs by lazy {
+        appContext.getSharedPreferences("trust_revoke_pending", Context.MODE_PRIVATE)
+    }
+
     private val httpServer = LanHttpServer(
         context = appContext,
         peerDao = peerDao,
@@ -179,6 +187,7 @@ class LanEngine(context: Context) {
         onTrustRequest = { payload, remoteIp -> handleTrustRequestPayload(payload, remoteIp) },
         onTrustRespond = { payload -> handleTrustRespondPayload(payload) },
         onTrustCancel = { payload -> handleTrustCancelPayload(payload) },
+        onTrustRevoke = { payload -> handleTrustRevokePayload(payload) },
         onAccessRespond = { payload -> handleAccessRespondPayload(payload) },
         onAccessRequest = { payload, remoteIp -> handleAccessRequestPayload(payload, remoteIp) },
         onAccessRevoke = { payload -> handleAccessRevokePayload(payload) },
@@ -211,6 +220,23 @@ class LanEngine(context: Context) {
         }
         engineScope.launch {
             prefs.trustedPeersFlow.collect { list -> _trustedPeers.value = list }
+        }
+        engineScope.launch {
+            val onlineCodes = mutableSetOf<String>()
+            peerDao.observeAllPeers().collect { peers ->
+                val nowOnline = peers.asSequence()
+                    .filter { it.isOnline }
+                    .map { it.deviceCode }
+                    .toSet()
+                val newlyOnline = nowOnline - onlineCodes
+                onlineCodes.clear()
+                onlineCodes.addAll(nowOnline)
+                newlyOnline.forEach { deviceCode ->
+                    if (deviceCode in pendingRevocations()) {
+                        engineScope.launch { runCatching { sendRevocationIfPossible(deviceCode) } }
+                    }
+                }
+            }
         }
         _localIps.value = NetworkUtils.getLocalIpv4Addresses()
     }
@@ -382,7 +408,54 @@ class LanEngine(context: Context) {
 
     fun setTrustLevel(deviceCode: String, nickname: String, level: Int) {
         engineScope.launch {
+            val previous = _trustedPeers.value.firstOrNull { it.deviceCode == deviceCode }?.level ?: 0
             prefs.setTrustLevel(deviceCode, nickname, level)
+            if (level == 0 && previous > 0) {
+                revokeRemoteAccessFor(deviceCode, "信任已取消")
+                markPendingRevocation(deviceCode)
+                if (peerDao.getPeer(deviceCode)?.isOnline == true) {
+                    var attempts = 3
+                    while (attempts > 0) {
+                        if (sendRevocationIfPossible(deviceCode)) break
+                        attempts--
+                        if (attempts > 0) delay(3_000L)
+                    }
+                }
+            }
+        }
+    }
+
+    /** 取消信任后通知在线设备；失败时保留待同步记录，等设备下次上线再发 */
+    private suspend fun sendRevocationIfPossible(deviceCode: String): Boolean {
+        val peer = peerDao.getPeer(deviceCode) ?: return false
+        if (!peer.isOnline || peer.ipAddress.isBlank()) return false
+        val success = transferClient.revokeTrust(peer).isSuccess
+        if (success) clearPendingRevocation(deviceCode)
+        return success
+    }
+
+    private fun pendingRevocations(): Set<String> =
+        revokePrefs.getStringSet(KEY_PENDING_REVOCATIONS, emptySet()).orEmpty()
+
+    private fun markPendingRevocation(deviceCode: String) {
+        val pending = pendingRevocations().toMutableSet().apply { add(deviceCode) }
+        revokePrefs.edit().putStringSet(KEY_PENDING_REVOCATIONS, pending).apply()
+    }
+
+    private fun clearPendingRevocation(deviceCode: String) {
+        val pending = pendingRevocations().toMutableSet().apply { remove(deviceCode) }
+        revokePrefs.edit().putStringSet(KEY_PENDING_REVOCATIONS, pending).apply()
+    }
+
+    /** 取消信任后同时终止远程访问，避免旧授权继续可用 */
+    private suspend fun revokeRemoteAccessFor(deviceCode: String, reason: String) {
+        accessGrants.remove(deviceCode)
+        transferClient.remoteSession(deviceCode)?.let { session ->
+            transferClient.revokeRemoteAccess(session, currentProfile.deviceCode)
+            transferClient.clearRemoteSession(deviceCode)
+        }
+        if (_remoteAccess.value.containsKey(deviceCode)) {
+            updateRemoteAccessState(deviceCode, RemoteAccessStatus.REVOKED, message = reason)
         }
     }
 
@@ -542,6 +615,23 @@ class LanEngine(context: Context) {
         }
     }
 
+    /** 对方取消信任：本机同步取消，不需要确认 */
+    private suspend fun handleTrustRevokePayload(payload: TrustRevokePayload) {
+        if (payload.from.isBlank()) return
+        prefs.setTrustLevel(payload.from, payload.fromName, 0)
+        clearPendingRevocation(payload.from)
+        revokeRemoteAccessFor(payload.from, "对方已取消信任")
+        if (_incomingTrustRequest.value?.fromDeviceCode == payload.from) {
+            _incomingTrustRequest.value = null
+        }
+        val absolute = _absoluteTrustState.value
+        if (absolute != null && absolute.peerDeviceCode == payload.from) {
+            absoluteTrustJob?.cancel()
+            absoluteTrustJob = null
+            _absoluteTrustState.value = null
+        }
+    }
+
     private fun isAbsoluteTrusted(deviceCode: String): Boolean =
         _trustedPeers.value.firstOrNull { it.deviceCode == deviceCode }?.level == 2
 
@@ -635,10 +725,16 @@ class LanEngine(context: Context) {
         peerDeviceCode: String,
         entry: RemoteEntry,
         onProgress: (downloaded: Long, total: Long) -> Unit,
+        preview: Boolean = false,
     ): Result<File> {
         val session = transferClient.remoteSession(peerDeviceCode)
             ?: return Result.failure(IllegalStateException("远程访问未授权"))
-        val result = transferClient.downloadRemoteFile(session, entry, onProgress)
+        val targetDir = if (preview) {
+            File(appContext.cacheDir, "remote_preview").apply { mkdirs() }
+        } else {
+            null
+        }
+        val result = transferClient.downloadRemoteFile(session, entry, onProgress, targetDir)
         handleRemoteAccessFailure(peerDeviceCode, result)
         return result
     }
@@ -738,17 +834,19 @@ class LanEngine(context: Context) {
     suspend fun respondAccessRequest(
         requestId: String,
         approved: Boolean,
-        roots: List<Uri>,
+        roots: List<String>,
     ): String? {
         val pending = incomingAccessRequests[requestId] ?: return "访问申请已失效"
         if (pending.fromPort <= 0) return "对方设备地址未知，无法授权"
 
         val normalizedRoots = if (approved) {
-            roots.filter { SafAccessHelper.isLocalTree(it) }.distinct()
+            roots.map { it.trim() }
+                .filter { isAllowedAccessRoot(it) }
+                .distinct()
         } else {
             emptyList()
         }
-        if (approved && normalizedRoots.isEmpty()) return "请至少选择一个文件夹"
+        if (approved && normalizedRoots.isEmpty()) return "请至少选择一个文件夹或媒体类型"
 
         val profile = currentProfile
         val token = if (approved) UUID.randomUUID().toString() else ""
@@ -759,7 +857,7 @@ class LanEngine(context: Context) {
             fromName = profile.nickname.ifBlank { "Android" },
             fromIp = NetworkUtils.getLocalIpv4Addresses().firstOrNull().orEmpty(),
             token = token,
-            roots = normalizedRoots.map { it.toString() },
+            roots = normalizedRoots,
             ts = System.currentTimeMillis(),
         )
         val sent = transferClient.sendAccessRespond(pending.fromIp, pending.fromPort, payload)
@@ -784,8 +882,12 @@ class LanEngine(context: Context) {
         }
     }
 
-    private fun accessGrantRoots(token: String): List<Uri>? {
+    private fun accessGrantRoots(token: String): List<String>? {
         if (token.isBlank()) return null
         return accessGrants.values.firstOrNull { it.token == token }?.roots
     }
+
+    private fun isAllowedAccessRoot(root: String): Boolean =
+        AccessRootsHelper.isMediaRoot(root) ||
+            runCatching { SafAccessHelper.isLocalTree(Uri.parse(root)) }.getOrDefault(false)
 }

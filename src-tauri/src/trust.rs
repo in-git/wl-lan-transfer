@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use crate::model::TrustedPeer;
+use crate::model::{Peer, TrustRevokePayload, TrustedPeer};
+use crate::state::AppState;
 use crate::util::now_ms;
 
 /// 收到的绝对信任配对请求（等待本机用户输入验证码）
@@ -82,5 +83,22 @@ impl TrustStore {
         if std::fs::write(&tmp, raw).is_ok() {
             let _ = std::fs::rename(&tmp, &self.path);
         }
+    }
+}
+
+/// 通知对方本机已取消信任；对方收到后立即移除，无需确认
+pub async fn send_trust_removal(state: &AppState, peer: &Peer) -> bool {
+    if peer.port == 0 || peer.ip.trim().is_empty() {
+        return false;
+    }
+    let payload = TrustRevokePayload {
+        from: state.self_id.clone(),
+        from_name: state.nickname(),
+        ts: now_ms(),
+    };
+    let url = format!("http://{}:{}/api/trust/revoke", peer.ip, peer.port);
+    match state.client.post(url).json(&payload).send().await {
+        Ok(response) => response.status().is_success(),
+        Err(_) => false,
     }
 }

@@ -175,14 +175,14 @@ export function TrustRequestDialog({ request, onSubmit }: TrustRequestDialogProp
             绝对信任请求
           </DialogTitle>
           <DialogDescription>
-            「{request.fromName || '对方设备'}」请求与你建立绝对信任，请输入对方设备上显示的 4 位验证码。
+            「{request.fromName || '对方设备'}」请求与你建立绝对信任
           </DialogDescription>
         </DialogHeader>
 
         <TrustSteps stage="verify" />
 
         <div className="trust-warning">
-          接受后，对方将能读取您的设备上所有的文件，请确认对方身份可信。
+          警告，对方将能访问你所有的文件
         </div>
 
         <input

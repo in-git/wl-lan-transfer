@@ -22,11 +22,12 @@ import com.example.data.model.TransferStatus
 import com.example.data.model.TrustCancelPayload
 import com.example.data.model.TrustRequestPayload
 import com.example.data.model.TrustRespondPayload
+import com.example.data.model.TrustRevokePayload
 import com.example.data.prefs.UserProfile
 import com.example.util.AccessEntryNotFoundException
 import com.example.util.AccessPathDeniedException
+import com.example.util.AccessRootsHelper
 import com.example.util.FileHelper
-import com.example.util.SafAccessHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,10 +63,11 @@ class LanHttpServer(
     private val onTrustRequest: suspend (TrustRequestPayload, String) -> Unit = { _, _ -> },
     private val onTrustRespond: suspend (TrustRespondPayload) -> Unit = {},
     private val onTrustCancel: suspend (TrustCancelPayload) -> Unit = {},
+    private val onTrustRevoke: suspend (TrustRevokePayload) -> Unit = {},
     private val onAccessRespond: suspend (AccessRespondPayload) -> Unit = {},
     private val onAccessRequest: suspend (AccessRequestPayload, String) -> Unit = { _, _ -> },
     private val onAccessRevoke: suspend (AccessRevokePayload) -> Unit = {},
-    private val accessGrantProvider: (String) -> List<Uri>? = { null },
+    private val accessGrantProvider: (String) -> List<String>? = { null },
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -284,6 +286,20 @@ class LanHttpServer(
                         sendJson(output, 400, ApiAckResponse(false, "Invalid trust cancel"))
                     } else {
                         onTrustCancel(payload)
+                        sendJson(output, 200, ApiAckResponse(true, "ok"))
+                    }
+                }
+
+                method == "POST" && path == "/api/trust/revoke" -> {
+                    val payload = readTrustJsonBody(input, headers)?.let { raw ->
+                        runCatching {
+                            json.decodeFromString(TrustRevokePayload.serializer(), raw)
+                        }.getOrNull()
+                    }
+                    if (payload == null || payload.from.isBlank()) {
+                        sendJson(output, 400, ApiAckResponse(false, "Invalid trust revoke"))
+                    } else {
+                        onTrustRevoke(payload)
                         sendJson(output, 200, ApiAckResponse(true, "ok"))
                     }
                 }
@@ -1015,14 +1031,14 @@ class LanHttpServer(
         }
     }
 
-    private fun handleAccessList(output: OutputStream, query: Map<String, String>) {
+    private suspend fun handleAccessList(output: OutputStream, query: Map<String, String>) {
         val roots = accessGrantProvider(query["token"].orEmpty())
         if (roots == null) {
             sendJson(output, 403, ApiAckResponse(false, "授权已失效"))
             return
         }
         try {
-            val listing = SafAccessHelper.list(context, roots, query["path"].orEmpty())
+            val listing = AccessRootsHelper.list(context, roots, query["path"].orEmpty())
             sendJsonRaw(output, 200, json.encodeToString(RemoteListing.serializer(), listing))
         } catch (_: AccessPathDeniedException) {
             sendJson(output, 403, ApiAckResponse(false, "不在授权范围内"))
@@ -1040,7 +1056,7 @@ class LanHttpServer(
             return
         }
         val file = try {
-            SafAccessHelper.openFile(context, roots, query["path"].orEmpty())
+            AccessRootsHelper.openFile(context, roots, query["path"].orEmpty())
         } catch (_: AccessPathDeniedException) {
             sendJson(output, 403, ApiAckResponse(false, "不在授权范围内"))
             return
@@ -1054,7 +1070,7 @@ class LanHttpServer(
         sendFileStream(output, file)
     }
 
-    private fun sendFileStream(output: OutputStream, file: SafAccessHelper.SafFile) {
+    private fun sendFileStream(output: OutputStream, file: AccessRootsHelper.AccessFile) {
         val safeName = file.name.map { ch ->
             if (ch.code in 32..126 && ch != '"' && ch != '\\') ch else '_'
         }.joinToString("")

@@ -18,6 +18,7 @@ import com.example.data.model.TextMessagePayload
 import com.example.data.model.TrustCancelPayload
 import com.example.data.model.TrustRequestPayload
 import com.example.data.model.TrustRespondPayload
+import com.example.data.model.TrustRevokePayload
 import com.example.data.model.TransferConstants
 import com.example.data.model.TransferStatus
 import com.example.data.prefs.UserProfile
@@ -234,6 +235,21 @@ class LanTransferClient(
             )
         }
 
+    /** 取消信任后同步通知对方，无需对方确认 */
+    suspend fun revokeTrust(peer: PeerEntity): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val profile = profileProvider()
+            val payload = TrustRevokePayload(
+                from = profile.deviceCode,
+                fromName = profile.nickname.ifBlank { "Android" },
+                ts = System.currentTimeMillis(),
+            )
+            postTrustJson(
+                "http://${peer.ipAddress}:${peer.httpPort}/api/trust/revoke",
+                json.encodeToString(TrustRevokePayload.serializer(), payload),
+            )
+        }
+
     /** 发起远程文件访问申请，结果通过 /api/access/respond 回传 */
     suspend fun requestRemoteAccess(peer: PeerEntity, requestId: String): Result<Unit> =
         withContext(Dispatchers.IO) {
@@ -320,6 +336,7 @@ class LanTransferClient(
         session: RemoteAccessSession,
         entry: RemoteEntry,
         onProgress: (downloaded: Long, total: Long) -> Unit,
+        targetDir: File? = null,
     ): Result<File> = withContext(Dispatchers.IO) {
         try {
             val url = "http://${session.peerIp}:${session.peerPort}/api/access/download".toHttpUrl()
@@ -340,7 +357,7 @@ class LanTransferClient(
                 )
                 val total = body.contentLength().takeIf { it > 0L } ?: entry.size
                 val target = FileHelper.allocateUniqueFile(
-                    FileHelper.getAppDownloadsDir(context),
+                    targetDir ?: FileHelper.getAppDownloadsDir(context),
                     entry.name.ifBlank { "remote-file" },
                 )
                 body.byteStream().use { input ->

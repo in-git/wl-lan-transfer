@@ -251,9 +251,6 @@ fun IncomingTrustDialog(
                         )
                     }
 
-                    Spacer(Modifier.height(12.dp))
-                    TrustSteps(active = 2)
-
                     Spacer(Modifier.height(16.dp))
                     Row(
                         modifier = Modifier
@@ -319,12 +316,6 @@ fun IncomingTrustDialog(
                     }
 
                     Spacer(Modifier.height(20.dp))
-                    Text(
-                        text = "输入对方设备上显示的 4 位验证码",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
                     TrustCodeInput(
                         code = code,
                         onCodeChange = { value ->
@@ -388,15 +379,6 @@ fun IncomingTrustDialog(
                             }
                         }
                     }
-
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "验证码需与对方设备上显示的保持一致",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
         }
@@ -459,45 +441,6 @@ private fun TrustCodeInput(
 }
 
 @Composable
-private fun TrustSteps(active: Int) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        listOf("发起", "验证", "完成").forEachIndexed { index, label ->
-            val step = index + 1
-            val isActive = step == active
-            val isDone = step < active
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(
-                        if (isActive) MaterialTheme.colorScheme.primaryContainer
-                        else Color.Transparent
-                    )
-                    .border(
-                        1.dp,
-                        if (isActive) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(999.dp),
-                    )
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = when {
-                        isActive -> MaterialTheme.colorScheme.primary
-                        isDone -> MaterialTheme.colorScheme.onSurface
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun TrustProgress(fraction: Float, color: Color) {
     Box(
         modifier = Modifier
@@ -549,8 +492,6 @@ fun AbsoluteTrustDialog(
         title = { Text("绝对信任配对") },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                TrustSteps(active = 2)
-                Spacer(Modifier.height(16.dp))
                 Text(
                     text = if (waiting) {
                         "请让「${state.peerName}」在设备上输入以下验证码"

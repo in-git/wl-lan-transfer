@@ -140,10 +140,11 @@ private fun ConversationSections(
     }
     val sections = remember(peers, trustLevels) {
         listOf(
-            "在线设备" to peers.filter { it.isOnline },
-            "信任设备" to peers.filter { !it.isOnline && (trustLevels[it.deviceCode] ?: 0) > 0 },
-            "离线设备" to peers.filter { !it.isOnline && (trustLevels[it.deviceCode] ?: 0) == 0 },
-        ).filter { it.second.isNotEmpty() }
+            "绝对信任" to peers.filter { (trustLevels[it.deviceCode] ?: 0) >= 2 },
+            "普通信任" to peers.filter { (trustLevels[it.deviceCode] ?: 0) == 1 },
+            "未信任" to peers.filter { (trustLevels[it.deviceCode] ?: 0) == 0 },
+        ).map { (title, list) -> title to list.sortedByDescending { it.isOnline } }
+            .filter { it.second.isNotEmpty() }
     }
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
 
@@ -296,7 +297,7 @@ private fun ConversationRow(
             add(
                 HigContextMenuItem(
                     icon = Icons.Outlined.GppGood,
-                    label = "设为绝对信任",
+                    label = "绝对信任",
                     onClick = { onStartAbsoluteTrust(peer) },
                 ),
             )

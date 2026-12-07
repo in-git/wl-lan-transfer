@@ -29,7 +29,7 @@ use crate::discovery;
 use crate::model::{
     ChatMessage, IncomingText, MessageAction, Peer, SelfInfo, SendRequest, TransferEvent,
     TrustCancelPayload, TrustRequestEvent, TrustRequestPayload, TrustRespondPayload,
-    TrustResultEvent, UploadMeta, APP_TAG,
+    TrustResultEvent, TrustRevokePayload, TrustRevokedEvent, UploadMeta, APP_TAG,
 };
 use crate::sender;
 use crate::state::{AppState, SharedDownloadTask};
@@ -242,6 +242,7 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/trust/request", post(trust_request))
         .route("/api/trust/respond", post(trust_respond))
         .route("/api/trust/cancel", post(trust_cancel))
+        .route("/api/trust/revoke", post(trust_revoke))
         .route("/api/access/request", post(access_request))
         .route("/api/access/respond", post(access_respond))
         .route("/api/access/revoke", post(access_revoke))
@@ -526,6 +527,82 @@ async fn trust_cancel(
         let _ = ctx.app.emit("trust-cancel", &payload.request_id);
     }
     Json(json!({ "ok": true }))
+}
+
+/// 对方取消信任：直接移除，无需本机确认
+async fn trust_revoke(
+    State(ctx): State<Ctx>,
+    Json(payload): Json<TrustRevokePayload>,
+) -> Json<Value> {
+    let peer_id = payload.from.trim().to_string();
+    if peer_id.is_empty() {
+        return Json(json!({ "ok": false }));
+    }
+    let peer_name = if payload.from_name.trim().is_empty() {
+        peer_id.clone()
+    } else {
+        payload.from_name.trim().to_string()
+    };
+    ctx.state.trust.set_level(&peer_id, "", 0);
+    ctx.state.clear_pending_trust_removal(&peer_id);
+    revoke_peer_access(&ctx.app, &ctx.state, &peer_id, "对方已取消信任");
+    let _ = ctx.app.emit(
+        "trust-revoked",
+        TrustRevokedEvent {
+            peer_id,
+            peer_name,
+        },
+    );
+    Json(json!({ "ok": true }))
+}
+
+/// 取消信任后立即终止双方的远程访问关系
+pub(crate) fn revoke_peer_access(
+    app: &AppHandle,
+    state: &AppState,
+    peer_id: &str,
+    reason: &str,
+) {
+    let grant = state.access_grants.lock().unwrap().remove(peer_id);
+    if let Some(grant) = grant {
+        let roots = grant
+            .roots
+            .iter()
+            .map(|root| access::display_path(root))
+            .collect();
+        let _ = app.emit(
+            "access-shared",
+            AccessSharedEvent {
+                peer_id: peer_id.to_string(),
+                peer_name: grant.peer_name,
+                status: "ended".to_string(),
+                roots,
+            },
+        );
+    }
+    let session = state.access_sessions.lock().unwrap().remove(peer_id);
+    if let Some(session) = session {
+        let _ = app.emit(
+            "access-state",
+            AccessStateEvent {
+                peer_id: peer_id.to_string(),
+                peer_name: session.peer_name,
+                status: "revoked".to_string(),
+                roots: Vec::new(),
+                message: Some(reason.to_string()),
+            },
+        );
+    }
+    for task in state.remote_downloads.lock().unwrap().values() {
+        if task.peer_id == peer_id {
+            task.cancel();
+        }
+    }
+    for task in state.shared_downloads.lock().unwrap().values() {
+        if task.peer_id == peer_id {
+            task.cancel();
+        }
+    }
 }
 
 /// 远程文件访问的查询参数
