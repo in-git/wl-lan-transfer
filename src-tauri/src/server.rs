@@ -34,6 +34,7 @@ use crate::model::{
 };
 use crate::sender;
 use crate::state::{AppState, SharedDownloadTask};
+use crate::t;
 use crate::trust::IncomingTrustRequest;
 use crate::util::{app_version, notify_incoming, now_ms, self_info, unique_path};
 
@@ -171,7 +172,7 @@ async fn restore_uploads(ctx: &Ctx) {
         }
         session.interrupted = true;
         session.message.status = "paused".to_string();
-        session.message.error_message = Some("传输中断".to_string());
+        session.message.error_message = Some(t!("common.transferInterrupted"));
         let stored = ctx.state.history.upsert(session.message.clone());
         session.message = stored.clone();
         let _ = ctx.app.emit("chat-message", &stored);
@@ -207,7 +208,7 @@ fn spawn_upload_watchdog(ctx: Ctx) {
                     if now - session.last_chunk_ts > 15_000 {
                         session.interrupted = true;
                         session.message.status = "paused".to_string();
-                        session.message.error_message = Some("传输中断".to_string());
+                        session.message.error_message = Some(t!("common.transferInterrupted"));
                         interrupted.push((id.clone(), session.clone()));
                     }
                 }
@@ -227,7 +228,7 @@ fn spawn_upload_watchdog(ctx: Ctx) {
                         status: "paused".to_string(),
                     },
                 );
-                let _ = ctx.app.emit("notice", "传输中断");
+                let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
                 save_upload_meta(&ctx, &id, &session).await;
             }
         }
@@ -244,7 +245,7 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) -> Result<u16, String> 
         }
     }
     let Some((listener, port)) = bound else {
-        return Err("没有可用的 HTTP 端口".to_string());
+        return Err(t!("backend.server.noHttpPort"));
     };
 
     state.http_port.store(port, Ordering::SeqCst);
@@ -361,7 +362,7 @@ async fn index(State(ctx): State<Ctx>) -> Json<Value> {
     let info = self_info(&ctx.state);
     Json(json!({
         "app": APP_TAG,
-        "name": "文龙局域网传输",
+        "name": t!("app.name"),
         "version": app_version(),
         "nickname": info.nickname,
         "id": info.id,
@@ -395,10 +396,10 @@ async fn api_send_text(
     Json(req): Json<SendRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let peer = resolve_peer(&ctx.state, &req.to)
-        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("未找到设备：{}", req.to)))?;
+        .ok_or_else(|| (StatusCode::NOT_FOUND, t!("backend.server.peerNotFound", peer = req.to)))?;
     let text = req.text.unwrap_or_default();
     if text.trim().is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "text 不能为空".to_string()));
+        return Err((StatusCode::BAD_REQUEST, t!("backend.server.textRequired")));
     }
     let message = sender::send_text(&ctx.app, &ctx.state, &peer, text, false)
         .await
@@ -413,10 +414,10 @@ async fn api_send_file(
     Json(req): Json<SendRequest>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let peer = resolve_peer(&ctx.state, &req.to)
-        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("未找到设备：{}", req.to)))?;
+        .ok_or_else(|| (StatusCode::NOT_FOUND, t!("backend.server.peerNotFound", peer = req.to)))?;
     let path = req
         .path
-        .ok_or_else(|| (StatusCode::BAD_REQUEST, "path 不能为空".to_string()))?;
+        .ok_or_else(|| (StatusCode::BAD_REQUEST, t!("backend.server.pathRequired")))?;
     let message = sender::start_send_file(&ctx.app, &ctx.state, &peer, std::path::PathBuf::from(path))
         .map_err(|err| (StatusCode::BAD_REQUEST, err))?;
     Ok(Json(
@@ -468,7 +469,7 @@ async fn trust_request(
         || payload.request_id.trim().is_empty()
         || payload.code.trim().is_empty()
     {
-        return Json(json!({ "ok": false, "message": "参数不完整" }));
+        return Json(json!({ "ok": false, "message": t!("backend.server.paramsIncomplete") }));
     }
 
     ensure_peer(&ctx, &payload.from, &payload.from_name, &payload.from_ip);
@@ -544,7 +545,7 @@ async fn trust_respond(
         }
     };
     let Some(pending) = pending else {
-        return Json(json!({ "ok": false, "message": "配对请求已失效" }));
+        return Json(json!({ "ok": false, "message": t!("backend.commands.pairExpired") }));
     };
 
     if payload.approved {
@@ -601,7 +602,7 @@ async fn trust_revoke(
     };
     ctx.state.trust.set_level(&peer_id, "", 0);
     ctx.state.clear_pending_trust_removal(&peer_id);
-    revoke_peer_access(&ctx.app, &ctx.state, &peer_id, "对方已取消信任");
+    revoke_peer_access(&ctx.app, &ctx.state, &peer_id, &t!("backend.server.peerTrustCancelled"));
     let _ = ctx.app.emit(
         "trust-revoked",
         TrustRevokedEvent {
@@ -748,7 +749,7 @@ async fn access_request(
     Json(payload): Json<AccessRequestPayload>,
 ) -> Json<Value> {
     if payload.from.trim().is_empty() || payload.request_id.trim().is_empty() {
-        return Json(json!({ "ok": false, "message": "参数不完整" }));
+        return Json(json!({ "ok": false, "message": t!("backend.server.paramsIncomplete") }));
     }
 
     ensure_peer(&ctx, &payload.from, &payload.from_name, &payload.from_ip);
@@ -814,7 +815,7 @@ async fn access_request(
         &payload.from,
         &payload.from_name,
         "request",
-        "请求访问你的文件".to_string(),
+        t!("backend.server.accessRequestBody"),
     );
     let _ = ctx.app.emit(
         "access-request",
@@ -847,7 +848,7 @@ async fn access_respond(
         }
     };
     let Some(pending) = pending else {
-        return Json(json!({ "ok": false, "message": "访问申请已失效" }));
+        return Json(json!({ "ok": false, "message": t!("backend.commands.accessRequestExpired") }));
     };
 
     if payload.approved {
@@ -859,10 +860,10 @@ async fn access_respond(
                     peer_name: pending.peer_name,
                     status: "denied".to_string(),
                     roots: Vec::new(),
-                    message: Some("授权信息不完整".to_string()),
+                    message: Some(t!("backend.server.authIncomplete")),
                 },
             );
-            return Json(json!({ "ok": false, "message": "授权信息不完整" }));
+            return Json(json!({ "ok": false, "message": t!("backend.server.authIncomplete") }));
         }
         let peer_name = if pending.peer_name.trim().is_empty() {
             payload.from_name.clone()
@@ -897,7 +898,7 @@ async fn access_respond(
                 peer_name: pending.peer_name,
                 status: "denied".to_string(),
                 roots: Vec::new(),
-                message: Some("对方拒绝了远程访问请求".to_string()),
+                message: Some(t!("backend.server.remoteRequestRejected")),
             },
         );
     }
@@ -924,7 +925,7 @@ async fn access_revoke(
             &payload.from,
             &grant.peer_name,
             "revoke",
-            "结束了远程访问".to_string(),
+            t!("backend.server.remoteSessionEnded"),
         );
         let roots = grant
             .roots
@@ -965,7 +966,7 @@ async fn access_ended(
                 peer_name: session.peer_name,
                 status: "revoked".to_string(),
                 roots: Vec::new(),
-                message: Some("对方已断开远程访问".to_string()),
+                message: Some(t!("backend.server.remoteDisconnectedByPeer")),
             },
         );
     }
@@ -975,7 +976,7 @@ async fn access_ended(
 /// 控制方浏览授权目录；path 为空时返回授权根目录
 async fn access_list(State(ctx): State<Ctx>, Query(query): Query<AccessQuery>) -> Response {
     let Some((peer_id, grant)) = grant_for_token(&ctx, &query.token) else {
-        return (StatusCode::FORBIDDEN, "授权已失效").into_response();
+        return (StatusCode::FORBIDDEN, t!("backend.server.authExpired")).into_response();
     };
 
     if query.path.trim().is_empty() {
@@ -986,7 +987,7 @@ async fn access_list(State(ctx): State<Ctx>, Query(query): Query<AccessQuery>) -
                 &peer_id,
                 &grant.peer_name,
                 "browse",
-                "浏览共享目录".to_string(),
+                t!("backend.server.browseSharedDir"),
             );
         }
         let entries = grant
@@ -1002,7 +1003,7 @@ async fn access_list(State(ctx): State<Ctx>, Query(query): Query<AccessQuery>) -
     }
 
     let Some(target) = access::canonical_inside(&grant.roots, &query.path) else {
-        return (StatusCode::FORBIDDEN, "不在授权范围内").into_response();
+        return (StatusCode::FORBIDDEN, t!("backend.server.outOfScope")).into_response();
     };
     if !target.is_dir() {
         return StatusCode::NOT_FOUND.into_response();
@@ -1014,7 +1015,7 @@ async fn access_list(State(ctx): State<Ctx>, Query(query): Query<AccessQuery>) -
         &peer_id,
         &grant.peer_name,
         "browse",
-        format!("浏览 {display}"),
+        t!("backend.server.browsePath", display = display),
     );
     Json(RemoteListing {
         path: display,
@@ -1062,7 +1063,7 @@ impl Drop for SharedDownloadGuard {
                 &self.task.peer_id,
                 &self.task.peer_name,
                 "download-done",
-                format!("下载完成 {}", self.task.file_name),
+                t!("backend.server.downloadCompletedNamed", name = self.task.file_name),
             );
         } else {
             emit_shared_download(&self.app, &self.task, "failed");
@@ -1077,10 +1078,10 @@ async fn access_download(
     headers: HeaderMap,
 ) -> Response {
     let Some((peer_id, grant)) = grant_for_token(&ctx, &query.token) else {
-        return (StatusCode::FORBIDDEN, "授权已失效").into_response();
+        return (StatusCode::FORBIDDEN, t!("backend.server.authExpired")).into_response();
     };
     let Some(target) = access::canonical_inside(&grant.roots, &query.path) else {
-        return (StatusCode::FORBIDDEN, "不在授权范围内").into_response();
+        return (StatusCode::FORBIDDEN, t!("backend.server.outOfScope")).into_response();
     };
     let Ok(meta) = tokio::fs::metadata(&target).await else {
         return StatusCode::NOT_FOUND.into_response();
@@ -1192,7 +1193,7 @@ async fn access_download(
         &peer_id,
         &grant.peer_name,
         "download",
-        format!("下载了 {name}"),
+        t!("backend.server.downloadedNamed", name = name),
     );
 
     let stream_ctx = ctx.clone();
@@ -1217,7 +1218,7 @@ async fn access_download(
                     &peer_id,
                     &grant.peer_name,
                     "ended",
-                    format!("取消了 {name} 的下载"),
+                    t!("backend.commands.downloadCancelledTrace", name = name),
                 );
                 break;
             }
@@ -1241,7 +1242,7 @@ async fn access_download(
                         &peer_id,
                         &grant.peer_name,
                         "download-done",
-                        format!("下载完成 {name}"),
+                        t!("backend.server.downloadCompletedNamed", name = name),
                     );
                     break;
                 }
@@ -1263,7 +1264,7 @@ async fn access_download(
                         &peer_id,
                         &grant.peer_name,
                         "download-done",
-                        format!("下载中断 {name}"),
+                        t!("backend.server.downloadInterruptedNamed", name = name),
                     );
                     yield Err(err);
                     break;
@@ -1380,9 +1381,9 @@ fn spawn_grant_watchdog(ctx: Ctx) {
                     &peer_id,
                     &peer_name,
                     "revoke",
-                    "对方已离线，访问已终止".to_string(),
+                    t!("backend.server.peerOfflineSessionEnded"),
                 );
-                revoke_peer_access(&ctx.app, &ctx.state, &peer_id, "对方已离线");
+                revoke_peer_access(&ctx.app, &ctx.state, &peer_id, &t!("backend.server.peerWentOffline"));
             }
         }
     });
@@ -1429,7 +1430,7 @@ fn spawn_session_keepalive(ctx: Ctx, peer_id: String) {
                             peer_name: session.peer_name.clone(),
                             status: "revoked".to_string(),
                             roots: Vec::new(),
-                            message: Some("对方已收回访问权限".to_string()),
+                            message: Some(t!("backend.server.peerRevokedAccess")),
                         },
                     );
                     break;
@@ -1553,12 +1554,12 @@ async fn receive_file(
     let result: Result<(), String> = async {
         let mut file = tokio::fs::File::create(&target)
             .await
-            .map_err(|err| format!("创建文件失败：{err}"))?;
+            .map_err(|err| t!("backend.server.createFileFailed", err = err))?;
         while let Some(chunk) = stream.next().await {
-            let bytes = chunk.map_err(|err| format!("接收数据失败：{err}"))?;
+            let bytes = chunk.map_err(|err| t!("backend.server.receiveDataFailed", err = err))?;
             file.write_all(&bytes)
                 .await
-                .map_err(|err| format!("写入文件失败：{err}"))?;
+                .map_err(|err| t!("backend.server.writeFileFailed", err = err))?;
             written += bytes.len() as u64;
             if written - last_emit >= 1024 * 1024 || (meta.size > 0 && written >= meta.size) {
                 last_emit = written;
@@ -1578,7 +1579,7 @@ async fn receive_file(
         }
         file.flush()
             .await
-            .map_err(|err| format!("写入文件失败：{err}"))?;
+            .map_err(|err| t!("backend.server.writeFileFailed", err = err))?;
         Ok(())
     }
     .await;
@@ -1586,7 +1587,7 @@ async fn receive_file(
         if let Err(err) = result {
             // 传输中断时保留已写字节，消息置为暂停并提示，绝不把进度清零。
             message.status = "paused".to_string();
-            message.error_message = Some("传输中断".to_string());
+            message.error_message = Some(t!("common.transferInterrupted"));
             message.file_size = Some(written.max(message.file_size.unwrap_or_default()));
             let stored = ctx.state.history.upsert(message.clone());
             let _ = ctx.app.emit("chat-message", &stored);
@@ -1602,7 +1603,7 @@ async fn receive_file(
                     status: "paused".to_string(),
                 },
             );
-            let _ = ctx.app.emit("notice", "传输中断");
+            let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
             eprintln!("[lanlink] 接收中断，已保留进度：{err}");
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -1630,7 +1631,11 @@ async fn receive_file(
     );
     let _ = ctx.app.emit(
         "notice",
-        format!("已收到来自「{}」的文件：{}", message.peer_name, file_name),
+        t!(
+            "backend.server.fileReceivedFrom",
+            name = message.peer_name,
+            file = file_name
+        ),
     );
 
     (
@@ -1647,12 +1652,12 @@ async fn begin_upload(
     auto_complete: bool,
 ) -> Result<String, (StatusCode, String)> {
     if meta.size == 0 {
-        return Err((StatusCode::BAD_REQUEST, "文件大小无效".to_string()));
+        return Err((StatusCode::BAD_REQUEST, t!("backend.server.invalidFileSize")));
     }
     ensure_peer(ctx, &meta.from, &meta.from_name, &meta.from_ip);
 
     let file_name = if meta.file_name.trim().is_empty() {
-        "未命名文件".to_string()
+        t!("common.unnamedFile")
     } else {
         meta.file_name.clone()
     };
@@ -1672,7 +1677,7 @@ async fn begin_upload(
             if session.temp_path.exists() && session.received < session.size {
                 let mut session = session;
                 session.message.status = "paused".to_string();
-                session.message.error_message = Some("传输中断".to_string());
+                session.message.error_message = Some(t!("common.transferInterrupted"));
                 session.interrupted = true;
                 let stored = ctx.state.history.upsert(session.message.clone());
                 session.message = stored;
@@ -1689,7 +1694,7 @@ async fn begin_upload(
         .map_err(|err| {
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("创建临时文件失败：{err}"),
+                t!("backend.server.createTempFileFailed", err = err),
             )
         })?;
     let ts = now_ms();
@@ -1784,17 +1789,17 @@ async fn upload_chunk(
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let id = header_str(&headers, "x-lan-upload-id")
         .or_else(|| header_str(&headers, "x-file-id"))
-        .ok_or((StatusCode::BAD_REQUEST, "缺少上传 ID".to_string()))?
+        .ok_or((StatusCode::BAD_REQUEST, t!("backend.server.missingUploadId")))?
         .to_string();
     let index: u32 = header_str(&headers, "x-lan-chunk-index")
         .or_else(|| header_str(&headers, "x-chunk-index"))
         .and_then(|value| value.parse().ok())
         .unwrap_or(0);
     if body.is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "分片内容为空".to_string()));
+        return Err((StatusCode::BAD_REQUEST, t!("backend.server.chunkEmpty")));
     }
     if ctx.state.is_upload_cancelled(&id) {
-        return Err((StatusCode::CONFLICT, "对方已取消接收".to_string()));
+        return Err((StatusCode::CONFLICT, t!("common.receiverCancelled")));
     }
 
     let mut uploads = ctx.uploads.lock().await;
@@ -1807,7 +1812,7 @@ async fn upload_chunk(
     }
     let session = uploads
         .get_mut(&id)
-        .ok_or((StatusCode::NOT_FOUND, "上传会话不存在".to_string()))?;
+        .ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
 
     if index < session.expected_index {
         let transferred = session.received;
@@ -1822,14 +1827,15 @@ async fn upload_chunk(
     if index > session.expected_index {
         return Err((
             StatusCode::CONFLICT,
-            format!(
-                "分片顺序错误，期望 {}，收到 {}",
-                session.expected_index, index
+            t!(
+                "backend.server.chunkOrderError",
+                expected = session.expected_index,
+                actual = index
             ),
         ));
     }
     if session.received + body.len() as u64 > session.size {
-        return Err((StatusCode::BAD_REQUEST, "分片超出文件大小".to_string()));
+        return Err((StatusCode::BAD_REQUEST, t!("backend.server.chunkExceedsFile")));
     }
 
     let mut file = tokio::fs::OpenOptions::new()
@@ -1839,19 +1845,19 @@ async fn upload_chunk(
         .map_err(|err| {
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("写入临时文件失败：{err}"),
+                t!("backend.server.writeTempFileFailed", err = err),
             )
         })?;
     file.write_all(&body).await.map_err(|err| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("写入临时文件失败：{err}"),
+            t!("backend.server.writeTempFileFailed", err = err),
         )
     })?;
     file.flush().await.map_err(|err| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("写入临时文件失败：{err}"),
+            t!("backend.server.writeTempFileFailed", err = err),
         )
     })?;
 
@@ -1897,7 +1903,7 @@ async fn upload_chunk(
 /// 分片会话落盘为正式文件并完成历史记录
 async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, String)> {
     let session = ctx.uploads.lock().await.remove(id);
-    let session = session.ok_or((StatusCode::NOT_FOUND, "上传会话不存在".to_string()))?;
+    let session = session.ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
     remove_upload_meta(ctx, id).await;
 
     tokio::fs::rename(&session.temp_path, &session.final_path)
@@ -1905,7 +1911,7 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
         .map_err(|err| {
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("保存文件失败：{err}"),
+                t!("backend.commands.saveFileFailed", err = err),
             )
         })?;
 
@@ -1930,10 +1936,10 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
     );
     let _ = ctx.app.emit(
         "notice",
-        format!(
-            "已收到来自「{}」的文件：{}",
-            message.peer_name,
-            message.file_name.clone().unwrap_or_default()
+        t!(
+            "backend.server.fileReceivedFrom",
+            name = message.peer_name,
+            file = message.file_name.clone().unwrap_or_default()
         ),
     );
 
@@ -1946,10 +1952,10 @@ async fn upload_complete(
     headers: HeaderMap,
 ) -> Result<Json<Value>, (StatusCode, String)> {
     let id = header_str(&headers, "x-lan-upload-id")
-        .ok_or((StatusCode::BAD_REQUEST, "缺少上传 ID".to_string()))?
+        .ok_or((StatusCode::BAD_REQUEST, t!("backend.server.missingUploadId")))?
         .to_string();
     if ctx.state.is_upload_cancelled(&id) {
-        return Err((StatusCode::CONFLICT, "对方已取消接收".to_string()));
+        return Err((StatusCode::CONFLICT, t!("common.receiverCancelled")));
     }
     match finalize_upload(&ctx, &id).await {
         Ok(path) => Ok(Json(json!({ "ok": true, "path": path }))),
@@ -1972,7 +1978,7 @@ async fn upload_abort(State(ctx): State<Ctx>, headers: HeaderMap) -> Json<Value>
             let mut message = session.message.clone();
             if interrupted {
                 message.status = "paused".to_string();
-                message.error_message = Some("传输中断".to_string());
+                message.error_message = Some(t!("common.transferInterrupted"));
                 let stored = ctx.state.history.upsert(message.clone());
                 let _ = ctx.app.emit("chat-message", &stored);
                 let _ = ctx.app.emit(
@@ -1987,7 +1993,7 @@ async fn upload_abort(State(ctx): State<Ctx>, headers: HeaderMap) -> Json<Value>
                         status: "paused".to_string(),
                     },
                 );
-                let _ = ctx.app.emit("notice", "传输中断");
+                let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
                 save_upload_meta(&ctx, id, &session).await;
             } else {
                 remove_upload_meta(&ctx, id).await;
@@ -2104,7 +2110,7 @@ fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
             .to_string(),
         file_name: header_str(headers, "x-file-name")
             .map(decode_header_value)
-            .unwrap_or_else(|| "未命名文件".to_string()),
+            .unwrap_or_else(|| t!("common.unnamedFile")),
         size: header_str(headers, "x-file-size")
             .or_else(|| header_str(headers, "x-total-size"))
             .or_else(|| header_str(headers, "content-length"))
@@ -2115,7 +2121,7 @@ fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
             .unwrap_or_default(),
         from_name: header_str(headers, "x-sender-name")
             .map(decode_header_value)
-            .unwrap_or_else(|| "未知设备".to_string()),
+            .unwrap_or_else(|| t!("common.unknownDevice")),
         from_ip: header_str(headers, "x-from-ip")
             .unwrap_or(remote_ip)
             .to_string(),

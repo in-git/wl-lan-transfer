@@ -34,7 +34,6 @@ import com.example.ui.components.hig.HigListSection
 import com.example.ui.components.hig.HigSectionLabel
 import com.example.ui.components.hig.HigSwitchRow
 import com.example.ui.components.hig.HigValueRow
-import com.example.ui.theme.HigMono
 
 @Composable
 internal fun MyDeviceSection(
@@ -174,37 +173,6 @@ internal fun AppSection(
             },
             showChevron = true,
             modifier = Modifier.testTag("check_update_button"),
-        )
-    }
-}
-
-@Composable
-internal fun FilingSection() {
-    HigSectionLabel("备案信息")
-    HigListSection {
-        FilingRow(label = "备案号", value = "湘ICP备2025104168号-2")
-        HigInsetDivider()
-        FilingRow(label = "公安备案", value = "粤公网安备44011202003613号")
-    }
-}
-
-@Composable
-private fun FilingRow(label: String, value: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.size(2.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = HigMono),
-            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }

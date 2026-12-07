@@ -137,7 +137,7 @@ impl IDropTarget_Impl for DropTarget_Impl {
         };
 
         if paths.is_empty() {
-            let _ = self.app.emit("notice", "拖入的内容无法作为文件发送");
+            let _ = self.app.emit("notice", crate::i18n::tr("backend.drag.dropUnsupported"));
         } else {
             let payload = DropPayload {
                 paths: paths
@@ -424,7 +424,13 @@ fn read_registered_image(
                     let _ = GlobalUnlock(hglobal);
                     ReleaseStgMedium(&mut medium);
                 }
-                let name = format!("聊天图片-{}.{}", crate::util::now_ms(), default_ext);
+                let name = crate::i18n::trf(
+                    "backend.drag.chatImageFile",
+                    &[
+                        ("ts", crate::util::now_ms().to_string()),
+                        ("ext", default_ext.to_string()),
+                    ],
+                );
                 return write_bytes(dir, &name, &bytes);
             }
             unsafe {
@@ -439,7 +445,13 @@ fn read_registered_image(
         if let Ok(mut medium) = unsafe { data.GetData(&istream_etc) } {
             let stream = unsafe { (*medium.u.pstm).clone() };
             let saved = stream.and_then(|stream| {
-                let name = format!("聊天图片-{}.{}", crate::util::now_ms(), default_ext);
+                let name = crate::i18n::trf(
+                    "backend.drag.chatImageFile",
+                    &[
+                        ("ts", crate::util::now_ms().to_string()),
+                        ("ext", default_ext.to_string()),
+                    ],
+                );
                 write_stream(&stream, dir, &name)
             });
             unsafe { ReleaseStgMedium(&mut medium) };
@@ -473,7 +485,10 @@ fn read_dib(data: &IDataObject, dir: &Path) -> Option<PathBuf> {
                 ReleaseStgMedium(&mut medium);
             }
             if let Some(bmp) = dib_to_bmp(&dib) {
-                let name = format!("聊天图片-{}.bmp", crate::util::now_ms());
+                let name = crate::i18n::trf(
+                    "backend.drag.chatImageBmp",
+                    &[("ts", crate::util::now_ms().to_string())],
+                );
                 return write_bytes(dir, &name, &bmp);
             }
         }
@@ -519,7 +534,10 @@ fn write_stream(stream: &IStream, dir: &Path, name: &str) -> Option<PathBuf> {
     let raw = sanitize_file_name(name);
     let has_extension = Path::new(&raw).extension().is_some();
     let mut base = if raw.is_empty() {
-        format!("聊天图片-{}", crate::util::now_ms())
+        crate::i18n::trf(
+            "backend.drag.chatImageBare",
+            &[("ts", crate::util::now_ms().to_string())],
+        )
     } else {
         raw
     };
@@ -566,7 +584,10 @@ fn write_stream(stream: &IStream, dir: &Path, name: &str) -> Option<PathBuf> {
 fn write_bytes(dir: &Path, name: &str, bytes: &[u8]) -> Option<PathBuf> {
     let base = sanitize_file_name(name);
     let base = if base.is_empty() {
-        format!("聊天图片-{}.png", crate::util::now_ms())
+        crate::i18n::trf(
+            "backend.drag.chatImagePng",
+            &[("ts", crate::util::now_ms().to_string())],
+        )
     } else {
         base
     };
@@ -601,10 +622,11 @@ fn unique_path(dir: &Path, name: &str) -> PathBuf {
         return candidate;
     }
     let path = Path::new(name);
+    let stem_fallback = crate::i18n::tr("common.file");
     let stem = path
         .file_stem()
         .and_then(|value| value.to_str())
-        .unwrap_or("文件");
+        .unwrap_or(&stem_fallback);
     let extension = path.extension().and_then(|value| value.to_str());
     for index in 1..1000 {
         let next = match extension {
@@ -639,10 +661,11 @@ fn rename_by_magic(path: PathBuf) -> PathBuf {
         return path;
     }
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let stem_fallback = crate::i18n::tr("backend.drag.chatImage");
     let stem = path
         .file_stem()
         .and_then(|value| value.to_str())
-        .unwrap_or("聊天图片");
+        .unwrap_or(&stem_fallback);
     let target = unique_path(parent, &format!("{stem}.{extension}"));
     if fs::rename(&path, &target).is_ok() {
         target

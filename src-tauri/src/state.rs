@@ -48,7 +48,7 @@ impl SendControl {
     pub fn set_paused(&self, paused: bool) -> Result<(), String> {
         let mut state = self.state.lock().unwrap();
         if state.finished {
-            return Err("传输已结束".to_string());
+            return Err(crate::i18n::tr("common.transferEnded"));
         }
         state.paused = paused;
         drop(state);

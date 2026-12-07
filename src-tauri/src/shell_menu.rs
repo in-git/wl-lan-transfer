@@ -13,11 +13,7 @@ const MENU_PATH: &str = r"Software\Classes\LanLinkShareMenu";
 #[cfg(target_os = "windows")]
 const MENU_KEY_NAME: &str = "LanLinkShareMenu";
 #[cfg(target_os = "windows")]
-const VERB_LABEL: &str = "分享到其他设备";
-#[cfg(target_os = "windows")]
 const PICK_KEY: &str = "pick";
-#[cfg(target_os = "windows")]
-const PICK_LABEL: &str = "选择设备…";
 
 /// 右键菜单发起但尚未发送的分享请求
 pub struct PendingShare {
@@ -213,7 +209,7 @@ fn install_menu(exe: &std::path::Path, peers: &[Peer]) {
     let exe_text = exe.to_string_lossy().to_string();
     let icon = format!("\"{exe_text}\",0");
     // 级联菜单的父项默认值必须留空，二级菜单通过 ExtendedSubCommandsKey 引用
-    let _ = verb.set_value("MUIVerb", &VERB_LABEL);
+    let _ = verb.set_value("MUIVerb", &crate::i18n::tr("shell.share"));
     let _ = verb.set_value("Icon", &icon);
     let _ = verb.set_value("ExtendedSubCommandsKey", &MENU_KEY_NAME);
 
@@ -227,7 +223,7 @@ fn install_menu(exe: &std::path::Path, peers: &[Peer]) {
     let Ok((pick, _)) = shell.create_subkey(PICK_KEY) else {
         return;
     };
-    let _ = pick.set_value("MUIVerb", &PICK_LABEL);
+    let _ = pick.set_value("MUIVerb", &crate::i18n::tr("shell.pickDevice"));
     let _ = pick.set_value("Icon", &icon);
     if let Ok((command, _)) = pick.create_subkey("command") {
         let _ = command.set_value("", &format!("\"{exe_text}\" --share \"%1\""));

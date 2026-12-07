@@ -1,12 +1,12 @@
 export const NOTE_COLORS = [
-  { id: 'blue', name: '蓝色', swatch: '#007aff' },
-  { id: 'green', name: '绿色', swatch: '#34c759' },
-  { id: 'orange', name: '橙色', swatch: '#ff9500' },
-  { id: 'yellow', name: '黄色', swatch: '#ffcc00' },
-  { id: 'pink', name: '粉色', swatch: '#ff2d55' },
-  { id: 'purple', name: '紫色', swatch: '#af52de' },
-  { id: 'teal', name: '青色', swatch: '#5ac8fa' },
-  { id: 'indigo', name: '靛蓝', swatch: '#5856d6' },
+  { id: 'blue', swatch: '#007aff' },
+  { id: 'green', swatch: '#34c759' },
+  { id: 'orange', swatch: '#ff9500' },
+  { id: 'yellow', swatch: '#ffcc00' },
+  { id: 'pink', swatch: '#ff2d55' },
+  { id: 'purple', swatch: '#af52de' },
+  { id: 'teal', swatch: '#5ac8fa' },
+  { id: 'indigo', swatch: '#5856d6' },
 ] as const
 
 export type NoteColorId = (typeof NOTE_COLORS)[number]['id']

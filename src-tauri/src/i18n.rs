@@ -1,18 +1,88 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::UNIX_EPOCH;
 
 use calamine::{open_workbook_auto, open_workbook_auto_from_rs, Data, Range, Reader};
 use rust_xlsxwriter::Workbook;
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::state::AppState;
 
 const TEMPLATE: &[u8] = include_bytes!("../resources/i18n/messages.xlsx");
-const HEADERS: [&str; 4] = ["key", "zh", "en", "module"];
+const HEADERS: [&str; 4] = ["module", "key", "zh", "en"];
+
+static LANG_EN: AtomicBool = AtomicBool::new(false);
+static DICT: OnceLock<RwLock<HashMap<String, I18nRow>>> = OnceLock::new();
+
+fn dict() -> &'static RwLock<HashMap<String, I18nRow>> {
+    DICT.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn install_rows(rows: Vec<I18nRow>) {
+    let map = rows
+        .into_iter()
+        .filter(|row| !row.key.trim().is_empty())
+        .map(|row| (row.key.clone(), row))
+        .collect();
+    *dict().write().unwrap() = map;
+}
+
+fn ensure_dict() {
+    if dict().read().map(|rows| !rows.is_empty()).unwrap_or(false) {
+        return;
+    }
+    if let Ok(rows) = read_template_rows() {
+        install_rows(rows);
+    }
+}
+
+pub fn set_lang(lang: &str) {
+    LANG_EN.store(lang.starts_with("en"), Ordering::SeqCst);
+    ensure_dict();
+}
+
+/// 后端提示文案翻译：按当前语言返回对应文本，缺失时回退到 key
+pub fn tr(key: &str) -> String {
+    ensure_dict();
+    let rows = dict().read().unwrap();
+    let Some(row) = rows.get(key) else {
+        return key.to_string();
+    };
+    let text = if LANG_EN.load(Ordering::SeqCst) {
+        &row.en
+    } else {
+        &row.zh
+    };
+    if text.trim().is_empty() {
+        row.zh.clone()
+    } else {
+        text.clone()
+    }
+}
+
+/// 带 `{name}` 占位符的翻译
+pub fn trf(key: &str, vars: &[(&str, String)]) -> String {
+    let mut text = tr(key);
+    for (name, value) in vars {
+        text = text.replace(&format!("{{{name}}}"), value);
+    }
+    text
+}
+
+#[macro_export]
+macro_rules! t {
+    ($key:expr) => {
+        $crate::i18n::tr($key)
+    };
+    ($key:expr, $($name:ident = $value:expr),+ $(,)?) => {
+        $crate::i18n::trf($key, &[$((stringify!($name), ($value).to_string())),+])
+    };
+}
+
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -88,18 +158,39 @@ fn cell_text(value: Option<&Data>) -> String {
 }
 
 fn collect_rows(range: &Range<Data>) -> Vec<I18nRow> {
+    let mut records = range.rows();
+    let Some(header) = records.next() else {
+        return Vec::new();
+    };
+    let find = |name: &str| {
+        header
+            .iter()
+            .position(|cell| cell_text(Some(cell)).trim().eq_ignore_ascii_case(name))
+    };
+    // 按表头定位列，兼容旧版 key/zh/en/module 顺序
+    let key_idx = find("key").unwrap_or(0);
+    let zh_idx = find("zh").unwrap_or(1);
+    let en_idx = find("en").unwrap_or(2);
+    let module_idx = find("module").unwrap_or(3);
+    let cell = |record: &[Data], index: usize| {
+        record
+            .get(index)
+            .map(|value| cell_text(Some(value)))
+            .unwrap_or_default()
+    };
+
     let mut rows = Vec::new();
-    for record in range.rows().skip(1) {
-        let key = cell_text(record.first());
-        let zh = cell_text(record.get(1));
+    for record in records {
+        let key = cell(record, key_idx);
+        let zh = cell(record, zh_idx);
         if key.trim().is_empty() && zh.trim().is_empty() {
             continue;
         }
         rows.push(I18nRow {
             key: key.trim().to_string(),
             zh,
-            en: cell_text(record.get(2)),
-            module: cell_text(record.get(3)),
+            en: cell(record, en_idx),
+            module: cell(record, module_idx),
         });
     }
     rows
@@ -136,13 +227,13 @@ fn write_rows(path: &Path, rows: &[I18nRow]) -> Result<(), String> {
                 .write_string(0, col as u16, *header)
                 .map_err(|err| format!("写入翻译表头失败：{err}"))?;
         }
-        sheet.set_column_width(0, 36).ok();
-        sheet.set_column_width(1, 44).ok();
-        sheet.set_column_width(2, 60).ok();
-        sheet.set_column_width(3, 14).ok();
+        sheet.set_column_width(0, 14).ok();
+        sheet.set_column_width(1, 36).ok();
+        sheet.set_column_width(2, 44).ok();
+        sheet.set_column_width(3, 60).ok();
         for (index, row) in rows.iter().enumerate() {
             let line = (index + 1) as u32;
-            let values = [&row.key, &row.zh, &row.en, &row.module];
+            let values = [&row.module, &row.key, &row.zh, &row.en];
             for (col, value) in values.iter().enumerate() {
                 sheet
                     .write_string(line, col as u16, value.as_str())
@@ -163,11 +254,27 @@ fn write_rows(path: &Path, rows: &[I18nRow]) -> Result<(), String> {
 pub fn i18n_load(state: State<'_, Arc<AppState>>) -> Result<I18nPayload, String> {
     let path = ensure_i18n_file(&state.data_dir)?;
     let rows = read_rows(&path)?;
+    install_rows(rows.clone());
     Ok(I18nPayload {
         path: path.to_string_lossy().to_string(),
         mtime: mtime(&path),
         rows,
     })
+}
+
+#[tauri::command]
+pub fn i18n_set_lang(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    lang: String,
+) -> Result<(), String> {
+    set_lang(&lang);
+    crate::tray::refresh(&app);
+    crate::shell_menu::sync(state.inner());
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_title(&tr("app.name"));
+    }
+    Ok(())
 }
 
 #[tauri::command]

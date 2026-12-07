@@ -34,18 +34,44 @@ fn set_flash_icon(app: &AppHandle, blank: bool) {
     }
 }
 
-pub fn setup(app: &AppHandle) {
-    let show = MenuItem::with_id(app, "tray-show", "显示窗口", true, None::<&str>);
-    let quit = MenuItem::with_id(app, "tray-quit", "退出程序", true, None::<&str>);
-    let (Ok(show), Ok(quit)) = (show, quit) else {
+fn build_menu(app: &AppHandle) -> Option<Menu<tauri::Wry>> {
+    let show = MenuItem::with_id(
+        app,
+        "tray-show",
+        crate::i18n::tr("tray.show"),
+        true,
+        None::<&str>,
+    )
+    .ok()?;
+    let quit = MenuItem::with_id(
+        app,
+        "tray-quit",
+        crate::i18n::tr("tray.quit"),
+        true,
+        None::<&str>,
+    )
+    .ok()?;
+    Menu::with_items(app, &[&show, &quit]).ok()
+}
+
+/// 语言切换后重建托盘菜单与提示
+pub fn refresh(app: &AppHandle) {
+    let Some(menu) = build_menu(app) else {
         return;
     };
-    let Ok(menu) = Menu::with_items(app, &[&show, &quit]) else {
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let _ = tray.set_menu(Some(menu));
+        let _ = tray.set_tooltip(Some(crate::i18n::tr("app.name")));
+    }
+}
+
+pub fn setup(app: &AppHandle) {
+    let Some(menu) = build_menu(app) else {
         return;
     };
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
-        .tooltip("文龙局域网传输")
+        .tooltip(crate::i18n::tr("app.name"))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {

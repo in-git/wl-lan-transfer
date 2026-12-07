@@ -21,6 +21,8 @@ use windows::Win32::System::Ole::{
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Shell::DROPFILES;
 
+use crate::t;
+
 const CF_HDROP: u16 = 15;
 const CF_DIB: u16 = 8;
 const CF_DIBV5: u16 = 17;
@@ -43,11 +45,11 @@ fn make_format(cf_format: u16) -> FORMATETC {
 fn hglobal_from_bytes(bytes: &[u8]) -> Result<HGLOBAL, String> {
     unsafe {
         let memory = GlobalAlloc(GMEM_MOVEABLE, bytes.len())
-            .map_err(|err| format!("分配拖拽内存失败：{err}"))?;
+            .map_err(|err| t!("backend.drag.allocFailed", err = err))?;
         let pointer = GlobalLock(memory) as *mut u8;
         if pointer.is_null() {
             let _ = GlobalFree(Some(memory));
-            return Err("锁定拖拽内存失败".to_string());
+            return Err(t!("backend.drag.lockFailed"));
         }
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), pointer, bytes.len());
         let _ = GlobalUnlock(memory);
@@ -72,11 +74,11 @@ fn build_hdrop(paths: &[PathBuf]) -> Result<HGLOBAL, String> {
 
     unsafe {
         let memory = GlobalAlloc(GMEM_MOVEABLE, total_size)
-            .map_err(|err| format!("分配拖拽内存失败：{err}"))?;
+            .map_err(|err| t!("backend.drag.allocFailed", err = err))?;
         let pointer = GlobalLock(memory) as *mut u8;
         if pointer.is_null() {
             let _ = GlobalFree(Some(memory));
-            return Err("锁定拖拽内存失败".to_string());
+            return Err(t!("backend.drag.lockFailed"));
         }
 
         let drop_files = pointer as *mut DROPFILES;
@@ -133,21 +135,21 @@ fn bitmap_v5_header(width: u32, height: u32, image_size: u32) -> Vec<u8> {
 
 fn decode_image(path: &Path) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>), String> {
     let image = ImageReader::open(path)
-        .map_err(|err| format!("打开图片失败：{err}"))?
+        .map_err(|err| t!("backend.drag.openImageFailed", err = err))?
         .with_guessed_format()
-        .map_err(|err| format!("识别图片格式失败：{err}"))?
+        .map_err(|err| t!("backend.drag.imageFormatFailed", err = err))?
         .decode()
-        .map_err(|err| format!("解码图片失败：{err}"))?
+        .map_err(|err| t!("backend.drag.imageDecodeFailed", err = err))?
         .to_rgba8();
     let (width, height) = image.dimensions();
     if width == 0 || height == 0 {
-        return Err("图片尺寸无效".to_string());
+        return Err(t!("backend.drag.imageSizeInvalid"));
     }
 
     let mut png = Vec::new();
     image::DynamicImage::ImageRgba8(image.clone())
         .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
-        .map_err(|err| format!("编码 PNG 失败：{err}"))?;
+        .map_err(|err| t!("backend.drag.pngEncodeFailed", err = err))?;
 
     let stride = (width as usize).saturating_mul(4);
     let image_size = (stride as u32).saturating_mul(height);
@@ -379,7 +381,7 @@ pub fn start_native_drag(app: tauri::AppHandle, paths: Vec<PathBuf>) -> Result<(
         let mut dib = None;
         let mut dibv5 = None;
 
-        if let Ok(path) = paths.first().ok_or_else(|| "没有拖拽文件".to_string()) {
+        if let Ok(path) = paths.first().ok_or_else(|| t!("backend.drag.noFiles")) {
             let _ = app.emit("native-drag-log", format!("decode_image: {:?}", path));
             match decode_image(path) {
                 Ok((png_bytes, dib_bytes, dibv5_bytes)) => {

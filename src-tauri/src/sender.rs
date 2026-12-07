@@ -7,6 +7,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::model::{ChatMessage, IncomingText, Peer, TransferEvent, UploadMeta};
 use crate::state::{AppState, SendControl};
+use crate::t;
 use crate::util::{now_ms, primary_ip};
 
 /// 发送文本消息
@@ -18,7 +19,7 @@ pub async fn send_text(
     rich: bool,
 ) -> Result<ChatMessage, String> {
     if peer.port == 0 {
-        return Err("尚未获取对方端口，请稍后再试".to_string());
+        return Err(t!("common.peerPortPending"));
     }
 
     let ts = now_ms();
@@ -130,10 +131,10 @@ async fn deliver_text(
             let failed = mark_failed(&message);
             let stored = state.history.upsert(failed);
             let _ = app.emit("chat-message", &stored);
-            Err(format!("发送失败，对方返回 {}", resp.status()))
+            Err(t!("backend.sender.sendFailedStatus", status = resp.status()))
         }
         Err(err) => {
-            let error = format!("无法连接对方设备：{err}");
+            let error = t!("backend.commands.peerUnreachableDetail", err = err);
             let next = if requeue_on_error {
                 let mut pending = message.clone();
                 pending.status = "pending".to_string();
@@ -157,17 +158,18 @@ pub fn start_send_file(
     path: PathBuf,
 ) -> Result<ChatMessage, String> {
     if peer.port == 0 {
-        return Err("尚未获取对方端口，请稍后再试".to_string());
+        return Err(t!("common.peerPortPending"));
     }
-    let meta = std::fs::metadata(&path).map_err(|err| format!("无法读取文件：{err}"))?;
+    let meta = std::fs::metadata(&path)
+        .map_err(|err| t!("backend.sender.readFileFailed", err = err))?;
     if !meta.is_file() {
-        return Err("只能发送文件".to_string());
+        return Err(t!("backend.sender.filesOnly"));
     }
     let size = meta.len();
     let file_name = path
         .file_name()
         .and_then(|name| name.to_str())
-        .unwrap_or("未命名文件")
+        .unwrap_or(&t!("common.unnamedFile"))
         .to_string();
 
     let ts = now_ms();
@@ -243,10 +245,7 @@ async fn run_upload(
             emit_transfer(&app, &stored, size, 0, "failed");
             let _ = app.emit(
                 "notice",
-                format!(
-                    "「{}」发送失败：{err}",
-                    stored.file_name.clone().unwrap_or_default()
-                ),
+                t!("backend.sender.sendFailedNamed", name = stored.file_name.clone().unwrap_or_default(), err = err),
             );
         }
     }
@@ -260,11 +259,11 @@ fn encode_header_value(value: &str) -> String {
     urlencoding::encode(value).into_owned()
 }
 
-fn transfer_error(context: &str, err: reqwest::Error) -> String {
-    let mut message = format!("{context}：{err}");
+fn transfer_error(key: &str, err: reqwest::Error) -> String {
+    let mut message = format!("{}: {err}", crate::i18n::tr(key));
     let mut source = std::error::Error::source(&err);
     while let Some(cause) = source {
-        message.push_str(&format!("：{cause}"));
+        message.push_str(&format!(": {cause}"));
         source = cause.source();
     }
     message
@@ -281,7 +280,7 @@ async fn upload(
 ) -> Result<(), String> {
     control.wait_if_paused().await;
     if state.is_upload_cancelled(&message.id) {
-        return Err("对方已取消接收".to_string());
+        return Err(t!("common.receiverCancelled"));
     }
     if size > SINGLE_UPLOAD_LIMIT {
         chunked_upload(app, state, peer, path, message, size, control).await
@@ -301,7 +300,7 @@ async fn single_upload(
 ) -> Result<(), String> {
     let file = tokio::fs::File::open(path)
         .await
-        .map_err(|err| format!("打开文件失败：{err}"))?;
+        .map_err(|err| t!("backend.sender.openFileFailed", err = err))?;
 
     let meta = UploadMeta {
         id: message.id.clone(),
@@ -329,7 +328,7 @@ async fn single_upload(
             if state_for_stream.is_upload_cancelled(&message_for_stream.id) {
                 yield Err(std::io::Error::new(
                     std::io::ErrorKind::Interrupted,
-                    "对方已取消接收",
+                    t!("common.receiverCancelled"),
                 ));
                 break;
             }
@@ -381,10 +380,10 @@ async fn single_upload(
         .body(reqwest::Body::wrap_stream(stream))
         .send()
         .await
-        .map_err(|err| transfer_error("上传中断", err))?;
+        .map_err(|err| transfer_error("backend.sender.uploadInterrupted", err))?;
 
     if !resp.status().is_success() {
-        return Err(format!("对方接收失败：{}", resp.status()));
+        return Err(t!("backend.sender.receiverFailedStatus", status = resp.status()));
     }
     Ok(())
 }
@@ -415,15 +414,15 @@ async fn chunked_upload(
         .json(&meta)
         .send()
         .await
-        .map_err(|err| format!("初始化分片上传失败：{err}"))?;
+        .map_err(|err| t!("backend.sender.initChunkUploadFailed", err = err))?;
     if !init.status().is_success() {
-        return Err(format!("对方拒绝接收：{}", init.status()));
+        return Err(t!("backend.sender.receiverRejectedStatus", status = init.status()));
     }
 
     let init_body = init
         .json::<serde_json::Value>()
         .await
-        .map_err(|err| format!("解析分片续传信息失败：{err}"))?;
+        .map_err(|err| t!("backend.sender.parseResumeFailed", err = err))?;
     let mut received = init_body
         .get("received")
         .and_then(|value| value.as_u64())
@@ -437,11 +436,11 @@ async fn chunked_upload(
 
     let mut file = tokio::fs::File::open(path)
         .await
-        .map_err(|err| format!("打开文件失败：{err}"))?;
+        .map_err(|err| t!("backend.sender.openFileFailed", err = err))?;
     if received > 0 {
         file.seek(std::io::SeekFrom::Start(received))
             .await
-            .map_err(|err| format!("定位续传位置失败：{err}"))?;
+            .map_err(|err| t!("backend.sender.seekResumeFailed", err = err))?;
         let _ = app.emit(
             "transfer",
             TransferEvent {
@@ -471,14 +470,14 @@ async fn chunked_upload(
             reader
                 .seek(std::io::SeekFrom::Start(received))
                 .await
-                .map_err(|err| format!("定位续传位置失败：{err}"))?;
+                .map_err(|err| t!("backend.sender.seekResumeFailed", err = err))?;
             sent = received;
         }
 
         loop {
             control.wait_if_paused().await;
             if state.is_upload_cancelled(&message.id) {
-                return Err("对方已取消接收".to_string());
+                return Err(t!("common.receiverCancelled"));
             }
             // tokio::fs::File 单次 read 最多返回 2MB，必须填满一个 8MB 分片再发送，
             // 否则实际分片数与 x-total-chunks 不一致，安卓端会提前合并出损坏文件。
@@ -486,12 +485,12 @@ async fn chunked_upload(
             while filled < CHUNK_SIZE {
                 control.wait_if_paused().await;
                 if state.is_upload_cancelled(&message.id) {
-                    return Err("对方已取消接收".to_string());
+                    return Err(t!("common.receiverCancelled"));
                 }
                 let read = reader
                     .read(&mut buf[filled..])
                     .await
-                    .map_err(|err| format!("读取文件失败：{err}"))?;
+                    .map_err(|err| t!("backend.sender.readFileChunkFailed", err = err))?;
                 if read == 0 {
                     break;
                 }
@@ -502,7 +501,7 @@ async fn chunked_upload(
             }
             control.wait_if_paused().await;
             if state.is_upload_cancelled(&message.id) {
-                return Err("对方已取消接收".to_string());
+                return Err(t!("common.receiverCancelled"));
             }
             let chunk = bytes::Bytes::copy_from_slice(&buf[..filled]);
             let resp = state
@@ -524,9 +523,9 @@ async fn chunked_upload(
                 .body(chunk)
                 .send()
                 .await
-                .map_err(|err| transfer_error("分片上传中断", err))?;
+                .map_err(|err| transfer_error("backend.sender.chunkUploadInterrupted", err))?;
             if !resp.status().is_success() {
-                return Err(format!("分片上传失败：{}", resp.status()));
+                return Err(t!("backend.sender.chunkUploadFailedStatus", status = resp.status()));
             }
             index += 1;
             sent += filled as u64;
@@ -546,7 +545,7 @@ async fn chunked_upload(
 
         control.wait_if_paused().await;
         if state.is_upload_cancelled(&message.id) {
-            return Err("对方已取消接收".to_string());
+            return Err(t!("common.receiverCancelled"));
         }
         let complete = state
             .client
@@ -554,9 +553,9 @@ async fn chunked_upload(
             .header("x-lan-upload-id", &message.id)
             .send()
             .await
-            .map_err(|err| format!("完成上传失败：{err}"))?;
+            .map_err(|err| t!("backend.sender.finishUploadFailed", err = err))?;
         if !complete.status().is_success() {
-            return Err(format!("对方确认失败：{}", complete.status()));
+            return Err(t!("backend.sender.receiverConfirmFailed", status = complete.status()));
         }
         Ok(())
     }

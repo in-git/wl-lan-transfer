@@ -148,10 +148,11 @@ private fun ConversationSections(
         trustedPeers.associate { it.deviceCode to it.level }
     }
     val sections = remember(peers, trustLevels) {
+        fun levelOf(peer: PeerEntity) = trustLevels[peer.deviceCode] ?: 0
         listOf(
-            "绝对信任" to peers.filter { (trustLevels[it.deviceCode] ?: 0) >= 2 },
-            "普通信任" to peers.filter { (trustLevels[it.deviceCode] ?: 0) == 1 },
-            "未信任" to peers.filter { (trustLevels[it.deviceCode] ?: 0) == 0 },
+            "信任设备" to peers.filter { levelOf(it) >= 1 },
+            "在线设备" to peers.filter { levelOf(it) == 0 && it.isOnline },
+            "离线设备" to peers.filter { levelOf(it) == 0 && !it.isOnline },
         ).map { (title, list) -> title to list.sortedByDescending { it.isOnline } }
             .filter { it.second.isNotEmpty() }
     }
@@ -312,7 +313,7 @@ private fun ConversationRow(
             add(
                 HigContextMenuItem(
                     icon = Icons.Outlined.GppGood,
-                    label = "绝对信任",
+                    label = "信任设备",
                     onClick = { onStartAbsoluteTrust(peer) },
                 ),
             )
@@ -455,7 +456,7 @@ private fun TrustBadge(level: Int) {
             )
             Spacer(Modifier.width(3.dp))
             Text(
-                text = if (level >= 2) "绝对信任" else "普通信任",
+                text = if (level >= 2) "信任设备" else "普通信任",
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.primary,

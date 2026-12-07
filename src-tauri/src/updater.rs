@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::model::{PcUpdateInfo, PcUpdateManifest, Peer};
 use crate::state::AppState;
+use crate::t;
 use crate::util::app_version;
 
 const MANIFEST_NAME: &str = "pc-update.json";
@@ -16,7 +17,10 @@ const UPDATE_EVENT: &str = "update-progress";
 /// 如果扫不到其他 peer，回退从本机 127.0.0.1 拉取（支持单台 PC 自更新）
 pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateInfo>, String> {
     let peers: Vec<Peer> = {
-        let guard = state.peers.lock().map_err(|_| "设备列表暂时不可用".to_string())?;
+        let guard = state
+            .peers
+            .lock()
+            .map_err(|_| t!("backend.updater.deviceListUnavailable"))?;
         guard.values().cloned().collect()
     };
 
@@ -83,7 +87,7 @@ pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateI
     if saw_manifest {
         Ok(None)
     } else {
-        Err(last_error.unwrap_or_else(|| "未检测到更新清单，请确认已发布更新文件".to_string()))
+        Err(last_error.unwrap_or_else(|| t!("backend.updater.updateManifestMissing")))
     }
 }
 
@@ -94,12 +98,12 @@ pub async fn install_update(
     info: PcUpdateInfo,
 ) -> Result<(), String> {
     let parsed = reqwest::Url::parse(&info.download_url)
-        .map_err(|_| "安装包地址无效".to_string())?;
+        .map_err(|_| t!("backend.updater.installerUrlInvalid"))?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
-        return Err("安装包地址只支持 http/https".to_string());
+        return Err(t!("backend.updater.installerUrlHttpOnly"));
     }
     if !is_sha256(&info.sha256) {
-        return Err("安装包校验信息无效".to_string());
+        return Err(t!("backend.updater.installerHashInvalid"));
     }
 
     emit_progress(app, 0, 0, "downloading");
@@ -109,9 +113,9 @@ pub async fn install_update(
         .get(parsed)
         .send()
         .await
-        .map_err(|err| format!("下载失败：{err}"))?;
+        .map_err(|err| t!("backend.updater.updateDownloadFailed", err = err))?;
     if !response.status().is_success() {
-        return Err(format!("下载失败：HTTP {}", response.status()));
+        return Err(t!("backend.updater.updateDownloadFailedHttp", status = response.status()));
     }
 
     let total = response.content_length().unwrap_or(0);
@@ -119,22 +123,24 @@ pub async fn install_update(
     let mut stream = response.bytes_stream();
     use futures_util::StreamExt;
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|err| format!("下载中断：{err}"))?;
+        let chunk = chunk.map_err(|err| t!("backend.commands.downloadInterrupted", err = err))?;
         bytes.extend_from_slice(&chunk);
         emit_progress(app, bytes.len() as u64, total, "downloading");
     }
 
     if bytes.is_empty() {
-        return Err("下载内容为空".to_string());
+        return Err(t!("backend.updater.downloadEmpty"));
     }
     let actual = hex::encode(sha2::Sha256::digest(&bytes));
     if !actual.eq_ignore_ascii_case(&info.sha256) {
-        return Err("安装包校验失败，请重新下载".to_string());
+        return Err(t!("backend.updater.installerHashMismatch"));
     }
 
-    let current_exe = std::env::current_exe().map_err(|err| format!("无法定位当前程序：{err}"))?;
+    let current_exe = std::env::current_exe()
+        .map_err(|err| t!("backend.updater.locateExeFailed", err = err))?;
     let update_dir = state.data_dir.join("updates");
-    std::fs::create_dir_all(&update_dir).map_err(|err| format!("无法创建更新目录：{err}"))?;
+    std::fs::create_dir_all(&update_dir)
+        .map_err(|err| t!("backend.updater.createUpdateDirFailed", err = err))?;
 
     let safe_version: String = info
         .version
@@ -148,7 +154,8 @@ pub async fn install_update(
         })
         .collect();
     let new_exe = update_dir.join(format!("lanlink-{safe_version}.exe"));
-    std::fs::write(&new_exe, &bytes).map_err(|err| format!("无法保存安装包：{err}"))?;
+    std::fs::write(&new_exe, &bytes)
+        .map_err(|err| t!("backend.updater.saveInstallerFailed", err = err))?;
 
     emit_progress(app, bytes.len() as u64, total, "restarting");
 
@@ -166,38 +173,39 @@ async fn fetch_manifest(
         .get(url)
         .send()
         .await
-        .map_err(|err| format!("无法读取更新清单：{err}"))?;
+        .map_err(|err| t!("backend.updater.readManifestFailed", err = err))?;
     let status = response.status();
     if status == reqwest::StatusCode::NOT_FOUND {
         // 对端没有发布更新清单，不能当作“已是最新版本”
         return Ok((false, None));
     }
     if !status.is_success() {
-        return Err(format!("更新清单返回 HTTP {}", status));
+        return Err(t!("backend.updater.manifestHttpError", status = status));
     }
     let body = response
         .text()
         .await
-        .map_err(|err| format!("读取更新清单失败：{err}"))?;
+        .map_err(|err| t!("backend.updater.parseManifestFailed", err = err))?;
     let manifest: PcUpdateManifest = serde_json::from_str(&body)
-        .map_err(|err| format!("更新清单格式无效：{err}"))?;
+        .map_err(|err| t!("backend.updater.manifestFormatInvalid", err = err))?;
 
     if manifest.version.trim().is_empty() || manifest.exe_url.trim().is_empty() {
-        return Err("更新清单缺少必要字段".to_string());
+        return Err(t!("backend.updater.manifestMissingFields"));
     }
     if !is_sha256(&manifest.sha256) {
-        return Err("更新清单校验信息无效".to_string());
+        return Err(t!("backend.updater.manifestHashInvalid"));
     }
     if !is_newer(&manifest.version, app_version()) {
         return Ok((true, None));
     }
 
-    let base = reqwest::Url::parse(url).map_err(|_| "更新清单地址无效".to_string())?;
+    let base = reqwest::Url::parse(url)
+        .map_err(|_| t!("backend.updater.manifestUrlInvalid"))?;
     let download_url = base
         .join(manifest.exe_url.trim())
-        .map_err(|_| "安装包地址无效".to_string())?;
+        .map_err(|_| t!("backend.updater.installerUrlInvalid"))?;
     if !matches!(download_url.scheme(), "http" | "https") || download_url.host_str().is_none() {
-        return Err("安装包地址只支持 http/https".to_string());
+        return Err(t!("backend.updater.installerUrlHttpOnly"));
     }
 
     Ok((
@@ -261,7 +269,7 @@ fn spawn_replacer(current_exe: &PathBuf, new_exe: &PathBuf) -> Result<(), String
         let pid = std::process::id();
         let script_dir = current_exe
             .parent()
-            .ok_or_else(|| "无法确定程序所在目录".to_string())?;
+            .ok_or_else(|| t!("backend.updater.exeDirUnknown"))?;
         let script = script_dir.join("lanlink-update.bat");
         let current = current_exe.to_string_lossy();
         let incoming = new_exe.to_string_lossy();
@@ -283,18 +291,19 @@ fn spawn_replacer(current_exe: &PathBuf, new_exe: &PathBuf) -> Result<(), String
              del \"%~f0\"\r\n\
              exit /b 1\r\n"
         );
-        std::fs::write(&script, content).map_err(|err| format!("无法创建更新脚本：{err}"))?;
+        std::fs::write(&script, content)
+            .map_err(|err| t!("backend.updater.createUpdateScriptFailed", err = err))?;
         std::process::Command::new("cmd")
             .args(["/C", "start", "", "/MIN"])
             .arg(&script)
             .spawn()
-            .map_err(|err| format!("无法启动更新程序：{err}"))?;
+            .map_err(|err| t!("backend.updater.startUpdaterFailed", err = err))?;
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
         let _ = (current_exe, new_exe);
-        Err("自动替换当前仅支持 Windows".to_string())
+        Err(t!("backend.updater.autoReplaceWindowsOnly"))
     }
 }
 

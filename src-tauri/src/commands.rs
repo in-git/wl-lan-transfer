@@ -19,7 +19,7 @@ use crate::model::{
 use crate::state::{AppState, RemoteDownloadTask};
 use crate::trust::OutgoingTrustRequest;
 use crate::util::{self, ConfigOut};
-use crate::{discovery, sender, server};
+use crate::{discovery, sender, server, t};
 
 #[tauri::command]
 pub fn get_config(state: State<'_, Arc<AppState>>) -> ConfigOut {
@@ -64,13 +64,14 @@ pub fn set_download_dir(
 ) -> Result<SelfInfo, String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
-        return Err("接收目录不能为空".to_string());
+        return Err(t!("backend.commands.receiveDirRequired"));
     }
     let target = PathBuf::from(trimmed);
     if target.exists() && !target.is_dir() {
-        return Err("这个路径不是文件夹".to_string());
+        return Err(t!("backend.commands.notFolder"));
     }
-    std::fs::create_dir_all(&target).map_err(|err| format!("无法创建文件夹：{err}"))?;
+    std::fs::create_dir_all(&target)
+        .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
     let canonical = util::clean_windows_path(target.canonicalize().unwrap_or(target));
 
     let inner = state.inner().clone();
@@ -88,11 +89,12 @@ pub fn prepare_file_share(
 ) -> Result<String, String> {
     let source = PathBuf::from(&path);
     if !source.is_file() {
-        return Err("文件已不存在".to_string());
+        return Err(t!("backend.commands.fileGone"));
     }
     let inner = state.inner().clone();
     let share_dir = inner.data_dir.join("share");
-    std::fs::create_dir_all(&share_dir).map_err(|err| format!("无法创建分享目录：{err}"))?;
+    std::fs::create_dir_all(&share_dir)
+        .map_err(|err| t!("backend.commands.createShareDirFailed", err = err))?;
 
     let original = source
         .file_name()
@@ -110,7 +112,8 @@ pub fn prepare_file_share(
         .collect();
     let token = format!("{}-{}", uuid::Uuid::new_v4().simple(), safe);
     let target = share_dir.join(&token);
-    std::fs::copy(&source, &target).map_err(|err| format!("准备分享文件失败：{err}"))?;
+    std::fs::copy(&source, &target)
+        .map_err(|err| t!("backend.commands.prepareShareFailed", err = err))?;
 
     let port = inner.http_port.load(Ordering::SeqCst);
     Ok(format!(
@@ -162,10 +165,10 @@ pub async fn set_nickname(
 ) -> Result<SelfInfo, String> {
     let nickname = nickname.trim().to_string();
     if nickname.is_empty() {
-        return Err("昵称不能为空".to_string());
+        return Err(t!("backend.commands.nicknameRequired"));
     }
     if nickname.chars().count() > 16 {
-        return Err("昵称最多 16 个字符".to_string());
+        return Err(t!("backend.commands.nicknameTooLong"));
     }
 
     let inner = state.inner().clone();
@@ -191,7 +194,7 @@ pub async fn delete_message(
         .iter()
         .any(|message| message.id == id && message.starred)
     {
-        return Err("已标记为重要，请先取消标记后再删除".to_string());
+        return Err(t!("backend.commands.starredCannotDelete"));
     }
     if recall {
         let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
@@ -248,10 +251,10 @@ pub async fn set_trust_level(
     level: u8,
 ) -> Result<Vec<TrustedPeer>, String> {
     if peer_id.trim().is_empty() {
-        return Err("设备信息不正确".to_string());
+        return Err(t!("backend.commands.invalidDeviceInfo"));
     }
     if level > 1 {
-        return Err("暂不支持该信任级别".to_string());
+        return Err(t!("backend.commands.trustLevelUnsupported"));
     }
     let inner = state.inner().clone();
     let id = peer_id.trim().to_string();
@@ -269,7 +272,7 @@ pub async fn set_trust_level(
             }
             None => inner.mark_trust_removal_pending(&id),
         }
-        server::revoke_peer_access(&app, &inner, &id, "信任已取消");
+        server::revoke_peer_access(&app, &inner, &id, &t!("backend.commands.trustRevoked"));
     }
     Ok(list)
 }
@@ -287,9 +290,9 @@ pub async fn start_trust_pairing(
         .unwrap()
         .get(&peer_id)
         .cloned()
-        .ok_or_else(|| "设备不在线".to_string())?;
+        .ok_or_else(|| t!("common.peerOffline"))?;
     if peer.port == 0 {
-        return Err("尚未获取对方端口，请稍后再试".to_string());
+        return Err(t!("common.peerPortPending"));
     }
 
     let request_id = uuid::Uuid::new_v4().to_string();
@@ -327,14 +330,14 @@ pub async fn start_trust_pairing(
             if outgoing.as_ref().map(|item| item.request_id.as_str()) == Some(request_id.as_str()) {
                 *outgoing = None;
             }
-            Err(format!("对方设备未响应（HTTP {}）", resp.status()))
+            Err(t!("backend.commands.peerNoResponse", code = resp.status()))
         }
         Err(_) => {
             let mut outgoing = inner.trust_outgoing.lock().unwrap();
             if outgoing.as_ref().map(|item| item.request_id.as_str()) == Some(request_id.as_str()) {
                 *outgoing = None;
             }
-            Err("无法连接对方设备".to_string())
+            Err(t!("common.peerUnreachable"))
         }
     }
 }
@@ -387,10 +390,10 @@ pub async fn respond_trust_request(
         .unwrap()
         .get(&request_id)
         .cloned()
-        .ok_or_else(|| "配对请求已失效".to_string())?;
+        .ok_or_else(|| t!("backend.commands.pairExpired"))?;
 
     if accept && pending.code != code.trim() {
-        return Err("验证码不一致，请重新输入".to_string());
+        return Err(t!("backend.commands.codeMismatch"));
     }
 
     let payload = TrustRespondPayload {
@@ -404,7 +407,7 @@ pub async fn respond_trust_request(
 
     if accept {
         if pending.from_port == 0 {
-            return Err("对方设备地址未知，无法建立绝对信任".to_string());
+            return Err(t!("backend.commands.peerAddressUnknownTrust"));
         }
         let url = format!(
             "http://{}:{}/api/trust/respond",
@@ -419,7 +422,7 @@ pub async fn respond_trust_request(
             .map(|resp| resp.status().is_success())
             .unwrap_or(false);
         if !ok {
-            return Err("无法通知对方设备".to_string());
+            return Err(t!("backend.commands.notifyPeerFailed"));
         }
     } else if pending.from_port > 0 {
         let url = format!(
@@ -450,7 +453,7 @@ pub async fn start_remote_access(
         .iter()
         .any(|peer| peer.id == peer_id && peer.level >= 2);
     if !trusted {
-        return Err("仅绝对信任设备可发起远程访问".to_string());
+        return Err(t!("backend.commands.remoteTrustRequired"));
     }
     let peer = inner
         .peers
@@ -458,9 +461,9 @@ pub async fn start_remote_access(
         .unwrap()
         .get(&peer_id)
         .cloned()
-        .ok_or_else(|| "设备不在线".to_string())?;
+        .ok_or_else(|| t!("common.peerOffline"))?;
     if peer.port == 0 {
-        return Err("尚未获取对方端口，请稍后再试".to_string());
+        return Err(t!("common.peerPortPending"));
     }
 
     let request_id = uuid::Uuid::new_v4().to_string();
@@ -488,16 +491,16 @@ pub async fn start_remote_access(
         Ok(response) => response,
         Err(err) => {
             inner.access_outgoing.lock().unwrap().remove(&request_id);
-            return Err(format!("无法连接对方设备：{err}"));
+            return Err(t!("backend.commands.peerUnreachableDetail", err = err));
         }
     };
     let status = response.status();
     if !status.is_success() {
         inner.access_outgoing.lock().unwrap().remove(&request_id);
         return Err(match status.as_u16() {
-            404 => "无法连接对方设备".to_string(),
-            403 => "对方拒绝远程访问".to_string(),
-            code => format!("对方设备返回错误（HTTP {code}）"),
+            404 => t!("common.peerUnreachable"),
+            403 => t!("backend.commands.remoteRejected"),
+            code => t!("backend.commands.peerHttpError", code = code),
         });
     }
     Ok(())
@@ -519,24 +522,24 @@ pub async fn respond_remote_access(
         .unwrap()
         .get(&request_id)
         .cloned()
-        .ok_or_else(|| "访问申请已失效".to_string())?;
+        .ok_or_else(|| t!("backend.commands.accessRequestExpired"))?;
     if pending.from_port == 0 {
-        return Err("对方设备地址未知，无法授权".to_string());
+        return Err(t!("backend.commands.peerAddressUnknownAuth"));
     }
 
     let mut normalized: Vec<PathBuf> = Vec::new();
     if approved {
         if roots.is_empty() {
-            return Err("请至少选择一个文件夹".to_string());
+            return Err(t!("backend.commands.selectFolderRequired"));
         }
         for raw in &roots {
             let root = crate::access::normalize_root(raw)
-                .ok_or_else(|| format!("文件夹不可用：{raw}"))?;
+                .ok_or_else(|| t!("backend.commands.folderUnavailable", path = raw))?;
             normalized.push(root);
         }
         normalized = crate::access::dedupe_roots(normalized);
         if normalized.is_empty() {
-            return Err("请至少选择一个有效文件夹".to_string());
+            return Err(t!("backend.commands.selectValidFolder"));
         }
     }
 
@@ -589,7 +592,7 @@ pub async fn respond_remote_access(
         if approved {
             inner.access_grants.lock().unwrap().remove(&pending.from);
         }
-        return Err("无法通知对方设备".to_string());
+        return Err(t!("backend.commands.notifyPeerFailed"));
     }
 
     inner.access_requests.lock().unwrap().remove(&request_id);
@@ -600,7 +603,7 @@ pub async fn respond_remote_access(
             &pending.from,
             &pending.from_name,
             "grant",
-            format!("授权共享 {} 个文件夹", display_roots.len()),
+            t!("backend.commands.shareGranted", count = display_roots.len()),
         );
         let _ = app.emit(
             "access-shared",
@@ -618,7 +621,7 @@ pub async fn respond_remote_access(
             &pending.from,
             &pending.from_name,
             "deny",
-            "拒绝了访问申请".to_string(),
+            t!("backend.commands.accessRejected"),
         );
     }
     Ok(())
@@ -637,7 +640,7 @@ pub async fn disconnect_remote_access(
         .lock()
         .unwrap()
         .remove(&peer_id)
-        .ok_or_else(|| "该设备已不在访问中".to_string())?;
+        .ok_or_else(|| t!("backend.commands.deviceNotInSession"))?;
     let roots: Vec<String> = grant
         .roots
         .iter()
@@ -649,7 +652,7 @@ pub async fn disconnect_remote_access(
         &peer_id,
         &grant.peer_name,
         "ended",
-        "主动断开了访问".to_string(),
+        t!("backend.commands.accessDisconnected"),
     );
     let _ = app.emit(
         "access-shared",
@@ -714,7 +717,7 @@ pub async fn list_remote_access(
         .unwrap()
         .get(&peer_id)
         .cloned()
-        .ok_or_else(|| "远程访问未授权".to_string())?;
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
     let target = path.unwrap_or_default();
     let url = format!(
         "http://{}:{}/api/access/list",
@@ -726,19 +729,19 @@ pub async fn list_remote_access(
         .query(&[("token", session.token.as_str()), ("path", target.as_str())])
         .send()
         .await
-        .map_err(|_| "无法连接对方设备".to_string())?;
+        .map_err(|_| t!("common.peerUnreachable"))?;
     let status = response.status();
     if status.as_u16() == 403 {
         inner.access_sessions.lock().unwrap().remove(&peer_id);
-        return Err("对方已撤销访问权限".to_string());
+        return Err(t!("common.accessRevoked"));
     }
     if !status.is_success() {
-        return Err(format!("对方返回错误（HTTP {}）", status));
+        return Err(t!("backend.commands.peerResponseError", code = status));
     }
     let body = response
         .text()
         .await
-        .map_err(|_| "无法读取对方返回的目录".to_string())?;
+        .map_err(|_| t!("backend.commands.readPeerDirFailed"))?;
     if let Ok(listing) = serde_json::from_str::<RemoteListing>(&body) {
         return Ok(listing);
     }
@@ -748,7 +751,7 @@ pub async fn list_remote_access(
             entries,
         });
     }
-    Err("无法解析对方返回的目录".to_string())
+    Err(t!("backend.commands.parsePeerDirFailed"))
 }
 
 /// 控制方本机预览地址：图片/视频通过本地代理加载，避免暴露 token
@@ -764,11 +767,11 @@ pub fn remote_access_preview_url(
         .unwrap()
         .contains_key(&peer_id)
     {
-        return Err("远程访问未授权".to_string());
+        return Err(t!("backend.commands.remoteNotAuthorized"));
     }
     let port = state.http_port.load(std::sync::atomic::Ordering::SeqCst);
     let mut url = reqwest::Url::parse(&format!("http://127.0.0.1:{}/api/remote-preview", port))
-        .map_err(|_| "无法生成预览地址".to_string())?;
+        .map_err(|_| t!("backend.commands.previewUrlFailed"))?;
     url.query_pairs_mut()
         .append_pair("peer", &peer_id)
         .append_pair("path", &path);
@@ -788,7 +791,7 @@ pub async fn remote_access_alive(
         .unwrap()
         .get(&peer_id)
         .cloned()
-        .ok_or_else(|| "远程访问未授权".to_string())?;
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
     let url = format!(
         "http://{}:{}/api/access/list",
         session.peer_ip, session.peer_port
@@ -803,7 +806,7 @@ pub async fn remote_access_alive(
         ])
         .send()
         .await
-        .map_err(|_| "无法连接对方设备".to_string())?;
+        .map_err(|_| t!("common.peerUnreachable"))?;
     if response.status().as_u16() == 403 {
         inner.access_sessions.lock().unwrap().remove(&peer_id);
         return Ok(false);
@@ -811,7 +814,7 @@ pub async fn remote_access_alive(
     if response.status().is_success() {
         Ok(true)
     } else {
-        Err(format!("对方返回错误（HTTP {}）", response.status()))
+        Err(t!("backend.commands.peerResponseError", code = response.status()))
     }
 }
 
@@ -861,7 +864,7 @@ pub async fn download_remote_access_file(
         .unwrap()
         .get(&peer_id)
         .cloned()
-        .ok_or_else(|| "远程访问未授权".to_string())?;
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
 
     let file_name = remote_file_name(&path, name);
     let download_dir = inner.download_dir.read().unwrap().clone();
@@ -877,29 +880,29 @@ pub async fn download_remote_access_file(
         .query(&[("token", session.token.as_str()), ("path", path.as_str())])
         .send()
         .await
-        .map_err(|_| "无法连接对方设备".to_string())?;
+        .map_err(|_| t!("common.peerUnreachable"))?;
     let status = response.status();
     if status.as_u16() == 403 {
         inner.access_sessions.lock().unwrap().remove(&peer_id);
-        return Err("对方已撤销访问权限".to_string());
+        return Err(t!("common.accessRevoked"));
     }
     if !status.is_success() {
-        return Err(format!("下载失败（HTTP {}）", status));
+        return Err(t!("backend.commands.downloadFailedHttp", code = status));
     }
 
     let mut file = tokio::fs::File::create(&target)
         .await
-        .map_err(|err| format!("无法写入接收目录：{err}"))?;
+        .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|err| format!("下载中断：{err}"))?;
+        let chunk = chunk.map_err(|err| t!("backend.commands.downloadInterrupted", err = err))?;
         file.write_all(&chunk)
             .await
-            .map_err(|err| format!("写入失败：{err}"))?;
+            .map_err(|err| t!("backend.commands.writeFailed", err = err))?;
     }
     file.flush()
         .await
-        .map_err(|err| format!("写入失败：{err}"))?;
+        .map_err(|err| t!("backend.commands.writeFailed", err = err))?;
     Ok(target.to_string_lossy().to_string())
 }
 
@@ -952,7 +955,7 @@ async fn run_remote_download(
     let response = match response {
         Ok(response) => response,
         Err(_) => {
-            emit_remote_download(&app, &task, "failed", None, Some("无法连接对方设备".to_string()));
+            emit_remote_download(&app, &task, "failed", None, Some(t!("common.peerUnreachable")));
             inner.remote_downloads.lock().unwrap().remove(&id);
             return;
         }
@@ -960,7 +963,7 @@ async fn run_remote_download(
     let status = response.status();
     if status.as_u16() == 403 {
         inner.access_sessions.lock().unwrap().remove(&task.peer_id);
-        emit_remote_download(&app, &task, "failed", None, Some("对方已撤销访问权限".to_string()));
+        emit_remote_download(&app, &task, "failed", None, Some(t!("common.accessRevoked")));
         inner.remote_downloads.lock().unwrap().remove(&id);
         return;
     }
@@ -970,7 +973,7 @@ async fn run_remote_download(
             &task,
             "failed",
             None,
-            Some(format!("下载失败（HTTP {}）", status)),
+            Some(t!("backend.commands.downloadFailedHttp", code = status)),
         );
         inner.remote_downloads.lock().unwrap().remove(&id);
         return;
@@ -985,7 +988,7 @@ async fn run_remote_download(
                 &task,
                 "failed",
                 None,
-                Some(format!("无法写入接收目录：{err}")),
+                Some(t!("backend.commands.writeReceiveDirFailed", err = err)),
             );
             inner.remote_downloads.lock().unwrap().remove(&id);
             return;
@@ -1030,7 +1033,7 @@ async fn run_remote_download(
                     &task,
                     "failed",
                     None,
-                    Some(format!("下载中断：{err}")),
+                    Some(t!("backend.commands.downloadInterrupted", err = err)),
                 );
                 inner.remote_downloads.lock().unwrap().remove(&id);
                 return;
@@ -1039,7 +1042,7 @@ async fn run_remote_download(
         if let Err(err) = file.write_all(&chunk).await {
             drop(file);
             let _ = tokio::fs::remove_file(&task.target).await;
-            emit_remote_download(&app, &task, "failed", None, Some(format!("写入失败：{err}")));
+            emit_remote_download(&app, &task, "failed", None, Some(t!("backend.commands.writeFailed", err = err)));
             inner.remote_downloads.lock().unwrap().remove(&id);
             return;
         }
@@ -1052,14 +1055,14 @@ async fn run_remote_download(
 
     if let Err(err) = file.flush().await {
         let _ = tokio::fs::remove_file(&task.target).await;
-        emit_remote_download(&app, &task, "failed", None, Some(format!("写入失败：{err}")));
+        emit_remote_download(&app, &task, "failed", None, Some(t!("backend.commands.writeFailed", err = err)));
         inner.remote_downloads.lock().unwrap().remove(&id);
         return;
     }
     let total = task.total();
     if total > 0 && task.received() < total {
         let _ = tokio::fs::remove_file(&task.target).await;
-        emit_remote_download(&app, &task, "failed", None, Some("对方已取消下载".to_string()));
+        emit_remote_download(&app, &task, "failed", None, Some(t!("backend.commands.downloadCancelledByPeer")));
         inner.remote_downloads.lock().unwrap().remove(&id);
         return;
     }
@@ -1084,7 +1087,7 @@ pub async fn start_remote_download(
         .unwrap()
         .get(&peer_id)
         .cloned()
-        .ok_or_else(|| "远程访问未授权".to_string())?;
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
     let file_name = remote_file_name(&path, name);
     let download_dir = inner.download_dir.read().unwrap().clone();
     let target = util::unique_path(download_dir.as_path(), &file_name);
@@ -1122,7 +1125,7 @@ pub async fn pause_remote_download(
         .unwrap()
         .get(&id)
         .cloned()
-        .ok_or_else(|| "下载任务不存在".to_string())?;
+        .ok_or_else(|| t!("backend.commands.downloadTaskMissing"))?;
     task.set_paused(true);
     Ok(())
 }
@@ -1139,7 +1142,7 @@ pub async fn resume_remote_download(
         .unwrap()
         .get(&id)
         .cloned()
-        .ok_or_else(|| "下载任务不存在".to_string())?;
+        .ok_or_else(|| t!("backend.commands.downloadTaskMissing"))?;
     task.set_paused(false);
     Ok(())
 }
@@ -1156,7 +1159,7 @@ pub async fn cancel_remote_download(
         .unwrap()
         .get(&id)
         .cloned()
-        .ok_or_else(|| "下载任务不存在".to_string())?;
+        .ok_or_else(|| t!("backend.commands.downloadTaskMissing"))?;
     task.cancel();
     let session = inner
         .access_sessions
@@ -1190,7 +1193,7 @@ pub async fn pause_shared_download(
         .unwrap()
         .get(&id)
         .cloned()
-        .ok_or_else(|| "下载任务不存在".to_string())?;
+        .ok_or_else(|| t!("backend.commands.downloadTaskMissing"))?;
     task.set_paused(true);
     Ok(())
 }
@@ -1207,7 +1210,7 @@ pub async fn resume_shared_download(
         .unwrap()
         .get(&id)
         .cloned()
-        .ok_or_else(|| "下载任务不存在".to_string())?;
+        .ok_or_else(|| t!("backend.commands.downloadTaskMissing"))?;
     task.set_paused(false);
     Ok(())
 }
@@ -1226,7 +1229,7 @@ pub async fn cancel_shared_download(
         .unwrap()
         .get(&id)
         .cloned()
-        .ok_or_else(|| "下载任务不存在".to_string())?;
+        .ok_or_else(|| t!("backend.commands.downloadTaskMissing"))?;
     task.cancel();
     server::record_shared_activity(
         &app,
@@ -1234,7 +1237,7 @@ pub async fn cancel_shared_download(
         &task.peer_id,
         &task.peer_name,
         "ended",
-        format!("取消了 {} 的下载", task.file_name),
+        t!("backend.commands.downloadCancelledTrace", name = task.file_name),
     );
     let grant = inner
         .access_grants
@@ -1280,7 +1283,7 @@ fn sanitize_zip_segment(name: &str) -> String {
         .collect();
     let trimmed = cleaned.trim().trim_matches('.').trim();
     if trimmed.is_empty() {
-        "未命名".to_string()
+        t!("common.unnamed")
     } else {
         trimmed.to_string()
     }
@@ -1302,25 +1305,25 @@ async fn fetch_remote_entries(
         .query(&[("token", session.token.as_str()), ("path", path)])
         .send()
         .await
-        .map_err(|_| "无法连接对方设备".to_string())?;
+        .map_err(|_| t!("common.peerUnreachable"))?;
     if response.status().as_u16() == 403 {
         inner.access_sessions.lock().unwrap().remove(peer_id);
-        return Err("对方已撤销访问权限".to_string());
+        return Err(t!("common.accessRevoked"));
     }
     if !response.status().is_success() {
-        return Err(format!("读取目录失败（HTTP {}）", response.status()));
+        return Err(t!("backend.commands.readDirFailedHttp", code = response.status()));
     }
     let body = response
         .text()
         .await
-        .map_err(|_| "无法读取对方返回的目录".to_string())?;
+        .map_err(|_| t!("backend.commands.readPeerDirFailed"))?;
     if let Ok(listing) = serde_json::from_str::<RemoteListing>(&body) {
         return Ok(listing.entries);
     }
     if let Ok(entries) = serde_json::from_str::<Vec<RemoteEntry>>(&body) {
         return Ok(entries);
     }
-    Err("无法解析对方返回的目录".to_string())
+    Err(t!("backend.commands.parsePeerDirFailed"))
 }
 
 async fn fetch_remote_file(
@@ -1343,28 +1346,28 @@ async fn fetch_remote_file(
         ])
         .send()
         .await
-        .map_err(|_| "无法连接对方设备".to_string())?;
+        .map_err(|_| t!("common.peerUnreachable"))?;
     if response.status().as_u16() == 403 {
         inner.access_sessions.lock().unwrap().remove(peer_id);
-        return Err("对方已撤销访问权限".to_string());
+        return Err(t!("common.accessRevoked"));
     }
     if !response.status().is_success() {
-        return Err(format!("下载失败（HTTP {}）", response.status()));
+        return Err(t!("backend.commands.downloadFailedHttp", code = response.status()));
     }
 
     let mut file = tokio::fs::File::create(target)
         .await
-        .map_err(|err| format!("无法写入临时文件：{err}"))?;
+        .map_err(|err| t!("backend.commands.writeTempFailed", err = err))?;
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|err| format!("下载中断：{err}"))?;
+        let chunk = chunk.map_err(|err| t!("backend.commands.downloadInterrupted", err = err))?;
         file.write_all(&chunk)
             .await
-            .map_err(|err| format!("写入失败：{err}"))?;
+            .map_err(|err| t!("backend.commands.writeFailed", err = err))?;
     }
     file.flush()
         .await
-        .map_err(|err| format!("写入失败：{err}"))?;
+        .map_err(|err| t!("backend.commands.writeFailed", err = err))?;
     Ok(())
 }
 
@@ -1376,7 +1379,7 @@ pub async fn download_remote_access_selection(
     items: Vec<RemoteSelectionItem>,
 ) -> Result<String, String> {
     if items.is_empty() {
-        return Err("请选择要下载的文件".to_string());
+        return Err(t!("backend.commands.selectDownloadFile"));
     }
     let inner = state.inner().clone();
     let session = inner
@@ -1385,7 +1388,7 @@ pub async fn download_remote_access_selection(
         .unwrap()
         .get(&peer_id)
         .cloned()
-        .ok_or_else(|| "远程访问未授权".to_string())?;
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
 
     let mut files: Vec<RemoteZipFile> = Vec::new();
     let mut pending: Vec<(String, String, usize)> = Vec::new();
@@ -1404,7 +1407,7 @@ pub async fn download_remote_access_selection(
     let mut visited: HashSet<String> = HashSet::new();
     while let Some((dir, prefix, depth)) = pending.pop() {
         if depth > 32 {
-            return Err("目录层级过深，无法打包".to_string());
+            return Err(t!("backend.commands.folderTooDeep"));
         }
         if !visited.insert(dir.clone()) {
             continue;
@@ -1424,14 +1427,14 @@ pub async fn download_remote_access_selection(
     }
 
     if files.is_empty() {
-        return Err("所选文件夹为空".to_string());
+        return Err(t!("backend.commands.selectedFolderEmpty"));
     }
 
     let download_dir = inner.download_dir.read().unwrap().clone();
     let temp_dir = download_dir.join(format!(".lanlink-remote-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&temp_dir)
         .await
-        .map_err(|err| format!("无法创建临时目录：{err}"))?;
+        .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;
 
     let mut local_files: Vec<(String, PathBuf)> = Vec::new();
     for (index, file) in files.iter().enumerate() {
@@ -1464,7 +1467,7 @@ pub async fn download_remote_access_selection(
         zip.finish()
     })
     .await
-    .map_err(|err| format!("打包失败：{err}"))?;
+    .map_err(|err| t!("backend.commands.packageFailed", err = err))?;
 
     let _ = tokio::fs::remove_dir_all(&temp_dir).await;
     if let Err(err) = zip_result {
@@ -1482,7 +1485,7 @@ pub async fn prepare_remote_drag(
     items: Vec<RemoteSelectionItem>,
 ) -> Result<String, String> {
     if items.is_empty() {
-        return Err("没有可导出的文件".to_string());
+        return Err(t!("backend.commands.noExportFiles"));
     }
     let inner = state.inner().clone();
     let session = inner
@@ -1491,12 +1494,12 @@ pub async fn prepare_remote_drag(
         .unwrap()
         .get(&peer_id)
         .cloned()
-        .ok_or_else(|| "远程访问未授权".to_string())?;
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
 
     let drag_dir = inner.data_dir.join("drag-export");
     tokio::fs::create_dir_all(&drag_dir)
         .await
-        .map_err(|err| format!("无法创建临时目录：{err}"))?;
+        .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;
 
     // 单个文件：直接下载到临时目录
     if items.len() == 1 && !items[0].is_dir {
@@ -1524,7 +1527,7 @@ pub async fn prepare_remote_drag(
     let mut visited: HashSet<String> = HashSet::new();
     while let Some((dir, prefix, depth)) = pending.pop() {
         if depth > 32 {
-            return Err("目录层级过深，无法打包".to_string());
+            return Err(t!("backend.commands.folderTooDeep"));
         }
         if !visited.insert(dir.clone()) {
             continue;
@@ -1544,13 +1547,13 @@ pub async fn prepare_remote_drag(
     }
 
     if files.is_empty() {
-        return Err("所选文件夹为空".to_string());
+        return Err(t!("backend.commands.selectedFolderEmpty"));
     }
 
     let parts_dir = drag_dir.join(format!(".parts-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&parts_dir)
         .await
-        .map_err(|err| format!("无法创建临时目录：{err}"))?;
+        .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;
 
     let mut local_files: Vec<(String, PathBuf)> = Vec::new();
     for (index, file) in files.iter().enumerate() {
@@ -1579,7 +1582,7 @@ pub async fn prepare_remote_drag(
         zip.finish()
     })
     .await
-    .map_err(|err| format!("打包失败：{err}"))?;
+    .map_err(|err| t!("backend.commands.packageFailed", err = err))?;
 
     let _ = tokio::fs::remove_dir_all(&parts_dir).await;
     if let Err(err) = zip_result {
@@ -1596,9 +1599,9 @@ pub fn list_local_folders(path: Option<String>) -> Result<Vec<RemoteEntry>, Stri
         Some(raw) if !raw.trim().is_empty() => {
             let target = PathBuf::from(raw.trim())
                 .canonicalize()
-                .map_err(|_| "文件夹不可访问".to_string())?;
+                .map_err(|_| t!("backend.commands.folderInaccessible"))?;
             if !target.is_dir() {
-                return Err("不是文件夹".to_string());
+                return Err(t!("backend.commands.notAFolder"));
             }
             Ok(crate::access::list_dir(&target)
                 .into_iter()
@@ -1687,17 +1690,17 @@ pub fn download_file(
 ) -> Result<String, String> {
     let source = PathBuf::from(&path);
     if !source.is_file() {
-        return Err("文件已不存在".to_string());
+        return Err(t!("backend.commands.fileGone"));
     }
     let dir = state.download_dir.read().unwrap().clone();
-    std::fs::create_dir_all(&dir).map_err(|err| format!("无法创建接收目录：{err}"))?;
+    std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
     let file_name = source
         .file_name()
         .map(|name| name.to_string_lossy().to_string())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "downloaded-file".to_string());
     let target = util::unique_path(&dir, &file_name);
-    std::fs::copy(&source, &target).map_err(|err| format!("保存文件失败：{err}"))?;
+    std::fs::copy(&source, &target).map_err(|err| t!("backend.commands.saveFileFailed", err = err))?;
     Ok(target.to_string_lossy().to_string())
 }
 
@@ -1706,22 +1709,23 @@ pub fn download_file(
 pub fn save_file_as(source: String, target: String) -> Result<String, String> {
     let source = PathBuf::from(&source);
     if !source.is_file() {
-        return Err("文件已不存在".to_string());
+        return Err(t!("backend.commands.fileGone"));
     }
     let target = PathBuf::from(&target);
     if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).map_err(|err| format!("无法创建目录：{err}"))?;
+        std::fs::create_dir_all(parent)
+        .map_err(|err| t!("backend.commands.createDirFailed", err = err))?;
     }
-    std::fs::copy(&source, &target).map_err(|err| format!("保存文件失败：{err}"))?;
+    std::fs::copy(&source, &target).map_err(|err| t!("backend.commands.saveFileFailed", err = err))?;
     Ok(target.to_string_lossy().to_string())
 }
 
 /// 打开 http/https 链接的系统浏览器
 #[tauri::command]
 pub fn open_url(url: String) -> Result<(), String> {
-    let parsed = reqwest::Url::parse(&url).map_err(|_| "链接格式不正确".to_string())?;
+    let parsed = reqwest::Url::parse(&url).map_err(|_| t!("backend.commands.invalidUrl"))?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
-        return Err("只支持 http/https 链接".to_string());
+        return Err(t!("backend.commands.httpOnly"));
     }
     util::open_url(parsed.as_str());
     Ok(())
@@ -1753,10 +1757,10 @@ pub async fn start_app(
 ) -> Result<SelfInfo, String> {
     let nickname = nickname.trim().to_string();
     if nickname.is_empty() {
-        return Err("昵称不能为空".to_string());
+        return Err(t!("backend.commands.nicknameRequired"));
     }
     if nickname.chars().count() > 16 {
-        return Err("昵称最多 16 个字符".to_string());
+        return Err(t!("backend.commands.nicknameTooLong"));
     }
 
     let inner = state.inner().clone();
@@ -1765,9 +1769,10 @@ pub async fn start_app(
     if let Some(path) = download_dir.filter(|path| !path.trim().is_empty()) {
         let target = PathBuf::from(path.trim());
         if target.exists() && !target.is_dir() {
-            return Err("这个路径不是文件夹".to_string());
+            return Err(t!("backend.commands.notFolder"));
         }
-        std::fs::create_dir_all(&target).map_err(|err| format!("无法创建文件夹：{err}"))?;
+        std::fs::create_dir_all(&target)
+        .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
         let canonical = util::clean_windows_path(target.canonicalize().unwrap_or(target));
         *inner.download_dir.write().unwrap() = canonical;
     }
@@ -1833,7 +1838,7 @@ pub async fn send_text(
     let is_rich = rich.unwrap_or(false);
 
     if text.trim().is_empty() {
-        return Err("消息不能为空".to_string());
+        return Err(t!("backend.commands.messageRequired"));
     }
 
     let peer = {
@@ -1850,11 +1855,11 @@ pub async fn send_text(
     let long_text_chars = if is_rich { 10 * 1024 * 1024 } else { 2000 };
     if text.chars().count() > long_text_chars {
         let dir = inner.data_dir.join("long-text");
-        std::fs::create_dir_all(&dir).map_err(|err| format!("无法创建长文本目录：{err}"))?;
-        let file_name = format!("长文本-{}.txt", util::now_ms());
+        std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createTextDirFailed", err = err))?;
+        let file_name = t!("backend.commands.longTextFile", ts = util::now_ms());
         let path = dir.join(&file_name);
         std::fs::write(&path, text.as_bytes())
-            .map_err(|err| format!("无法保存长文本：{err}"))?;
+            .map_err(|err| t!("backend.commands.saveLongTextFailed", err = err))?;
         return sender::start_send_file(&app, &inner, &peer, path);
     }
 
@@ -1873,7 +1878,7 @@ pub fn send_files(
         let peers = inner.peers.lock().unwrap();
         peers.get(&peer_id).cloned()
     }
-    .ok_or_else(|| "目标设备不在线".to_string())?;
+    .ok_or_else(|| t!("backend.commands.targetOffline"))?;
 
     let mut messages = Vec::new();
     for path in paths {
@@ -1900,16 +1905,16 @@ pub fn set_send_paused(
         .all()
         .into_iter()
         .find(|message| message.id == id)
-        .ok_or_else(|| "发送任务不存在".to_string())?;
+        .ok_or_else(|| t!("backend.commands.sendTaskMissing"))?;
     if message.direction != "out" || message.kind == "text" {
-        return Err("该消息不是文件发送任务".to_string());
+        return Err(t!("backend.commands.notFileTask"));
     }
     if message.status != "sending" && message.status != "paused" {
-        return Err("传输已结束".to_string());
+        return Err(t!("common.transferEnded"));
     }
     let control = inner
         .send_control(&id)
-        .ok_or_else(|| "传输已结束".to_string())?;
+        .ok_or_else(|| t!("common.transferEnded"))?;
     control.set_paused(paused)?;
     message.status = if paused { "paused" } else { "sending" }.to_string();
     let stored = inner.history.upsert(message.clone());
@@ -2001,7 +2006,7 @@ pub fn save_clipboard_image(
 
     let (header, payload) = data_url
         .split_once(',')
-        .ok_or_else(|| "图片数据格式不正确".to_string())?;
+        .ok_or_else(|| t!("backend.commands.imageFormatInvalid"))?;
     let raw_ext = header
         .strip_prefix("data:image/")
         .and_then(|rest| rest.split(';').next())
@@ -2017,16 +2022,16 @@ pub fn save_clipboard_image(
 
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(payload)
-        .map_err(|err| format!("图片解码失败：{err}"))?;
+        .map_err(|err| t!("backend.commands.imageDecodeFailed", err = err))?;
     if bytes.is_empty() {
-        return Err("图片数据为空".to_string());
+        return Err(t!("backend.commands.imageEmpty"));
     }
 
     let dir = state.data_dir.join("paste");
-    std::fs::create_dir_all(&dir).map_err(|err| format!("无法创建图片目录：{err}"))?;
+    std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createImageDirFailed", err = err))?;
     let file_name = format!("paste-{}.{}", util::now_ms(), ext);
     let target = util::unique_path(&dir, &file_name);
-    std::fs::write(&target, &bytes).map_err(|err| format!("保存图片失败：{err}"))?;
+    std::fs::write(&target, &bytes).map_err(|err| t!("backend.commands.saveImageFailed", err = err))?;
 
     Ok(target.to_string_lossy().to_string())
 }
@@ -2038,13 +2043,13 @@ pub fn save_rich_html_file(
     state: State<'_, Arc<AppState>>,
 ) -> Result<String, String> {
     if html.trim().is_empty() {
-        return Err("富文本内容为空".to_string());
+        return Err(t!("backend.commands.richTextEmpty"));
     }
     let dir = state.data_dir.join("rich");
-    std::fs::create_dir_all(&dir).map_err(|err| format!("无法创建富文本目录：{err}"))?;
-    let file_name = format!("富文本-{}.html", util::now_ms());
+    std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createRichDirFailed", err = err))?;
+    let file_name = t!("backend.commands.richTextFile", ts = util::now_ms());
     let target = util::unique_path(&dir, &file_name);
-    std::fs::write(&target, html.as_bytes()).map_err(|err| format!("保存富文本失败：{err}"))?;
+    std::fs::write(&target, html.as_bytes()).map_err(|err| t!("backend.commands.saveRichFailed", err = err))?;
     Ok(target.to_string_lossy().to_string())
 }
 
@@ -2055,12 +2060,12 @@ pub fn save_text_note(
     state: State<'_, Arc<AppState>>,
 ) -> Result<String, String> {
     if text.trim().is_empty() {
-        return Err("便签内容为空".to_string());
+        return Err(t!("backend.commands.noteEmpty"));
     }
     let dir = state.download_dir.read().unwrap().clone();
-    std::fs::create_dir_all(&dir).map_err(|err| format!("无法创建接收目录：{err}"))?;
-    let file_name = format!("便签-{}.txt", util::now_ms());
+    std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
+    let file_name = t!("backend.commands.noteFile", ts = util::now_ms());
     let target = util::unique_path(&dir, &file_name);
-    std::fs::write(&target, text.as_bytes()).map_err(|err| format!("保存便签失败：{err}"))?;
+    std::fs::write(&target, text.as_bytes()).map_err(|err| t!("backend.commands.saveNoteFailed", err = err))?;
     Ok(target.to_string_lossy().to_string())
 }

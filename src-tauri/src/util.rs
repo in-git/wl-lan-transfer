@@ -146,10 +146,11 @@ pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {
         })
         .collect();
     let name = sanitized.trim().trim_matches('.').to_string();
-    let name = if name.is_empty() { "未命名文件".to_string() } else { name };
+    let name = if name.is_empty() { crate::i18n::tr("common.unnamedFile") } else { name };
 
     let p = Path::new(&name);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("文件");
+    let stem_fallback = crate::i18n::tr("common.file");
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(&stem_fallback);
     let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
 
     let mut candidate = dir.join(&name);

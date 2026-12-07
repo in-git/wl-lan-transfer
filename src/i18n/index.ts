@@ -42,6 +42,7 @@ export function setLang(next: Lang) {
   localStorage.setItem(LANG_KEY, next)
   document.documentElement.lang = next
   emit()
+  void api.i18nSetLang(next).catch(() => {})
 }
 
 export async function initI18n() {
@@ -53,6 +54,7 @@ export async function initI18n() {
   } catch {
     // 浏览器预览或读取失败时使用代码内兜底文案
   }
+  void api.i18nSetLang(lang).catch(() => {})
 }
 
 export async function reloadI18n() {

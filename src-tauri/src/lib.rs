@@ -44,7 +44,10 @@ pub fn run() {
         )
         .setup(|app| {
             let handle = app.handle().clone();
-            let data_dir = handle.path().app_data_dir().expect("无法获取应用数据目录");
+            let data_dir = handle
+                .path()
+                .app_data_dir()
+                .expect(&crate::i18n::tr("backend.app.dataDirMissing"));
             std::fs::create_dir_all(&data_dir)?;
             if let Err(err) = crate::i18n::ensure_i18n_file(&data_dir) {
                 eprintln!("初始化翻译文件失败：{err}");
@@ -165,6 +168,7 @@ pub fn run() {
             commands::save_rich_html_file,
             commands::save_text_note,
             i18n::i18n_load,
+            i18n::i18n_set_lang,
             i18n::i18n_save,
             i18n::i18n_open_dir,
         ])

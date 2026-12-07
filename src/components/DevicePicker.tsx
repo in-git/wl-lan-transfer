@@ -39,7 +39,7 @@ const DevicePickerContext = createContext<DevicePickerContextValue | null>(null)
 
 export function useDevicePicker(): DevicePickerContextValue {
   const context = useContext(DevicePickerContext)
-  if (!context) throw new Error('useDevicePicker 必须在 DevicePickerProvider 内使用')
+  if (!context) throw new Error('useDevicePicker must be used within DevicePickerProvider')
   return context
 }
 
