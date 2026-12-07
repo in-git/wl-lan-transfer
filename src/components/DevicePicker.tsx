@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from './ui/dialog'
 import { deviceCode } from '../lib/device'
+import { useT } from '../i18n'
 import type { Peer } from '../types'
 
 export interface DevicePickerOptions {
@@ -49,6 +50,7 @@ interface DevicePickerProviderProps {
 
 /** 全局设备选择器：任意位置通过 useDevicePicker 唤起，返回所选设备 id */
 export function DevicePickerProvider({ peers, children }: DevicePickerProviderProps) {
+  const t = useT()
   const [request, setRequest] = useState<DevicePickerRequest | null>(null)
   const requestRef = useRef<DevicePickerRequest | null>(null)
 
@@ -84,7 +86,7 @@ export function DevicePickerProvider({ peers, children }: DevicePickerProviderPr
       >
         <DialogContent className="device-picker-dialog">
           <DialogHeader>
-            <DialogTitle>{request?.options.title ?? '发送到设备'}</DialogTitle>
+            <DialogTitle>{request?.options.title ?? t('devicePicker.title')}</DialogTitle>
             {request?.options.description && (
               <DialogDescription>{request.options.description}</DialogDescription>
             )}
@@ -108,14 +110,14 @@ export function DevicePickerProvider({ peers, children }: DevicePickerProviderPr
                   <div className="peer-name-row">
                     <span className="peer-name">{peer.nickname}</span>
                     {request?.options.currentPeerId === peer.id && (
-                      <span className="device-picker-tag">当前</span>
+                      <span className="device-picker-tag">{t('devicePicker.current')}</span>
                     )}
                   </div>
                   <div className="peer-sub">
                     <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
                   </div>
                   <div className="peer-code">
-                    设备码 <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
+                    {t('sidebar.deviceCode')} <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
                   </div>
                 </div>
               </div>
@@ -169,7 +171,7 @@ export function DevicePickerProvider({ peers, children }: DevicePickerProviderPr
                     strokeLinecap="round"
                   />
                 </svg>
-                <span className="list-hint">暂无设备</span>
+                <span className="list-hint">{t('devicePicker.empty')}</span>
               </div>
             )}
           </div>

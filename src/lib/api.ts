@@ -4,6 +4,8 @@ import type {
   ChatMessage,
   ConfigOut,
   HistoryPage,
+  I18nPayload,
+  I18nRow,
   PcUpdateInfo,
   Peer,
   RemoteEntry,
@@ -116,4 +118,7 @@ export const api = {
     ),
   checkUpdate: () => invoke<PcUpdateInfo | null>('check_update'),
   installUpdate: (info: PcUpdateInfo) => invoke<void>('install_update', { info }),
+  i18nLoad: () => invoke<I18nPayload>('i18n_load'),
+  i18nSave: (rows: I18nRow[]) => invoke<void>('i18n_save', { rows }),
+  i18nOpenDir: () => invoke<void>('i18n_open_dir'),
 }

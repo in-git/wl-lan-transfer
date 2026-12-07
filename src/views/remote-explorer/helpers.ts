@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { RemoteEntry, RemoteSelectionItem } from '../../types'
 
 export interface Crumb {
@@ -64,10 +65,10 @@ export const isVideoEntry = (entry: RemoteEntry) =>
 export const GRID_PAGE_SIZE = 60
 
 export const typeLabel = (entry: RemoteEntry) => {
-  if (entry.isDir) return '文件夹'
+  if (entry.isDir) return t('remote.folderType')
   const dot = entry.name.lastIndexOf('.')
-  if (dot <= 0 || dot === entry.name.length - 1) return '文件'
-  return `${entry.name.slice(dot + 1).toUpperCase()} 文件`
+  if (dot <= 0 || dot === entry.name.length - 1) return t('remote.fileType')
+  return t('remote.extFile', { ext: entry.name.slice(dot + 1).toUpperCase() })
 }
 
 export const toSelection = (entry: RemoteEntry): RemoteSelectionItem => ({

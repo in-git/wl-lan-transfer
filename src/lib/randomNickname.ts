@@ -10,6 +10,9 @@ const NOUNS = [
   '小兔子', '小恐龙', '小蘑菇', '小冒险家',
 ]
 
+const EN_ADJECTIVES = ['Quiet', 'Happy', 'Brave', 'Gentle', 'Clever', 'Sunny', 'Calm', 'Lucky']
+const EN_NOUNS = ['Whale', 'Fox', 'Panda', 'Cloud', 'Moon', 'Star', 'Dolphin', 'Bunny']
+
 function pick(list: string[]): string {
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
     const values = new Uint32Array(1)
@@ -19,14 +22,20 @@ function pick(list: string[]): string {
   return list[Math.floor(Math.random() * list.length)]!
 }
 
-/** 生成「快乐的_小鲸鱼」这类随机网名，长度远小于昵称上限 16 字。 */
+import { getLang } from '../i18n'
+
+/** 生成随机网名，长度远小于昵称上限 16 字。 */
 export function randomNickname(exclude?: string): string {
+  const english = getLang() === 'en-US'
+  const adjectives = english ? EN_ADJECTIVES : ADJECTIVES
+  const nouns = english ? EN_NOUNS : NOUNS
+  const separator = english ? ' ' : ''
   const current = exclude?.trim()
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    const name = `${pick(ADJECTIVES)}${pick(NOUNS)}`
+    const name = `${pick(adjectives)}${separator}${pick(nouns)}`
     if (name !== current) return name
   }
-  return current === `${ADJECTIVES[0]}${NOUNS[0]}`
-    ? `${ADJECTIVES[0]}${NOUNS[1]}`
-    : `${ADJECTIVES[0]}${NOUNS[0]}`
+  const first = `${adjectives[0]}${separator}${nouns[0]}`
+  const second = `${adjectives[0]}${separator}${nouns[1]}`
+  return current === first ? second : first
 }

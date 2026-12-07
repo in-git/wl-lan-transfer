@@ -5,6 +5,7 @@ import {
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
 import FileTypeIcon from '../../components/FileTypeIcon'
+import { useT } from '../../i18n'
 import { formatSize } from '../../lib/format'
 import type { RemoteEntry } from '../../types'
 import { formatDate, typeLabel } from './helpers'
@@ -37,6 +38,7 @@ export default function ExplorerRow({
   onDownload,
   onShowQr,
 }: ExplorerRowProps) {
+  const t = useT()
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -66,8 +68,12 @@ export default function ExplorerRow({
               <button
                 type="button"
                 className="explorer-action"
-                title={entry.isDir ? '打包下载' : '下载'}
-                aria-label={entry.isDir ? `打包下载 ${entry.name}` : `下载 ${entry.name}`}
+                title={entry.isDir ? t('remote.zipDownload') : t('remote.download')}
+                aria-label={
+                  entry.isDir
+                    ? t('remote.zipDownloadNamed', { name: entry.name })
+                    : t('remote.downloadNamed', { name: entry.name })
+                }
                 disabled={downloading || zipping}
                 draggable={false}
                 onDragStart={(event) => event.preventDefault()}
@@ -86,8 +92,8 @@ export default function ExplorerRow({
                 <button
                   type="button"
                   className="explorer-action"
-                  title="二维码分享"
-                  aria-label={`二维码分享 ${entry.name}`}
+                  title={t('remote.shareQr')}
+                  aria-label={t('remote.shareQrNamed', { name: entry.name })}
                   draggable={false}
                   onDragStart={(event) => event.preventDefault()}
                   onClick={(event) => {

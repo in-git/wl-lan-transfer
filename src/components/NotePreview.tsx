@@ -8,6 +8,7 @@ import {
 } from './ui/dialog'
 import { formatTime } from '../lib/format'
 import { isRichHtmlMessage, sanitizeRichHtml } from '../lib/richHtml'
+import { useT } from '../i18n'
 import type { ChatMessage } from '../types'
 
 interface NotePreviewProps {
@@ -31,6 +32,7 @@ export default function NotePreview({
   onOpenExternal,
   onToggleStar,
 }: NotePreviewProps) {
+  const t = useT()
   if (!note) return null
 
   const rich = isRichHtmlMessage(note.text)
@@ -41,7 +43,7 @@ export default function NotePreview({
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
       <DialogContent className="note-preview-dialog">
         <DialogHeader>
-          <DialogTitle>{rich ? '富文本便签' : '文本便签'}</DialogTitle>
+          <DialogTitle>{rich ? t('file.richNote') : t('file.textNote')}</DialogTitle>
           <DialogDescription>
             {formatTime(note.senderTs || note.ts)}
             {note.peerName ? ` · ${note.peerName}` : ''}
@@ -60,25 +62,25 @@ export default function NotePreview({
           {onCopy && (
             <button type="button" className="note-preview-action" onClick={onCopy}>
               <Copy size={14} />
-              复制
+              {t('common.copy')}
             </button>
           )}
           {onDownload && (
             <button type="button" className="note-preview-action" onClick={onDownload}>
               <Download size={14} />
-              下载
+              {t('file.download')}
             </button>
           )}
           {onSend && (
             <button type="button" className="note-preview-action" onClick={onSend}>
               <Send size={14} />
-              发送
+              {t('common.send')}
             </button>
           )}
           {onOpenExternal && (
             <button type="button" className="note-preview-action" onClick={onOpenExternal}>
               <ExternalLink size={14} />
-              系统打开
+              {t('file.openWithSystem')}
             </button>
           )}
           {onToggleStar && (
@@ -88,7 +90,7 @@ export default function NotePreview({
               onClick={onToggleStar}
             >
               <Star size={14} fill={starred ? 'currentColor' : 'none'} />
-              {starred ? '取消标记' : '标记'}
+              {starred ? t('file.unstar') : t('file.star')}
             </button>
           )}
         </div>

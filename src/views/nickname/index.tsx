@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Card } from '../../components/ui/card'
 import { randomNickname } from '../../lib/randomNickname'
+import { useT } from '../../i18n'
 
 interface NicknameViewProps {
   initialNickname: string
@@ -22,6 +23,7 @@ export default function NicknameView({
   configReady,
   onSubmit,
 }: NicknameViewProps) {
+  const t = useT()
   const [nickname, setNickname] = useState(() =>
     initialNickname.trim() ? initialNickname : randomNickname(),
   )
@@ -46,7 +48,7 @@ export default function NicknameView({
       const selected = await pickDirectory({
         directory: true,
         multiple: false,
-        title: '选择文件存放目录',
+        title: t('nickname.pickFolder'),
       })
       if (typeof selected === 'string') setDownloadDir(selected)
     } catch {
@@ -69,9 +71,9 @@ export default function NicknameView({
         <div className="nickname-logo">
           <IconLogo size={60} />
         </div>
-        <h1>文龙局域网传输</h1>
+        <h1>{t('app.name')}</h1>
         <p className="nickname-sub">
-          {configReady ? '首次使用，请完成以下设置' : '正在读取本机配置…'}
+          {configReady ? t('nickname.subtitle') : t('nickname.readingConfig')}
         </p>
 
         <form
@@ -82,7 +84,7 @@ export default function NicknameView({
           }}
         >
           <label className="field-label" htmlFor="nickname">
-            昵称
+            {t('nickname.label')}
           </label>
           <div className="nickname-input-wrap">
             <Input
@@ -90,7 +92,7 @@ export default function NicknameView({
               autoFocus
               maxLength={16}
               value={nickname}
-              placeholder="例如：小吴"
+              placeholder={t('nickname.placeholder')}
               className="with-action"
               onChange={(event) => {
                 edited.current = true
@@ -100,8 +102,8 @@ export default function NicknameView({
             <button
               type="button"
               className="nickname-random-btn"
-              title="换一个网名"
-              aria-label="换一个网名"
+              title={t('nickname.reroll')}
+              aria-label={t('nickname.reroll')}
               onClick={rerollNickname}
             >
               <Shuffle size={15} />
@@ -109,21 +111,21 @@ export default function NicknameView({
           </div>
 
           <label className="field-label" htmlFor="download-dir">
-            文件存放目录
+            {t('nickname.directory')}
           </label>
           <div className="setup-dir-row">
             <Input
               id="download-dir"
               value={downloadDir}
-              placeholder="选择接收文件的文件夹"
+              placeholder={t('nickname.directoryPlaceholder')}
               onChange={(event) => setDownloadDir(event.target.value)}
             />
-            <Button variant="outline" size="icon" title="选择文件夹" onClick={() => void chooseFolder()}>
+            <Button variant="outline" size="icon" title={t('nickname.chooseFolder')} onClick={() => void chooseFolder()}>
               <IconFolder size={17} />
             </Button>
           </div>
           <Button className="primary-btn" type="submit" disabled={!nickname.trim() || !downloadDir.trim() || busy}>
-            {busy ? '正在启动…' : '登入'}
+            {busy ? t('nickname.starting') : t('nickname.enter')}
           </Button>
         </form>
       </Card>

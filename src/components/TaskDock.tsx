@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Check, Download, Eye, Pause, Play, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { formatSize } from '../lib/format'
+import { t as translate, useT } from '../i18n'
 import type { RemoteDownloadEvent, SharedDownloadEvent } from '../types'
 
 interface TaskDockProps {
@@ -27,15 +28,15 @@ const percentOf = (total: number, received: number) => {
 const statusLabel = (status: string, shared: boolean) => {
   switch (status) {
     case 'downloading':
-      return shared ? '对方正在下载' : '下载中'
+      return shared ? translate('task.statusPeerDownloading') : translate('task.statusDownloading')
     case 'paused':
-      return '已暂停'
+      return translate('task.statusPaused')
     case 'done':
-      return '已完成'
+      return translate('task.statusDone')
     case 'failed':
-      return '失败'
+      return translate('task.statusFailed')
     case 'canceled':
-      return '已取消'
+      return translate('task.statusCanceled')
     default:
       return ''
   }
@@ -64,13 +65,14 @@ function TaskRow({
   onCancel: () => void
   onDismiss: () => void
 }) {
+  const t = useT()
   const finished = finishedStatus.has(status)
   const percent = status === 'done' ? 100 : percentOf(total, received)
   const meta =
     status === 'downloading' || status === 'paused'
       ? total > 0
         ? `${formatSize(received)} / ${formatSize(total)}`
-        : `已接收 ${formatSize(received)}`
+        : t('task.received', { size: formatSize(received) })
       : statusLabel(status, shared)
 
   return (
@@ -92,7 +94,9 @@ function TaskRow({
         </div>
         <div className="task-row-sub">
           <span>
-            {shared ? '对方' : '来自'}「{peerName || '对方设备'}」
+            {shared
+              ? t('task.peerLabel', { name: peerName || t('app.peerDevice') })
+              : t('task.fromPeer', { name: peerName || t('app.peerDevice') })}
           </span>
           <span className="task-row-meta">{meta}</span>
         </div>
@@ -106,8 +110,8 @@ function TaskRow({
         {status === 'downloading' && (
           <button
             type="button"
-            title={shared ? '暂停对方下载' : '暂停'}
-            aria-label={shared ? '暂停对方下载' : '暂停下载'}
+            title={shared ? t('task.pauseShared') : t('task.pause')}
+            aria-label={shared ? t('task.pauseShared') : t('task.pauseDownload')}
             onClick={onPause}
           >
             <Pause size={13} />
@@ -116,8 +120,8 @@ function TaskRow({
         {status === 'paused' && (
           <button
             type="button"
-            title={shared ? '继续对方下载' : '继续'}
-            aria-label={shared ? '继续对方下载' : '继续下载'}
+            title={shared ? t('task.resumeShared') : t('task.resume')}
+            aria-label={shared ? t('task.resumeShared') : t('task.resumeDownload')}
             onClick={onResume}
           >
             <Play size={13} />
@@ -126,8 +130,8 @@ function TaskRow({
         {!finished && (
           <button
             type="button"
-            title={shared ? '取消对方下载' : '取消下载'}
-            aria-label={shared ? '取消对方下载' : '取消下载'}
+            title={shared ? t('task.cancelSharedDownload') : t('task.cancelDownload')}
+            aria-label={shared ? t('task.cancelSharedDownload') : t('task.cancelDownload')}
             onClick={onCancel}
           >
             <X size={13} />
@@ -136,8 +140,8 @@ function TaskRow({
         {finished && (
           <button
             type="button"
-            title="移除记录"
-            aria-label="移除记录"
+            title={t('task.removeRecord')}
+            aria-label={t('task.removeRecord')}
             onClick={onDismiss}
           >
             <X size={13} />
@@ -161,6 +165,7 @@ export function TaskDock({
   onDismiss,
   onDismissShared,
 }: TaskDockProps) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const total = remoteTasks.length + sharedTasks.length
@@ -193,7 +198,7 @@ export function TaskDock({
           <button
             type="button"
             className={`titlebar-btn task-dock-trigger${open ? ' active' : ''}`}
-            aria-label="传输任务"
+            aria-label={t('task.transferTasks')}
             aria-haspopup="dialog"
             aria-expanded={open}
             onMouseDown={(event) => event.stopPropagation()}
@@ -205,16 +210,16 @@ export function TaskDock({
             )}
           </button>
         </TooltipTrigger>
-        <TooltipContent>传输任务</TooltipContent>
+        <TooltipContent>{t('task.transferTasks')}</TooltipContent>
       </Tooltip>
       {open && (
-        <div className="task-dock-popover" role="dialog" aria-label="传输任务">
+        <div className="task-dock-popover" role="dialog" aria-label={t('task.transferTasks')}>
           <div className="task-dock-head">
-            <span>传输任务</span>
+            <span>{t('task.transferTasks')}</span>
             <em>{total}</em>
           </div>
           <div className="task-dock-list">
-            {total === 0 && <div className="task-dock-empty">暂无传输任务</div>}
+            {total === 0 && <div className="task-dock-empty">{t('task.empty')}</div>}
             {remoteTasks.map((task) => (
               <TaskRow
                 key={`remote-${task.id}`}

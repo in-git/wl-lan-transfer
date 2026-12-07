@@ -26,6 +26,7 @@ import {
 } from '../../lib/noteColors'
 import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
 import { api } from '../../lib/api'
+import { useT } from '../../i18n'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import type { ChatMessage } from '../../types'
 
@@ -51,6 +52,7 @@ export default function ImportantFilesView({
   onFileOpening,
 }: ImportantFilesViewProps) {
   const { pickDevice } = useDevicePicker()
+  const t = useT()
   const [qrPath, setQrPath] = useState<string | null>(null)
   const [previewNote, setPreviewNote] = useState<ChatMessage | null>(null)
   const [notesModalOpen, setNotesModalOpen] = useState(false)
@@ -81,6 +83,8 @@ export default function ImportantFilesView({
   const noteText = (note: ChatMessage) =>
     isRichHtmlMessage(note.text) ? plainTextFromRichHtml(note.text ?? '') : note.text ?? ''
 
+  const colorLabel = (color: NoteColorId) => t(`important.color.${color}`)
+
   const openNote = async (note: ChatMessage) => {
     if (note.filePath) {
       onOpen(note.filePath)
@@ -97,7 +101,7 @@ export default function ImportantFilesView({
   }
 
   const shareFile = async (file: ChatMessage) => {
-    const targetId = await pickDevice({ title: '分享文件' })
+    const targetId = await pickDevice({ title: t('important.shareFile') })
     if (targetId) onSendMessages(targetId, [file])
   }
 
@@ -128,7 +132,7 @@ export default function ImportantFilesView({
   }
 
   const sendNote = async (note: ChatMessage) => {
-    const targetId = await pickDevice({ title: '发送便签' })
+    const targetId = await pickDevice({ title: t('important.sendNote') })
     if (targetId) onSendMessages(targetId, [note])
   }
 
@@ -159,7 +163,7 @@ export default function ImportantFilesView({
             <button
               type="button"
               className="important-note-more"
-              aria-label={`查看全部 ${notes.length} 条便签`}
+              aria-label={t('important.viewAllNotes', { count: notes.length })}
               onClick={() => setNotesModalOpen(true)}
             >
               +{extraNotes}
@@ -171,8 +175,8 @@ export default function ImportantFilesView({
                 {
                   icon: Star,
                   iconProps: { fill: 'currentColor' },
-                  label: '取消标记',
-                  tooltip: '取消标记',
+                  label: t('important.unstar'),
+                  tooltip: t('important.unstar'),
                   onClick: () => onToggleStar(note.id),
                   className: 'starred',
                 },
@@ -192,7 +196,7 @@ export default function ImportantFilesView({
           }}
         >
           {rich ? (
-            <div className="important-note-hint">富文本，点击查看</div>
+            <div className="important-note-hint">{t('important.richTextHint')}</div>
           ) : (
             <div className="important-note-text">{note.text}</div>
           )}
@@ -202,20 +206,20 @@ export default function ImportantFilesView({
             actions={[
               {
                 icon: Copy,
-                label: '复制便签',
-                tooltip: '复制便签',
+                label: t('important.copyNote'),
+                tooltip: t('important.copyNote'),
                 onClick: () => void copyNote(note),
               },
               {
                 icon: Download,
-                label: '下载便签',
-                tooltip: '下载为 txt',
+                label: t('important.downloadNote'),
+                tooltip: t('important.downloadNoteHint'),
                 onClick: () => void downloadNote(note),
               },
               {
                 icon: Send,
-                label: '发送便签',
-                tooltip: '发送到设备',
+                label: t('important.sendNote'),
+                tooltip: t('important.sendNoteHint'),
                 onClick: () => void sendNote(note),
               },
             ]}
@@ -225,7 +229,7 @@ export default function ImportantFilesView({
       </div>
         </ContextMenuTrigger>
         <ContextMenuContent className="note-color-menu">
-          <div className="note-color-menu-title">便签颜色</div>
+          <div className="note-color-menu-title">{t('important.noteColor')}</div>
           <div className="note-color-menu-grid">
             {NOTE_COLORS.map((item) => (
               <button
@@ -233,8 +237,8 @@ export default function ImportantFilesView({
                 type="button"
                 className={`note-color-swatch${item.id === color ? ' active' : ''}`}
                 style={{ background: item.swatch }}
-                title={item.name}
-                aria-label={item.name}
+                title={colorLabel(item.id)}
+                aria-label={colorLabel(item.id)}
                 onClick={() => changeNoteColor(note.id, item.id)}
               />
             ))}
@@ -249,7 +253,7 @@ export default function ImportantFilesView({
       <header className="important-header">
         <div className="important-title">
           <Star size={18} fill="currentColor" />
-          <span>重要消息</span>
+          <span>{t('important.title')}</span>
           <em>({files.length})</em>
         </div>
       </header>
@@ -258,15 +262,15 @@ export default function ImportantFilesView({
         {files.length === 0 ? (
           <div className="important-empty">
             <Star size={36} />
-            <h3>还没有重要消息</h3>
-            <p>在聊天消息或文件列表上点击标记图标即可添加</p>
+            <h3>{t('important.empty')}</h3>
+            <p>{t('important.emptyHint')}</p>
           </div>
         ) : (
           <>
             {notes.length > 0 && (
               <section className="important-section">
                 <div className="important-section-head">
-                  便签<em>({notes.length})</em>
+                  {t('important.notes')}<em>({notes.length})</em>
                 </div>
                 <div className="important-notes">
                   {visibleNotes.map((note, index) =>
@@ -279,7 +283,7 @@ export default function ImportantFilesView({
             {fileMessages.length > 0 && (
               <section className="important-section">
                 <div className="important-section-head">
-                  文件<em>({fileMessages.length})</em>
+                  {t('important.files')}<em>({fileMessages.length})</em>
                 </div>
                 <div className="important-file-grid">
                   {fileMessages.map((file) => {
@@ -294,7 +298,7 @@ export default function ImportantFilesView({
                         meta={
                           <>
                             {formatTime(file.senderTs || file.ts)} · {file.peerName}
-                            {missing ? ' · 文件已失效' : ''}
+                            {missing ? ` · ${t('important.fileMissing')}` : ''}
                           </>
                         }
                         onOpen={onOpen}
@@ -319,7 +323,7 @@ export default function ImportantFilesView({
       <QrCodeModal
         open={Boolean(qrPath)}
         path={qrPath}
-        title={fileMessages.find((file) => file.filePath === qrPath)?.fileName ?? '文件'}
+        title={fileMessages.find((file) => file.filePath === qrPath)?.fileName ?? t('important.file')}
         onClose={() => setQrPath(null)}
       />
 
@@ -344,8 +348,8 @@ export default function ImportantFilesView({
       <Dialog open={notesModalOpen} onOpenChange={setNotesModalOpen}>
         <DialogContent className="notes-modal">
           <DialogHeader>
-            <DialogTitle>全部便签 · {notes.length}</DialogTitle>
-            <DialogDescription>点击任意便签查看完整内容</DialogDescription>
+            <DialogTitle>{t('important.allNotes', { count: notes.length })}</DialogTitle>
+            <DialogDescription>{t('important.allNotesHint')}</DialogDescription>
           </DialogHeader>
           <div className="notes-modal-grid">
             {notes.map((note) => renderNote(note))}

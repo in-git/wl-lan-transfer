@@ -1,4 +1,5 @@
 import type { RemoteDownloadEvent, SharedDownloadEvent } from '../../types'
+import { useT } from '../../i18n'
 import TaskRow from './TaskRow'
 
 interface TaskDockProps {
@@ -27,10 +28,11 @@ export default function TaskDock({
   onDismiss,
   onDismissShared,
 }: TaskDockProps) {
+  const t = useT()
   if (remoteTasks.length + sharedTasks.length === 0) return null
 
   return (
-    <section className="task-dock" aria-label="下载任务">
+    <section className="task-dock" aria-label={t('task.downloadTasks')}>
       <div className="task-dock-list">
         {remoteTasks.map((task) => (
           <TaskRow

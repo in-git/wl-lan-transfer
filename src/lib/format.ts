@@ -1,4 +1,5 @@
 import type { ChatMessage } from '../types'
+import { t } from '../i18n'
 
 /** 大文件阈值：≥100MB 的文件作为独立的大文件传输类型渲染 */
 export const LARGE_FILE_THRESHOLD = 100 * 1024 * 1024
@@ -8,7 +9,7 @@ export function isLargeFileMessage(message: ChatMessage): boolean {
 }
 
 export function formatSize(bytes?: number | null): string {
-  if (bytes === undefined || bytes === null || Number.isNaN(bytes)) return '未知大小'
+  if (bytes === undefined || bytes === null || Number.isNaN(bytes)) return t('format.unknownSize')
   if (bytes < 1024) return `${bytes} B`
   const units = ['KB', 'MB', 'GB', 'TB']
   let value = bytes / 1024
@@ -28,17 +29,21 @@ export function formatSpeed(bytesPerSecond: number): string {
 
 /** 剩余时长，如 "32 秒" / "3 分 12 秒" */
 export function formatDuration(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '0 秒'
+  if (!Number.isFinite(seconds) || seconds <= 0) return t('format.zeroSeconds')
   const total = Math.ceil(seconds)
-  if (total < 60) return `${total} 秒`
+  if (total < 60) return t('format.seconds', { n: total })
   const minutes = Math.floor(total / 60)
   if (minutes < 60) {
     const rest = total % 60
-    return rest > 0 ? `${minutes} 分 ${rest} 秒` : `${minutes} 分`
+    return rest > 0
+      ? t('format.minutesSeconds', { m: minutes, s: rest })
+      : t('format.minutes', { m: minutes })
   }
   const hours = Math.floor(minutes / 60)
   const rest = minutes % 60
-  return rest > 0 ? `${hours} 小时 ${rest} 分` : `${hours} 小时`
+  return rest > 0
+    ? t('format.hoursMinutes', { h: hours, m: rest })
+    : t('format.hours', { h: hours })
 }
 
 export function formatTime(ts: number): string {

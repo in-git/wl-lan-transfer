@@ -4,6 +4,7 @@ import { Ban, ExternalLink, FolderOpen, Play, Star } from 'lucide-react'
 import FileActions from '../../components/FileActions'
 import FileTypeIcon from '../../components/FileTypeIcon'
 import { fileExt, formatSize } from '../../lib/format'
+import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
 
 interface VideoCardProps {
@@ -28,6 +29,7 @@ export default function VideoCard({
   onCancelReceive,
   onNativeDrag,
 }: VideoCardProps) {
+  const t = useT()
   const size = message.fileSize ?? 0
   const transferred = message.transferred ?? (message.status === 'done' ? size : 0)
   const percent =
@@ -69,7 +71,7 @@ export default function VideoCard({
       {failed ? (
         <div className="video-card-fallback">
           <FileTypeIcon fileName={message.fileName} size={36} />
-          <span>预览不可用</span>
+          <span>{t('chat.previewUnavailable')}</span>
         </div>
       ) : (
         <>
@@ -86,7 +88,7 @@ export default function VideoCard({
             onError={() => setFailed(true)}
           />
           {!playing && (
-            <button type="button" className="video-card-play" aria-label="播放视频" onClick={play}>
+            <button type="button" className="video-card-play" aria-label={t('chat.playVideo')} onClick={play}>
               <span>
                 <Play size={24} fill="currentColor" />
               </span>
@@ -108,8 +110,8 @@ export default function VideoCard({
           actions={[
             {
               icon: Ban,
-              label: '取消接收',
-              tooltip: '取消接收',
+              label: t('chat.cancelReceive'),
+              tooltip: t('chat.cancelReceive'),
               onClick: () => onCancelReceive(message.id, message.peerId),
               className: 'destructive',
             },
@@ -123,21 +125,21 @@ export default function VideoCard({
           actions={[
             {
               icon: ExternalLink,
-              label: '打开',
-              tooltip: '打开文件',
+              label: t('common.open'),
+              tooltip: t('chat.openFile'),
               onClick: () => onOpen(path),
             },
             {
               icon: FolderOpen,
-              label: '所在文件夹',
-              tooltip: '所在文件夹',
+              label: t('chat.showInFolder'),
+              tooltip: t('chat.showInFolder'),
               onClick: () => onReveal(path),
             },
             {
               icon: Star,
               iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-              label: message.starred ? '取消标记' : '标记',
-              tooltip: message.starred ? '取消标记' : '标记',
+              label: message.starred ? t('chat.unstar') : t('chat.star'),
+              tooltip: message.starred ? t('chat.unstar') : t('chat.star'),
               onClick: () => onToggleStar(message.id),
               className: message.starred ? 'starred' : '',
             },

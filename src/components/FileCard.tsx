@@ -1,6 +1,7 @@
 import type { DragEvent, ReactNode } from 'react'
 import FileTypeIcon from './FileTypeIcon'
 import { fileExt, fileKind } from '../lib/format'
+import { useT } from '../i18n'
 
 interface FileCardProps {
   fileName?: string | null
@@ -32,6 +33,7 @@ export default function FileCard({
   draggable,
   onDragStart,
 }: FileCardProps) {
+  const t = useT()
   const kind = fileKind(fileName)
   // CSS 锚点：image / video / audio 各自独立，其余 archive / file / doc 统一走 kind-archive 样式
   const visualKind = kind === 'image' || kind === 'video' || kind === 'audio' ? kind : 'archive'
@@ -69,7 +71,7 @@ export default function FileCard({
       </div>
       <div className="file-main">
         <div className="file-name" title={fileName ?? ''}>
-          {fileName ?? '未命名文件'}
+          {fileName ?? t('file.untitled')}
         </div>
         <div className={`file-sub${statusClassName ? ` ${statusClassName}` : ''}`}>{meta}</div>
         {path && (

@@ -17,6 +17,7 @@ import {
 } from './ui/dialog'
 import { Button } from './ui/button'
 import { api } from '../lib/api'
+import { useT } from '../i18n'
 import type { RemoteAccessIncomingRequest, RemoteEntry } from '../types'
 
 interface RemoteAccessRequestDialogProps {
@@ -40,6 +41,7 @@ export function RemoteAccessRequestDialog({
   request,
   onSubmit,
 }: RemoteAccessRequestDialogProps) {
+  const t = useT()
   const [roots, setRoots] = useState<RemoteEntry[]>([])
   const [children, setChildren] = useState<Record<string, RemoteEntry[]>>({})
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -155,7 +157,7 @@ export function RemoteAccessRequestDialog({
           <button
             type="button"
             className={`access-tree-arrow${open ? ' open' : ''}`}
-            aria-label={open ? '收起' : '展开'}
+            aria-label={open ? t('remoteAccess.collapse') : t('remoteAccess.expand')}
             onClick={(event) => {
               event.stopPropagation()
               toggleExpand(entry)
@@ -181,11 +183,11 @@ export function RemoteAccessRequestDialog({
           )}
           <span className="access-tree-name">{entry.name}</span>
         </div>
-        {open && loading && <div className="access-tree-hint">加载中…</div>}
+        {open && loading && <div className="access-tree-hint">{t('remoteAccess.loading')}</div>}
         {open &&
           (children[entry.path] ?? []).map((child) => renderNode(child, depth + 1))}
         {open && !loading && children[entry.path]?.length === 0 && (
-          <div className="access-tree-hint">没有子文件夹</div>
+          <div className="access-tree-hint">{t('remoteAccess.noChildren')}</div>
         )}
       </div>
     )
@@ -202,29 +204,27 @@ export function RemoteAccessRequestDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldCheck size={16} />
-            远程访问请求
+            {t('remoteAccess.title')}
           </DialogTitle>
           <DialogDescription>
-            「{request.fromName || '对方设备'}」请求查看本机文件，请选择允许访问的文件夹。
+            {t('remoteAccess.desc', { name: request.fromName || t('app.peerDevice') })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="access-warning">
           <ShieldAlert size={15} />
-          <span>
-            对方只能查看和下载你勾选的文件夹，不能修改或删除文件；结束会话后授权立即失效。
-          </span>
+          <span>{t('remoteAccess.warning')}</span>
         </div>
 
-        <div className="access-tree" role="tree" aria-label="可共享文件夹">
+        <div className="access-tree" role="tree" aria-label={t('remoteAccess.foldersAria')}>
           {loadingRoots && (
             <div className="access-tree-empty">
               <Loader2 size={16} className="spin" />
-              正在读取磁盘…
+              {t('remoteAccess.loadingDisks')}
             </div>
           )}
           {!loadingRoots && roots.length === 0 && (
-            <div className="access-tree-empty">没有可用的文件夹</div>
+            <div className="access-tree-empty">{t('remoteAccess.noFolders')}</div>
           )}
           {roots.map((entry) => renderNode(entry, 0))}
         </div>
@@ -238,7 +238,7 @@ export function RemoteAccessRequestDialog({
             disabled={submitting}
             onClick={() => void submit(false)}
           >
-            拒绝
+            {t('common.reject')}
           </Button>
           <Button
             variant="default"
@@ -246,7 +246,11 @@ export function RemoteAccessRequestDialog({
             disabled={submitting || selectedList.length === 0}
             onClick={() => void submit(true)}
           >
-            {submitting ? '处理中…' : `确认共享${selectedList.length ? `（${selectedList.length}）` : ''}`}
+            {submitting
+              ? t('remoteAccess.processing')
+              : selectedList.length
+                ? t('remoteAccess.confirmCount', { count: selectedList.length })
+                : t('remoteAccess.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

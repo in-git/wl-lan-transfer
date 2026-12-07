@@ -5,6 +5,7 @@ import FileCard from '../../components/FileCard'
 import { Button } from '../../components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { formatDuration, formatSize, formatSpeed } from '../../lib/format'
+import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
 
 interface LargeFileCardProps {
@@ -64,6 +65,7 @@ export default function LargeFileCard({
   onSetSendPaused,
   onNativeDrag,
 }: LargeFileCardProps) {
+  const t = useT()
   const size = message.fileSize ?? 0
   const transferred = message.transferred ?? (message.status === 'done' ? size : 0)
   const percent =
@@ -83,24 +85,27 @@ export default function LargeFileCard({
   const canTogglePause = isOut && (message.status === 'sending' || paused)
 
   const statusText = missing
-    ? '文件已失效'
+    ? t('chat.fileExpired')
     : message.status === 'done'
-      ? '传输完成'
+      ? t('chat.transferDone')
       : message.status === 'failed'
         ? isOut
-          ? '发送失败'
-          : '接收失败'
+          ? t('chat.sendFailed')
+          : t('chat.receiveFailed')
         : message.status === 'paused'
-          ? `已暂停 · ${percent}%`
+          ? `${t('chat.paused')} · ${percent}%`
           : message.status === 'sending'
-            ? `正在发送 · ${percent}%`
-            : `正在接收 · ${percent}%`
+            ? t('chat.sendingProgress', { percent })
+            : t('chat.receivingProgress', { percent })
 
   const speed = useTransferSpeed(transferred, active)
   const remainingBytes = Math.max(0, size - transferred)
   const speedText =
     active && !progressComplete && speed > 0
-      ? `${formatSpeed(speed)} · 剩余 ${formatDuration(remainingBytes / speed)}`
+      ? t('chat.speedRemaining', {
+          speed: formatSpeed(speed),
+          time: formatDuration(remainingBytes / speed),
+        })
       : ''
 
   return (
@@ -137,13 +142,13 @@ export default function LargeFileCard({
                     variant="ghost"
                     size="icon-sm"
                     className="file-pause-btn"
-                    aria-label={paused ? '继续发送' : '暂停发送'}
+                    aria-label={paused ? t('chat.resumeSend') : t('chat.pauseSend')}
                     onClick={() => onSetSendPaused(message.id, !paused)}
                   >
                     {paused ? <Play size={13} /> : <Pause size={13} />}
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>{paused ? '继续发送' : '暂停发送'}</TooltipContent>
+                <TooltipContent>{paused ? t('chat.resumeSend') : t('chat.pauseSend')}</TooltipContent>
               </Tooltip>
             )}
           </div>
@@ -153,8 +158,8 @@ export default function LargeFileCard({
             actions={[
               {
                 icon: Ban,
-                label: '取消接收',
-                tooltip: '取消接收',
+                label: t('chat.cancelReceive'),
+                tooltip: t('chat.cancelReceive'),
                 onClick: () => onCancelReceive(message.id, message.peerId),
                 className: 'destructive',
               },
@@ -166,21 +171,21 @@ export default function LargeFileCard({
             actions={[
               {
                 icon: ExternalLink,
-                label: '打开',
-                tooltip: '打开文件',
+                label: t('common.open'),
+                tooltip: t('chat.openFile'),
                 onClick: () => onOpen(message.filePath as string),
               },
               {
                 icon: FolderOpen,
-                label: '所在文件夹',
-                tooltip: '所在文件夹',
+                label: t('chat.showInFolder'),
+                tooltip: t('chat.showInFolder'),
                 onClick: () => onReveal(message.filePath as string),
               },
               {
                 icon: Star,
                 iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-                label: message.starred ? '取消标记' : '标记',
-                tooltip: message.starred ? '取消标记' : '标记',
+                label: message.starred ? t('chat.unstar') : t('chat.star'),
+                tooltip: message.starred ? t('chat.unstar') : t('chat.star'),
                 onClick: () => onToggleStar(message.id),
                 className: message.starred ? 'starred' : '',
               },

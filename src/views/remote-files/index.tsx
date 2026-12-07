@@ -1,5 +1,6 @@
 import { ArrowLeft, CircleStop, FolderSearch, Loader2 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
+import { useT } from '../../i18n'
 import {
   Tooltip,
   TooltipContent,
@@ -34,13 +35,14 @@ interface RemoteFilesViewProps {
 
 /** 共享文件动画：文件卡片在两台设备之间往返传输 */
 function ShareFilesArt() {
+  const t = useT()
   return (
     <svg
       className="share-files-art"
       viewBox="0 0 160 96"
       fill="none"
       role="img"
-      aria-label="共享文件"
+      aria-label={t('remote.shareFilesAria')}
     >
       <defs>
         <linearGradient id="share-files-folder" x1="0" y1="0" x2="0" y2="1">
@@ -146,13 +148,14 @@ export default function RemoteFilesView({
   onNativeDrag,
   onBack,
 }: RemoteFilesViewProps) {
+  const t = useT()
   const onlinePeer = peers.find((peer) => peer.id === selectedPeerId)
   const trusted = trustedPeers.find((peer) => peer.id === selectedPeerId)
   const selected =
     selectedPeerId && (onlinePeer || trusted)
       ? {
           id: selectedPeerId,
-          name: onlinePeer?.nickname || trusted?.nickname || '远程设备',
+          name: onlinePeer?.nickname || trusted?.nickname || t('app.peerDevice'),
           online: Boolean(onlinePeer),
         }
       : null
@@ -167,20 +170,20 @@ export default function RemoteFilesView({
               <button
                 type="button"
                 className="remote-module-back"
-                aria-label="返回聊天"
+                aria-label={t('remote.backToChat')}
                 onClick={onBack}
               >
                 <ArrowLeft size={16} />
               </button>
             </TooltipTrigger>
-            <TooltipContent>返回聊天</TooltipContent>
+            <TooltipContent>{t('remote.backToChat')}</TooltipContent>
           </Tooltip>
-          <h1>{selected ? selected.name : '远程文件'}</h1>
+          <h1>{selected ? selected.name : t('remote.title')}</h1>
         </div>
         <div className="remote-module-head-actions">
           <span className="remote-module-badge">
             <FolderSearch size={15} />
-            远程文件
+            {t('remote.title')}
           </span>
           {selected && session && (session.status === 'granted' || session.status === 'pending') && (
             <Tooltip>
@@ -188,14 +191,20 @@ export default function RemoteFilesView({
                 <button
                   type="button"
                   className="remote-module-stop"
-                  aria-label={session.status === 'pending' ? '取消申请' : '断开连接'}
+                  aria-label={
+                    session.status === 'pending'
+                      ? t('remote.cancelRequest')
+                      : t('remote.disconnect')
+                  }
                   onClick={() => onStopRemoteAccess(selected.id)}
                 >
                   <CircleStop size={16} />
                 </button>
               </TooltipTrigger>
               <TooltipContent>
-                {session.status === 'pending' ? '取消访问申请' : '断开远程连接'}
+                {session.status === 'pending'
+                  ? t('remote.cancelAccessRequest')
+                  : t('remote.disconnectRemote')}
               </TooltipContent>
             </Tooltip>
           )}
@@ -203,7 +212,7 @@ export default function RemoteFilesView({
       </header>
 
       <div className="remote-module-body">
-        {!selected && <div className="remote-empty">没有可访问的设备</div>}
+        {!selected && <div className="remote-empty">{t('remote.noDevices')}</div>}
 
         {selected && session?.status === 'granted' && (
           <RemoteExplorer
@@ -224,14 +233,14 @@ export default function RemoteFilesView({
         {selected && session?.status === 'pending' && (
           <div className="remote-connect">
             <Loader2 size={24} className="spin" />
-            <h3>等待「{selected.name}」确认</h3>
-            <p>对方需要选择允许访问的文件夹，确认后即可浏览。</p>
+            <h3>{t('remote.waitingConfirm', { name: selected.name })}</h3>
+            <p>{t('remote.waitingDesc')}</p>
             <Button
               variant="outline"
               className="settings-footer-btn"
               onClick={() => onStopRemoteAccess(selected.id)}
             >
-              取消申请
+              {t('remote.cancelRequest')}
             </Button>
           </div>
         )}
@@ -239,17 +248,19 @@ export default function RemoteFilesView({
         {selected && !session && (
           <div className="remote-connect">
             <ShareFilesArt />
-            <h3>访问「{selected.name}」的文件</h3>
-            <p>只能读取文件，不能修改或删除</p>
+            <h3>{t('remote.accessTitle', { name: selected.name })}</h3>
+            <p>{t('remote.readOnly')}</p>
             <Button
               variant="default"
               className="settings-footer-btn"
               disabled={!selected.online}
               onClick={() => onStartRemoteAccess(selected.id)}
             >
-              申请访问
+              {t('remote.requestAccess')}
             </Button>
-            {!selected.online && <span className="remote-connect-hint">对方当前离线</span>}
+            {!selected.online && (
+              <span className="remote-connect-hint">{t('remote.offline')}</span>
+            )}
           </div>
         )}
       </div>

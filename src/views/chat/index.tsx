@@ -32,6 +32,7 @@ import {
 } from '../../components/ui/alert-dialog'
 import { Button } from '../../components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
+import { t as translate, useT } from '../../i18n'
 import { api } from '../../lib/api'
 import { groupFileMessages } from '../../lib/conversations'
 import { fileExt, fileKind, formatSize } from '../../lib/format'
@@ -116,14 +117,14 @@ const createComposerImage = (src: string): HTMLElement => {
   const image = document.createElement('img')
   image.className = 'composer-image'
   image.src = src
-  image.alt = '图片'
+  image.alt = translate('chat.imageAlt')
   image.draggable = false
 
   const remove = document.createElement('button')
   remove.type = 'button'
   remove.className = 'composer-image-remove'
   remove.contentEditable = 'false'
-  remove.setAttribute('aria-label', '删除图片')
+  remove.setAttribute('aria-label', translate('chat.removeImage'))
 
   wrapper.append(image, remove)
   return wrapper
@@ -242,6 +243,7 @@ export default function ChatView({
   sharedAccess,
   onOpenSharedAccess,
 }: ChatViewProps) {
+  const t = useT()
   const [text, setText] = useState('')
   const [richMode, setRichMode] = useState(false)
   const [clearOpen, setClearOpen] = useState(false)
@@ -658,7 +660,7 @@ export default function ChatView({
       void (async () => {
         const added = await buildPending(paths)
         appendPending(added, peer.id)
-        if (added.length > 0) onShowToast?.(`已添加 ${added.length} 个文件到待发送`)
+        if (added.length > 0) onShowToast?.(t('chat.filesAdded', { count: added.length }))
       })()
     } catch { /* ignore */ }
   }
@@ -730,7 +732,7 @@ export default function ChatView({
     void (async () => {
       const added = await buildPending(dropRequest.paths)
       appendPending(added, dropRequest.peerId)
-      if (added.length > 0) onShowToast?.(`已添加 ${added.length} 个文件到待发送`)
+      if (added.length > 0) onShowToast?.(t('chat.filesAdded', { count: added.length }))
     })()
   }, [dropRequest, peer.id, onShowToast, buildPending, appendPending])
 
@@ -739,7 +741,7 @@ export default function ChatView({
     const expectedPeerId = peer.id
     beginPaste()
     try {
-      const selected = await open({ multiple: true, title: '选择要发送的文件' })
+      const selected = await open({ multiple: true, title: t('chat.pickFilesTitle') })
       if (!selected) return
       const paths = Array.isArray(selected) ? selected : [selected]
       const added = await buildPending(paths)
@@ -852,11 +854,11 @@ export default function ChatView({
       <header className="chat-header">
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" className="chat-back" aria-label="返回设备列表" onClick={onBack}>
+            <Button variant="ghost" size="icon" className="chat-back" aria-label={t('chat.backToDevices')} onClick={onBack}>
               <IconBack size={22} />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>返回</TooltipContent>
+          <TooltipContent>{t('chat.back')}</TooltipContent>
         </Tooltip>
         <div className="chat-peer">
           <Avatar
@@ -868,7 +870,7 @@ export default function ChatView({
           <div>
             <div className="chat-peer-name">{peer.name}</div>
             <div className="chat-peer-sub">
-              {peer.online ? `在线 · IP ${peer.ip}:${peer.port}` : '离线 · 消息将在其上线后自动发送'}
+              {peer.online ? t('chat.onlineIp', { address: `${peer.ip}:${peer.port}` }) : t('chat.offlineAutoSend')}
             </div>
           </div>
         </div>
@@ -879,14 +881,14 @@ export default function ChatView({
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label="共享监控"
+                  aria-label={t('chat.sharedMonitor')}
                   className="chat-remote-icon shared-active"
                   onClick={() => onOpenSharedAccess(peer.id)}
                 >
                   <Eye size={17} />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>查看共享监控</TooltipContent>
+              <TooltipContent>{t('chat.viewSharedMonitor')}</TooltipContent>
             </Tooltip>
           )}
           {trustLevel >= 2 && (
@@ -895,7 +897,7 @@ export default function ChatView({
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label="远程访问"
+                  aria-label={t('chat.remoteAccess')}
                   className={`chat-remote-icon${accessActive ? ' active' : ''}`}
                   disabled={!peer.online && !accessActive && !accessPending}
                   onClick={() => onOpenRemoteFiles(peer.id)}
@@ -909,12 +911,12 @@ export default function ChatView({
               </TooltipTrigger>
               <TooltipContent>
                 {accessPending
-                  ? '查看访问进度'
+                  ? t('chat.viewAccessProgress')
                   : accessActive
-                    ? '打开远程文件'
+                    ? t('chat.openRemoteFiles')
                     : peer.online
-                      ? '远程文件'
-                      : '对方离线'}
+                      ? t('chat.remoteFiles')
+                      : t('chat.peerOffline')}
               </TooltipContent>
             </Tooltip>
           )}
@@ -924,14 +926,14 @@ export default function ChatView({
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label="断开远程连接"
+                  aria-label={t('chat.disconnectRemote')}
                   className="chat-stop-icon"
                   onClick={() => onStopRemoteAccess(peer.id)}
                 >
                   <CircleStop size={17} />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>断开远程连接</TooltipContent>
+              <TooltipContent>{t('chat.disconnectRemote')}</TooltipContent>
             </Tooltip>
           )}
           <Tooltip>
@@ -939,7 +941,7 @@ export default function ChatView({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="搜索聊天记录"
+                aria-label={t('chat.searchHistory')}
                 onClick={() => {
                   setSearchOpen((open) => {
                     if (open) setSearchQuery('')
@@ -950,21 +952,21 @@ export default function ChatView({
                 <Search size={17} />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>搜索</TooltipContent>
+            <TooltipContent>{t('chat.search')}</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="清空当前会话记录"
+                aria-label={t('chat.clearCurrentHistory')}
                 disabled={!messages.length}
                 onClick={() => setClearOpen(true)}
               >
                 <Trash2 size={17} />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>清空记录</TooltipContent>
+            <TooltipContent>{t('chat.clearHistory')}</TooltipContent>
           </Tooltip>
         </div>
       </header>
@@ -976,7 +978,7 @@ export default function ChatView({
             autoFocus
             className="chat-search-input"
             value={searchQuery}
-            placeholder="搜索聊天记录"
+            placeholder={t('chat.searchHistory')}
             onChange={(event) => setSearchQuery(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
@@ -985,11 +987,11 @@ export default function ChatView({
               }
             }}
           />
-          {searchActive && <span className="chat-search-count">{searchCount} 条</span>}
+          {searchActive && <span className="chat-search-count">{t('chat.searchResultCount', { count: searchCount })}</span>}
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="关闭搜索"
+            aria-label={t('chat.closeSearch')}
             onClick={() => {
               setSearchOpen(false)
               setSearchQuery('')
@@ -1005,7 +1007,7 @@ export default function ChatView({
         className="messages"
         ref={scrollRef}
         role="log"
-        aria-label={`与 ${peer.name} 的聊天记录`}
+        aria-label={t('chat.chatWith', { name: peer.name })}
         onScroll={handleScroll}
       >
         {(hasMore || loadingMore) && (
@@ -1016,19 +1018,19 @@ export default function ChatView({
               disabled={loadingMore}
               onClick={handleLoadClick}
             >
-              {loadingMore ? '正在加载…' : '加载更早的消息'}
+              {loadingMore ? t('chat.loading') : t('chat.loadEarlier')}
             </button>
           </div>
         )}
         {messages.length === 0 ? (
           <div className="chat-empty">
-            <p>还没有消息</p>
-            <span>发送第一句话，或直接把文件拖进窗口</span>
+            <p>{t('chat.noMessages')}</p>
+            <span>{t('chat.noMessagesHint')}</span>
           </div>
         ) : visibleGroups.length === 0 ? (
           <div className="chat-empty">
-            <p>没有匹配的消息</p>
-            <span>换个关键词试试</span>
+            <p>{t('chat.noMatches')}</p>
+            <span>{t('chat.tryAnotherKeyword')}</span>
           </div>
         ) : (
           visibleGroups.map((group, index) =>
@@ -1071,14 +1073,16 @@ export default function ChatView({
       </div>
       {unreadMessage && (
         <button type="button" className="new-message-pill" onClick={jumpToNewMessage}>
-          有新消息{unreadMessage.count > 1 ? ` (${unreadMessage.count})` : ''}
+          {unreadMessage.count > 1
+            ? t('chat.newMessagesCount', { count: unreadMessage.count })
+            : t('chat.newMessages')}
         </button>
       )}
       {dragging && !dropOverComposer && (
         <div className="drop-overlay">
           <div>
             <IconPaperclip size={28} />
-            <span>松开鼠标，添加到待发送区</span>
+            <span>{t('chat.dropToPending')}</span>
           </div>
         </div>
       )}
@@ -1086,13 +1090,13 @@ export default function ChatView({
 
       <footer className="composer" style={{ height: composerHeight, minHeight: MIN_HEIGHT }}>
         {pendingFiles.length > 0 && (
-          <div className="composer-previews" role="list" aria-label="待发送文件预览">
+          <div className="composer-previews" role="list" aria-label={t('chat.pendingPreview')}>
             <button
               type="button"
               className="previews-collapse-btn"
-              aria-label={previewsCollapsed ? '展开预览' : '收起预览'}
+              aria-label={previewsCollapsed ? t('chat.expandPreview') : t('chat.collapsePreview')}
               onClick={() => setPreviewsCollapsed((v) => !v)}
-              title={previewsCollapsed ? '展开预览' : '收起预览'}
+              title={previewsCollapsed ? t('chat.expandPreview') : t('chat.collapsePreview')}
             >
               {previewsCollapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
@@ -1119,7 +1123,7 @@ export default function ChatView({
                   variant="ghost"
                   size="icon-sm"
                   className="pending-remove-abs"
-                  aria-label="移除"
+                  aria-label={t('chat.remove')}
                   onClick={() => removePending(pf.path)}
                 >
                   <X size={12} />
@@ -1130,7 +1134,7 @@ export default function ChatView({
         )}
         <div
           className="composer-resizer"
-          title="上下拖动调整输入框高度"
+          title={t('chat.resizeComposer')}
           onPointerDown={beginResize}
         >
           <span />
@@ -1141,7 +1145,7 @@ export default function ChatView({
               <div className="drop-overlay composer-drop-overlay">
                 <div>
                   <IconPaperclip size={22} />
-                  <span>松开鼠标，放下文件</span>
+                  <span>{t('chat.dropToSend')}</span>
                 </div>
               </div>
             )}
@@ -1151,7 +1155,7 @@ export default function ChatView({
                 className="composer-input composer-rich-input"
                 role="textbox"
                 aria-multiline="true"
-                aria-label={peer.online ? `发送给 ${peer.name}` : `发送给 ${peer.name}（离线，上线后自动发送）`}
+                aria-label={peer.online ? t('chat.sendTo', { name: peer.name }) : t('chat.sendToOffline', { name: peer.name })}
                 contentEditable
                 suppressContentEditableWarning
                 onDragOver={handleComposerDragOver}
@@ -1159,8 +1163,8 @@ export default function ChatView({
                 onClick={handleRichClick}
                 data-placeholder={
                   peer.online
-                    ? `发送给 ${peer.name}（Enter 发送，Shift+Enter 换行）`
-                    : '对方离线，消息将在其上线后自动发送'
+                    ? t('chat.composerPlaceholder', { name: peer.name })
+                    : t('chat.composerOffline')
                 }
                 onInput={(event) => {
                   const el = event.currentTarget
@@ -1180,7 +1184,7 @@ export default function ChatView({
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault()
                     if (pastePreparing) {
-                      onShowToast?.('图片正在准备，请稍候')
+                      onShowToast?.(t('chat.imagePreparing'))
                       return
                     }
                     if (pendingFiles.length > 0) submitPending()
@@ -1193,11 +1197,11 @@ export default function ChatView({
               className="composer-input"
               value={text}
               rows={1}
-              aria-label={peer.online ? `发送给 ${peer.name}` : `发送给 ${peer.name}（离线，上线后自动发送）`}
+              aria-label={peer.online ? t('chat.sendTo', { name: peer.name }) : t('chat.sendToOffline', { name: peer.name })}
               placeholder={
                 peer.online
-                  ? `发送给 ${peer.name}（Enter 发送，Shift+Enter 换行）`
-                  : '对方离线，消息将在其上线后自动发送'
+                  ? t('chat.composerPlaceholder', { name: peer.name })
+                  : t('chat.composerOffline')
               }
               onChange={(event) => {
                 richHtmlRef.current = ''
@@ -1222,7 +1226,7 @@ export default function ChatView({
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault()
                   if (pastePreparing) {
-                    onShowToast?.('图片正在准备，请稍候')
+                    onShowToast?.(t('chat.imagePreparing'))
                     return
                   }
                   if (pendingFiles.length > 0) submitPending()
@@ -1237,7 +1241,7 @@ export default function ChatView({
                   <Button
                     className={`composer-mode-btn${richMode ? ' active' : ''}`}
                     size="icon"
-                    aria-label={richMode ? '切换到文本模式' : '切换到富文本模式'}
+                    aria-label={richMode ? t('chat.switchToText') : t('chat.switchToRich')}
                     aria-pressed={richMode}
                     onClick={() => setRichMode((prev) => !prev)}
                   >
@@ -1245,7 +1249,7 @@ export default function ChatView({
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  {richMode ? '切换到文本模式' : '切换到富文本模式'}
+                  {richMode ? t('chat.switchToText') : t('chat.switchToRich')}
                 </TooltipContent>
               </Tooltip>
               <Tooltip>
@@ -1253,14 +1257,14 @@ export default function ChatView({
                   <Button
                     className="send-attach-btn"
                     size="icon"
-                    aria-label="发送文件"
+                    aria-label={t('chat.sendFiles')}
                     onClick={pickAndPreview}
                     disabled={!peer.online}
                   >
                     <IconPaperclip size={19} />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>发送文件</TooltipContent>
+                <TooltipContent>{t('chat.sendFiles')}</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -1268,7 +1272,7 @@ export default function ChatView({
                     className="send-btn"
                     size="icon"
                     disabled={!(canSend || canSendPending)}
-                    aria-label={canSendPending ? `发送 ${pendingFiles.length} 个文件` : '发送'}
+                    aria-label={canSendPending ? t('chat.sendFileCount', { count: pendingFiles.length }) : t('common.send')}
                     onClick={() => {
                       if (canSendPending) submitPending()
                       else submit()
@@ -1278,7 +1282,7 @@ export default function ChatView({
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  {canSendPending ? `发送 ${pendingFiles.length} 个文件` : canSend ? '发送' : '无法发送'}
+                  {canSendPending ? t('chat.sendFileCount', { count: pendingFiles.length }) : canSend ? t('common.send') : t('chat.cannotSend')}
                 </TooltipContent>
               </Tooltip>
             </div>
@@ -1289,20 +1293,20 @@ export default function ChatView({
       <AlertDialog open={clearOpen} onOpenChange={setClearOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>清空聊天记录？</AlertDialogTitle>
+            <AlertDialogTitle>{t('chat.clearHistoryTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              将删除与「{peer.name}」的全部聊天记录，此操作不可恢复。
+              {t('chat.clearHistoryDesc', { name: peer.name })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 onClear(peer.id)
                 setClearOpen(false)
               }}
             >
-              清空
+              {t('chat.clear')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

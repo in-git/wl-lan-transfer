@@ -11,6 +11,7 @@ import {
   Copy,
   Download,
   Info,
+  Languages,
   RotateCcw,
   SlidersHorizontal,
   X,
@@ -18,23 +19,24 @@ import {
 import { api } from '../../lib/api'
 import { isAccessAlertEnabled, setAccessAlertEnabled } from '../../lib/accessAlert'
 import { isSoundEnabled, setSoundEnabled } from '../../lib/sound'
+import { getI18nPath, useLang, useT } from '../../i18n'
 import type { PcUpdateInfo } from '../../types'
 import { version as APP_VERSION } from '../../../package.json'
 
 const isAndroid = /Android/i.test(navigator.userAgent)
 
-const APP_NAME = '文龙局域网传输'
+type PageKey = 'general' | 'i18n' | 'about'
 
-type PageKey = 'general' | 'about'
-
-const NAV: { key: PageKey; label: string; icon: typeof SlidersHorizontal }[] = [
-  { key: 'general', label: '通用', icon: SlidersHorizontal },
-  { key: 'about', label: '关于', icon: Info },
+const NAV: { key: PageKey; labelKey: string; icon: typeof SlidersHorizontal }[] = [
+  { key: 'general', labelKey: 'settings.nav.general', icon: SlidersHorizontal },
+  { key: 'i18n', labelKey: 'settings.nav.translation', icon: Languages },
+  { key: 'about', labelKey: 'settings.nav.about', icon: Info },
 ]
 
-const TITLES: Record<PageKey, string> = {
-  general: '通用',
-  about: '关于',
+const TITLE_KEYS: Record<PageKey, string> = {
+  general: 'settings.title.general',
+  i18n: 'settings.title.translation',
+  about: 'settings.title.about',
 }
 
 interface SettingsViewProps {
@@ -105,6 +107,8 @@ export default function SettingsView({
   onReset,
   onOpenDir,
 }: SettingsViewProps) {
+  const t = useT()
+  const [lang, setLang] = useLang()
   const [page, setPage] = useState<PageKey>('general')
   const [path, setPath] = useState(downloadDir)
   const [name, setName] = useState(nickname)
@@ -169,9 +173,9 @@ export default function SettingsView({
     void listen<{ transferred: number; total: number; stage: string }>('update-progress', (event) => {
       if (event.payload.stage === 'downloading' && event.payload.total > 0) {
         const percent = Math.min(100, Math.round((event.payload.transferred / event.payload.total) * 100))
-        setUpdateMessage(`正在下载更新 ${percent}%`)
+        setUpdateMessage(t('settings.update.downloading', { percent }))
       } else if (event.payload.stage === 'restarting') {
-        setUpdateMessage('下载完成，正在重启应用…')
+        setUpdateMessage(t('settings.update.restarting'))
       }
     }).then((stop) => {
       unlisten = stop
@@ -193,7 +197,7 @@ export default function SettingsView({
       const selected = await pickDirectory({
         directory: true,
         multiple: false,
-        title: '选择接收文件夹',
+        title: t('settings.pickFolder'),
       })
       if (typeof selected === 'string') {
         setPath(selected)
@@ -211,7 +215,7 @@ export default function SettingsView({
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1400)
     } catch {
-      setError('复制失败，请手动选择设备码')
+      setError(t('settings.copyFailed'))
     }
   }
 
@@ -219,15 +223,15 @@ export default function SettingsView({
     const trimmedName = nextName.trim()
     const trimmedPath = nextPath.trim()
     if (!trimmedName) {
-      setError('昵称不能为空')
+      setError(t('settings.nicknameEmpty'))
       return
     }
     if (trimmedName.length > 16) {
-      setError('昵称最多 16 个字符')
+      setError(t('settings.nicknameTooLong'))
       return
     }
     if (!trimmedPath) {
-      setError('请填写接收目录')
+      setError(t('settings.pathEmpty'))
       return
     }
     if (trimmedName === nickname && trimmedPath === downloadDir) return
@@ -265,12 +269,12 @@ export default function SettingsView({
 
   const handleCheckUpdate = async () => {
     setUpdateBusy(true)
-    setUpdateMessage('正在检查更新…')
+    setUpdateMessage(t('settings.update.checking'))
     try {
       const info = await api.checkUpdate()
       setUpdateInfo(info)
       setUpdateChecked(true)
-      setUpdateMessage(info ? '' : '当前已是最新版本')
+      setUpdateMessage(info ? '' : t('settings.about.upToDate'))
     } catch (err) {
       setUpdateMessage(String(err))
     } finally {
@@ -281,7 +285,7 @@ export default function SettingsView({
   const handleInstallUpdate = async () => {
     if (!updateInfo) return
     setUpdateBusy(true)
-    setUpdateMessage('正在准备更新…')
+    setUpdateMessage(t('settings.update.preparing'))
     try {
       await api.installUpdate(updateInfo)
     } catch (err) {
@@ -292,8 +296,8 @@ export default function SettingsView({
 
   const handleReset = async () => {
     try {
-      const ok = await confirm('确定要重置应用吗？将清除昵称、接收目录、聊天记录与设备标识，并自动重启应用。', {
-        title: '重置应用',
+      const ok = await confirm(t('settings.resetConfirm'), {
+        title: t('settings.resetApp'),
         kind: 'warning',
       })
       if (ok) onReset()
@@ -304,13 +308,13 @@ export default function SettingsView({
 
   const generalPage = (
     <>
-      <h2 className="qq-section-title">文件</h2>
+      <h2 className="qq-section-title">{t('settings.section.files')}</h2>
       <QqCard>
-        <QqRow label="接收文件保存位置">
+        <QqRow label={t('settings.savePath')}>
           <span className="qq-inline">
             <input
               className="qq-input"
-              aria-label="接收文件保存位置"
+              aria-label={t('settings.savePath')}
               value={path}
               disabled={saving}
               onChange={(event) => setPath(event.target.value)}
@@ -318,23 +322,23 @@ export default function SettingsView({
             />
             {!isAndroid && (
               <button type="button" className="qq-outline-btn" onClick={() => void chooseFolder()}>
-                选择
+                {t('common.choose')}
               </button>
             )}
           </span>
         </QqRow>
-        <QqRow label="打开接收目录">
+        <QqRow label={t('settings.openDownloadDir')}>
           <button type="button" className="qq-outline-btn" onClick={onOpenDir}>
-            打开
+            {t('common.open')}
           </button>
         </QqRow>
       </QqCard>
 
-      <h2 className="qq-section-title">消息提醒</h2>
+      <h2 className="qq-section-title">{t('settings.section.reminders')}</h2>
       <QqCard>
-        <QqRow label="消息声音">
+        <QqRow label={t('settings.sound')}>
           <QqSwitch
-            label="消息声音"
+            label={t('settings.sound')}
             checked={sound}
             onChange={(value) => {
               setSound(value)
@@ -342,12 +346,9 @@ export default function SettingsView({
             }}
           />
         </QqRow>
-        <QqRow
-          label="访问请求自动提醒"
-          hint="收到远程访问请求时自动打开窗口、震动并置顶，仅当前请求生效"
-        >
+        <QqRow label={t('settings.accessAlert')}>
           <QqSwitch
-            label="访问请求自动提醒"
+            label={t('settings.accessAlert')}
             checked={accessAlert}
             onChange={(value) => {
               setAccessAlert(value)
@@ -357,12 +358,32 @@ export default function SettingsView({
         </QqRow>
       </QqCard>
 
-      <h2 className="qq-section-title">基本设置</h2>
+      <h2 className="qq-section-title">{t('settings.section.basic')}</h2>
       <QqCard>
-        <QqRow label="显示昵称">
+        <QqRow label={t('settings.language')}>
+          <span className="qq-inline">
+            <button
+              type="button"
+              className="qq-outline-btn"
+              disabled={lang === 'zh-CN'}
+              onClick={() => setLang('zh-CN')}
+            >
+              {t('settings.languageZh')}
+            </button>
+            <button
+              type="button"
+              className="qq-outline-btn"
+              disabled={lang === 'en-US'}
+              onClick={() => setLang('en-US')}
+            >
+              {t('settings.languageEn')}
+            </button>
+          </span>
+        </QqRow>
+        <QqRow label={t('settings.nickname')}>
           <input
             className="qq-input"
-            aria-label="显示昵称"
+            aria-label={t('settings.nickname')}
             value={name}
             maxLength={16}
             disabled={saving}
@@ -371,40 +392,44 @@ export default function SettingsView({
           />
         </QqRow>
         {!isAndroid && (
-          <QqRow label="右键分享菜单" hint="在文件右键菜单中显示「分享到其他设备」">
+          <QqRow label={t('settings.contextMenu')}>
             <QqSwitch
-              label="右键分享菜单"
+              label={t('settings.contextMenu')}
               checked={contextMenu}
               onChange={(v) => void toggleContextMenu(v)}
             />
           </QqRow>
         )}
         {!isAndroid && (
-          <QqRow label="开机启动">
-            <QqSwitch label="开机启动" checked={autoStart} onChange={(v) => void toggleAutoStart(v)} />
+          <QqRow label={t('settings.autostart')}>
+            <QqSwitch
+              label={t('settings.autostart')}
+              checked={autoStart}
+              onChange={(v) => void toggleAutoStart(v)}
+            />
           </QqRow>
         )}
       </QqCard>
 
-      <h2 className="qq-section-title">设备信息</h2>
+      <h2 className="qq-section-title">{t('settings.section.device')}</h2>
       <QqCard>
-        <QqRow label="本机设备码">
+        <QqRow label={t('settings.deviceCode')}>
           <span className="qq-inline">
             <code className="qq-code">{deviceCode}</code>
             <button type="button" className="qq-outline-btn" onClick={() => void copyCode()}>
               {copied ? <Check size={13} /> : <Copy size={13} />}
-              {copied ? '已复制' : '复制'}
+              {copied ? t('common.copied') : t('common.copy')}
             </button>
           </span>
         </QqRow>
       </QqCard>
 
-      <h2 className="qq-section-title">其他</h2>
+      <h2 className="qq-section-title">{t('settings.section.other')}</h2>
       <QqCard>
-        <QqRow label="重置应用">
+        <QqRow label={t('settings.resetApp')}>
           <button type="button" className="qq-danger-btn" onClick={() => void handleReset()}>
             <RotateCcw size={13} />
-            重置
+            {t('common.reset')}
           </button>
         </QqRow>
       </QqCard>
@@ -413,16 +438,16 @@ export default function SettingsView({
 
   const aboutPage = (
     <>
-      <h2 className="qq-section-title">关于</h2>
+      <h2 className="qq-section-title">{t('settings.nav.about')}</h2>
       <QqCard>
-        <QqRow label="应用名称">
-          <span className="qq-readonly">{APP_NAME}</span>
+        <QqRow label={t('settings.about.appName')}>
+          <span className="qq-readonly">{t('app.name')}</span>
         </QqRow>
-        <QqRow label="版本">
+        <QqRow label={t('settings.about.version')}>
           <span className="qq-readonly">{APP_VERSION}</span>
         </QqRow>
         {!isAndroid && (
-          <QqRow label="软件更新">
+          <QqRow label={t('settings.about.softwareUpdate')}>
             <span className="qq-inline">
               <button
                 type="button"
@@ -430,7 +455,7 @@ export default function SettingsView({
                 disabled={updateBusy}
                 onClick={() => void handleCheckUpdate()}
               >
-                {updateBusy ? '请稍候…' : '检查更新'}
+                {updateBusy ? t('settings.about.wait') : t('settings.about.checkUpdate')}
               </button>
               {updateInfo && (
                 <button
@@ -440,26 +465,46 @@ export default function SettingsView({
                   onClick={() => void handleInstallUpdate()}
                 >
                   <Download size={13} />
-                  安装 {updateInfo.version}
+                  {t('settings.about.install', { version: updateInfo.version })}
                 </button>
               )}
             </span>
           </QqRow>
         )}
         {updateInfo && (
-          <QqRow label="更新内容">
+          <QqRow label={t('settings.about.releaseNotes')}>
             <span className="qq-readonly qq-stack">
-              <span>版本 {updateInfo.version}</span>
+              <span>{t('settings.about.versionLine', { version: updateInfo.version })}</span>
               {updateInfo.releaseNotes.map((note, index) => (
                 <span key={`${note}-${index}`} className="qq-row-hint">{note}</span>
               ))}
             </span>
           </QqRow>
         )}
-        {updateMessage && <QqRow label="更新状态"><span className="qq-row-hint">{updateMessage}</span></QqRow>}
-        {!updateInfo && updateChecked && !updateMessage && (
-          <QqRow label="更新状态"><span className="qq-readonly">当前已是最新版本</span></QqRow>
+        {updateMessage && (
+          <QqRow label={t('settings.about.status')}>
+            <span className="qq-row-hint">{updateMessage}</span>
+          </QqRow>
         )}
+        {!updateInfo && updateChecked && !updateMessage && (
+          <QqRow label={t('settings.about.status')}>
+            <span className="qq-readonly">{t('settings.about.upToDate')}</span>
+          </QqRow>
+        )}
+      </QqCard>
+    </>
+  )
+
+  const translationPage = (
+    <>
+      <h2 className="qq-section-title">{t('settings.nav.translation')}</h2>
+      <QqCard>
+        <QqRow label={t('settings.translationFile')}>
+          <span className="qq-readonly qq-stack">
+            <span>{getI18nPath()}</span>
+            <span className="qq-row-hint">{t('settings.translationPlaceholder')}</span>
+          </span>
+        </QqRow>
       </QqCard>
     </>
   )
@@ -477,13 +522,13 @@ export default function SettingsView({
             className="qq-page"
             role="dialog"
             aria-modal="true"
-            aria-label="设置"
+            aria-label={t('settings.dialogTitle')}
           >
             <div className="qq-window-controls">
               <button
                 type="button"
                 className="qq-window-btn close"
-                aria-label="关闭设置"
+                aria-label={t('settings.close')}
                 onMouseDown={(event) => event.stopPropagation()}
                 onClick={onClose}
               >
@@ -492,8 +537,8 @@ export default function SettingsView({
             </div>
 
             <aside className="qq-nav">
-              <nav className="qq-nav-list" aria-label="设置分类">
-                {NAV.map(({ key, label, icon: Icon }) => (
+              <nav className="qq-nav-list" aria-label={t('settings.sectionsAria')}>
+                {NAV.map(({ key, labelKey, icon: Icon }) => (
                   <button
                     key={key}
                     type="button"
@@ -504,7 +549,7 @@ export default function SettingsView({
                     <span className="qq-nav-icon">
                       <Icon size={18} strokeWidth={1.8} />
                     </span>
-                    <span className="qq-nav-label">{label}</span>
+                    <span className="qq-nav-label">{t(labelKey)}</span>
                   </button>
                 ))}
               </nav>
@@ -512,12 +557,12 @@ export default function SettingsView({
 
             <div className="qq-main">
               <header className="qq-head">
-                <h1>{TITLES[page]}</h1>
+                <h1>{t(TITLE_KEYS[page])}</h1>
               </header>
 
               <div className="qq-body">
                 {error && <div className="qq-error">{error}</div>}
-                {page === 'about' ? aboutPage : generalPage}
+{page === 'about' ? aboutPage : page === 'i18n' ? translationPage : generalPage}
               </div>
             </div>
           </section>

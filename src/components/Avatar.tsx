@@ -1,4 +1,5 @@
 import { Monitor, Smartphone } from 'lucide-react'
+import { useT } from '../i18n'
 
 interface AvatarProps {
   name: string
@@ -32,6 +33,7 @@ export default function Avatar({
   platform,
   className = '',
 }: AvatarProps) {
+  const t = useT()
   const tone = toneOf(name || '?')
   const initial = (name || '?').trim().charAt(0).toUpperCase() || '?'
   const desktop = isDesktopPlatform(platform)
@@ -48,12 +50,12 @@ export default function Avatar({
         height: size,
         fontSize: Math.max(12, Math.round(size * 0.4)),
       }}
-      title={desktop ? 'Windows 设备' : android ? '安卓设备' : undefined}
+      title={desktop ? t('file.windowsDevice') : android ? t('file.androidDevice') : undefined}
     >
       {desktop ? (
-        <Monitor size={iconSize} strokeWidth={1.8} aria-label="Windows 设备" />
+        <Monitor size={iconSize} strokeWidth={1.8} aria-label={t('file.windowsDevice')} />
       ) : android ? (
-        <Smartphone size={iconSize} strokeWidth={1.8} aria-label="安卓设备" />
+        <Smartphone size={iconSize} strokeWidth={1.8} aria-label={t('file.androidDevice')} />
       ) : (
         <span>{initial}</span>
       )}

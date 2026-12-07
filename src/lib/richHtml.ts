@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 const RICH_MARKER = 'data-lanlink-rich="1"'
 
 const ALLOWED_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'BR', 'DIV', 'P', 'SPAN', 'A', 'IMG'])
@@ -47,7 +49,7 @@ const cloneNode = (node: Node, target: Node): void => {
       const src = safeUrl(element.getAttribute('src'), true)
       if (!src) return
       safeParent.setAttribute('src', src)
-      safeParent.setAttribute('alt', element.getAttribute('alt') ?? '图片')
+      safeParent.setAttribute('alt', element.getAttribute('alt') ?? t('status.imageAlt'))
       if (element.classList.contains('composer-image')) {
         safeParent.className = 'composer-image'
       }
@@ -89,7 +91,7 @@ export function plainTextFromRichHtml(text: string): string {
   const safe = sanitizeRichHtml(text)
   const doc = new DOMParser().parseFromString(safe, 'text/html')
   doc.querySelectorAll('.composer-image-item').forEach((node) => {
-    node.replaceWith(document.createTextNode('[图片]'))
+    node.replaceWith(document.createTextNode(t('status.imagePlaceholder')))
   })
   doc.querySelectorAll('br').forEach((node) => {
     node.replaceWith(document.createTextNode('\n'))

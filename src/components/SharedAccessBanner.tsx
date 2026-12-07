@@ -4,6 +4,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from './ui/tooltip'
+import { useT } from '../i18n'
 
 interface SharedAccessItem {
   peerId: string
@@ -18,6 +19,7 @@ interface SharedAccessBannerProps {
 
 /** 本机被远程访问时的全局提示条 */
 export function SharedAccessBanner({ items, onDisconnect }: SharedAccessBannerProps) {
+  const t = useT()
   if (items.length === 0) return null
 
   return (
@@ -27,20 +29,20 @@ export function SharedAccessBanner({ items, onDisconnect }: SharedAccessBannerPr
           <span className="shared-access-dot" aria-hidden="true" />
           <Eye size={15} />
           <span className="shared-access-text">
-            「{item.peerName || '对方设备'}」正在控制本机文件
+            {t('sharedAccess.controlling', { name: item.peerName || t('app.peerDevice') })}
           </span>
           <Tooltip>
             <TooltipTrigger asChild>
               <button
                 type="button"
                 className="shared-access-close"
-                aria-label="停止共享并断开访问"
+                aria-label={t('sharedAccess.stop')}
                 onClick={() => onDisconnect(item.peerId)}
               >
                 <CircleStop size={14} />
               </button>
             </TooltipTrigger>
-            <TooltipContent>停止共享并断开访问</TooltipContent>
+            <TooltipContent>{t('sharedAccess.stop')}</TooltipContent>
           </Tooltip>
         </div>
       ))}

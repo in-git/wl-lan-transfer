@@ -14,6 +14,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '../../components/ui/tooltip'
+import { useT } from '../../i18n'
 import type { Crumb } from './helpers'
 
 interface ExplorerToolbarProps {
@@ -59,14 +60,15 @@ export default function ExplorerToolbar({
   onShareSelectionQr,
   onToggleSelectAll,
 }: ExplorerToolbarProps) {
+  const t = useT()
   return (
     <div className="explorer-toolbar">
       <div className="explorer-nav">
         <button
           type="button"
           className="explorer-tool"
-          aria-label="后退"
-          title="后退"
+          aria-label={t('remote.back')}
+          title={t('remote.back')}
           disabled={!canBack}
           onClick={onBack}
         >
@@ -75,8 +77,8 @@ export default function ExplorerToolbar({
         <button
           type="button"
           className="explorer-tool"
-          aria-label="前进"
-          title="前进"
+          aria-label={t('remote.forward')}
+          title={t('remote.forward')}
           disabled={!canForward}
           onClick={onForward}
         >
@@ -85,8 +87,8 @@ export default function ExplorerToolbar({
         <button
           type="button"
           className="explorer-tool"
-          aria-label="刷新"
-          title="刷新"
+          aria-label={t('remote.refresh')}
+          title={t('remote.refresh')}
           disabled={!hasSelection}
           onClick={onRefresh}
         >
@@ -105,12 +107,12 @@ export default function ExplorerToolbar({
           </button>
         ))}
       </div>
-      <div className="explorer-view-toggle" role="group" aria-label="视图模式">
+      <div className="explorer-view-toggle" role="group" aria-label={t('remote.viewMode')}>
         <button
           type="button"
           className={viewMode === 'list' ? 'active' : ''}
-          title="列表"
-          aria-label="列表视图"
+          title={t('remote.list')}
+          aria-label={t('remote.listView')}
           onClick={() => onChangeView('list')}
         >
           <List size={14} />
@@ -118,8 +120,8 @@ export default function ExplorerToolbar({
         <button
           type="button"
           className={viewMode === 'grid' ? 'active' : ''}
-          title="网格"
-          aria-label="网格视图"
+          title={t('remote.grid')}
+          aria-label={t('remote.gridView')}
           onClick={() => onChangeView('grid')}
         >
           <LayoutGrid size={14} />
@@ -133,7 +135,7 @@ export default function ExplorerToolbar({
                 <button
                   type="button"
                   className="explorer-tool"
-                  aria-label="下载所选"
+                  aria-label={t('remote.downloadSelected')}
                   disabled={zipping}
                   onClick={onDownloadSelection}
                 >
@@ -144,21 +146,21 @@ export default function ExplorerToolbar({
                   )}
                 </button>
               </TooltipTrigger>
-              <TooltipContent>下载所选</TooltipContent>
+              <TooltipContent>{t('remote.downloadSelected')}</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
                   type="button"
                   className="explorer-tool"
-                  aria-label="二维码分享"
+                  aria-label={t('remote.shareQr')}
                   disabled={!singleFileSelected}
                   onClick={onShareSelectionQr}
                 >
                   <QrCode size={14} />
                 </button>
               </TooltipTrigger>
-              <TooltipContent>二维码分享</TooltipContent>
+              <TooltipContent>{t('remote.shareQr')}</TooltipContent>
             </Tooltip>
           </>
         )}
@@ -169,7 +171,7 @@ export default function ExplorerToolbar({
           onClick={onToggleSelectAll}
         >
           <ListChecks size={14} />
-          <span>{allSelected ? '取消全选' : '全选'}</span>
+          <span>{allSelected ? t('remote.deselectAll') : t('remote.selectAll')}</span>
         </button>
       </div>
       {loading && <Loader2 size={15} className="spin" />}

@@ -30,6 +30,7 @@ import {
 } from '../../components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { deviceCode } from '../../lib/device'
+import { useT } from '../../i18n'
 import type { Peer, SelfInfo, TrustedPeer } from '../../types'
 
 const WIDTH_KEY = 'lanlink.sidebarWidth'
@@ -61,19 +62,20 @@ interface SidebarViewProps {
 }
 
 function TrustBadge({ level }: { level: number }) {
+  const t = useT()
   const absolute = level >= 2
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
           className={`trust-shield level-${absolute ? 2 : 1}`}
-          aria-label={absolute ? '绝对信任' : '普通信任'}
+          aria-label={absolute ? t('sidebar.trustAbsolute') : t('sidebar.trustNormal')}
         >
           <ShieldCheck size={13} strokeWidth={2.2} />
           {absolute && <ShieldCheck size={13} strokeWidth={2.2} className="trust-shield-extra" />}
         </span>
       </TooltipTrigger>
-      <TooltipContent>{absolute ? '绝对信任' : '普通信任'}</TooltipContent>
+      <TooltipContent>{absolute ? t('sidebar.trustAbsolute') : t('sidebar.trustNormal')}</TooltipContent>
     </Tooltip>
   )
 }
@@ -98,6 +100,7 @@ export default function SidebarView({
   onRefresh,
   onOpenSettings,
 }: SidebarViewProps) {
+  const t = useT()
   const [keyword, setKeyword] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
@@ -268,14 +271,14 @@ export default function SidebarView({
         startContent={<ShieldCheck size={14} />}
         onSelect={() => onSetTrust(peerId, nickname, 1)}
       >
-        普通信任
+        {t('sidebar.trustNormal')}
       </ContextMenuItem>
       {online && level < 2 && (
         <ContextMenuItem
           startContent={<ShieldCheck size={14} />}
           onSelect={() => onStartAbsoluteTrust(peerId, nickname)}
         >
-          绝对信任
+          {t('sidebar.trustAbsolute')}
         </ContextMenuItem>
       )}
       <ContextMenuSeparator />
@@ -285,7 +288,7 @@ export default function SidebarView({
         startContent={<ShieldOff size={14} />}
         onSelect={() => onSetTrust(peerId, nickname, 0)}
       >
-        取消信任
+        {t('sidebar.trustCancel')}
       </ContextMenuItem>
     </ContextMenuContent>
   )
@@ -294,7 +297,7 @@ export default function SidebarView({
     <aside className="sidebar" style={{ width }}>
       <div
         className="sidebar-resizer"
-        title="拖动调整侧边栏宽度"
+        title={t('sidebar.resizeHint')}
         onPointerDown={beginResize}
       />
       <div className="profile">
@@ -302,10 +305,12 @@ export default function SidebarView({
         <div className="profile-main">
           <div className="profile-name" title={self.nickname}>{self.nickname}</div>
           <div className="profile-sub" title={`${self.ip}:${self.httpPort}`}>
-            <span className="profile-sub-text">在线 · {self.ip}:{self.httpPort}</span>
+            <span className="profile-sub-text">
+              {t('sidebar.onlineStatus', { address: `${self.ip}:${self.httpPort}` })}
+            </span>
           </div>
           <div className="profile-code">
-            <span className="profile-code-label">设备码</span>
+            <span className="profile-code-label">{t('sidebar.deviceCode')}</span>
             <code className="device-chip" title={self.id}>{myCode}</code>
           </div>
         </div>
@@ -315,15 +320,13 @@ export default function SidebarView({
         <IconSearch size={15} />
         <input
           value={keyword}
-          placeholder="搜索昵称、设备码或 IP"
+          placeholder={t('sidebar.searchPlaceholder')}
           onChange={(event) => setKeyword(event.target.value)}
         />
       </div>
 
       <div className="section-head">
-        <span>
-          快捷入口
-        </span>
+        <span>{t('sidebar.shortcuts')}</span>
       </div>
 
       <div className="peer-list important-entry-list">
@@ -344,11 +347,8 @@ export default function SidebarView({
           </span>
           <div className="peer-info">
             <div className="peer-name-row">
-              <span className="peer-name">重要消息</span>
+              <span className="peer-name">{t('sidebar.starred')}</span>
               {importantCount > 0 && <span className="peer-sub-text">({importantCount})</span>}
-            </div>
-            <div className="peer-sub">
-              <span className="peer-sub-text">已标记的聊天消息</span>
             </div>
           </div>
         </div>
@@ -364,7 +364,7 @@ export default function SidebarView({
               onClick={() => setOpenSection((current) => (current === 'trusted' ? null : 'trusted'))}
             >
               <ChevronDown size={14} className={openSection === 'trusted' ? 'open' : ''} />
-              <span>信任设备 ({onlineTrusted.length})</span>
+              <span>{t('sidebar.trustedDevices', { count: onlineTrusted.length })}</span>
             </button>
           </div>
           {openSection === 'trusted' && (
@@ -406,11 +406,14 @@ export default function SidebarView({
                           </div>
                           <div className="peer-sub">
                             <span className="peer-sub-text">
-                              {online ? `${online.ip}:${online.port}` : '离线'}
+                              {online
+                                ? `${online.ip}:${online.port}`
+                                : t('sidebar.offline')}
                             </span>
                           </div>
                           <div className="peer-code">
-                            设备码 <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
+                            {t('sidebar.deviceCode')}{' '}
+                            <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
                           </div>
                         </div>
                         <Tooltip>
@@ -419,7 +422,7 @@ export default function SidebarView({
                               variant="ghost"
                               size="icon-sm"
                               className="offline-delete-btn"
-                              aria-label={`取消信任 ${item.nickname}`}
+                              aria-label={t('sidebar.trustCancel')}
                               onClick={(event) => {
                                 event.stopPropagation()
                                 onSetTrust(item.id, item.nickname, 0)
@@ -430,7 +433,7 @@ export default function SidebarView({
                               <ShieldOff size={15} />
                             </Button>
                           </TooltipTrigger>
-                          <TooltipContent>取消信任</TooltipContent>
+                          <TooltipContent>{t('sidebar.trustCancel')}</TooltipContent>
                         </Tooltip>
                       </div>
                     </ContextMenuTrigger>
@@ -442,12 +445,12 @@ export default function SidebarView({
                 <div className="list-hint">
                   {trustedPeers.length === 0 ? (
                     <>
-                      暂无信任设备
+                      {t('sidebar.noTrusted')}
                       <br />
-                      右键任意设备可设为普通信任
+                      {t('sidebar.noTrustedHint')}
                     </>
                   ) : (
-                    '信任设备均已离线'
+                    t('sidebar.trustedAllOffline')
                   )}
                 </div>
               )}
@@ -464,7 +467,7 @@ export default function SidebarView({
               onClick={() => setOpenSection((current) => (current === 'online' ? null : 'online'))}
             >
               <ChevronDown size={14} className={openSection === 'online' ? 'open' : ''} />
-              <span>在线设备 ({filteredOnlineDevices.length})</span>
+              <span>{t('sidebar.onlineDevices', { count: filteredOnlineDevices.length })}</span>
             </button>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -472,13 +475,13 @@ export default function SidebarView({
                   variant="ghost"
                   size="icon-sm"
                   className="mini-btn"
-                  aria-label="重新扫描"
+                  aria-label={t('sidebar.rescan')}
                   onClick={onRefresh}
                 >
                   <IconRefresh size={14} />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>重新扫描</TooltipContent>
+              <TooltipContent>{t('sidebar.rescan')}</TooltipContent>
             </Tooltip>
           </div>
           {openSection === 'online' && (
@@ -518,7 +521,8 @@ export default function SidebarView({
                             <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
                           </div>
                           <div className="peer-code">
-                            设备码 <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
+                            {t('sidebar.deviceCode')}{' '}
+                            <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
                           </div>
                         </div>
                       </div>
@@ -529,17 +533,17 @@ export default function SidebarView({
               })}
 
               {filteredOnlineDevices.length === 0 && onlineDevices.length === 0 && (
-                <div className="list-hint">暂无设备</div>
+                <div className="list-hint">{t('sidebar.noDevices')}</div>
               )}
               {filteredOnlineDevices.length === 0 &&
                 onlineDevices.length > 0 &&
                 allOnlineTrusted && (
-                  <div className="list-hint">暂无在线设备</div>
+                  <div className="list-hint">{t('sidebar.noOnlineDevices')}</div>
                 )}
               {filteredOnlineDevices.length === 0 &&
                 onlineDevices.length > 0 &&
                 !allOnlineTrusted && (
-                  <div className="list-hint">没有匹配的在线设备</div>
+                  <div className="list-hint">{t('sidebar.noMatchingDevices')}</div>
                 )}
             </div>
           )}
@@ -554,7 +558,7 @@ export default function SidebarView({
                 onClick={() => setOpenSection((current) => (current === 'offline' ? null : 'offline'))}
               >
                 <ChevronDown size={14} className={openSection === 'offline' ? 'open' : ''} />
-                <span>离线设备 ({offlineDevices.length})</span>
+                <span>{t('sidebar.offlineDevices', { count: offlineDevices.length })}</span>
               </button>
             </div>
             {openSection === 'offline' && (
@@ -589,11 +593,14 @@ export default function SidebarView({
                             <div className="peer-sub">
                               <span className="offline-dot" />
                               <span className="peer-sub-text">
-                                {item.trusted ? '信任设备 · 离线' : '离线会话'}
+                                {item.trusted
+                                  ? t('sidebar.trustedOfflineItem')
+                                  : t('sidebar.offlineChat')}
                               </span>
                             </div>
                             <div className="peer-code">
-                              设备码 <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
+                              {t('sidebar.deviceCode')}{' '}
+                              <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
                             </div>
                           </div>
                           {!item.trusted && (
@@ -603,7 +610,7 @@ export default function SidebarView({
                                   variant="ghost"
                                   size="icon-sm"
                                   className="offline-delete-btn"
-                                  aria-label={`删除与 ${item.name} 的离线会话`}
+                                  aria-label={t('sidebar.deleteOfflineChat', { name: item.name })}
                                   onClick={(event) => {
                                     event.stopPropagation()
                                     setDeleteTarget(item)
@@ -614,7 +621,7 @@ export default function SidebarView({
                                   <Trash2 size={15} />
                                 </Button>
                               </TooltipTrigger>
-                              <TooltipContent>删除会话</TooltipContent>
+                              <TooltipContent>{t('sidebar.deleteChat')}</TooltipContent>
                             </Tooltip>
                           )}
                         </div>
@@ -624,7 +631,7 @@ export default function SidebarView({
                   )
                 })}
                 {offlineDevices.length === 0 && (
-                  <div className="list-hint">暂无离线设备</div>
+                  <div className="list-hint">{t('sidebar.noOfflineDevices')}</div>
                 )}
               </div>
             )}
@@ -634,16 +641,20 @@ export default function SidebarView({
       <div className="sidebar-footer">
         <Tooltip>
           <TooltipTrigger asChild>
-            <button className="sidebar-settings" aria-label="打开设置" onClick={onOpenSettings}>
+            <button
+              className="sidebar-settings"
+              aria-label={t('sidebar.openSettings')}
+              onClick={onOpenSettings}
+            >
               <span className="sidebar-settings-icon">
                 <IconSettings size={18} />
               </span>
               <span className="sidebar-settings-text">
-                <span className="sidebar-settings-title">设置</span>
+                <span className="sidebar-settings-title">{t('sidebar.settings')}</span>
               </span>
             </button>
           </TooltipTrigger>
-          <TooltipContent>设置</TooltipContent>
+          <TooltipContent>{t('sidebar.settings')}</TooltipContent>
         </Tooltip>
       </div>
 
@@ -656,15 +667,15 @@ export default function SidebarView({
         >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>删除离线会话？</AlertDialogTitle>
+              <AlertDialogTitle>{t('sidebar.deleteTitle')}</AlertDialogTitle>
               <AlertDialogDescription>
-                将删除本机与「{deleteTarget.name}」的全部聊天记录，已接收文件不受影响。此操作不可恢复。
+                {t('sidebar.deleteDesc', { name: deleteTarget.name })}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
               <AlertDialogAction onClick={() => onDeleteOffline(deleteTarget.id)}>
-                删除
+                {t('common.delete')}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

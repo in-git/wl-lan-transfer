@@ -4,6 +4,7 @@ import { PhysicalPosition } from '@tauri-apps/api/dpi'
 import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
 import { open, save } from '@tauri-apps/plugin-dialog'
 
+import { t } from '../i18n'
 import { api } from '../lib/api'
 import { isAccessAlertEnabled } from '../lib/accessAlert'
 import { randomNoteColor, setNoteColor } from '../lib/noteColors'
@@ -183,7 +184,7 @@ export function useLanLink() {
         const peer = peersRef.current.find((item) => item.id === peerId)
         const history = byPeerRef.current[peerId] ?? []
         const peerName =
-          peer?.nickname ?? history[history.length - 1]?.peerName ?? '陌生设备'
+          peer?.nickname ?? history[history.length - 1]?.peerName ?? t('status.unknownDevice')
         const approved = await requestFileSendConfirm(peerId, peerName, paths)
         if (!approved) return false
       }
@@ -192,7 +193,7 @@ export function useLanLink() {
           paths.map(async (path) => [path, await api.fileExists(path).catch(() => false)] as const),
         )
         const valid = checks.filter(([, exists]) => exists).map(([path]) => path)
-        if (valid.length < paths.length) showToast('文件已经失效')
+        if (valid.length < paths.length) showToast(t('status.fileInvalid'))
         if (valid.length === 0) return false
         const messages = await api.sendFiles(peerId, valid)
         messages.forEach(upsertMessage)
@@ -230,7 +231,7 @@ export function useLanLink() {
           trustTimeoutRef.current = 0
           setTrustPairing((prev) =>
             prev && prev.requestId === info.requestId && prev.status === 'waiting'
-              ? { ...prev, status: 'failed', message: '等待超时，请重新发起' }
+              ? { ...prev, status: 'failed', message: t('status.trustWaitTimeout') }
               : prev,
           )
           void api.cancelTrustPairing(info.requestId).catch(() => {})
@@ -259,7 +260,9 @@ export function useLanLink() {
   const handleTrustRequest = useCallback(
     (request: TrustIncomingRequest) => {
       setTrustIncoming(request)
-      showToast(`${request.fromName || '设备'} 请求建立绝对信任`)
+      showToast(
+        t('status.trustRequestToast', { name: request.fromName || t('status.aDevice') }),
+      )
     },
     [showToast],
   )
@@ -272,7 +275,7 @@ export function useLanLink() {
           ? {
               ...prev,
               status: result.approved ? 'success' : 'failed',
-              message: result.approved ? undefined : '对方拒绝了配对请求',
+              message: result.approved ? undefined : t('status.trustRejectedByPeer'),
             }
           : prev,
       )
@@ -300,7 +303,9 @@ export function useLanLink() {
         trustedRef.current = next
         return next
       })
-      showToast(`「${event.peerName || '对方设备'}」已取消信任`)
+      showToast(
+        t('status.trustRevokedToast', { name: event.peerName || t('app.peerDevice') }),
+      )
     },
     [showToast],
   )
@@ -353,7 +358,9 @@ export function useLanLink() {
     (request: RemoteAccessIncomingRequest) => {
       setAccessIncoming(request)
       alertIncomingAccess()
-      showToast(`${request.fromName || '设备'} 请求访问你的文件`)
+      showToast(
+        t('status.accessRequestToast', { name: request.fromName || t('status.aDevice') }),
+      )
     },
     [alertIncomingAccess, showToast],
   )
@@ -366,7 +373,9 @@ export function useLanLink() {
           ...prev,
           [event.peerId]: { status: 'granted', roots: event.roots },
         }))
-        showToast(`已获得「${event.peerName || '对方设备'}」的文件访问权限`)
+        showToast(
+          t('status.accessGrantedToast', { name: event.peerName || t('app.peerDevice') }),
+        )
         return
       }
       setRemoteAccess((prev) => {
@@ -379,12 +388,14 @@ export function useLanLink() {
       if (event.status === 'revoked') {
         showToast(
           event.message ||
-            `与「${event.peerName || '对方设备'}」的远程访问已被对方切断`,
+            t('status.remoteAccessCut', { name: event.peerName || t('app.peerDevice') }),
         )
       } else {
         showToast(
           event.message ||
-            (event.status === 'denied' ? '对方拒绝了远程访问请求' : '远程访问已结束'),
+            (event.status === 'denied'
+              ? t('status.remoteAccessDenied')
+              : t('status.remoteAccessEnded')),
         )
       }
     },
@@ -398,7 +409,9 @@ export function useLanLink() {
           ...prev,
           [event.peerId]: { peerName: event.peerName, roots: event.roots },
         }))
-        showToast(`「${event.peerName || '对方设备'}」正在控制本机文件`)
+        showToast(
+          t('status.peerControllingFiles', { name: event.peerName || t('app.peerDevice') }),
+        )
         return
       }
       setSharedAccess((prev) => {
@@ -407,7 +420,9 @@ export function useLanLink() {
         delete next[event.peerId]
         return next
       })
-      showToast(`已断开「${event.peerName || '对方设备'}」的访问`)
+      showToast(
+        t('status.peerAccessDisconnected', { name: event.peerName || t('app.peerDevice') }),
+      )
     },
     [showToast],
   )
@@ -416,9 +431,9 @@ export function useLanLink() {
     (event: RemoteDownloadEvent) => {
       setRemoteDownloads((prev) => ({ ...prev, [event.id]: event }))
       if (event.status === 'done') {
-        showToast(`下载完成：${event.fileName}`)
+        showToast(t('status.downloadDone', { name: event.fileName }))
       } else if (event.status === 'failed') {
-        showToast(event.error || `下载失败：${event.fileName}`)
+        showToast(event.error || t('status.downloadFailed', { name: event.fileName }))
       }
     },
     [showToast],
@@ -436,7 +451,12 @@ export function useLanLink() {
         now - lastSharedToastRef.current > 1200
       ) {
         lastSharedToastRef.current = now
-        showToast(`「${event.peerName || '对方设备'}」下载了 ${event.fileName}`)
+        showToast(
+          t('status.peerDownloaded', {
+            name: event.peerName || t('app.peerDevice'),
+            file: event.fileName,
+          }),
+        )
       }
     },
     [showToast],
@@ -453,7 +473,7 @@ export function useLanLink() {
         trustedRef.current = list
         setTrustedPeers(list)
         setTrustIncoming(null)
-        showToast(accept ? '已建立绝对信任' : '已拒绝配对请求')
+        showToast(accept ? t('status.trustEstablished') : t('status.pairingRejected'))
         return null
       } catch (err) {
         const message = String(err)
@@ -471,8 +491,8 @@ export function useLanLink() {
       try {
         await api.startRemoteAccess(peerId)
         const name =
-          peersRef.current.find((peer) => peer.id === peerId)?.nickname || '对方设备'
-        showToast(`已向「${name}」发起远程访问申请，等待对方确认`)
+          peersRef.current.find((peer) => peer.id === peerId)?.nickname || t('app.peerDevice')
+        showToast(t('status.remoteAccessRequested', { name }))
         accessTimersRef.current[peerId] = window.setTimeout(() => {
           delete accessTimersRef.current[peerId]
           setRemoteAccess((prev) => {
@@ -482,7 +502,7 @@ export function useLanLink() {
             return next
           })
           setRemoteClosed({ peerId, status: 'timeout' })
-          showToast('远程访问申请超时，请重试')
+          showToast(t('status.remoteAccessTimeout'))
         }, 120_000)
       } catch (err) {
         setRemoteAccess((prev) => {
@@ -511,7 +531,7 @@ export function useLanLink() {
       } catch {
         /* 网络断开时本地会话已结束 */
       }
-      showToast('已断开远程访问')
+      showToast(t('status.remoteAccessDisconnected'))
     },
     [clearAccessTimer, showToast],
   )
@@ -529,7 +549,7 @@ export function useLanLink() {
           return next
         })
         setRemoteClosed({ peerId, status: 'revoked' })
-        showToast('对方已断开远程访问')
+        showToast(t('status.peerEndedRemoteAccess'))
       } catch {
         /* 网络波动时不主动结束，等待下次检查 */
       }
@@ -545,7 +565,9 @@ export function useLanLink() {
       try {
         await api.respondRemoteAccess(requestId, approved, roots)
         setAccessIncoming(null)
-        showToast(approved ? `已共享 ${roots.length} 个文件夹` : '已拒绝远程访问')
+        showToast(
+          approved ? t('status.foldersShared', { n: roots.length }) : t('status.accessDeclined'),
+        )
         return null
       } catch (err) {
         const message = String(err)
@@ -570,7 +592,7 @@ export function useLanLink() {
     async (peerId: string, path: string, name?: string) => {
       try {
         const saved = await api.downloadRemoteAccessFile(peerId, path, name)
-        showToast(`已保存到接收目录：${saved.split(/[\\/]/).pop()}`)
+        showToast(t('status.savedToReceiveDir', { name: saved.split(/[\\/]/).pop() ?? '' }))
         return saved
       } catch (err) {
         showToast(String(err))
@@ -585,7 +607,7 @@ export function useLanLink() {
       if (items.length === 0) return null
       try {
         const saved = await api.downloadRemoteAccessSelection(peerId, items)
-        showToast(`已打包下载：${saved.split(/[\\/]/).pop()}`)
+        showToast(t('status.batchDownloadDone', { name: saved.split(/[\\/]/).pop() ?? '' }))
         return saved
       } catch (err) {
         showToast(String(err))
@@ -813,7 +835,7 @@ export function useLanLink() {
         if (!inComposer) return
         const peerId = activeRef.current
         if (!peerId) {
-          showToast('请先双击左侧设备打开聊天窗口')
+          showToast(t('status.openChatFirst'))
           return
         }
         dropRequestIdRef.current += 1
@@ -823,7 +845,7 @@ export function useLanLink() {
 
       const peerId = activeRef.current
       if (!peerId) {
-        showToast('请先双击左侧设备打开聊天窗口')
+        showToast(t('status.openChatFirst'))
         return
       }
 
@@ -996,7 +1018,7 @@ export function useLanLink() {
   const refreshPeers = useCallback(async () => {
     try {
       setPeers(await api.getPeers())
-      showToast('已重新扫描设备')
+      showToast(t('status.rescanDone'))
     } catch (err) {
       showToast(String(err))
     }
@@ -1025,7 +1047,7 @@ export function useLanLink() {
           setNoteColor(id, randomNoteColor())
         }
         await loadStarredFiles()
-        showToast(next ? '标记成功' : '取消标记')
+        showToast(next ? t('status.starred') : t('status.unstarred'))
       } catch (err) {
         showToast(String(err))
       }
@@ -1040,8 +1062,8 @@ export function useLanLink() {
       try {
         const message = await api.sendText(peerId, text, rich)
         upsertMessage(message)
-        if (message.status === 'pending') showToast('对方离线，消息将在其上线后自动发送')
-        else if (message.kind === 'file') showToast('超长文本已转为文件发送')
+        if (message.status === 'pending') showToast(t('status.peerOfflineQueued'))
+        else if (message.kind === 'file') showToast(t('status.longTextSentAsFile'))
       } catch (err) {
         showToast(String(err))
       }
@@ -1068,10 +1090,10 @@ export function useLanLink() {
             paths.map(async (path) => [path, await api.fileExists(path).catch(() => false)] as const),
           )
           const valid = checks.filter(([, exists]) => exists).map(([path]) => path)
-          if (valid.length < paths.length) showToast('部分文件已经失效')
+          if (valid.length < paths.length) showToast(t('status.someFilesInvalid'))
           if (valid.length && (await sendFilesTo(peerId, valid))) didSend = true
         }
-        if (didSend) showToast('已发送')
+        if (didSend) showToast(t('status.sent'))
       } catch (err) {
         showToast(String(err))
       }
@@ -1085,7 +1107,7 @@ export function useLanLink() {
     try {
       const selected = await open({
         multiple: true,
-        title: '选择要发送的文件',
+        title: t('status.pickFilesTitle'),
       })
       if (!selected) return
       const paths = Array.isArray(selected) ? selected : [selected]
@@ -1100,12 +1122,12 @@ export function useLanLink() {
       void api.fileExists(path)
         .then((exists) => {
           if (!exists) {
-            showToast('文件已经失效')
+            showToast(t('status.fileInvalid'))
             return
           }
-          return api.openPath(path).catch(() => showToast('文件已经失效'))
+          return api.openPath(path).catch(() => showToast(t('status.fileInvalid')))
         })
-        .catch(() => showToast('文件已经失效'))
+        .catch(() => showToast(t('status.fileInvalid')))
     },
     [showToast],
   )
@@ -1115,26 +1137,26 @@ export function useLanLink() {
       void api.fileExists(path)
         .then((exists) => {
           if (!exists) {
-            showToast('文件已经失效')
+            showToast(t('status.fileInvalid'))
             return
           }
-          return api.revealInFolder(path).catch(() => showToast('文件已经失效'))
+          return api.revealInFolder(path).catch(() => showToast(t('status.fileInvalid')))
         })
-        .catch(() => showToast('文件已经失效'))
+        .catch(() => showToast(t('status.fileInvalid')))
     },
     [showToast],
   )
 
   const openDownloadDir = useCallback(() => {
     if (!self) return
-    api.openPath(self.downloadDir).catch(() => showToast('接收目录不存在'))
+    api.openPath(self.downloadDir).catch(() => showToast(t('status.receiveDirMissing')))
   }, [self, showToast])
 
   const setDownloadDir = useCallback(
     async (path: string) => {
       const info = await api.setDownloadDir(path)
       setSelf(info)
-      showToast('接收文件保存位置已更新')
+      showToast(t('status.receiveDirUpdated'))
     },
     [showToast],
   )
@@ -1143,7 +1165,7 @@ export function useLanLink() {
     async (nickname: string) => {
       const info = await api.setNickname(nickname)
       setSelf(info)
-      showToast('昵称已更新')
+      showToast(t('status.nicknameUpdated'))
     },
     [showToast],
   )
@@ -1173,7 +1195,7 @@ export function useLanLink() {
       try {
         const remaining = await api.clearMessages(peerId, true)
         handleCleared({ peerId, messages: remaining })
-        showToast('已清空当前会话记录')
+        showToast(t('status.chatCleared'))
       } catch (err) {
         showToast(String(err))
       }
@@ -1187,7 +1209,7 @@ export function useLanLink() {
         const list = await api.setTrustLevel(peerId, nickname, level)
         trustedRef.current = list
         setTrustedPeers(list)
-        showToast(level === 0 ? '已取消信任' : '已设为普通信任')
+        showToast(level === 0 ? t('status.trustOff') : t('status.trustNormal'))
       } catch (err) {
         showToast(String(err))
       }
@@ -1201,7 +1223,7 @@ export function useLanLink() {
         const remaining = await api.clearMessages(peerId, false)
         handleCleared({ peerId, messages: remaining })
         if (activeRef.current === peerId) closeChat()
-        showToast('已删除离线会话')
+        showToast(t('status.offlineChatDeleted'))
       } catch (err) {
         showToast(String(err))
       }
@@ -1213,11 +1235,11 @@ export function useLanLink() {
     async (path: string) => {
       try {
         if (!(await api.fileExists(path))) {
-          showToast('文件已经失效')
+          showToast(t('status.fileInvalid'))
           return
         }
         const saved = await api.downloadFile(path)
-        showToast(`已保存到接收目录：${saved.split(/[\\/]/).pop()}`)
+        showToast(t('status.savedToReceiveDir', { name: saved.split(/[\\/]/).pop() ?? '' }))
       } catch (err) {
         showToast(String(err))
       }
@@ -1229,19 +1251,19 @@ export function useLanLink() {
     async (path: string, fileName?: string) => {
       try {
         if (!(await api.fileExists(path))) {
-          showToast('文件已经失效')
+          showToast(t('status.fileInvalid'))
           return
         }
         const name = fileName?.split(/[\\/]/).pop() || 'image.png'
         const ext = name.includes('.') ? name.split('.').pop() : ''
         const target = await save({
-          title: '另存为',
+          title: t('status.saveAsTitle'),
           defaultPath: name,
-          filters: ext ? [{ name: '图片文件', extensions: [ext] }] : [],
+          filters: ext ? [{ name: t('status.imageFileFilter'), extensions: [ext] }] : [],
         })
         if (!target) return
         await api.saveFileAs(path, target)
-        showToast('已保存到指定位置')
+        showToast(t('status.savedToPath'))
       } catch (err) {
         showToast(String(err))
       }
@@ -1259,7 +1281,7 @@ export function useLanLink() {
         })
         .catch((err) => {
           selfDragRef.current = false
-          showToast(`原生拖拽失败：${String(err)}`)
+          showToast(t('status.nativeDragFailed', { error: String(err) }))
         })
     },
     [showToast],
@@ -1275,19 +1297,19 @@ export function useLanLink() {
         canvas.width = bitmap.width
         canvas.height = bitmap.height
         const context = canvas.getContext('2d')
-        if (!context) throw new Error('无法创建画布')
+        if (!context) throw new Error(t('status.canvasUnavailable'))
         context.drawImage(bitmap, 0, 0)
         bitmap.close()
         const pngBlob = await new Promise<Blob>((resolve, reject) => {
           canvas.toBlob((result) => {
             if (result) resolve(result)
-            else reject(new Error('图片转换失败'))
+            else reject(new Error(t('status.imageConvertFailed')))
           }, 'image/png')
         })
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
-        showToast('图片已复制到剪贴板')
+        showToast(t('status.imageCopied'))
       } catch (err) {
-        showToast(`复制图片失败：${String(err)}`)
+        showToast(t('status.copyImageFailed', { error: String(err) }))
       }
     },
     [showToast],
@@ -1299,7 +1321,7 @@ export function useLanLink() {
         await api.cancelReceive(id, peerId)
         handleRemoved(id)
         handleRemoved(`${id}-notice`)
-        showToast('已取消接收')
+        showToast(t('status.receiveCanceled'))
       } catch (err) {
         showToast(String(err))
       }

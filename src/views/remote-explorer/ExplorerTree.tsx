@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { useT } from '../../i18n'
 import type { RemoteEntry } from '../../types'
 import MacFolderIcon from './MacFolderIcon'
 
@@ -22,6 +23,7 @@ export default function ExplorerTree({
   onSelect,
   onToggle,
 }: ExplorerTreeProps) {
+  const t = useT()
   const renderTreeNode = (node: RemoteEntry, depth: number): ReactNode => {
     const expanded = treeExpanded.has(node.path)
     const nodeLoading = treeLoading.has(node.path)
@@ -35,7 +37,7 @@ export default function ExplorerTree({
           <button
             type="button"
             className={`explorer-tree-arrow${expanded ? ' open' : ''}`}
-            aria-label={expanded ? '收起' : '展开'}
+            aria-label={expanded ? t('remote.collapse') : t('remote.expand')}
             onClick={(event) => {
               event.stopPropagation()
               onToggle(node)
@@ -46,7 +48,9 @@ export default function ExplorerTree({
           <MacFolderIcon size={15} />
           <span className="explorer-tree-name">{node.name}</span>
         </div>
-        {expanded && nodeLoading && <div className="explorer-tree-hint">加载中…</div>}
+        {expanded && nodeLoading && (
+          <div className="explorer-tree-hint">{t('remote.loading')}</div>
+        )}
         {expanded &&
           (treeChildren[node.path] ?? []).map((child) => renderTreeNode(child, depth + 1))}
       </div>
@@ -54,9 +58,9 @@ export default function ExplorerTree({
   }
 
   return (
-    <aside className="explorer-tree" role="tree" aria-label="授权目录">
+    <aside className="explorer-tree" role="tree" aria-label={t('remote.authorizedDirs')}>
       {rootNodes.length === 0 && (
-        <div className="explorer-tree-hint">没有授权的文件夹</div>
+        <div className="explorer-tree-hint">{t('remote.noAuthorizedFolders')}</div>
       )}
       {rootNodes.map((node) => renderTreeNode(node, 0))}
     </aside>

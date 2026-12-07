@@ -38,6 +38,7 @@ import {
   sanitizeRichHtml,
 } from '../../lib/richHtml'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
+import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
 
 /** 文本消息超过该高度时折叠，并显示「查看更多」 */
@@ -80,6 +81,7 @@ export default function MessageItem({
   onSetSendPaused,
   onSend,
 }: MessageItemProps) {
+  const t = useT()
   const isOut = message.direction === 'out'
   const displayName = isOut ? selfName : message.peerName
   const time = formatTime(message.senderTs || message.ts)
@@ -124,7 +126,7 @@ export default function MessageItem({
       className="msg-more-btn"
       onClick={() => setExpandStep((step) => (textFullyShown ? 0 : step + 1))}
     >
-      {textFullyShown ? '收起' : '查看更多'}
+      {textFullyShown ? t('chat.collapse') : t('chat.viewMore')}
     </button>
   ) : null
   const plainText =
@@ -138,7 +140,7 @@ export default function MessageItem({
     moreButton || textLength > 200 ? (
       <div className="msg-text-footer">
         {moreButton}
-        {textLength > 200 && <span className="msg-text-count">{textLength} 字</span>}
+        {textLength > 200 && <span className="msg-text-count">{t('chat.charCount', { count: textLength })}</span>}
       </div>
     ) : null
 
@@ -190,15 +192,15 @@ export default function MessageItem({
         <>
           <ContextMenuItem disabled={!copyValue} onSelect={() => void copy()}>
             <Copy size={14} />
-            复制文本
+            {t('chat.copyText')}
           </ContextMenuItem>
           <ContextMenuItem disabled={!message.text} onSelect={() => onSend(message)}>
             <Send size={14} />
-            发送
+            {t('common.send')}
           </ContextMenuItem>
           <ContextMenuItem onSelect={() => onToggleStar(message.id)}>
             <Star size={14} fill={message.starred ? 'currentColor' : 'none'} />
-            {message.starred ? '取消标记' : '标记'}
+            {message.starred ? t('chat.unstar') : t('chat.star')}
           </ContextMenuItem>
         </>
       )}
@@ -212,7 +214,7 @@ export default function MessageItem({
             }}
           >
             <ExternalLink size={14} />
-            打开文件
+            {t('chat.openFile')}
           </ContextMenuItem>
           <ContextMenuItem
             disabled={!message.filePath || missing}
@@ -221,7 +223,7 @@ export default function MessageItem({
             }}
           >
             <FolderOpen size={14} />
-            所在文件夹
+            {t('chat.showInFolder')}
           </ContextMenuItem>
           <ContextMenuItem
             disabled={!message.filePath || missing}
@@ -230,7 +232,7 @@ export default function MessageItem({
             }}
           >
             <Download size={14} />
-            下载
+            {t('chat.download')}
           </ContextMenuItem>
           <ContextMenuItem
             disabled={!message.filePath || missing}
@@ -239,21 +241,21 @@ export default function MessageItem({
             }}
           >
             <QrCode size={14} />
-            二维码
+            {t('chat.qrCode')}
           </ContextMenuItem>
           <ContextMenuItem
             disabled={!message.filePath || missing}
             onSelect={() => onSend(message)}
           >
             <Send size={14} />
-            发送
+            {t('common.send')}
           </ContextMenuItem>
           <ContextMenuItem
             disabled={!message.filePath || missing}
             onSelect={() => onToggleStar(message.id)}
           >
             <Star size={14} fill={message.starred ? 'currentColor' : 'none'} />
-            {message.starred ? '取消标记' : '标记'}
+            {message.starred ? t('chat.unstar') : t('chat.star')}
           </ContextMenuItem>
           {isReceiving && (
             <ContextMenuItem
@@ -261,7 +263,7 @@ export default function MessageItem({
               onSelect={() => onCancelReceive(message.id, message.peerId)}
             >
               <Ban size={14} />
-              取消接收
+              {t('chat.cancelReceive')}
             </ContextMenuItem>
           )}
         </>
@@ -273,12 +275,12 @@ export default function MessageItem({
           {isOut && (
             <ContextMenuItem onSelect={() => onDelete(message.id, message.peerId, true)}>
               <Undo2 size={14} />
-              撤回
+              {t('chat.recall')}
             </ContextMenuItem>
           )}
           <ContextMenuItem destructive onSelect={() => onDelete(message.id, message.peerId, false)}>
             <Trash2 size={14} />
-            删除
+            {t('common.delete')}
           </ContextMenuItem>
         </>
       )}
@@ -293,7 +295,7 @@ export default function MessageItem({
           key={index}
           className="bubble-link"
           href={part.url}
-          title="在浏览器中打开"
+          title={t('chat.openInBrowser')}
           onClick={(event) => {
             event.preventDefault()
             onOpenUrl(part.url as string)
@@ -314,7 +316,7 @@ export default function MessageItem({
         <div className="msg-body">
           <div className="msg-meta">
             {displayName} · {time}
-            {isOut && message.status === 'pending' ? ' · 等待对方上线' : ''}
+            {isOut && message.status === 'pending' ? ` · ${t('chat.waitingForPeer')}` : ''}
           </div>
           <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
             {message.rich ? (
@@ -338,16 +340,16 @@ export default function MessageItem({
                   actions={[
                     {
                       icon: Copy,
-                      label: '复制文本',
-                      tooltip: '复制文本',
+                      label: t('chat.copyText'),
+                      tooltip: t('chat.copyText'),
                       iconSize: 15,
                       onClick: () => void copy(),
                     },
                     {
                       icon: Star,
                       iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-                      label: message.starred ? '取消标记' : '标记',
-                      tooltip: message.starred ? '取消标记' : '标记',
+                      label: message.starred ? t('chat.unstar') : t('chat.star'),
+                      tooltip: message.starred ? t('chat.unstar') : t('chat.star'),
                       iconSize: 15,
                       className: message.starred ? 'starred' : '',
                       onClick: () => onToggleStar(message.id),
@@ -375,7 +377,7 @@ export default function MessageItem({
       <QrCodeModal
         open={qrOpen}
         path={message.filePath ?? null}
-        title={message.fileName ?? '文件'}
+        title={message.fileName ?? t('chat.file')}
         onClose={() => setQrOpen(false)}
       />
       </>
@@ -398,18 +400,18 @@ export default function MessageItem({
   const showProgress = inProgress && !progressComplete
   const showStatusText = !(inProgress && progressComplete)
   const statusText = missing
-    ? '文件已失效'
+    ? t('chat.fileExpired')
     : message.status === 'done'
-      ? '传输完成'
+      ? t('chat.transferDone')
       : message.status === 'failed'
         ? isOut
-          ? '发送失败'
-          : '接收失败'
+          ? t('chat.sendFailed')
+          : t('chat.receiveFailed')
         : message.status === 'paused'
-          ? `${message.errorMessage || '已暂停'} · ${percent}%`
+          ? `${message.errorMessage || t('chat.paused')} · ${percent}%`
           : message.status === 'sending'
-            ? `正在发送 · ${percent}%`
-            : `正在接收 · ${percent}%`
+            ? t('chat.sendingProgress', { percent })
+            : t('chat.receivingProgress', { percent })
   const kind = fileKind(message.fileName)
   // CSS 锚点：image / video / audio 各自独立，其余 archive / file / doc 统一走 kind-archive 样式
   const visualKind =
@@ -455,7 +457,7 @@ export default function MessageItem({
                 className="chat-image-only"
                 role="button"
                 tabIndex={0}
-                aria-label="用系统查看器打开图片"
+                aria-label={t('chat.openImageWithViewer')}
                 draggable={Boolean(message.filePath && !missing)}
                 onDragStart={(event) => {
                   if (!message.filePath || missing) return
@@ -474,7 +476,7 @@ export default function MessageItem({
                 <img
                   className="chat-image"
                   src={convertFileSrc(message.filePath as string)}
-                  alt={message.fileName ?? '图片'}
+                  alt={message.fileName ?? t('chat.imageAlt')}
                   draggable={false}
                   onLoad={(event) => {
                     const image = event.currentTarget
@@ -495,13 +497,13 @@ export default function MessageItem({
                       variant="ghost"
                       size="icon-sm"
                       className="chat-image-action"
-                      aria-label="另存为"
+                      aria-label={t('chat.saveAs')}
                       onClick={() => onSaveAs(message.filePath as string, message.fileName ?? undefined)}
                     >
                       <Save size={15} />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>另存为</TooltipContent>
+                  <TooltipContent>{t('chat.saveAs')}</TooltipContent>
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -509,13 +511,13 @@ export default function MessageItem({
                       variant="ghost"
                       size="icon-sm"
                       className="chat-image-action"
-                      aria-label="复制图片"
+                      aria-label={t('chat.copyImage')}
                       onClick={() => onCopyImage(message.filePath as string)}
                     >
                       <Copy size={15} />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>复制图片</TooltipContent>
+                  <TooltipContent>{t('chat.copyImage')}</TooltipContent>
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -523,13 +525,13 @@ export default function MessageItem({
                       variant="ghost"
                       size="icon-sm"
                       className="chat-image-action"
-                      aria-label="二维码"
+                      aria-label={t('chat.qrCode')}
                       onClick={() => setQrOpen(true)}
                     >
                       <QrCode size={15} />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>二维码</TooltipContent>
+                  <TooltipContent>{t('chat.qrCode')}</TooltipContent>
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -537,13 +539,13 @@ export default function MessageItem({
                       variant="ghost"
                       size="icon-sm"
                       className={`chat-image-action${message.starred ? ' starred' : ''}`}
-                      aria-label={message.starred ? '取消标记' : '标记'}
+                      aria-label={message.starred ? t('chat.unstar') : t('chat.star')}
                       onClick={() => onToggleStar(message.id)}
                     >
                       <Star size={15} fill={message.starred ? 'currentColor' : 'none'} />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>{message.starred ? '取消标记' : '标记'}</TooltipContent>
+                  <TooltipContent>{message.starred ? t('chat.unstar') : t('chat.star')}</TooltipContent>
                 </Tooltip>
               </div>
             </div>
@@ -590,8 +592,8 @@ export default function MessageItem({
                       actions={[
                         {
                           icon: Ban,
-                          label: '取消接收',
-                          tooltip: '取消接收',
+                          label: t('chat.cancelReceive'),
+                          tooltip: t('chat.cancelReceive'),
                           onClick: () => onCancelReceive(message.id, message.peerId),
                           className: 'destructive',
                         },
@@ -605,21 +607,21 @@ export default function MessageItem({
                       actions={[
                         {
                           icon: ExternalLink,
-                          label: '打开',
-                          tooltip: '打开文件',
+                          label: t('common.open'),
+                          tooltip: t('chat.openFile'),
                           onClick: () => onOpen(message.filePath as string),
                         },
                         {
                           icon: FolderOpen,
-                          label: '所在文件夹',
-                          tooltip: '所在文件夹',
+                          label: t('chat.showInFolder'),
+                          tooltip: t('chat.showInFolder'),
                           onClick: () => onReveal(message.filePath as string),
                         },
                         {
                           icon: Star,
                           iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-                          label: message.starred ? '取消标记' : '标记',
-                          tooltip: message.starred ? '取消标记' : '标记',
+                          label: message.starred ? t('chat.unstar') : t('chat.star'),
+                          tooltip: message.starred ? t('chat.unstar') : t('chat.star'),
                           onClick: () => onToggleStar(message.id),
                           className: message.starred ? 'starred' : '',
                         },
@@ -662,8 +664,8 @@ export default function MessageItem({
                       actions={[
                         {
                           icon: Ban,
-                          label: '取消接收',
-                          tooltip: '取消接收',
+                          label: t('chat.cancelReceive'),
+                          tooltip: t('chat.cancelReceive'),
                           onClick: () => onCancelReceive(message.id, message.peerId),
                           className: 'destructive',
                         },
@@ -675,21 +677,21 @@ export default function MessageItem({
                       actions={[
                         {
                           icon: ExternalLink,
-                          label: '打开',
-                          tooltip: '打开文件',
+                          label: t('common.open'),
+                          tooltip: t('chat.openFile'),
                           onClick: () => onOpen(message.filePath as string),
                         },
                         {
                           icon: FolderOpen,
-                          label: '所在文件夹',
-                          tooltip: '所在文件夹',
+                          label: t('chat.showInFolder'),
+                          tooltip: t('chat.showInFolder'),
                           onClick: () => onReveal(message.filePath as string),
                         },
                         {
                           icon: Star,
                           iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-                          label: message.starred ? '取消标记' : '标记',
-                          tooltip: message.starred ? '取消标记' : '标记',
+                          label: message.starred ? t('chat.unstar') : t('chat.star'),
+                          tooltip: message.starred ? t('chat.unstar') : t('chat.star'),
                           onClick: () => onToggleStar(message.id),
                           className: message.starred ? 'starred' : '',
                         },
@@ -707,7 +709,7 @@ export default function MessageItem({
     <QrCodeModal
       open={qrOpen}
       path={message.filePath ?? null}
-      title={message.fileName ?? '文件'}
+      title={message.fileName ?? t('chat.file')}
       onClose={() => setQrOpen(false)}
     />
     </>

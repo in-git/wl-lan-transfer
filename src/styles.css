@@ -1189,9 +1189,6 @@ a:focus-visible {
   outline: none;
 }
 
-.chat-search-input:focus {
-  border-color: var(--accent);
-}
 
 .chat-search-input::placeholder {
   color: var(--label-2);

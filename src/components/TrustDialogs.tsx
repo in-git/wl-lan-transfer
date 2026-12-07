@@ -9,14 +9,20 @@ import {
   DialogTitle,
 } from './ui/dialog'
 import { Button } from './ui/button'
+import { useT } from '../i18n'
 import type { TrustIncomingRequest, TrustPairingState } from '../types'
 
 function TrustSteps({ stage }: { stage: 'verify' | 'done' }) {
+  const t = useT()
   return (
     <div className="trust-steps">
-      <span className="trust-step done">发起</span>
-      <span className={`trust-step ${stage === 'verify' ? 'active' : 'done'}`}>验证</span>
-      <span className={`trust-step ${stage === 'done' ? 'active' : ''}`}>完成</span>
+      <span className="trust-step done">{t('trust.step.start')}</span>
+      <span className={`trust-step ${stage === 'verify' ? 'active' : 'done'}`}>
+        {t('trust.step.verify')}
+      </span>
+      <span className={`trust-step ${stage === 'done' ? 'active' : ''}`}>
+        {t('trust.step.done')}
+      </span>
     </div>
   )
 }
@@ -29,6 +35,7 @@ interface AbsoluteTrustDialogProps {
 
 /** 本机发起绝对信任：展示验证码并等待对方确认 */
 export function AbsoluteTrustDialog({ state, onCancel, onClose }: AbsoluteTrustDialogProps) {
+  const t = useT()
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
@@ -69,10 +76,10 @@ export function AbsoluteTrustDialog({ state, onCancel, onClose }: AbsoluteTrustD
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <ShieldCheck size={16} />
-                绝对信任配对
+                {t('trust.pairingTitle')}
               </DialogTitle>
               <DialogDescription>
-                请让「{state.peerName}」在设备上输入以下 4 位验证码
+                {t('trust.waitingDesc', { name: state.peerName })}
               </DialogDescription>
             </DialogHeader>
 
@@ -82,42 +89,46 @@ export function AbsoluteTrustDialog({ state, onCancel, onClose }: AbsoluteTrustD
             <div className="trust-progress waiting">
               <span />
             </div>
-            <div className="trust-pair-status waiting">等待对方确认…</div>
+            <div className="trust-pair-status waiting">{t('trust.waiting')}</div>
 
             <DialogFooter>
               <Button variant="outline" className="settings-footer-btn" onClick={() => void copyCode()}>
-                {copied ? '已复制' : '复制验证码'}
+                {copied ? t('common.copied') : t('trust.copyCode')}
               </Button>
               <Button variant="outline" className="settings-footer-btn" onClick={onCancel}>
-                取消
+                {t('common.cancel')}
               </Button>
             </DialogFooter>
           </>
         ) : (
           <>
-            <DialogTitle className="sr-only">绝对信任配对</DialogTitle>
+            <DialogTitle className="sr-only">{t('trust.pairingTitle')}</DialogTitle>
             <div className={`trust-result ${failed ? 'failed' : 'success'}`}>
               <div className="trust-result-head">
                 <span className="trust-result-mark">
                   {failed ? <X size={16} strokeWidth={3} /> : <Check size={16} strokeWidth={3} />}
                 </span>
                 <div className="trust-result-text">
-                  <div className="trust-result-title">{failed ? '配对失败' : '配对成功'}</div>
+                  <div className="trust-result-title">
+                    {failed ? t('trust.failed') : t('trust.success')}
+                  </div>
                   <div className="trust-result-sub">
-                    {failed ? '未能建立绝对信任' : `${state.peerName} · 已验证`}
+                    {failed
+                      ? t('trust.failedSub')
+                      : t('trust.verified', { name: state.peerName })}
                   </div>
                 </div>
               </div>
               <div className="trust-result-note">
                 {failed
-                  ? state.message || '对方拒绝或验证超时，可稍后重试'
-                  : '对方可读取本机全部文件，可在设备信任中随时移除'}
+                  ? state.message || t('trust.failedNote')
+                  : t('trust.successNote')}
               </div>
             </div>
 
             <DialogFooter>
               <Button variant="default" className="settings-footer-btn" onClick={onClose}>
-                {failed ? '关闭' : '完成'}
+                {failed ? t('common.close') : t('common.done')}
               </Button>
             </DialogFooter>
           </>
@@ -134,6 +145,7 @@ interface TrustRequestDialogProps {
 
 /** 收到绝对信任请求：输入对方设备上显示的验证码 */
 export function TrustRequestDialog({ request, onSubmit }: TrustRequestDialogProps) {
+  const t = useT()
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -172,18 +184,16 @@ export function TrustRequestDialog({ request, onSubmit }: TrustRequestDialogProp
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldQuestion size={16} />
-            绝对信任请求
+            {t('trust.requestTitle')}
           </DialogTitle>
           <DialogDescription>
-            「{request.fromName || '对方设备'}」请求与你建立绝对信任
+            {t('trust.requestDesc', { name: request.fromName || t('app.peerDevice') })}
           </DialogDescription>
         </DialogHeader>
 
         <TrustSteps stage="verify" />
 
-        <div className="trust-warning">
-          警告，对方将能访问你所有的文件
-        </div>
+        <div className="trust-warning">{t('trust.warning')}</div>
 
         <input
           className="trust-code-input"
@@ -191,7 +201,7 @@ export function TrustRequestDialog({ request, onSubmit }: TrustRequestDialogProp
           inputMode="numeric"
           autoFocus
           maxLength={4}
-          placeholder="输入 4 位验证码"
+          placeholder={t('trust.codePlaceholder')}
           onChange={(event) => {
             setCode(event.target.value.replace(/\D/g, '').slice(0, 4))
             setError('')
@@ -209,7 +219,7 @@ export function TrustRequestDialog({ request, onSubmit }: TrustRequestDialogProp
             disabled={submitting}
             onClick={() => void submit(false)}
           >
-            拒绝
+            {t('common.reject')}
           </Button>
           <Button
             variant="default"
@@ -217,7 +227,7 @@ export function TrustRequestDialog({ request, onSubmit }: TrustRequestDialogProp
             disabled={submitting || code.length !== 4}
             onClick={() => void submit(true)}
           >
-            确认
+            {t('common.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

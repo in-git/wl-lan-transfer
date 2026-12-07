@@ -1,4 +1,5 @@
 import type { ChatMessage, ConversationTarget, Peer, TrustedPeer } from '../types'
+import { t } from '../i18n'
 import { isLargeFileMessage } from './format'
 
 /** 合并一条消息（同 ID 覆盖），保持时间顺序 */
@@ -103,7 +104,7 @@ export function resolveActivePeer(
   const trustedName = trusted.find((peer) => peer.id === activePeerId)?.nickname
   return {
     id: activePeerId,
-    name: last?.peerName ?? trustedName ?? '未知设备',
+    name: last?.peerName ?? trustedName ?? t('status.unknownDeviceName'),
     ip: '',
     port: 0,
     online: false,

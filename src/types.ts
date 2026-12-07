@@ -247,3 +247,16 @@ export interface PcUpdateInfo {
   sha256: string
   releaseNotes: string[]
 }
+
+export interface I18nRow {
+  key: string
+  zh: string
+  en: string
+  module?: string
+}
+
+export interface I18nPayload {
+  path: string
+  mtime: number
+  rows: I18nRow[]
+}

@@ -23,6 +23,7 @@ import {
 } from '../../components/ui/dialog'
 import { fileExt, fileKind, formatSize, formatTime } from '../../lib/format'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
+import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
 
 interface FileGroupItemProps {
@@ -50,6 +51,7 @@ export default function FileGroupItem({
   onNativeDrag,
   onSend,
 }: FileGroupItemProps) {
+  const t = useT()
   const [modalOpen, setModalOpen] = useState(false)
   const [qrPath, setQrPath] = useState<string | null>(null)
   const first = files[0]
@@ -73,16 +75,16 @@ export default function FileGroupItem({
         }}
       >
         <QrCode size={14} />
-        二维码
+        {t('chat.qrCode')}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={onSend}>
         <Send size={14} />
-        发送
+        {t('common.send')}
       </ContextMenuItem>
       <ContextMenuItem onSelect={() => setModalOpen(true)}>
         <ExternalLink size={14} />
-        查看文件
+        {t('chat.viewFiles')}
       </ContextMenuItem>
     </ContextMenuContent>
   )
@@ -100,15 +102,15 @@ export default function FileGroupItem({
         <div className="msg-meta">
           {displayName} · {formatTime(first.senderTs || first.ts)}
         </div>
-        <div className="file-grid" role="group" aria-label={`${files.length} 个文件`}>
+        <div className="file-grid" role="group" aria-label={t('chat.fileCount', { count: files.length })}>
           {tiles.map((file, index) => {
             const missing = Boolean(file.filePath && missingFiles.has(file.filePath))
             const size = file.fileSize ?? 0
             const percent = size > 0 ? Math.min(100, Math.round(((file.transferred ?? (file.status === 'done' ? size : 0)) / size) * 100)) : 0
             const badge = missing
-              ? '已失效'
+              ? t('chat.expiredShort')
               : file.status === 'failed'
-                ? '失败'
+                ? t('chat.failedShort')
                 : file.status === 'sending' || file.status === 'receiving' || file.status === 'paused'
                   ? `${percent}%`
                   : ''
@@ -137,7 +139,7 @@ export default function FileGroupItem({
                       }}
                     >
                       <Download size={14} />
-                      下载
+                      {t('chat.download')}
                     </ContextMenuItem>
                     <ContextMenuItem
                       disabled={!canUse}
@@ -146,11 +148,11 @@ export default function FileGroupItem({
                       }}
                     >
                       <Share2 size={14} />
-                      分享
+                      {t('chat.share')}
                     </ContextMenuItem>
                     <ContextMenuItem onSelect={() => onToggleStar(file.id)}>
                       <Star size={14} fill={file.starred ? 'currentColor' : 'none'} />
-                      {file.starred ? '取消标记' : '标记'}
+                      {file.starred ? t('chat.unstar') : t('chat.star')}
                     </ContextMenuItem>
                     <ContextMenuItem
                       disabled={!canUse}
@@ -159,7 +161,7 @@ export default function FileGroupItem({
                       }}
                     >
                       <QrCode size={14} />
-                      二维码
+                      {t('chat.qrCode')}
                     </ContextMenuItem>
                   </ContextMenuContent>
                 }
@@ -169,7 +171,7 @@ export default function FileGroupItem({
                   <button
                     type="button"
                     className="file-grid-more"
-                    aria-label={`查看全部 ${files.length} 个文件`}
+                    aria-label={t('chat.viewAllFiles', { count: files.length })}
                     onClick={() => setModalOpen(true)}
                   >
                     +{extra}
@@ -188,9 +190,10 @@ export default function FileGroupItem({
     <Dialog open={modalOpen} onOpenChange={setModalOpen}>
       <DialogContent className="file-group-modal">
         <DialogHeader>
-          <DialogTitle>{files.length} 个文件 · {formatSize(total)}</DialogTitle>
+          <DialogTitle>{t('chat.filesWithSize', { count: files.length, size: formatSize(total) })}</DialogTitle>
           <DialogDescription>
-            {done}/{files.length} 已完成{missingCount > 0 ? ` · ${missingCount} 个文件已失效` : ''}
+            {t('chat.doneOfTotal', { done, total: files.length })}
+            {missingCount > 0 ? ` · ${t('chat.filesExpiredCount', { count: missingCount })}` : ''}
           </DialogDescription>
         </DialogHeader>
         <div
@@ -199,15 +202,16 @@ export default function FileGroupItem({
         >
                 {files.map((file) => {
                   const missing = Boolean(file.filePath && missingFiles.has(file.filePath))
+                  const isDone = !missing && file.status === 'done'
                   const status = missing
-                    ? '文件已失效'
+                    ? t('chat.fileExpired')
                     : file.status === 'done'
-                      ? '已完成'
+                      ? t('chat.completed')
                       : file.status === 'failed'
-                        ? '失败'
+                        ? t('chat.failed')
                         : file.direction === 'out'
-                          ? '发送中'
-                          : '接收中'
+                          ? t('chat.sendingLabel')
+                          : t('chat.receivingLabel')
                   const canPreview = Boolean(file.filePath && !missing)
                   const draggable = Boolean(file.filePath && !missing)
                   const statusClass = missing
@@ -251,7 +255,7 @@ export default function FileGroupItem({
                             <span className="file-type-icon"><FileTypeIcon fileName={file.fileName} size={20} /></span>
                           </span>
                         )}
-                        {status !== '已完成' && (
+                        {!isDone && (
                           <span className="file-group-badges">
                             <span className={`file-group-badge status ${statusClass}`}>{status}</span>
                           </span>
@@ -259,11 +263,11 @@ export default function FileGroupItem({
                       </div>
                       <span className="file-group-detail">
                         <span className="file-group-name" title={file.fileName ?? ''}>
-                          {file.fileName ?? '未命名文件'}
+                          {file.fileName ?? t('chat.unnamedFile')}
                         </span>
                         <span className="file-group-size">{formatSize(file.fileSize)}</span>
                         <span className="file-group-path" title={file.filePath ?? ''}>
-                          {file.filePath ?? '暂无本地路径'}
+                          {file.filePath ?? t('chat.noLocalPath')}
                         </span>
                       </span>
                       <span className="file-group-actions" onClick={(event) => event.stopPropagation()}>
@@ -274,13 +278,13 @@ export default function FileGroupItem({
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
-                                  aria-label={`打开 ${file.fileName}`}
+                                  aria-label={t('chat.openNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
                                   onClick={() => onOpen(file.filePath as string)}
                                 >
                                   <ExternalLink size={14} />
                                 </Button>
                               </TooltipTrigger>
-                              <TooltipContent>打开</TooltipContent>
+                              <TooltipContent>{t('common.open')}</TooltipContent>
                             </Tooltip>
                             {file.direction !== 'out' && (
                               <Tooltip>
@@ -288,13 +292,13 @@ export default function FileGroupItem({
                                   <Button
                                     variant="ghost"
                                     size="icon-sm"
-                                    aria-label={`下载 ${file.fileName}`}
+                                    aria-label={t('chat.downloadNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
                                     onClick={() => onDownload(file.filePath as string)}
                                   >
                                     <Download size={14} />
                                   </Button>
                                 </TooltipTrigger>
-                                <TooltipContent>下载</TooltipContent>
+                                <TooltipContent>{t('chat.download')}</TooltipContent>
                               </Tooltip>
                             )}
                             <Tooltip>
@@ -302,27 +306,27 @@ export default function FileGroupItem({
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
-                                  aria-label={`二维码 ${file.fileName}`}
+                                  aria-label={t('chat.qrCodeNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
                                   onClick={() => setQrPath(file.filePath as string)}
                                 >
                                   <QrCode size={14} />
                                 </Button>
                               </TooltipTrigger>
-                              <TooltipContent>二维码</TooltipContent>
+                              <TooltipContent>{t('chat.qrCode')}</TooltipContent>
                             </Tooltip>
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
-                                  aria-label={`${file.starred ? '取消标记' : '标记'} ${file.fileName}`}
+                                  aria-label={`${file.starred ? t('chat.unstar') : t('chat.star')} ${file.fileName ?? t('chat.unnamedFile')}`}
                                   className={file.starred ? 'starred' : undefined}
                                   onClick={() => onToggleStar(file.id)}
                                 >
                                   <Star size={14} fill={file.starred ? 'currentColor' : 'none'} />
                                 </Button>
                               </TooltipTrigger>
-                              <TooltipContent>{file.starred ? '取消标记' : '标记'}</TooltipContent>
+                              <TooltipContent>{file.starred ? t('chat.unstar') : t('chat.star')}</TooltipContent>
                             </Tooltip>
                           </>
                         )}
@@ -334,13 +338,13 @@ export default function FileGroupItem({
                                   <Button
                                     variant="ghost"
                                     size="icon-sm"
-                                    aria-label={`撤回 ${file.fileName}`}
+                                    aria-label={t('chat.recallNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
                                     onClick={() => onDelete(file.id, file.peerId, true)}
                                   >
                                     <Undo2 size={14} />
                                   </Button>
                                 </TooltipTrigger>
-                                <TooltipContent>撤回</TooltipContent>
+                                <TooltipContent>{t('chat.recall')}</TooltipContent>
                               </Tooltip>
                             )}
                             <Tooltip>
@@ -348,13 +352,13 @@ export default function FileGroupItem({
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
-                                  aria-label={`删除 ${file.fileName}`}
+                                  aria-label={t('chat.deleteNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
                                   onClick={() => onDelete(file.id, file.peerId, false)}
                                 >
                                   <Trash2 size={14} />
                                 </Button>
                               </TooltipTrigger>
-                              <TooltipContent>删除</TooltipContent>
+                              <TooltipContent>{t('common.delete')}</TooltipContent>
                             </Tooltip>
                           </>
                         )}
@@ -369,7 +373,7 @@ export default function FileGroupItem({
     <QrCodeModal
       open={Boolean(qrPath)}
       path={qrPath}
-      title={files.find((file) => file.filePath === qrPath)?.fileName ?? '文件'}
+      title={files.find((file) => file.filePath === qrPath)?.fileName ?? t('chat.file')}
       onClose={() => setQrPath(null)}
     />
     </>

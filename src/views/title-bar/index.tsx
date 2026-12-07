@@ -10,8 +10,10 @@ function safeWindow(): Window | null {
 }
 import { Minus, Pin, PinOff, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
+import { useT } from '../../i18n'
 
 export default function TitleBar({ extraActions }: { extraActions?: ReactNode }) {
+  const t = useT()
   const [pinned, setPinned] = useState(false)
 
   useEffect(() => {
@@ -51,7 +53,7 @@ export default function TitleBar({ extraActions }: { extraActions?: ReactNode })
     <header className="app-titlebar" data-tauri-drag-region>
       <div className="titlebar-drag" data-tauri-drag-region>
         <span className="titlebar-mark" />
-        <span className="titlebar-title">文龙局域网传输</span>
+        <span className="titlebar-title">{t('app.name')}</span>
       </div>
       <div className="titlebar-actions">
         {extraActions}
@@ -59,7 +61,7 @@ export default function TitleBar({ extraActions }: { extraActions?: ReactNode })
           <TooltipTrigger asChild>
             <button
               className="titlebar-btn"
-              aria-label="最小化窗口"
+              aria-label={t('titlebar.minimizeWindow')}
               onMouseDown={(event) => event.stopPropagation()}
               onClick={() => {
                 safeWindow()?.minimize().catch(() => {})
@@ -68,13 +70,13 @@ export default function TitleBar({ extraActions }: { extraActions?: ReactNode })
               <Minus size={15} />
             </button>
           </TooltipTrigger>
-          <TooltipContent>最小化</TooltipContent>
+          <TooltipContent>{t('titlebar.minimize')}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
             <button
               className={`titlebar-btn${pinned ? ' pinned' : ''}`}
-              aria-label={pinned ? '取消置顶' : '置顶窗口'}
+              aria-label={pinned ? t('titlebar.unpinWindow') : t('titlebar.pinWindow')}
               aria-pressed={pinned}
               onMouseDown={(event) => event.stopPropagation()}
               onClick={() => void togglePin()}
@@ -82,20 +84,20 @@ export default function TitleBar({ extraActions }: { extraActions?: ReactNode })
               {pinned ? <PinOff size={15} /> : <Pin size={15} />}
             </button>
           </TooltipTrigger>
-          <TooltipContent>{pinned ? '取消置顶' : '置顶'}</TooltipContent>
+          <TooltipContent>{pinned ? t('titlebar.unpin') : t('titlebar.pin')}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
             <button
               className="titlebar-btn close"
-              aria-label="关闭到托盘"
+              aria-label={t('titlebar.closeToTray')}
               onMouseDown={(event) => event.stopPropagation()}
               onClick={close}
               >
               <X size={15} />
               </button>
               </TooltipTrigger>
-              <TooltipContent>关闭到托盘</TooltipContent>
+              <TooltipContent>{t('titlebar.closeToTray')}</TooltipContent>
         </Tooltip>
       </div>
     </header>

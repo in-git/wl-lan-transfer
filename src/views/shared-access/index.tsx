@@ -19,6 +19,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '../../components/ui/tooltip'
+import { t, useT } from '../../i18n'
 import { formatSize } from '../../lib/format'
 import type { SharedActivityEntry, SharedDownloadEvent } from '../../types'
 
@@ -115,15 +116,15 @@ const percentOf = (total: number, received: number) => {
 const downloadStatus = (status: string) => {
   switch (status) {
     case 'downloading':
-      return '下载中'
+      return t('shared.downloading')
     case 'paused':
-      return '已暂停'
+      return t('shared.paused')
     case 'done':
-      return '已完成'
+      return t('shared.completed')
     case 'failed':
-      return '中断'
+      return t('shared.failed')
     case 'canceled':
-      return '已取消'
+      return t('shared.canceled')
     default:
       return status
   }
@@ -143,6 +144,7 @@ export default function SharedAccessView({
   onDisconnect,
   onBack,
 }: SharedAccessViewProps) {
+  const t = useT()
   const items = activity.filter((entry) => entry.peerId === peerId)
   const tasks = downloads.filter((task) => task.peerId === peerId)
   const activeTasks = tasks.filter(
@@ -159,39 +161,41 @@ export default function SharedAccessView({
               <button
                 type="button"
                 className="remote-module-back"
-                aria-label="返回聊天"
+                aria-label={t('shared.backToChat')}
                 onClick={onBack}
               >
                 <ArrowLeft size={16} />
               </button>
             </TooltipTrigger>
-            <TooltipContent>返回聊天</TooltipContent>
+            <TooltipContent>{t('shared.backToChat')}</TooltipContent>
           </Tooltip>
-          <h1>{peerName || '远程设备'}</h1>
+          <h1>{peerName || t('app.peerDevice')}</h1>
         </div>
         <div className="remote-module-head-actions">
           <span className="remote-module-badge shared-monitor-badge">
             <Eye size={15} />
-            共享中
+            {t('shared.sharing')}
           </span>
           <Tooltip>
             <TooltipTrigger asChild>
               <button
                 type="button"
                 className="shared-access-close"
-                aria-label="停止共享"
+                aria-label={t('shared.stopSharing')}
                 onClick={() => onDisconnect(peerId)}
               >
                 <CircleStop size={16} />
               </button>
             </TooltipTrigger>
-            <TooltipContent>停止共享并断开对方访问</TooltipContent>
+            <TooltipContent>{t('shared.stopSharingHint')}</TooltipContent>
           </Tooltip>
         </div>
       </header>
 
       <div className="shared-monitor-roots">
-        {roots.length === 0 && <span className="shared-monitor-root">未选择文件夹</span>}
+        {roots.length === 0 && (
+          <span className="shared-monitor-root">{t('shared.noFolders')}</span>
+        )}
         {roots.map((root) => (
           <span key={root} className="shared-monitor-root" title={root}>
             <FolderOpen size={12} />
@@ -205,18 +209,20 @@ export default function SharedAccessView({
           <div className="shared-monitor-section-head">
             <span>
               <Activity size={14} />
-              操作轨迹
+              {t('shared.activity')}
             </span>
             <em>{items.length}</em>
           </div>
           <div className="shared-activity-list">
             {items.length === 0 && (
-              <div className="shared-monitor-empty">对方还没有进行操作</div>
+              <div className="shared-monitor-empty">{t('shared.noActivity')}</div>
             )}
             {batches.map((batch, index) => (
               <div key={`${batch.start}-${index}`} className="shared-activity-batch">
                 <div className="shared-activity-batch-head">
-                  <span>{index === 0 ? '最近批次' : '访问批次'}</span>
+                  <span>
+                    {index === 0 ? t('shared.latestBatch') : t('shared.accessBatch')}
+                  </span>
                   <em>
                     {shortTime(batch.start)}
                     {batch.end - batch.start >= 60_000
@@ -245,12 +251,14 @@ export default function SharedAccessView({
           <div className="shared-monitor-section-head">
             <span>
               <Download size={14} />
-              下载队列
+              {t('shared.downloadQueue')}
             </span>
             <em>{activeTasks.length}</em>
           </div>
           <div className="shared-download-list">
-            {tasks.length === 0 && <div className="shared-monitor-empty">暂无下载任务</div>}
+            {tasks.length === 0 && (
+              <div className="shared-monitor-empty">{t('shared.noDownloads')}</div>
+            )}
             {tasks.map((task) => {
               const percent = task.status === 'done' ? 100 : percentOf(task.total, task.received)
               const running = task.status === 'downloading' || task.status === 'paused'
@@ -274,7 +282,7 @@ export default function SharedAccessView({
                       {running
                         ? task.total > 0
                           ? `${formatSize(task.received)} / ${formatSize(task.total)}`
-                          : `已接收 ${formatSize(task.received)}`
+                          : t('shared.received', { size: formatSize(task.received) })
                         : formatSize(task.total)}
                     </span>
                     <span className="shared-download-buttons">
@@ -285,7 +293,7 @@ export default function SharedAccessView({
                           onClick={() => onPauseDownload(task.id)}
                         >
                           <Pause size={12} />
-                          暂停
+                          {t('shared.pause')}
                         </button>
                       )}
                       {task.status === 'paused' && (
@@ -295,7 +303,7 @@ export default function SharedAccessView({
                           onClick={() => onResumeDownload(task.id)}
                         >
                           <Play size={12} />
-                          继续
+                          {t('shared.resume')}
                         </button>
                       )}
                       {running ? (
@@ -305,7 +313,7 @@ export default function SharedAccessView({
                           onClick={() => onCancelDownload(task.id)}
                         >
                           <X size={12} />
-                          取消
+                          {t('common.cancel')}
                         </button>
                       ) : (
                         <button
@@ -313,7 +321,7 @@ export default function SharedAccessView({
                           className="shared-download-action"
                           onClick={() => onDismissDownload(task.id)}
                         >
-                          移除
+                          {t('shared.remove')}
                         </button>
                       )}
                     </span>

@@ -1,6 +1,8 @@
 import { IconRadar } from '../../components/Icons'
+import { useT } from '../../i18n'
 
 export default function EmptyStateView() {
+  const t = useT()
   return (
     <div className="empty-state">
       <div className="radar-visual">
@@ -11,11 +13,11 @@ export default function EmptyStateView() {
           <IconRadar size={44} />
         </span>
       </div>
-      <h2>文龙局域网传输</h2>
+      <h2>{t('app.name')}</h2>
       <div className="empty-tips">
-        <span>自动发现局域网设备</span>
-        <span>任意文件类型</span>
-        <span>无需登录</span>
+        <span>{t('empty.tip.discovery')}</span>
+        <span>{t('empty.tip.anyFile')}</span>
+        <span>{t('empty.tip.noLogin')}</span>
       </div>
     </div>
   )

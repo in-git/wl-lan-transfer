@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { api } from '../../lib/api'
 import { fileExt, fileKind } from '../../lib/format'
+import { t } from '../../i18n'
 
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'heic', 'heif', 'ico'])
 const IMAGE_MIME_BY_EXT: Record<string, string> = {
@@ -20,7 +21,7 @@ const readFileAsDataUrl = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error ?? new Error('读取图片失败'))
+    reader.onerror = () => reject(reader.error ?? new Error(t('chat.imageReadFailed')))
     reader.readAsDataURL(file)
   })
 
@@ -126,7 +127,7 @@ export function handlePasteFiles(options: PasteFilesOptions): boolean {
           result.status === 'fulfilled' ? [result.value] : [],
         )
         const failed = results.length - saved.length
-        if (failed) showToast?.(`${failed} 张图片粘贴失败`)
+        if (failed) showToast?.(t('chat.pasteImagesFailed', { count: failed }))
         appendPending(await buildPending(saved), expectedPeerId)
         return
       }
@@ -140,13 +141,13 @@ export function handlePasteFiles(options: PasteFilesOptions): boolean {
       const paths = await Promise.race([
         invoke<string[]>('clipboard_files'),
         new Promise<never>((_, reject) =>
-          window.setTimeout(() => reject(new Error('读取剪贴板超时')), 1200),
+          window.setTimeout(() => reject(new Error(t('chat.clipboardTimeout'))), 1200),
         ),
       ])
       if (paths?.length) appendPending(await buildPending(paths), expectedPeerId)
     } catch (err) {
-      if (imageFiles.length > 0) showToast?.(`粘贴图片失败：${String(err)}`)
-      else if (lanlinkPaths.length > 0) showToast?.(`添加文件失败：${String(err)}`)
+      if (imageFiles.length > 0) showToast?.(t('chat.pasteImageError', { error: String(err) }))
+      else if (lanlinkPaths.length > 0) showToast?.(t('chat.addFilesError', { error: String(err) }))
       // 普通文件读取失败通常是剪贴板里没有 CF_HDROP，静默忽略
     } finally {
       endPaste()

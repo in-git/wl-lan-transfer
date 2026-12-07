@@ -26,6 +26,7 @@ import { DevicePickerProvider, useDevicePicker } from './components/DevicePicker
 import TaskDock from './views/task-dock'
 import { deviceCode } from './lib/device'
 import { api } from './lib/api'
+import { useT } from './i18n'
 import { useLanLink } from './hooks/useLanLink'
 import { useWindowSize } from './hooks/useWindowSize'
 import type { FileSendConfirm, ShareRequest } from './types'
@@ -38,6 +39,7 @@ function SendConfirmDialog({
   request: FileSendConfirm | null
   onResolve: (approved: boolean, trust: boolean) => void
 }) {
+  const t = useT()
   const [trust, setTrust] = useState(false)
 
   useEffect(() => {
@@ -57,13 +59,15 @@ function SendConfirmDialog({
     >
       <AlertDialogContent aria-describedby={undefined}>
         <AlertDialogHeader>
-          <AlertDialogTitle>向陌生设备发送文件</AlertDialogTitle>
+          <AlertDialogTitle>{t('sendConfirm.title')}</AlertDialogTitle>
         </AlertDialogHeader>
         <ul className="send-confirm-files">
           {shown.map((name, index) => (
             <li key={`${index}-${name}`} title={name}>{name}</li>
           ))}
-          {names.length > shown.length && <li>…等共 {names.length} 个文件</li>}
+          {names.length > shown.length && (
+            <li>{t('sendConfirm.more', { count: names.length })}</li>
+          )}
         </ul>
         <label className="send-confirm-trust">
           <input
@@ -71,12 +75,14 @@ function SendConfirmDialog({
             checked={trust}
             onChange={(event) => setTrust(event.target.checked)}
           />
-          <span>设为普通信任，以后不再提示</span>
+          <span>{t('sendConfirm.trust')}</span>
         </label>
         <AlertDialogFooter>
-          <AlertDialogCancel onClick={() => onResolve(false, false)}>取消</AlertDialogCancel>
+          <AlertDialogCancel onClick={() => onResolve(false, false)}>
+            {t('common.cancel')}
+          </AlertDialogCancel>
           <AlertDialogAction variant="default" onClick={() => onResolve(true, trust)}>
-            发送
+            {t('common.send')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -92,6 +98,7 @@ function ContextShareBridge({
   onSend: (peerId: string, paths: string[]) => void
   onSent: (peerId: string) => void
 }) {
+  const t = useT()
   const { pickDevice } = useDevicePicker()
   const sendRef = useRef(onSend)
   const sentRef = useRef(onSent)
@@ -109,8 +116,8 @@ function ContextShareBridge({
         return
       }
       const peerId = await pickDevice({
-        title: '分享到其他设备',
-        description: '选择一台在线设备接收文件',
+        title: t('contextShare.title'),
+        description: t('contextShare.desc'),
       })
       if (alive && peerId) sendRef.current(peerId, request.paths)
     }
@@ -135,6 +142,7 @@ function ContextShareBridge({
 }
 
 export default function App() {
+  const t = useT()
   useWindowSize()
   const lan = useLanLink()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -189,7 +197,7 @@ export default function App() {
             <TitleBar />
             <div className="app-loading">
               <div className="app-loading-mark" />
-              <span>正在进入…</span>
+              <span>{t('app.loading')}</span>
             </div>
           </div>
         </TooltipProvider>
@@ -401,7 +409,7 @@ export default function App() {
 
       {openingFile && (
         <div className="file-opening-overlay" role="status" aria-live="polite">
-          <span className="toast">正在打开文件</span>
+          <span className="toast">{t('app.openingFile')}</span>
         </div>
       )}
 

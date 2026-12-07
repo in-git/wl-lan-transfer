@@ -14,6 +14,7 @@ import {
   ContextMenuSeparator,
 } from '../../components/ui/context-menu'
 import QrCodeModal from '../../components/QrCodeModal'
+import { useT } from '../../i18n'
 import type { RemoteEntry, RemoteListing, RemoteSelectionItem } from '../../types'
 import ExplorerCard from './ExplorerCard'
 import ExplorerRow from './ExplorerRow'
@@ -55,10 +56,13 @@ export default function RemoteExplorer({
   onOpenFile,
   onNativeDrag,
 }: RemoteExplorerProps) {
+  const t = useT()
   const [treeChildren, setTreeChildren] = useState<Record<string, RemoteEntry[]>>({})
   const [treeExpanded, setTreeExpanded] = useState<Set<string>>(new Set())
   const [treeLoading, setTreeLoading] = useState<Set<string>>(new Set())
-  const [crumbs, setCrumbs] = useState<Crumb[]>([{ name: '已授权文件夹', path: '' }])
+  const [crumbs, setCrumbs] = useState<Crumb[]>([
+    { name: t('remote.authorizedFolders'), path: '' },
+  ])
   const [currentPath, setCurrentPath] = useState('')
   const [entries, setEntries] = useState<RemoteEntry[]>([])
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set())
@@ -92,7 +96,7 @@ export default function RemoteExplorer({
   const marqueeAdditiveRef = useRef(false)
   const suppressGridClickRef = useRef(false)
   const historyRef = useRef<ExplorerLocation[]>([
-    { crumbs: [{ name: '已授权文件夹', path: '' }], path: '' },
+    { crumbs: [{ name: t('remote.authorizedFolders'), path: '' }], path: '' },
   ])
   const historyIndexRef = useRef(0)
   const [canBack, setCanBack] = useState(false)
@@ -249,7 +253,7 @@ export default function RemoteExplorer({
 
   const selectNode = (node: RemoteEntry) => {
     navigateTo([
-      { name: '已授权文件夹', path: '' },
+      { name: t('remote.authorizedFolders'), path: '' },
       { name: node.name, path: node.path },
     ])
   }
@@ -501,16 +505,16 @@ export default function RemoteExplorer({
       <ContextMenuContent>
         <ContextMenuItem onSelect={() => void openEntry(entry)}>
           <ExternalLink size={14} />
-          {entry.isDir ? '打开文件夹' : '打开'}
+          {entry.isDir ? t('remote.openFolder') : t('common.open')}
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => void downloadEntry(entry)}>
           <Download size={14} />
-          下载
+          {t('remote.download')}
         </ContextMenuItem>
         {!entry.isDir && (
           <ContextMenuItem onSelect={() => void showQr(entry)}>
             <QrCode size={14} />
-            二维码分享
+            {t('remote.shareQr')}
           </ContextMenuItem>
         )}
         <ContextMenuSeparator />
@@ -519,7 +523,7 @@ export default function RemoteExplorer({
           onSelect={() => void zipEntries(targetItems)}
         >
           <Package size={14} />
-          打包下载
+          {t('remote.zipDownload')}
         </ContextMenuItem>
       </ContextMenuContent>
     )
@@ -566,10 +570,10 @@ export default function RemoteExplorer({
           {viewMode === 'list' ? (
             <>
               <div className="explorer-columns">
-                <span className="col-name">名称</span>
-                <span className="col-date">修改日期</span>
-                <span className="col-type">类型</span>
-                <span className="col-size">大小</span>
+                <span className="col-name">{t('remote.colName')}</span>
+                <span className="col-date">{t('remote.colDate')}</span>
+                <span className="col-type">{t('remote.colType')}</span>
+                <span className="col-size">{t('remote.colSize')}</span>
                 <span className="col-action" />
               </div>
               <div
@@ -578,10 +582,12 @@ export default function RemoteExplorer({
                   if (event.target === event.currentTarget) setSelectedPaths(new Set())
                 }}
               >
-                {!hasSelection && <div className="explorer-empty">选择目录后操作</div>}
+                {!hasSelection && (
+                  <div className="explorer-empty">{t('remote.selectFolderHint')}</div>
+                )}
                 {hasSelection && error && <div className="explorer-empty error">{error}</div>}
                 {hasSelection && !error && !loading && entries.length === 0 && (
-                  <div className="explorer-empty">此文件夹为空</div>
+                  <div className="explorer-empty">{t('remote.emptyFolder')}</div>
                 )}
                 {entries.map((entry) => (
                   <ExplorerRow
@@ -627,10 +633,12 @@ export default function RemoteExplorer({
                 setSelectedPaths(new Set())
               }}
             >
-              {!hasSelection && <div className="explorer-empty">选择目录后操作</div>}
+              {!hasSelection && (
+                <div className="explorer-empty">{t('remote.selectFolderHint')}</div>
+              )}
               {hasSelection && error && <div className="explorer-empty error">{error}</div>}
               {hasSelection && !error && !loading && entries.length === 0 && (
-                <div className="explorer-empty">此文件夹为空</div>
+                <div className="explorer-empty">{t('remote.emptyFolder')}</div>
               )}
               {entries.slice(0, visibleCount).map((entry) => (
                 <ExplorerCard
@@ -667,8 +675,10 @@ export default function RemoteExplorer({
 
       <div className="explorer-footer">
         <span className="explorer-count">
-          {hasSelection ? `${entries.length} 个项目` : '选择目录后操作'}
-          {selectedPaths.size > 0 ? ` · 已选 ${selectedPaths.size}` : ''}
+          {hasSelection ? t('remote.itemCount', { count: entries.length }) : t('remote.selectFolderHint')}
+          {selectedPaths.size > 0
+            ? ` · ${t('remote.selectedCount', { count: selectedPaths.size })}`
+            : ''}
         </span>
         <div className="explorer-footer-actions">
           {selectedPaths.size > 0 && (
@@ -679,7 +689,7 @@ export default function RemoteExplorer({
               onClick={() => void zipEntries(selectedEntries)}
             >
               {zipping ? <Loader2 size={13} className="spin" /> : <Package size={13} />}
-              打包下载 ({selectedPaths.size})
+              {t('remote.zipDownloadCount', { count: selectedPaths.size })}
             </Button>
           )}
         </div>

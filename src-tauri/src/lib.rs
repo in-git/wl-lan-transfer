@@ -4,6 +4,7 @@ mod discovery;
 #[cfg(target_os = "windows")]
 mod drop_target;
 mod history;
+mod i18n;
 mod model;
 mod native_drag;
 mod sender;
@@ -45,6 +46,9 @@ pub fn run() {
             let handle = app.handle().clone();
             let data_dir = handle.path().app_data_dir().expect("无法获取应用数据目录");
             std::fs::create_dir_all(&data_dir)?;
+            if let Err(err) = crate::i18n::ensure_i18n_file(&data_dir) {
+                eprintln!("初始化翻译文件失败：{err}");
+            }
 
             let mut config = util::load_config(&data_dir);
             let fallback_dir = dirs::download_dir()
@@ -160,6 +164,9 @@ pub fn run() {
             commands::save_clipboard_image,
             commands::save_rich_html_file,
             commands::save_text_note,
+            i18n::i18n_load,
+            i18n::i18n_save,
+            i18n::i18n_open_dir,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

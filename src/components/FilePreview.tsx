@@ -3,6 +3,7 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import { Play } from 'lucide-react'
 import FileTypeIcon from './FileTypeIcon'
 import { fileExt, fileKind } from '../lib/format'
+import { useT } from '../i18n'
 
 const TEXT_EXTS = new Set([
   'txt', 'md', 'csv', 'log', 'json', 'js', 'jsx', 'ts', 'tsx',
@@ -35,6 +36,7 @@ interface FilePreviewTileProps {
 }
 
 export function FilePreviewTile({ path, fileName, className, onPreview, compact = false }: FilePreviewTileProps) {
+  const t = useT()
   const [failed, setFailed] = useState(false)
   const kind = fileKind(fileName)
   const classes = ['file-preview-tile', className].filter(Boolean).join(' ')
@@ -54,7 +56,7 @@ export function FilePreviewTile({ path, fileName, className, onPreview, compact 
         onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') open() }}
       >
         <PreviewIcon fileName={fileName} />
-        {!compact && <span>预览不可用</span>}
+        {!compact && <span>{t('file.previewUnavailable')}</span>}
       </div>
     )
   }
@@ -71,7 +73,7 @@ export function FilePreviewTile({ path, fileName, className, onPreview, compact 
         <img
           className="file-preview-media"
           src={src}
-          alt={fileName ?? '图片预览'}
+          alt={fileName ?? t('file.imagePreview')}
           loading="lazy"
           onError={() => setFailed(true)}
         />
@@ -92,25 +94,25 @@ export function FilePreviewTile({ path, fileName, className, onPreview, compact 
       {kind === 'audio' && (
         <span className="file-preview-audio">
           <FileTypeIcon fileName={fileName} size={compact ? 18 : 26} />
-          {!compact && <span>音频 · 点击播放</span>}
+          {!compact && <span>{t('file.audioClickToPlay')}</span>}
         </span>
       )}
       {isPdf(fileName) && (
         <span className="file-preview-doc">
           <FileTypeIcon fileName={fileName} size={compact ? 20 : 30} />
-          {!compact && <span>PDF · 点击查看</span>}
+          {!compact && <span>{t('file.pdfClickToView')}</span>}
         </span>
       )}
       {isTextPreview(fileName) && (
         <span className="file-preview-doc">
           <FileTypeIcon fileName={fileName} size={compact ? 20 : 30} />
-          {!compact && <span>{fileExt(fileName)} · 点击查看</span>}
+          {!compact && <span>{fileExt(fileName)} · {t('file.clickToView')}</span>}
         </span>
       )}
       {(kind === 'archive' || kind === 'file' || (kind === 'doc' && !isPdf(fileName) && !isTextPreview(fileName))) && (
         <span className="file-preview-doc">
           <PreviewIcon fileName={fileName} size={compact ? 20 : 30} />
-          {!compact && <span>{fileExt(fileName)} · 点击查看</span>}
+          {!compact && <span>{fileExt(fileName)} · {t('file.clickToView')}</span>}
         </span>
       )}
     </div>
