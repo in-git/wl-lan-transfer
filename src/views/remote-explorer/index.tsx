@@ -47,9 +47,9 @@ interface RemoteExplorerProps {
   onDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
   onStartDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
   onZipDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
-  onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
+  onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string[] | null>
   onOpenFile: (path: string) => void
-  onNativeDrag: (path: string) => void
+  onNativeDrag: (paths: string[]) => void
   remoteTasks: RemoteDownloadEvent[]
   onPauseDownload: (id: string) => void
   onResumeDownload: (id: string) => void
@@ -108,13 +108,14 @@ export default function RemoteExplorer({
   const [gridColumns, setGridColumns] = useState(8)
   const listingCache = useRef<Record<string, RemoteEntry[]>>({})
   const localCache = useRef<Record<string, string>>({})
-  const dragCache = useRef<Record<string, string>>({})
+  /** 拖拽载荷缓存：key 为选中集合路径签名，value 为本地路径列表 */
+  const dragCache = useRef<Record<string, string[]>>({})
   const treeChildrenRef = useRef(treeChildren)
   treeChildrenRef.current = treeChildren
   const treeLoadingRef = useRef(treeLoading)
   treeLoadingRef.current = treeLoading
   /** 正在准备的拖拽载荷，避免重复下载 */
-  const dragPreparing = useRef<Record<string, Promise<string | null> | undefined>>({})
+  const dragPreparing = useRef<Record<string, Promise<string[] | null> | undefined>>({})
   /** 正在准备本地副本的文件，用于显示准备状态 */
   const [preparingPaths, setPreparingPaths] = useState<Set<string>>(new Set())
   /** 悬停预取定时器：拖拽手势开始前先把文件准备好 */
@@ -557,41 +558,54 @@ export default function RemoteExplorer({
     }
   }
 
-  /** 拖拽前准备本地副本，复用进行中的准备请求 */
-  const ensureDragPath = (entry: RemoteEntry) => {
-    const cached = localCache.current[entry.path] ?? dragCache.current[entry.path]
+  const dragKey = (items: RemoteEntry[]) => items.map((item) => item.path).join('|')
+
+  /** 拖拽前准备本地副本，多选时整体准备，复用进行中的请求 */
+  const prepareDrag = (items: RemoteEntry[]) => {
+    const key = dragKey(items)
+    const cached = dragCache.current[key]
     if (cached) return Promise.resolve(cached)
-    const pending = dragPreparing.current[entry.path]
+    const pending = dragPreparing.current[key]
     if (pending) return pending
-    setPreparingPaths((prev) => new Set(prev).add(entry.path))
-    const promise = onPrepareDrag(peerId, [toSelection(entry)])
+    setPreparingPaths((prev) => {
+      const next = new Set(prev)
+      items.forEach((item) => next.add(item.path))
+      return next
+    })
+    const promise = onPrepareDrag(peerId, items.map(toSelection))
       .then((local) => {
-        if (local) dragCache.current[entry.path] = local
+        if (local?.length) dragCache.current[key] = local
         return local
       })
       .finally(() => {
-        delete dragPreparing.current[entry.path]
+        delete dragPreparing.current[key]
         setPreparingPaths((prev) => {
           const next = new Set(prev)
-          next.delete(entry.path)
+          items.forEach((item) => next.delete(item.path))
           return next
         })
       })
-    dragPreparing.current[entry.path] = promise
+    dragPreparing.current[key] = promise
     return promise
   }
 
+  /** 拖拽目标：选中的多个文件整体拖出，否则仅拖出当前文件 */
+  const dragTargets = (entry: RemoteEntry) =>
+    selectedPaths.has(entry.path) && selectedEntries.length > 1 ? selectedEntries : [entry]
+
   /** 按下时提前准备拖拽载荷，让拖拽手势更快响应 */
   const prefetchDrag = (entry: RemoteEntry, selected: boolean) => {
-    if (dragPreparing.current[entry.path]) return
+    // 多选拖拽涉及打包下载，等 dragstart 时再准备，避免按下即触发大量下载
+    if (selected && selectedEntries.length > 1) return
+    if (dragPreparing.current[dragKey([entry])]) return
     if (!selected && (entry.isDir || entry.size > DRAG_PREFETCH_LIMIT)) return
-    void ensureDragPath(entry)
+    void prepareDrag([entry])
   }
 
   /** 悬停片刻即预取，保证 dragstart 时本地副本已就绪 */
   const queueHoverPrefetch = (entry: RemoteEntry) => {
     window.clearTimeout(hoverPrefetchTimer.current)
-    if (marqueeStartRef.current || dragCache.current[entry.path]) return
+    if (marqueeStartRef.current || dragCache.current[dragKey([entry])]) return
     hoverPrefetchTimer.current = window.setTimeout(() => {
       prefetchDrag(entry, false)
     }, 150)
@@ -605,13 +619,16 @@ export default function RemoteExplorer({
 
   const startDrag = (entry: RemoteEntry) => (event: DragEvent) => {
     event.preventDefault()
-    const cached = localCache.current[entry.path] ?? dragCache.current[entry.path]
-    if (cached) {
-      onNativeDrag(cached)
-      return
+    const targets = dragTargets(entry)
+    if (targets.length === 1 && targets[0] === entry) {
+      const cached = localCache.current[entry.path]
+      if (cached) {
+        onNativeDrag([cached])
+        return
+      }
     }
-    void ensureDragPath(entry).then((local) => {
-      if (local) onNativeDrag(local)
+    void prepareDrag(targets).then((local) => {
+      if (local?.length) onNativeDrag(local)
     })
   }
 

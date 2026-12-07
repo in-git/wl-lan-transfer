@@ -30,9 +30,9 @@ interface RemoteFilesViewProps {
   onDownloadRemoteFile: (peerId: string, path: string, name?: string) => Promise<string | null>
   onStartRemoteDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
   onZipDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
-  onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
+  onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string[] | null>
   onOpenFile: (path: string) => void
-  onNativeDrag: (path: string) => void
+  onNativeDrag: (paths: string[]) => void
   remoteTasks: RemoteDownloadEvent[]
   onPauseDownload: (id: string) => void
   onResumeDownload: (id: string) => void

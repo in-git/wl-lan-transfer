@@ -389,6 +389,16 @@ class LanEngine(context: Context) {
         }
     }
 
+    /** 清除本机全部应用数据（消息、设备、信任关系、设置），用于重置应用。 */
+    suspend fun resetAllData() {
+        runCatching { messageDao.clearAllMessages() }
+        runCatching { peerDao.clearAllPeers() }
+        runCatching { prefs.clearAll() }
+        listOf("trust_revoke_pending", "saf_roots", "app_settings").forEach { name ->
+            appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
     /** 清空指定会话的消息，并重置该设备的消息预览。 */
     fun clearChat(peerDeviceCode: String) {
         engineScope.launch {

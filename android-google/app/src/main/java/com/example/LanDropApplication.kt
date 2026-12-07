@@ -3,12 +3,17 @@ package com.example
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import android.os.Build
 import com.example.network.LanEngine
 
 class LanDropApplication : Application() {
 
     val lanEngine: LanEngine by lazy { LanEngine(this) }
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLocale.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()

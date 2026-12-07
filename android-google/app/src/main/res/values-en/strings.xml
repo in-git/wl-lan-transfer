@@ -334,6 +334,12 @@
     <string name="empty_no_content">No content</string>
     <string name="unknown_version">Unknown version</string>
     <string name="app_version_line">%1$s · %2$s</string>
+    <string name="label_language">Language</string>
+    <string name="language_english">English</string>
+    <string name="language_chinese">Chinese</string>
+    <string name="label_reset_app">Reset app</string>
+    <string name="action_reset">Reset</string>
+    <string name="dialog_reset_app_message">This will clear your device identity, messages, device list, trusted devices and all settings. This cannot be undone.</string>
     <string-array name="nickname_adjectives">
         <item>Quiet</item>
         <item>Happy</item>

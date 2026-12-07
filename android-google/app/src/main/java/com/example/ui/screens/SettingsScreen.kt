@@ -1,14 +1,18 @@
 package com.example.ui.screens
 
+import com.example.AppLocale
+
 import com.example.R
 
 import com.example.AppStrings
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import android.app.Activity
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +51,7 @@ import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.components.hig.HigToolbar
 import com.example.ui.settings.AppSection
 import com.example.ui.settings.EditNicknameDialog
+import com.example.ui.settings.LanguageSection
 import com.example.ui.settings.MessageSection
 import com.example.ui.settings.MyDeviceSection
 import com.example.ui.settings.UpdateDialog
@@ -64,6 +70,8 @@ fun SettingsScreen(
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     var showEditNicknameDialog by rememberSaveable { mutableStateOf(false) }
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
+    var showResetConfirm by rememberSaveable { mutableStateOf(false) }
+    var language by remember { mutableStateOf(AppLocale.current(context)) }
 
     val installPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -145,11 +153,25 @@ fun SettingsScreen(
                     )
 
                     Spacer(Modifier.size(12.dp))
+                    LanguageSection(
+                        language = language,
+                        onLanguageChange = { selected ->
+                            if (selected != language) {
+                                AppLocale.set(context, selected)
+                                AppStrings.refreshLocale()
+                                language = selected
+                                context.findActivity()?.recreate()
+                            }
+                        },
+                    )
+
+                    Spacer(Modifier.size(12.dp))
                     AppSection(
                         profile = profile,
                         onCheckUpdate = { viewModel.checkForUpdates() },
                         onBackgroundServiceChange = viewModel::setBackgroundServiceEnabled,
                         onIgnoreBatteryOptimization = { requestIgnoreBatteryOptimizations(context) },
+                        onResetApp = { showResetConfirm = true },
                     )
 
                 }
@@ -189,6 +211,26 @@ fun SettingsScreen(
         )
     }
 
+    if (showResetConfirm) {
+        HigAlertDialog(
+            title = AppStrings.get(R.string.label_reset_app),
+            onDismiss = { showResetConfirm = false },
+            confirmText = AppStrings.get(R.string.action_reset),
+            onConfirm = {
+                showResetConfirm = false
+                viewModel.resetApplication()
+            },
+            dismissText = AppStrings.get(R.string.action_cancel),
+            content = {
+                Text(
+                    text = AppStrings.get(R.string.dialog_reset_app_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+        )
+    }
+
     UpdateDialog(
         state = updateState,
         onDismiss = viewModel::dismissUpdate,
@@ -198,9 +240,17 @@ fun SettingsScreen(
     )
 }
 
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current != null) {
+        if (current is Activity) return current
+        current = (current as? ContextWrapper)?.baseContext
+    }
+    return null
+}
+
 /** 引导用户在系统中忽略电池优化，避免后台被冻结导致连接中断 */
-private fun requestIgnoreBatteryOptimizations(context: Context) {
-    val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+private fun requestIgnoreBatteryOptimizations(context: Context) {    val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
     if (power.isIgnoringBatteryOptimizations(context.packageName)) {
         Toast.makeText(
             context,

@@ -7,7 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { ChevronDown, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
+import { ChevronDown, PencilLine, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import {
   AlertDialog,
@@ -19,6 +19,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../components/ui/alert-dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog'
+import { Input } from '../../components/ui/input'
 import { IconRefresh, IconSearch, IconSettings } from '../../components/Icons'
 import { Button } from '../../components/ui/button'
 import {
@@ -51,10 +60,13 @@ interface SidebarViewProps {
   controlledPeerIds: string[]
   importantActive: boolean
   importantCount: number
+  /** 本机设备别名，仅影响显示 */
+  aliases: Record<string, string>
   onOpen: (peerId: string) => void
   onOpenImportant: () => void
   onDropFiles: (peerId: string, paths: string[]) => void
   onSetTrust: (peerId: string, nickname: string, level: number) => void
+  onSetAlias: (peerId: string, alias: string) => void
   onStartAbsoluteTrust: (peerId: string, nickname: string) => void
   onDeleteOffline: (peerId: string) => void
   onRefresh: () => void
@@ -91,10 +103,12 @@ export default function SidebarView({
   controlledPeerIds,
   importantActive,
   importantCount,
+  aliases,
   onOpen,
   onOpenImportant,
   onDropFiles,
   onSetTrust,
+  onSetAlias,
   onStartAbsoluteTrust,
   onDeleteOffline,
   onRefresh,
@@ -103,6 +117,8 @@ export default function SidebarView({
   const t = useT()
   const [keyword, setKeyword] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
+  const [aliasTarget, setAliasTarget] = useState<{ id: string; name: string } | null>(null)
+  const [aliasValue, setAliasValue] = useState('')
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const [openSection, setOpenSection] = useState<'trusted' | 'online' | 'offline' | null>('online')
   const [width, setWidth] = useState(() => {
@@ -199,6 +215,17 @@ export default function SidebarView({
   const trustLevelOf = (peerId: string) =>
     trustedPeers.find((peer) => peer.id === peerId)?.level ?? 0
 
+  const openAliasEditor = (peerId: string, name: string) => {
+    setAliasTarget({ id: peerId, name })
+    setAliasValue(aliases[peerId] ?? '')
+  }
+
+  const submitAlias = () => {
+    if (!aliasTarget) return
+    onSetAlias(aliasTarget.id, aliasValue)
+    setAliasTarget(null)
+  }
+
   const filteredOnlineDevices = useMemo(() => {
     const available = onlineDevices.filter((peer) => !trustedIds.has(peer.id))
     const key = keyword.trim().toLowerCase()
@@ -268,6 +295,13 @@ export default function SidebarView({
     online: boolean,
   ) => (
     <ContextMenuContent>
+      <ContextMenuItem
+        startContent={<PencilLine size={14} />}
+        onSelect={() => openAliasEditor(peerId, nickname)}
+      >
+        {t('sidebar.setAlias')}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
       <ContextMenuItem
         disabled={level === 1}
         startContent={<ShieldCheck size={14} />}
@@ -682,6 +716,43 @@ export default function SidebarView({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+      )}
+
+      {aliasTarget && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setAliasTarget(null)
+          }}
+        >
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>{t('sidebar.aliasTitle')}</DialogTitle>
+              <DialogDescription>
+                {t('sidebar.aliasDesc', { name: aliasTarget.name })}
+              </DialogDescription>
+            </DialogHeader>
+            <Input
+              autoFocus
+              value={aliasValue}
+              placeholder={t('sidebar.aliasPlaceholder')}
+              maxLength={32}
+              onChange={(event) => setAliasValue(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  submitAlias()
+                }
+              }}
+            />
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setAliasTarget(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button onClick={submitAlias}>{t('common.save')}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </aside>
   )

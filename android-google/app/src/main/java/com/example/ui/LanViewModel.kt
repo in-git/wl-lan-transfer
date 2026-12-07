@@ -7,6 +7,7 @@ import com.example.AppStrings
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.Process
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.LanDropApplication
@@ -26,6 +27,7 @@ import com.example.update.AppUpdateManager
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -393,6 +395,20 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearChat(peerDeviceCode: String) {
         engine.clearChat(peerDeviceCode)
+    }
+
+    /** 清除全部本地数据并重启应用，回到初始引导状态 */
+    fun resetApplication() {
+        viewModelScope.launch {
+            LanForegroundService.stop(app)
+            runCatching { engine.resetAllData() }
+            delay(300)
+            app.packageManager.getLaunchIntentForPackage(app.packageName)?.let { launchIntent ->
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                app.startActivity(launchIntent)
+            }
+            Process.killProcess(Process.myPid())
+        }
     }
 
     fun toggleMessageImportant(message: MessageEntity) {

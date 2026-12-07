@@ -1,5 +1,7 @@
 package com.example.ui.settings
 
+import com.example.AppLocale
+
 import com.example.R
 
 import com.example.AppStrings
@@ -18,7 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatterySaver
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -145,11 +149,64 @@ private fun ClearMessagesRow(onClick: () -> Unit) {
 }
 
 @Composable
+internal fun LanguageSection(
+    language: String,
+    onLanguageChange: (String) -> Unit,
+) {
+    HigSectionLabel(AppStrings.get(R.string.label_language))
+    HigListSection {
+        LanguageRow(
+            title = AppStrings.get(R.string.language_english),
+            selected = language == AppLocale.ENGLISH,
+            onClick = { onLanguageChange(AppLocale.ENGLISH) },
+        )
+        HigInsetDivider()
+        LanguageRow(
+            title = AppStrings.get(R.string.language_chinese),
+            selected = language == AppLocale.CHINESE,
+            onClick = { onLanguageChange(AppLocale.CHINESE) },
+        )
+    }
+}
+
+@Composable
+private fun LanguageRow(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Outlined.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
 internal fun AppSection(
     profile: UserProfile,
     onCheckUpdate: () -> Unit,
     onBackgroundServiceChange: (Boolean) -> Unit,
     onIgnoreBatteryOptimization: () -> Unit,
+    onResetApp: () -> Unit,
 ) {
     HigSectionLabel(AppStrings.get(R.string.label_apps))
     HigListSection {
@@ -187,6 +244,34 @@ internal fun AppSection(
             },
             showChevron = true,
             modifier = Modifier.testTag("check_update_button"),
+        )
+        HigInsetDivider()
+        ResetAppRow(onClick = onResetApp)
+    }
+}
+
+@Composable
+private fun ResetAppRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.RestartAlt,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.size(12.dp))
+        Text(
+            text = AppStrings.get(R.string.label_reset_app),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f),
         )
     }
 }

@@ -66,7 +66,7 @@ export const api = {
   downloadRemoteAccessSelection: (peerId: string, items: RemoteSelectionItem[]) =>
     invoke<string>('download_remote_access_selection', { peerId, items }),
   prepareRemoteDrag: (peerId: string, items: RemoteSelectionItem[]) =>
-    invoke<string>('prepare_remote_drag', { peerId, items }),
+    invoke<string[]>('prepare_remote_drag', { peerId, items }),
   startRemoteDownload: (peerId: string, path: string, name?: string) =>
     invoke<string>('start_remote_download', { peerId, path, name: name ?? null }),
   pauseRemoteDownload: (id: string) => invoke<void>('pause_remote_download', { id }),
@@ -110,10 +110,10 @@ export const api = {
     invoke<void>('set_send_paused', { id, paused }),
   revealInFolder: (path: string) => invoke<void>('reveal_in_folder', { path }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
-  startNativeDrag: (path: string, onDragEnd?: (result: DragResult) => void) =>
+  startNativeDrag: (paths: string[] | string, onDragEnd?: (result: DragResult) => void) =>
     startDrag(
       {
-        item: [path],
+        item: Array.isArray(paths) ? paths : [paths],
         icon: '',
         mode: 'copy',
       },

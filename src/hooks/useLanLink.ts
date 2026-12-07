@@ -7,6 +7,7 @@ import { open, save } from '@tauri-apps/plugin-dialog'
 import { t } from '../i18n'
 import { api } from '../lib/api'
 import { isAccessAlertEnabled } from '../lib/accessAlert'
+import { loadDeviceAliases, saveDeviceAliases } from '../lib/deviceAliases'
 import { randomNoteColor, setNoteColor } from '../lib/noteColors'
 import { playIncomingSound } from '../lib/sound'
 import {
@@ -65,6 +66,7 @@ export function useLanLink() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [starredFiles, setStarredFiles] = useState<ChatMessage[]>([])
   const [trustedPeers, setTrustedPeers] = useState<TrustedPeer[]>([])
+  const [aliases, setAliases] = useState<Record<string, string>>(loadDeviceAliases)
   const [fileSendConfirm, setFileSendConfirm] = useState<FileSendConfirm | null>(null)
   const [trustPairing, setTrustPairing] = useState<TrustPairingState | null>(null)
   const [trustIncoming, setTrustIncoming] = useState<TrustIncomingRequest | null>(null)
@@ -1256,13 +1258,36 @@ export function useLanLink() {
   const setTrustLevel = useCallback(
     async (peerId: string, nickname: string, level: number) => {
       try {
-        const list = await api.setTrustLevel(peerId, nickname, level)
+        // 别名仅用于本机显示，写入信任记录时始终使用设备真实昵称
+        const history = byPeerRef.current[peerId] ?? []
+        const realName =
+          peersRef.current.find((peer) => peer.id === peerId)?.nickname ||
+          trustedRef.current.find((peer) => peer.id === peerId)?.nickname ||
+          history[history.length - 1]?.peerName ||
+          nickname
+        const list = await api.setTrustLevel(peerId, realName, level)
         trustedRef.current = list
         setTrustedPeers(list)
         showToast(level === 0 ? t('status.trustOff') : t('status.trustNormal'))
       } catch (err) {
         showToast(String(err))
       }
+    },
+    [showToast],
+  )
+
+  /** 设置设备别名，留空则恢复设备真实昵称 */
+  const setDeviceAlias = useCallback(
+    (peerId: string, alias: string) => {
+      const next = alias.trim()
+      setAliases((prev) => {
+        const copy = { ...prev }
+        if (next) copy[peerId] = next
+        else delete copy[peerId]
+        saveDeviceAliases(copy)
+        return copy
+      })
+      showToast(t('status.aliasSaved'))
     },
     [showToast],
   )
@@ -1322,11 +1347,11 @@ export function useLanLink() {
   )
 
   const startNativeDrag = useCallback(
-    (path: string, shiftKey: boolean) => {
+    (paths: string[] | string, shiftKey: boolean) => {
       if (shiftKey) return
       selfDragRef.current = true
       api
-        .startNativeDrag(path, () => {
+        .startNativeDrag(paths, () => {
           selfDragRef.current = false
         })
         .catch((err) => {
@@ -1394,25 +1419,72 @@ export function useLanLink() {
     api.openUrl(url).catch(() => window.open(url, '_blank', 'noopener,noreferrer'))
   }, [])
 
-  const offline = useMemo(() => buildOfflineConversations(peers, byPeer), [peers, byPeer])
-
-  const activePeer = useMemo(
-    () => resolveActivePeer(activePeerId, peers, byPeer, trustedPeers),
-    [activePeerId, peers, byPeer, trustedPeers],
+  /** 应用本机别名后的展示数据，仅影响界面显示 */
+  const displayPeers = useMemo(
+    () => peers.map((peer) => (aliases[peer.id] ? { ...peer, nickname: aliases[peer.id] } : peer)),
+    [peers, aliases],
   )
+
+  const displayTrustedPeers = useMemo(
+    () =>
+      trustedPeers.map((peer) =>
+        aliases[peer.id] ? { ...peer, nickname: aliases[peer.id] } : peer,
+      ),
+    [trustedPeers, aliases],
+  )
+
+  const displayChatMessages = useMemo(
+    () =>
+      chatMessages.map((message) =>
+        aliases[message.peerId] ? { ...message, peerName: aliases[message.peerId] } : message,
+      ),
+    [chatMessages, aliases],
+  )
+
+  const displayStarredFiles = useMemo(
+    () =>
+      starredFiles.map((message) =>
+        aliases[message.peerId] ? { ...message, peerName: aliases[message.peerId] } : message,
+      ),
+    [starredFiles, aliases],
+  )
+
+  const displaySharedAccess = useMemo(() => {
+    const result: Record<string, { peerName: string; roots: string[] }> = {}
+    Object.entries(sharedAccess).forEach(([id, info]) => {
+      result[id] = aliases[id] ? { ...info, peerName: aliases[id] } : info
+    })
+    return result
+  }, [sharedAccess, aliases])
+
+  const offline = useMemo(
+    () =>
+      buildOfflineConversations(peers, byPeer).map((item) =>
+        aliases[item.id] ? { ...item, name: aliases[item.id] } : item,
+      ),
+    [peers, byPeer, aliases],
+  )
+
+  const activePeer = useMemo(() => {
+    const resolved = resolveActivePeer(activePeerId, peers, byPeer, trustedPeers)
+    if (!resolved) return null
+    return aliases[resolved.id] ? { ...resolved, name: aliases[resolved.id] } : resolved
+  }, [activePeerId, peers, byPeer, trustedPeers, aliases])
 
   return {
     self,
-    peers,
+    peers: displayPeers,
     byPeer,
-    chatMessages,
+    chatMessages: displayChatMessages,
     hasMore,
     loadingMore,
     loadMoreMessages,
-    starredFiles,
+    starredFiles: displayStarredFiles,
     loadStarredFiles,
     toggleStar,
-    trustedPeers,
+    trustedPeers: displayTrustedPeers,
+    aliases,
+    setDeviceAlias,
     setTrustLevel,
     fileSendConfirm,
     resolveFileSendConfirm,
@@ -1449,7 +1521,7 @@ export function useLanLink() {
     resumeSharedDownload,
     cancelSharedDownload,
     dismissSharedDownload,
-    sharedAccess,
+    sharedAccess: displaySharedAccess,
     disconnectSharedAccess,
     activePeerId,
     unread,

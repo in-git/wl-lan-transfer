@@ -11,14 +11,18 @@ function targetDirFromCargoConfig(configPath) {
     /^\s*target-dir\s*=\s*["']([^"']+)["']\s*$/m,
   )
   if (!match) return null
-  return isAbsolute(match[1]) ? match[1] : resolve(dirname(configPath), match[1])
+  const value = match[1]
+  // cargo 语义：相对路径以配置文件所在目录的上一级为基准
+  return isAbsolute(value) ? value : resolve(dirname(dirname(configPath)), value)
 }
 
+const cargoHome = process.env.CARGO_HOME || join(homedir(), '.cargo')
 const targetDirs = [
   process.env.CARGO_TARGET_DIR && resolve(process.env.CARGO_TARGET_DIR),
-  join(root, 'src-tauri', 'target'),
   targetDirFromCargoConfig(join(root, '.cargo', 'config.toml')),
-  targetDirFromCargoConfig(join(homedir(), '.cargo', 'config.toml')),
+  targetDirFromCargoConfig(join(cargoHome, 'config.toml')),
+  targetDirFromCargoConfig(join(cargoHome, 'config')),
+  join(root, 'src-tauri', 'target'),
 ].filter(Boolean)
 const source = targetDirs
   .map((dir) => join(dir, 'release', 'lanlink.exe'))

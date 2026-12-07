@@ -334,6 +334,12 @@
     <string name="empty_no_content">暂无内容</string>
     <string name="unknown_version">未知版本</string>
     <string name="app_version_line">%1$s · %2$s</string>
+    <string name="label_language">语言</string>
+    <string name="language_english">English</string>
+    <string name="language_chinese">中文</string>
+    <string name="label_reset_app">重置应用</string>
+    <string name="action_reset">重置</string>
+    <string name="dialog_reset_app_message">将清除设备身份、消息、设备列表、信任设备与全部设置，且无法恢复。</string>
     <string-array name="nickname_adjectives">
         <item>安静的</item>
         <item>快乐的</item>

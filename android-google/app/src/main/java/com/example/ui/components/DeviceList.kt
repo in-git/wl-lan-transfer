@@ -51,7 +51,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -189,7 +191,10 @@ private fun ConversationSections(
                             text = AppStrings.get(R.string.empty_no_devices),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 8.dp),
                         )
                     }
                 } else {
@@ -411,31 +416,11 @@ private fun ConversationRow(
                 Column(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = if (trustLevel > 0) Modifier.padding(top = 18.dp) else Modifier,
                 ) {
-                    // 信任徽标仅用盾牌 icon，放在右上角；普通信任 1 个盾，绝对信任 2 个盾
-                    if (trustLevel > 0) {
-                        TrustBadge(trustLevel)
-                    }
-                    if (isControlled && onEndSharedAccess != null) {
-                        Surface(
-                            onClick = onEndSharedAccess,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
-                            contentColor = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(30.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Stop,
-                                    contentDescription = AppStrings.get(R.string.action_stop_control),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                    } else if (timestamp > 0L) {
+                    // 设备时间与「消息数量 + 中断控制」互斥，仅显示其中一个
+                    val showActions = peer.unreadCount > 0 || (isControlled && onEndSharedAccess != null)
+                    if (!showActions && timestamp > 0L) {
                         Text(
                             text = formatConversationTime(timestamp),
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = HigMono),
@@ -444,11 +429,46 @@ private fun ConversationRow(
                             ),
                         )
                     }
-                    if (peer.unreadCount > 0) {
-                        HigUnreadBadge(count = peer.unreadCount)
+                    // 消息数量与中断控制同排、同尺寸
+                    if (showActions) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (peer.unreadCount > 0) {
+                                HigUnreadBadge(count = peer.unreadCount, size = 20.dp)
+                            }
+                            if (isControlled && onEndSharedAccess != null) {
+                                Surface(
+                                    onClick = onEndSharedAccess,
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Stop,
+                                            contentDescription = AppStrings.get(R.string.action_stop_control),
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
+            // 信任徽标置于卡片右上角；普通信任 1 个盾，完全信任 2 个盾
+            TrustBadge(
+                level = trustLevel,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 10.dp),
+            )
             if (menuItems.isNotEmpty()) {
                 HigContextMenu(
                     expanded = menuExpanded,
@@ -462,30 +482,25 @@ private fun ConversationRow(
 }
 
 @Composable
-private fun TrustBadge(level: Int) {
-    val iconCount = if (level >= 2) 2 else 1
-    Box(
-        modifier = Modifier
-            .height(14.dp)
-            .width(if (iconCount == 2) 22.dp else 14.dp)
-            .testTag(if (level >= 2) "trust_badge_absolute" else "trust_badge_normal"),
+private fun TrustBadge(level: Int, modifier: Modifier = Modifier) {
+    if (level <= 0) return
+    Row(
+        modifier = modifier.testTag(if (level >= 2) "trust_badge_absolute" else "trust_badge_normal"),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = Icons.Outlined.Shield,
+            painter = painterResource(R.drawable.ic_shield_filled),
             contentDescription = if (level >= 2) AppStrings.get(R.string.label_full_trust) else AppStrings.get(R.string.label_normal_trust),
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(14.dp),
+            modifier = Modifier.size(14.dp),
         )
-        if (iconCount == 2) {
+        if (level >= 2) {
             Icon(
-                imageVector = Icons.Outlined.Shield,
+                painter = painterResource(R.drawable.ic_shield_filled),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .size(14.dp),
+                modifier = Modifier.size(14.dp),
             )
         }
     }

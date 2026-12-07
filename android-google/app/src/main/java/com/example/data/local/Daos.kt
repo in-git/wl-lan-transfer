@@ -64,6 +64,9 @@ interface PeerDao {
 
     @Query("UPDATE peers SET lastMessagePreview = '', lastMessageTime = 0, unreadCount = 0")
     suspend fun resetAllPeersLastMessage()
+
+    @Query("DELETE FROM peers")
+    suspend fun clearAllPeers()
 }
 
 @Dao

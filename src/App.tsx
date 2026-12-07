@@ -273,6 +273,8 @@ export default function App() {
         }}
         onDropFiles={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}
         onSetTrust={(peerId, nickname, level) => void lan.setTrustLevel(peerId, nickname, level)}
+        aliases={lan.aliases}
+        onSetAlias={lan.setDeviceAlias}
         onStartAbsoluteTrust={(peerId, nickname) => void lan.startAbsoluteTrust(peerId, nickname)}
         onDeleteOffline={lan.deleteOfflineConversation}
         onRefresh={lan.refreshPeers}
@@ -368,7 +370,7 @@ export default function App() {
             onZipDownload={lan.downloadRemoteSelection}
             onPrepareDrag={lan.prepareRemoteDrag}
             onOpenFile={lan.openFile}
-            onNativeDrag={(path) => lan.startNativeDrag(path, false)}
+            onNativeDrag={(paths) => lan.startNativeDrag(paths, false)}
             remoteTasks={Object.values(lan.remoteDownloads)}
             onPauseDownload={lan.pauseRemoteDownload}
             onResumeDownload={lan.resumeRemoteDownload}

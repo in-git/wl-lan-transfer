@@ -437,12 +437,13 @@ fun HigAvatar(
 fun HigUnreadBadge(
     count: Int,
     modifier: Modifier = Modifier,
+    size: Dp = 18.dp,
 ) {
     if (count <= 0) return
     Box(
         modifier = modifier
-            .widthIn(min = 18.dp)
-            .height(18.dp)
+            .widthIn(min = size)
+            .height(size)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.error)
             .padding(horizontal = 5.dp),

@@ -1,4 +1,4 @@
-import { CircleStop, Eye } from 'lucide-react'
+import { CircleStop } from 'lucide-react'
 import {
   Tooltip,
   TooltipContent,
@@ -27,7 +27,6 @@ export function SharedAccessBanner({ items, onDisconnect }: SharedAccessBannerPr
       {items.map((item) => (
         <div key={item.peerId} className="shared-access-banner">
           <span className="shared-access-dot" aria-hidden="true" />
-          <Eye size={15} />
           <span className="shared-access-text">
             {t('sharedAccess.controlling', { name: item.peerName || t('app.peerDevice') })}
           </span>

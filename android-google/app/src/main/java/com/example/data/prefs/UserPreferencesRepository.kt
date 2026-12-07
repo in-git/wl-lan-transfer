@@ -112,6 +112,11 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    /** 清除全部偏好数据（设备身份、设置、信任设备） */
+    suspend fun clearAll() {
+        context.dataStore.edit { prefs -> prefs.clear() }
+    }
+
     val trustedPeersFlow: Flow<List<TrustedPeerRecord>> = context.dataStore.data.map { prefs ->
         parseTrustedPeers(prefs[Keys.TRUSTED_PEERS])
     }

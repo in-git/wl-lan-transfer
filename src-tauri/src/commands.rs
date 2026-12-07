@@ -1555,13 +1555,14 @@ pub async fn download_remote_access_selection(
     Ok(zip_path.to_string_lossy().to_string())
 }
 
-/// 拖出远程文件/文件夹到系统前，先准备到临时目录，拖放时由系统复制到目标位置
+/// 拖出远程文件/文件夹到系统前，先准备到临时目录，拖放时由系统复制到目标位置。
+/// 多选时逐个下载文件、逐个打包文件夹，返回全部本地路径。
 #[tauri::command]
 pub async fn prepare_remote_drag(
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     items: Vec<RemoteSelectionItem>,
-) -> Result<String, String> {
+) -> Result<Vec<String>, String> {
     if items.is_empty() {
         return Err(t!("backend.commands.noExportFiles"));
     }
@@ -1579,95 +1580,89 @@ pub async fn prepare_remote_drag(
         .await
         .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;
 
-    // 单个文件：直接下载到临时目录
-    if items.len() == 1 && !items[0].is_dir {
-        let name = remote_file_name(&items[0].path, Some(items[0].name.clone()));
-        let target = util::unique_path(&drag_dir, &name);
-        fetch_remote_file(&inner, &session, &peer_id, &items[0].path, &target).await?;
-        return Ok(target.to_string_lossy().to_string());
-    }
-
-    // 文件夹与多选：打包为 zip 到临时目录
-    let mut files: Vec<RemoteZipFile> = Vec::new();
-    let mut pending: Vec<(String, String, usize)> = Vec::new();
+    let mut results: Vec<String> = Vec::new();
     for item in &items {
-        let name = sanitize_zip_segment(&item.name);
-        if item.is_dir {
-            pending.push((item.path.clone(), format!("{name}/"), 0));
-        } else {
-            files.push(RemoteZipFile {
-                remote_path: item.path.clone(),
-                zip_name: name,
-            });
-        }
-    }
-
-    let mut visited: HashSet<String> = HashSet::new();
-    while let Some((dir, prefix, depth)) = pending.pop() {
-        if depth > 32 {
-            return Err(t!("backend.commands.folderTooDeep"));
-        }
-        if !visited.insert(dir.clone()) {
+        // 普通文件：直接下载到临时目录
+        if !item.is_dir {
+            let name = remote_file_name(&item.path, Some(item.name.clone()));
+            let target = util::unique_path(&drag_dir, &name);
+            fetch_remote_file(&inner, &session, &peer_id, &item.path, &target).await?;
+            results.push(target.to_string_lossy().to_string());
             continue;
         }
-        let entries = fetch_remote_entries(&inner, &session, &peer_id, &dir).await?;
-        for entry in entries {
-            let name = sanitize_zip_segment(&entry.name);
-            if entry.is_dir {
-                pending.push((entry.path, format!("{prefix}{name}/"), depth + 1));
-            } else {
-                files.push(RemoteZipFile {
-                    remote_path: entry.path,
-                    zip_name: format!("{prefix}{name}"),
-                });
+
+        // 文件夹：单独打包为 zip
+        let base = sanitize_zip_segment(&item.name);
+        let mut files: Vec<RemoteZipFile> = Vec::new();
+        let mut pending: Vec<(String, String, usize)> =
+            vec![(item.path.clone(), format!("{base}/"), 0)];
+        let mut visited: HashSet<String> = HashSet::new();
+        while let Some((dir, prefix, depth)) = pending.pop() {
+            if depth > 32 {
+                return Err(t!("backend.commands.folderTooDeep"));
+            }
+            if !visited.insert(dir.clone()) {
+                continue;
+            }
+            let entries = fetch_remote_entries(&inner, &session, &peer_id, &dir).await?;
+            for entry in entries {
+                let name = sanitize_zip_segment(&entry.name);
+                if entry.is_dir {
+                    pending.push((entry.path, format!("{prefix}{name}/"), depth + 1));
+                } else {
+                    files.push(RemoteZipFile {
+                        remote_path: entry.path,
+                        zip_name: format!("{prefix}{name}"),
+                    });
+                }
             }
         }
-    }
+        // 空文件夹跳过
+        if files.is_empty() {
+            continue;
+        }
 
-    if files.is_empty() {
-        return Err(t!("backend.commands.selectedFolderEmpty"));
-    }
+        let parts_dir = drag_dir.join(format!(".parts-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&parts_dir)
+            .await
+            .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;
 
-    let parts_dir = drag_dir.join(format!(".parts-{}", uuid::Uuid::new_v4()));
-    tokio::fs::create_dir_all(&parts_dir)
+        let mut local_files: Vec<(String, PathBuf)> = Vec::new();
+        for (index, file) in files.iter().enumerate() {
+            let local = parts_dir.join(format!("{index}.part"));
+            if let Err(err) =
+                fetch_remote_file(&inner, &session, &peer_id, &file.remote_path, &local).await
+            {
+                let _ = tokio::fs::remove_dir_all(&parts_dir).await;
+                return Err(err);
+            }
+            local_files.push((file.zip_name.clone(), local));
+        }
+
+        let zip_path = util::unique_path(&drag_dir, &format!("{base}.zip"));
+        let zip_target = zip_path.clone();
+        let zip_result = tokio::task::spawn_blocking(move || {
+            let mut zip = crate::zip_store::StoreZip::create(&zip_target)?;
+            for (name, path) in local_files {
+                zip.add_file(&name, &path)?;
+            }
+            zip.finish()
+        })
         .await
-        .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;
+        .map_err(|err| t!("backend.commands.packageFailed", err = err))?;
 
-    let mut local_files: Vec<(String, PathBuf)> = Vec::new();
-    for (index, file) in files.iter().enumerate() {
-        let local = parts_dir.join(format!("{index}.part"));
-        if let Err(err) =
-            fetch_remote_file(&inner, &session, &peer_id, &file.remote_path, &local).await
-        {
-            let _ = tokio::fs::remove_dir_all(&parts_dir).await;
+        let _ = tokio::fs::remove_dir_all(&parts_dir).await;
+        if let Err(err) = zip_result {
+            let _ = tokio::fs::remove_file(&zip_path).await;
             return Err(err);
         }
-        local_files.push((file.zip_name.clone(), local));
+        results.push(zip_path.to_string_lossy().to_string());
     }
 
-    let base = if items.len() == 1 {
-        sanitize_zip_segment(&items[0].name)
-    } else {
-        sanitize_zip_segment(&session.peer_name)
-    };
-    let zip_path = util::unique_path(&drag_dir, &format!("{base}.zip"));
-    let zip_target = zip_path.clone();
-    let zip_result = tokio::task::spawn_blocking(move || {
-        let mut zip = crate::zip_store::StoreZip::create(&zip_target)?;
-        for (name, path) in local_files {
-            zip.add_file(&name, &path)?;
-        }
-        zip.finish()
-    })
-    .await
-    .map_err(|err| t!("backend.commands.packageFailed", err = err))?;
-
-    let _ = tokio::fs::remove_dir_all(&parts_dir).await;
-    if let Err(err) = zip_result {
-        let _ = tokio::fs::remove_file(&zip_path).await;
-        return Err(err);
+    if results.is_empty() {
+        return Err(t!("backend.commands.selectedFolderEmpty"));
     }
-    Ok(zip_path.to_string_lossy().to_string())
+    Ok(results)
 }
 
 /// 共享方目录树：path 为空返回磁盘根目录，只列文件夹

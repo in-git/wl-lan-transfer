@@ -35,11 +35,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.hig.HigUnreadBadge
 
-enum class MainTab(val label: String, val icon: ImageVector) {
-    MESSAGES(AppStrings.get(R.string.tab_chats), Icons.Outlined.ChatBubbleOutline),
-    IMPORTANT(AppStrings.get(R.string.label_important), Icons.Outlined.BookmarkBorder),
-    RECENT(AppStrings.get(R.string.label_recent), Icons.Outlined.History),
-    SETTINGS(AppStrings.get(R.string.label_settings), Icons.Outlined.Settings),
+enum class MainTab(val labelRes: Int, val icon: ImageVector) {
+    MESSAGES(R.string.tab_chats, Icons.Outlined.ChatBubbleOutline),
+    IMPORTANT(R.string.label_important, Icons.Outlined.BookmarkBorder),
+    RECENT(R.string.label_recent, Icons.Outlined.History),
+    SETTINGS(R.string.label_settings, Icons.Outlined.Settings),
 }
 
 @Composable
@@ -60,6 +60,7 @@ fun MainBottomBar(
             MainTab.entries.forEach { tab ->
                 val isSelected = selected == tab
                 val itemColor = if (isSelected) colors.primary else colors.onSurfaceVariant
+                val label = AppStrings.get(tab.labelRes)
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -71,7 +72,7 @@ fun MainBottomBar(
                     Box {
                         Icon(
                             imageVector = tab.icon,
-                            contentDescription = tab.label,
+                            contentDescription = label,
                             tint = itemColor,
                             modifier = Modifier.size(24.dp),
                         )
@@ -86,7 +87,7 @@ fun MainBottomBar(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = tab.label,
+                        text = label,
                         style = MaterialTheme.typography.labelSmall,
                         color = itemColor,
                         fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,

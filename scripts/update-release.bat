@@ -97,18 +97,18 @@ echo [Step 4/4] Publishing update files next to exe...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$root = '%ROOT%';" ^
   "$release = Join-Path $root 'release\pc';" ^
-  "$base = $env:CARGO_TARGET_DIR;" ^
+  "$base = $env:CARGO_TARGET_DIR; $baseRoot = $root;" ^
   "if (-not $base) {" ^
-  "  foreach ($cfg in @((Join-Path $root '.cargo\config.toml'), (Join-Path $env:USERPROFILE '.cargo\config.toml'))) {" ^
+  "  foreach ($cfg in @((Join-Path $root '.cargo\config.toml'), (Join-Path $(if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }) 'config.toml'))) {" ^
   "    if (Test-Path $cfg) {" ^
   "      foreach ($line in (Get-Content $cfg)) {" ^
-  "        if ($line -like '*target-dir*') { $base = ($line -split '=',2)[1].Trim().Trim([char]34,[char]39); break }" ^
+  "        if ($line -like '*target-dir*') { $base = ($line -split '=',2)[1].Trim().Trim([char]34,[char]39); $baseRoot = Split-Path (Split-Path $cfg -Parent) -Parent; break }" ^
   "      }" ^
   "    }" ^
   "    if ($base) { break }" ^
   "  }" ^
   "}" ^
-  "if ($base) { if (-not [System.IO.Path]::IsPathRooted($base)) { $base = Join-Path $root $base } } else { $base = Join-Path $root 'src-tauri\target' };" ^
+  "if ($base) { if (-not [System.IO.Path]::IsPathRooted($base)) { $base = Join-Path $baseRoot $base } } else { $base = Join-Path $root 'src-tauri\target' };" ^
   "$targets = @((Join-Path $base 'release'), (Join-Path $base 'debug'));" ^
   "$json = Join-Path $release 'pc-update.json';" ^
   "$exe = Get-ChildItem $release -Filter '*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1;" ^
