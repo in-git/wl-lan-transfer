@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import com.example.AppStrings
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -85,7 +89,7 @@ fun DeviceList(
     style: DeviceListStyle,
     onPeerClick: (PeerEntity) -> Unit,
     modifier: Modifier = Modifier,
-    emptyText: String = "暂无设备",
+    emptyText: String = AppStrings.get(R.string.empty_no_devices),
     trustedPeers: List<TrustedPeerRecord> = emptyList(),
     onSetTrust: ((PeerEntity, Int) -> Unit)? = null,
     onStartAbsoluteTrust: ((PeerEntity) -> Unit)? = null,
@@ -93,7 +97,9 @@ fun DeviceList(
     controlledPeerCodes: Set<String> = emptySet(),
     onEndSharedAccess: ((PeerEntity) -> Unit)? = null,
 ) {
-    if (peers.isEmpty()) {
+    // 注意：会话列表（Conversation）不能在 peers 为空时提前返回空状态，
+    // 信任设备 / 在线设备 / 离线设备三个分组必须始终显示，此逻辑禁止改动。
+    if (peers.isEmpty() && style != DeviceListStyle.Conversation) {
         Box(
             modifier = modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
@@ -101,7 +107,7 @@ fun DeviceList(
             HigEmptyState(
                 icon = Icons.Outlined.Devices,
                 title = emptyText,
-                description = "确保设备连接在同一局域网内",
+                description = AppStrings.get(R.string.hint_connect_same_lan),
             )
         }
         return
@@ -149,12 +155,13 @@ private fun ConversationSections(
     }
     val sections = remember(peers, trustLevels) {
         fun levelOf(peer: PeerEntity) = trustLevels[peer.deviceCode] ?: 0
+        // 注意：信任设备 / 在线设备 / 离线设备三个分组必须始终存在并显示，
+        // 即使分组内设备数量为 0 也不能过滤或隐藏，此逻辑禁止改动。
         listOf(
-            "信任设备" to peers.filter { levelOf(it) >= 1 },
-            "在线设备" to peers.filter { levelOf(it) == 0 && it.isOnline },
-            "离线设备" to peers.filter { levelOf(it) == 0 && !it.isOnline },
+            AppStrings.get(R.string.label_trusted_devices) to peers.filter { levelOf(it) >= 1 },
+            AppStrings.get(R.string.label_online_devices) to peers.filter { levelOf(it) == 0 && it.isOnline },
+            AppStrings.get(R.string.label_offline_devices) to peers.filter { levelOf(it) == 0 && !it.isOnline },
         ).map { (title, list) -> title to list.sortedByDescending { it.isOnline } }
-            .filter { it.second.isNotEmpty() }
     }
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
 
@@ -176,19 +183,30 @@ private fun ConversationSections(
                 )
             }
             if (expanded) {
-                items(list, key = { it.deviceCode }) { peer ->
-                    ConversationRow(
-                        peer = peer,
-                        trustLevel = trustLevels[peer.deviceCode] ?: 0,
-                        isControlled = peer.deviceCode in controlledPeerCodes,
-                        onClick = { onPeerClick(peer) },
-                        onSetTrust = onSetTrust,
-                        onStartAbsoluteTrust = onStartAbsoluteTrust,
-                        onOpenRemoteAccess = onOpenRemoteAccess,
-                        onEndSharedAccess = onEndSharedAccess?.let { callback ->
-                            { callback(peer) }
-                        },
-                    )
+                if (list.isEmpty()) {
+                    item(key = "empty_$title") {
+                        Text(
+                            text = AppStrings.get(R.string.empty_no_devices),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                        )
+                    }
+                } else {
+                    items(list, key = { it.deviceCode }) { peer ->
+                        ConversationRow(
+                            peer = peer,
+                            trustLevel = trustLevels[peer.deviceCode] ?: 0,
+                            isControlled = peer.deviceCode in controlledPeerCodes,
+                            onClick = { onPeerClick(peer) },
+                            onSetTrust = onSetTrust,
+                            onStartAbsoluteTrust = onStartAbsoluteTrust,
+                            onOpenRemoteAccess = onOpenRemoteAccess,
+                            onEndSharedAccess = onEndSharedAccess?.let { callback ->
+                                { callback(peer) }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -278,11 +296,16 @@ private fun ConversationRow(
     val platform = when {
         peer.platform.contains("win", true) || peer.platform.contains("desktop", true) -> "Windows"
         peer.platform.contains("android", true) -> "Android"
-        else -> peer.platform.ifBlank { "设备" }
+        else -> peer.platform.ifBlank { AppStrings.get(R.string.label_device) }
     }
     val preview = peer.lastMessagePreview.takeIf { it.isNotBlank() }
         ?.replace("\n", " ")
-        ?: "$platform · ${peer.ipAddress}"
+    // 会话列表必须始终显示设备 IP 地址
+    val secondaryText = if (preview != null) {
+        "${peer.ipAddress} · $preview"
+    } else {
+        "$platform · ${peer.ipAddress}"
+    }
     val timestamp = if (peer.lastMessageTime > 0L) peer.lastMessageTime else peer.lastSeenAt
     val nameColor = if (peer.isOnline) {
         MaterialTheme.colorScheme.onSurface
@@ -304,7 +327,7 @@ private fun ConversationRow(
             add(
                 HigContextMenuItem(
                     icon = Icons.Outlined.FolderOpen,
-                    label = "远程文件",
+                    label = AppStrings.get(R.string.label_remote_files),
                     onClick = { onOpenRemoteAccess(peer) },
                 ),
             )
@@ -313,7 +336,7 @@ private fun ConversationRow(
             add(
                 HigContextMenuItem(
                     icon = Icons.Outlined.GppGood,
-                    label = "信任设备",
+                    label = AppStrings.get(R.string.action_trust_device),
                     onClick = { onStartAbsoluteTrust(peer) },
                 ),
             )
@@ -323,7 +346,7 @@ private fun ConversationRow(
                 add(
                     HigContextMenuItem(
                         icon = Icons.Outlined.Shield,
-                        label = "取消信任",
+                        label = AppStrings.get(R.string.action_remove_trust),
                         destructive = true,
                         onClick = { setTrust(peer, 0) },
                     ),
@@ -332,7 +355,7 @@ private fun ConversationRow(
                 add(
                     HigContextMenuItem(
                         icon = Icons.Outlined.VerifiedUser,
-                        label = "设为普通信任",
+                        label = AppStrings.get(R.string.action_set_normal_trust),
                         onClick = { setTrust(peer, 1) },
                     ),
                 )
@@ -366,7 +389,7 @@ private fun ConversationRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = peer.nickname.ifBlank { "未命名设备" },
+                            text = peer.nickname.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
                             color = nameColor,
@@ -374,14 +397,10 @@ private fun ConversationRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (trustLevel > 0) {
-                            Spacer(Modifier.width(6.dp))
-                            TrustBadge(trustLevel)
-                        }
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = preview,
+                        text = secondaryText,
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = secondaryColor,
                         maxLines = 1,
@@ -393,6 +412,10 @@ private fun ConversationRow(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
+                    // 信任徽标仅用盾牌 icon，放在右上角；普通信任 1 个盾，绝对信任 2 个盾
+                    if (trustLevel > 0) {
+                        TrustBadge(trustLevel)
+                    }
                     if (isControlled && onEndSharedAccess != null) {
                         Surface(
                             onClick = onEndSharedAccess,
@@ -407,7 +430,7 @@ private fun ConversationRow(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Stop,
-                                    contentDescription = "终止控制",
+                                    contentDescription = AppStrings.get(R.string.action_stop_control),
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -440,26 +463,29 @@ private fun ConversationRow(
 
 @Composable
 private fun TrustBadge(level: Int) {
-    Surface(
-        shape = HigShapes.small,
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+    val iconCount = if (level >= 2) 2 else 1
+    Box(
+        modifier = Modifier
+            .height(14.dp)
+            .width(if (iconCount == 2) 22.dp else 14.dp)
+            .testTag(if (level >= 2) "trust_badge_absolute" else "trust_badge_normal"),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Icon(
+            imageVector = Icons.Outlined.Shield,
+            contentDescription = if (level >= 2) AppStrings.get(R.string.label_full_trust) else AppStrings.get(R.string.label_normal_trust),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(14.dp),
+        )
+        if (iconCount == 2) {
             Icon(
-                imageVector = Icons.Outlined.VerifiedUser,
+                imageVector = Icons.Outlined.Shield,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(10.dp),
-            )
-            Spacer(Modifier.width(3.dp))
-            Text(
-                text = if (level >= 2) "信任设备" else "普通信任",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .size(14.dp),
             )
         }
     }
@@ -471,7 +497,7 @@ private fun ContactRow(
     onClick: () -> Unit,
 ) {
     val isDesktop = peer.isDesktopPlatform()
-    val platformLabel = if (isDesktop) "Windows" else "安卓"
+    val platformLabel = if (isDesktop) "Windows" else AppStrings.get(R.string.label_android)
     val nameColor = if (peer.isOnline) {
         MaterialTheme.colorScheme.onSurface
     } else {
@@ -501,7 +527,7 @@ private fun ContactRow(
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = peer.nickname.ifBlank { "未命名设备" },
+                        text = peer.nickname.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium,
                         color = nameColor,
@@ -519,7 +545,7 @@ private fun ContactRow(
                 }
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = peer.ipAddress.ifBlank { "未知地址" },
+                    text = peer.ipAddress.ifBlank { AppStrings.get(R.string.label_unknown_address) },
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = secondaryColor,
                     maxLines = 1,
@@ -542,7 +568,7 @@ private fun formatConversationTime(timestamp: Long): String {
         (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }.let { yesterday ->
             yesterday.get(Calendar.YEAR) == value.get(Calendar.YEAR) &&
                 yesterday.get(Calendar.DAY_OF_YEAR) == value.get(Calendar.DAY_OF_YEAR)
-        } -> "昨天"
+        } -> AppStrings.get(R.string.label_yesterday)
         now.get(Calendar.YEAR) == value.get(Calendar.YEAR) -> {
             SimpleDateFormat("M月d日", Locale.getDefault()).format(Date(timestamp))
         }

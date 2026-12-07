@@ -1,5 +1,9 @@
 package com.example.util
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
@@ -22,12 +26,12 @@ data class UriFileMeta(
 )
 
 enum class FileCategory(val label: String) {
-    ALL("全部"),
-    IMAGE("图片"),
-    VIDEO("视频"),
-    DOCUMENT("文档"),
-    ARCHIVE("压缩包"),
-    OTHER("其他"),
+    ALL(AppStrings.get(R.string.label_all)),
+    IMAGE(AppStrings.get(R.string.label_photos)),
+    VIDEO(AppStrings.get(R.string.label_videos)),
+    DOCUMENT(AppStrings.get(R.string.label_documents)),
+    ARCHIVE(AppStrings.get(R.string.label_archives)),
+    OTHER(AppStrings.get(R.string.label_other)),
 }
 
 enum class ApkInstallResult {
@@ -308,7 +312,7 @@ object FileHelper {
     }
 
     /**
-     * 复制文件到系统"下载"目录（公开可见）。
+     * 复制文件到系统AppStrings.get(R.string.action_download)目录（公开可见）。
      */
     fun saveFileToDownloads(context: Context, filePath: String, displayName: String): Boolean {
         val source = localFileUri(context, filePath) ?: return false

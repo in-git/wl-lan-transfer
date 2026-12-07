@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -41,7 +45,6 @@ import com.example.ui.components.hig.HigListRow
 import com.example.ui.components.hig.HigListSection
 import com.example.ui.components.hig.HigSectionLabel
 import com.example.ui.components.hig.HigToolbar
-import com.example.ui.components.trustLevelName
 
 @Composable
 fun ChatSettingsScreen(
@@ -52,7 +55,7 @@ fun ChatSettingsScreen(
 ) {
     val context = LocalContext.current
     val peer by viewModel.observePeer(peerDeviceCode).collectAsStateWithLifecycle(initialValue = null)
-    val peerName = peer?.nickname?.takeIf { it.isNotBlank() } ?: "该设备"
+    val peerName = peer?.nickname?.takeIf { it.isNotBlank() } ?: AppStrings.get(R.string.label_this_device)
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
     var showTrustDialog by rememberSaveable { mutableStateOf(false) }
     val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
@@ -72,7 +75,7 @@ fun ChatSettingsScreen(
                     .fillMaxSize(),
             ) {
                 HigToolbar(
-                    title = "聊天设置",
+                    title = AppStrings.get(R.string.label_chat_settings),
                     onBack = onBack,
                 )
                 Column(
@@ -84,11 +87,10 @@ fun ChatSettingsScreen(
                         .padding(bottom = 24.dp),
                 ) {
                     Spacer(Modifier.size(8.dp))
-                    HigSectionLabel("信任")
+                    HigSectionLabel(AppStrings.get(R.string.label_trust))
                     HigListSection {
                         HigListRow(
-                            title = "设备信任",
-                            subtitle = trustLevelSubtitle(trustLevel),
+                            title = AppStrings.get(R.string.label_device_trust),
                             onClick = { showTrustDialog = true },
                             leading = {
                                 Icon(
@@ -103,11 +105,10 @@ fun ChatSettingsScreen(
                     }
                     if (trustLevel >= 2 && peer?.isOnline == true) {
                         Spacer(Modifier.size(16.dp))
-                        HigSectionLabel("远程访问")
+                        HigSectionLabel(AppStrings.get(R.string.label_remote_access))
                         HigListSection {
                             HigListRow(
-                                title = "远程文件",
-                                subtitle = "浏览并下载对方授权的文件夹，只读访问",
+                                title = AppStrings.get(R.string.label_remote_files),
                                 onClick = onOpenRemoteAccess,
                                 leading = {
                                     Icon(
@@ -122,10 +123,9 @@ fun ChatSettingsScreen(
                         }
                     }
                     Spacer(Modifier.size(16.dp))
-                    HigSectionLabel("消息")
+                    HigSectionLabel(AppStrings.get(R.string.label_messages))
                     HigListSection {
                         ClearChatRow(
-                            subtitle = "删除与 $peerName 的聊天记录，操作不可恢复",
                             onClick = { showClearConfirm = true },
                         )
                     }
@@ -148,19 +148,19 @@ fun ChatSettingsScreen(
 
     if (showClearConfirm) {
         HigAlertDialog(
-            title = "清空聊天记录",
+            title = AppStrings.get(R.string.label_clear_chat),
             onDismiss = { showClearConfirm = false },
-            confirmText = "清空",
+            confirmText = AppStrings.get(R.string.action_clear),
             onConfirm = {
                 showClearConfirm = false
                 viewModel.clearChat(peerDeviceCode)
-                Toast.makeText(context, "已清空聊天记录", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, AppStrings.get(R.string.status_chat_cleared), Toast.LENGTH_SHORT).show()
                 onBack()
             },
-            dismissText = "取消",
+            dismissText = AppStrings.get(R.string.action_cancel),
             content = {
                 Text(
-                    text = "确定要删除与 $peerName 的全部聊天记录吗？此操作不可恢复。",
+                    text = AppStrings.get(R.string.dialog_delete_irreversible),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -169,15 +169,8 @@ fun ChatSettingsScreen(
     }
 }
 
-private fun trustLevelSubtitle(level: Int): String = when (level) {
-    2 -> "${trustLevelName(level)} · 已完成验证码配对"
-    1 -> "${trustLevelName(level)} · 发送文件无需确认"
-    else -> "${trustLevelName(level)} · 发送文件前需要确认"
-}
-
 @Composable
 private fun ClearChatRow(
-    subtitle: String,
     onClick: () -> Unit,
 ) {
     Row(
@@ -197,15 +190,9 @@ private fun ClearChatRow(
         Spacer(Modifier.size(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "清空聊天记录",
+                text = AppStrings.get(R.string.label_clear_chat),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.error,
-            )
-            Spacer(Modifier.size(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

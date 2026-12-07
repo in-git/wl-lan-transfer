@@ -1,5 +1,9 @@
 package com.example.ui.settings
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -43,11 +47,10 @@ internal fun MyDeviceSection(
     onEditNickname: () -> Unit,
 ) {
     val context = LocalContext.current
-    HigSectionLabel("我的设备")
+    HigSectionLabel(AppStrings.get(R.string.label_my_device))
     HigListSection {
         HigListRow(
-            title = profile.nickname.ifBlank { "未命名设备" },
-            subtitle = "修改设备昵称",
+            title = profile.nickname.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
             onClick = onEditNickname,
             leading = {
                 HigAvatar(
@@ -65,14 +68,14 @@ internal fun MyDeviceSection(
     Spacer(Modifier.size(12.dp))
     HigListSection {
         HigValueRow(
-            label = "设备码",
+            label = AppStrings.get(R.string.label_device_code),
             value = NetworkUtils.formatDeviceCode(profile.deviceCode),
             mono = true,
             onClick = { copyDeviceCode(context, profile.deviceCode) },
             trailing = {
                 Icon(
                     imageVector = Icons.Outlined.ContentCopy,
-                    contentDescription = "复制设备码",
+                    contentDescription = AppStrings.get(R.string.action_copy_device_code),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
@@ -80,8 +83,8 @@ internal fun MyDeviceSection(
         )
         HigInsetDivider()
         HigValueRow(
-            label = "局域网 IP",
-            value = localIps.firstOrNull() ?: "无局域网 IP",
+            label = AppStrings.get(R.string.label_lan_ip),
+            value = localIps.firstOrNull() ?: AppStrings.get(R.string.label_no_lan_ip),
             mono = true,
         )
     }
@@ -94,19 +97,17 @@ internal fun MessageSection(
     onMessageSoundChange: (Boolean) -> Unit,
     onClearMessages: () -> Unit,
 ) {
-    HigSectionLabel("消息")
+    HigSectionLabel(AppStrings.get(R.string.label_messages))
     HigListSection {
         HigSwitchRow(
-            title = "允许通知",
-            subtitle = "关闭后新消息不再出现在通知栏",
+            title = AppStrings.get(R.string.label_allow_notifications),
             checked = profile.notificationsEnabled,
             onCheckedChange = onNotificationsChange,
             testTag = "notifications_switch",
         )
         HigInsetDivider()
         HigSwitchRow(
-            title = "接收消息提示音",
-            subtitle = "收到新消息或文件时播放系统提示音",
+            title = AppStrings.get(R.string.label_message_sound),
             checked = profile.messageSoundEnabled,
             onCheckedChange = onMessageSoundChange,
             testTag = "message_sound_switch",
@@ -128,13 +129,13 @@ private fun ClearMessagesRow(onClick: () -> Unit) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "清空全部消息",
+                text = AppStrings.get(R.string.label_clear_all_messages),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.error,
             )
             Spacer(Modifier.size(2.dp))
             Text(
-                text = "删除所有会话的聊天记录，操作不可恢复",
+                text = AppStrings.get(R.string.dialog_delete_irreversible),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -145,23 +146,20 @@ private fun ClearMessagesRow(onClick: () -> Unit) {
 @Composable
 internal fun AppSection(
     profile: UserProfile,
-    updateStatus: String,
     onCheckUpdate: () -> Unit,
     onBackgroundServiceChange: (Boolean) -> Unit,
 ) {
-    HigSectionLabel("应用")
+    HigSectionLabel(AppStrings.get(R.string.label_apps))
     HigListSection {
         HigSwitchRow(
-            title = "后台运行",
-            subtitle = "保持局域网发现与文件接收在后台持续运行",
+            title = AppStrings.get(R.string.label_background_running),
             checked = profile.backgroundServiceEnabled,
             onCheckedChange = onBackgroundServiceChange,
             testTag = "background_service_switch",
         )
         HigInsetDivider()
         HigListRow(
-            title = "检查更新",
-            subtitle = updateStatus,
+            title = AppStrings.get(R.string.action_check_updates),
             onClick = onCheckUpdate,
             leading = {
                 Icon(
@@ -182,5 +180,5 @@ private fun copyDeviceCode(context: Context, deviceCode: String) {
     clipboard.setPrimaryClip(
         ClipData.newPlainText("device_code", NetworkUtils.formatDeviceCode(deviceCode)),
     )
-    Toast.makeText(context, "设备码已复制", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, AppStrings.get(R.string.status_device_code_copied), Toast.LENGTH_SHORT).show()
 }

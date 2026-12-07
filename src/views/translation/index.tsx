@@ -6,11 +6,9 @@ import {
   Download,
   Languages,
   Loader2,
-  Plus,
   Search,
   Trash2,
   Upload,
-  X,
 } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { api } from '../../lib/api'
@@ -21,8 +19,6 @@ interface TranslationViewProps {
   onBack: () => void
 }
 
-const emptyDraft: I18nRow = { key: '', module: '', zh: '', en: '' }
-
 export default function TranslationView({ onBack }: TranslationViewProps) {
   const t = useT()
   const [rows, setRows] = useState<I18nRow[]>([])
@@ -30,9 +26,7 @@ export default function TranslationView({ onBack }: TranslationViewProps) {
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
   const [keyword, setKeyword] = useState('')
-  const [module, setModule] = useState('')
   const [dirty, setDirty] = useState<Set<string>>(new Set())
-  const [draft, setDraft] = useState<I18nRow | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
@@ -66,29 +60,13 @@ export default function TranslationView({ onBack }: TranslationViewProps) {
     return () => window.clearTimeout(timer)
   }, [error])
 
-  const modules = useMemo(() => {
-    const set = new Set<string>()
-    rows.forEach((row) => {
-      const name = (row.module ?? '').trim()
-      if (name) set.add(name)
-    })
-    return Array.from(set).sort((a, b) => a.localeCompare(b))
-  }, [rows])
-
   const filtered = useMemo(() => {
     const key = keyword.trim().toLowerCase()
-    return rows.filter((row) => {
-      const name = (row.module ?? '').trim()
-      if (module && name !== module) return false
-      if (!key) return true
-      return (
-        row.key.toLowerCase().includes(key) ||
-        row.zh.toLowerCase().includes(key) ||
-        row.en.toLowerCase().includes(key) ||
-        name.toLowerCase().includes(key)
-      )
-    })
-  }, [rows, keyword, module])
+    if (!key) return rows
+    return rows.filter(
+      (row) => row.zh.toLowerCase().includes(key) || row.en.toLowerCase().includes(key),
+    )
+  }, [rows, keyword])
 
   const editRow = (key: string, patch: Partial<I18nRow>) => {
     setRows((prev) => prev.map((row) => (row.key === key ? { ...row, ...patch } : row)))
@@ -124,7 +102,7 @@ export default function TranslationView({ onBack }: TranslationViewProps) {
 
   const removeRow = async (row: I18nRow) => {
     try {
-      const ok = await confirm(t('translation.deleteConfirm', { key: row.key }), {
+      const ok = await confirm(t('translation.deleteConfirm'), {
         title: t('translation.delete'),
         kind: 'warning',
       })
@@ -139,34 +117,7 @@ export default function TranslationView({ onBack }: TranslationViewProps) {
         return next
       })
       await reloadI18n()
-      setMessage(t('translation.deleted', { key: row.key }))
-    } catch (err) {
-      setError(String(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const addRow = async () => {
-    if (!draft) return
-    const key = draft.key.trim()
-    if (!key) {
-      setError(t('translation.keyRequired'))
-      return
-    }
-    if (rows.some((row) => row.key === key)) {
-      setError(t('translation.keyExists'))
-      return
-    }
-    setBusy(true)
-    setError('')
-    try {
-      await api.i18nUpsertRow({ ...draft, key, module: (draft.module ?? '').trim() })
-      const payload = await api.i18nLoad()
-      setRows(payload.rows)
-      setDraft(null)
-      await reloadI18n()
-      setMessage(t('translation.added', { key }))
+      setMessage(t('translation.deleted'))
     } catch (err) {
       setError(String(err))
     } finally {
@@ -260,18 +211,6 @@ export default function TranslationView({ onBack }: TranslationViewProps) {
           </button>
           <button
             type="button"
-            className="translation-action"
-            disabled={busy || Boolean(draft)}
-            onClick={() => {
-              setError('')
-              setDraft({ ...emptyDraft })
-            }}
-          >
-            <Plus size={14} />
-            {t('translation.add')}
-          </button>
-          <button
-            type="button"
             className="translation-action primary"
             disabled={busy || saving || dirty.size === 0}
             onClick={() => void saveDirty()}
@@ -291,19 +230,6 @@ export default function TranslationView({ onBack }: TranslationViewProps) {
             onChange={(event) => setKeyword(event.target.value)}
           />
         </label>
-        <select
-          className="translation-module-select"
-          aria-label={t('translation.module')}
-          value={module}
-          onChange={(event) => setModule(event.target.value)}
-        >
-          <option value="">{t('translation.allModules')}</option>
-          {modules.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
       </div>
 
       {message && <div className="translation-note success">{message}</div>}
@@ -318,80 +244,16 @@ export default function TranslationView({ onBack }: TranslationViewProps) {
         ) : (
           <>
             <div className="translation-grid translation-grid-head">
-              <span>{t('translation.key')}</span>
-              <span>{t('translation.module')}</span>
               <span>{t('translation.zh')}</span>
               <span>{t('translation.en')}</span>
               <span />
             </div>
-
-            {draft && (
-              <div className="translation-grid translation-grid-row translation-draft">
-                <input
-                  className="translation-field"
-                  placeholder={t('translation.newKey')}
-                  value={draft.key}
-                  spellCheck={false}
-                  onChange={(event) => setDraft({ ...draft, key: event.target.value })}
-                />
-                <input
-                  className="translation-field"
-                  placeholder={t('translation.module')}
-                  value={draft.module}
-                  spellCheck={false}
-                  onChange={(event) => setDraft({ ...draft, module: event.target.value })}
-                />
-                <textarea
-                  className="translation-field translation-area"
-                  rows={1}
-                  placeholder={t('translation.zh')}
-                  value={draft.zh}
-                  onChange={(event) => setDraft({ ...draft, zh: event.target.value })}
-                />
-                <textarea
-                  className="translation-field translation-area"
-                  rows={1}
-                  placeholder={t('translation.en')}
-                  value={draft.en}
-                  onChange={(event) => setDraft({ ...draft, en: event.target.value })}
-                />
-                <div className="translation-row-actions">
-                  <button
-                    type="button"
-                    className="translation-icon-btn"
-                    aria-label={t('common.cancel')}
-                    onClick={() => setDraft(null)}
-                  >
-                    <X size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="translation-icon-btn confirm"
-                    aria-label={t('common.confirm')}
-                    disabled={busy}
-                    onClick={() => void addRow()}
-                  >
-                    <Check size={14} />
-                  </button>
-                </div>
-              </div>
-            )}
 
             {filtered.map((row) => (
               <div
                 key={row.key}
                 className={`translation-grid translation-grid-row${dirty.has(row.key) ? ' dirty' : ''}`}
               >
-                <code className="translation-key" title={row.key}>
-                  {row.key}
-                </code>
-                <input
-                  className="translation-field"
-                  value={row.module ?? ''}
-                  placeholder={t('translation.noModule')}
-                  spellCheck={false}
-                  onChange={(event) => editRow(row.key, { module: event.target.value })}
-                />
                 <textarea
                   className="translation-field translation-area"
                   rows={1}
@@ -420,7 +282,7 @@ export default function TranslationView({ onBack }: TranslationViewProps) {
               </div>
             ))}
 
-            {filtered.length === 0 && !draft && (
+            {filtered.length === 0 && (
               <div className="translation-empty">{t('translation.empty')}</div>
             )}
           </>

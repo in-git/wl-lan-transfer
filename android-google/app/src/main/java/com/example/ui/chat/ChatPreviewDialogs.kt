@@ -1,5 +1,9 @@
 package com.example.ui.chat
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.net.Uri
 import android.widget.MediaController
 import android.widget.Toast
@@ -57,7 +61,7 @@ internal fun VideoPreviewDialog(
                             mediaController.show()
                         }
                         setOnErrorListener { _, _, _ ->
-                            Toast.makeText(context, "视频无法播放", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, AppStrings.get(R.string.status_video_unplayable), Toast.LENGTH_SHORT).show()
                             onDismiss()
                             true
                         }

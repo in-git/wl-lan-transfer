@@ -43,6 +43,8 @@ import { useToast } from './useToast'
 const PAGE_SIZE = 30
 /** 距窗口底部小于该距离视为输入框（composer）拖放区域 */
 const COMPOSER_DROP_ZONE = 280
+/** 远程访问申请等待对方授权的时限 */
+const ACCESS_REQUEST_TIMEOUT = 30_000
 
 /** 将拖拽的屏幕坐标换算为窗口坐标，返回悬停的可接收设备 */
 function dropPeerAt(screenX: number, screenY: number): string | null {
@@ -487,7 +489,8 @@ export function useLanLink() {
   const startRemoteAccess = useCallback(
     async (peerId: string) => {
       clearAccessTimer(peerId)
-      setRemoteAccess((prev) => ({ ...prev, [peerId]: { status: 'pending', roots: [] } }))
+      const deadline = Date.now() + ACCESS_REQUEST_TIMEOUT
+      setRemoteAccess((prev) => ({ ...prev, [peerId]: { status: 'pending', roots: [], deadline } }))
       try {
         await api.startRemoteAccess(peerId)
         const name =
@@ -501,9 +504,10 @@ export function useLanLink() {
             delete next[peerId]
             return next
           })
+          void api.stopRemoteAccess(peerId).catch(() => {})
           setRemoteClosed({ peerId, status: 'timeout' })
           showToast(t('status.remoteAccessTimeout'))
-        }, 120_000)
+        }, Math.max(0, deadline - Date.now()))
       } catch (err) {
         setRemoteAccess((prev) => {
           if (!prev[peerId]) return prev

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.AppStrings
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,7 +66,7 @@ fun OnboardingScreen(
     var nickname by rememberSaveable { mutableStateOf(randomNickname()) }
     var showError by rememberSaveable { mutableStateOf(false) }
 
-    val quickSuggestions = listOf("我的手机", "办公主力机", "安卓平板", "随身设备")
+    val quickSuggestions = listOf(AppStrings.get(R.string.suggestion_my_phone), AppStrings.get(R.string.suggestion_work_phone), AppStrings.get(R.string.suggestion_android_tablet), AppStrings.get(R.string.suggestion_portable_device))
 
     Box(
         modifier = Modifier
@@ -86,7 +88,7 @@ fun OnboardingScreen(
 
             Image(
                 painter = painterResource(id = R.drawable.img_welcome_hero),
-                contentDescription = "局域网互传插图",
+                contentDescription = AppStrings.get(R.string.label_onboarding_illustration),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(192.dp)
@@ -137,7 +139,7 @@ fun OnboardingScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = deviceCode.ifBlank { "生成中..." },
+                            text = deviceCode.ifBlank { AppStrings.get(R.string.status_generating) },
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontFamily = HigMono,
                                 letterSpacing = 2.sp,
@@ -168,7 +170,7 @@ fun OnboardingScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Shuffle,
-                                contentDescription = "换一个随机名字",
+                                contentDescription = AppStrings.get(R.string.action_random_name),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -178,7 +180,7 @@ fun OnboardingScreen(
                 )
                 if (showError) {
                     Text(
-                        text = "请输入昵称",
+                        text = AppStrings.get(R.string.hint_enter_nickname),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.fillMaxWidth(),

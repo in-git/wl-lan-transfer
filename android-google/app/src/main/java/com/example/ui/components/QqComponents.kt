@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import com.example.AppStrings
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -68,7 +72,7 @@ fun HigAlertDialog(
     confirmText: String,
     onConfirm: () -> Unit,
     confirmEnabled: Boolean = true,
-    dismissText: String? = "取消",
+    dismissText: String? = AppStrings.get(R.string.action_cancel),
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }

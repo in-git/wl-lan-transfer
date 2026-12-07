@@ -1,5 +1,9 @@
 package com.example.ui.chat
 
+import com.example.R
+
+import com.example.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,7 +35,7 @@ import com.example.util.FileHelper
 internal fun TransferStatusRow(
     message: MessageEntity,
     isOutgoing: Boolean,
-    completedIncomingText: String = "点击打开",
+    completedIncomingText: String = AppStrings.get(R.string.hint_tap_to_open),
 ) {
     // 已发送完成的提示不再展示。
     if (isOutgoing && message.transferStatus == TransferStatus.COMPLETED.name) return
@@ -41,38 +45,42 @@ internal fun TransferStatusRow(
     val (statusText, statusColor, icon) = when (message.transferStatus) {
         TransferStatus.SENDING.name -> Triple(
             if (message.chunkCount > 1) {
-                "正在发送 · $pct% (${message.completedChunks}/${message.chunkCount}片)"
+                AppStrings.get(R.string.status_sending_detail, pct, message.completedChunks, message.chunkCount)
             } else {
-                "正在发送 · $pct%"
+                AppStrings.get(R.string.status_sending_progress_long, pct)
             },
             MaterialTheme.colorScheme.primary,
             null,
         )
         TransferStatus.RECEIVING.name -> Triple(
             if (message.chunkCount > 1) {
-                "正在接收 · $pct% (${message.completedChunks}/${message.chunkCount}片)"
+                AppStrings.get(R.string.status_receiving_detail, pct, message.completedChunks, message.chunkCount)
             } else {
-                "正在接收 · $pct%"
+                AppStrings.get(R.string.status_receiving_progress_long, pct)
             },
             HigAccentLight,
             null,
         )
         TransferStatus.PAUSED.name -> Triple(
-            "${message.errorMessage ?: "传输中断"} · $pct%",
+            AppStrings.get(
+                R.string.status_error_progress,
+                message.errorMessage ?: AppStrings.get(R.string.status_transfer_interrupted),
+                pct,
+            ),
             WarningAmber,
             Icons.Filled.PauseCircleFilled,
         )
         TransferStatus.COMPLETED.name -> Triple(
-            if (isOutgoing) "已发送" else completedIncomingText,
+            if (isOutgoing) AppStrings.get(R.string.status_sent) else completedIncomingText,
             OnlineGreen,
             Icons.Filled.CheckCircle,
         )
         TransferStatus.FAILED.name -> Triple(
-            message.errorMessage ?: "传输失败",
+            message.errorMessage ?: AppStrings.get(R.string.status_transfer_failed),
             DangerRed,
             Icons.Filled.ErrorOutline,
         )
-        else -> Triple("等待中", MaterialTheme.colorScheme.onSurfaceVariant, null)
+        else -> Triple(AppStrings.get(R.string.status_waiting), MaterialTheme.colorScheme.onSurfaceVariant, null)
     }
 
     Row(

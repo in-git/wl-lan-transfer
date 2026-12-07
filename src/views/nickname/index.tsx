@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Card } from '../../components/ui/card'
 import { randomNickname } from '../../lib/randomNickname'
-import { useT } from '../../i18n'
+import { useLang, useT } from '../../i18n'
 
 interface NicknameViewProps {
   initialNickname: string
@@ -24,6 +24,7 @@ export default function NicknameView({
   onSubmit,
 }: NicknameViewProps) {
   const t = useT()
+  const [lang, setLang] = useLang()
   const [nickname, setNickname] = useState(() =>
     initialNickname.trim() ? initialNickname : randomNickname(),
   )
@@ -68,6 +69,24 @@ export default function NicknameView({
       <div className="nickname-orb orb-a" />
       <div className="nickname-orb orb-b" />
       <Card className="nickname-card">
+        <div className="nickname-lang" role="group" aria-label={t('settings.language')}>
+          <button
+            type="button"
+            className={lang === 'zh-CN' ? 'active' : ''}
+            aria-pressed={lang === 'zh-CN'}
+            onClick={() => setLang('zh-CN')}
+          >
+            简体中文
+          </button>
+          <button
+            type="button"
+            className={lang === 'en-US' ? 'active' : ''}
+            aria-pressed={lang === 'en-US'}
+            onClick={() => setLang('en-US')}
+          >
+            English
+          </button>
+        </div>
         <div className="nickname-logo">
           <IconLogo size={60} />
         </div>

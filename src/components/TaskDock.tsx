@@ -7,15 +7,18 @@ import type { RemoteDownloadEvent, SharedDownloadEvent } from '../types'
 
 interface TaskDockProps {
   remoteTasks: RemoteDownloadEvent[]
-  sharedTasks: SharedDownloadEvent[]
+  sharedTasks?: SharedDownloadEvent[]
   onPause: (id: string) => void
   onResume: (id: string) => void
   onCancel: (id: string) => void
-  onPauseShared: (id: string) => void
-  onResumeShared: (id: string) => void
-  onCancelShared: (id: string) => void
+  onPauseShared?: (id: string) => void
+  onResumeShared?: (id: string) => void
+  onCancelShared?: (id: string) => void
   onDismiss: (id: string) => void
-  onDismissShared: (id: string) => void
+  onDismissShared?: (id: string) => void
+  label?: string
+  /** 弹层方向，up 用于底部工具栏，居中显示在触发按钮正上方 */
+  placement?: 'down' | 'up'
 }
 
 const finishedStatus = new Set(['done', 'failed', 'canceled'])
@@ -155,19 +158,24 @@ function TaskRow({
 /** 顶部右侧传输任务入口：图标 + 悬停提示 + 弹层，同时展示双方下载任务 */
 export function TaskDock({
   remoteTasks,
-  sharedTasks,
+  sharedTasks = [],
   onPause,
   onResume,
   onCancel,
-  onPauseShared,
-  onResumeShared,
-  onCancelShared,
+  onPauseShared = () => {},
+  onResumeShared = () => {},
+  onCancelShared = () => {},
   onDismiss,
-  onDismissShared,
+  onDismissShared = () => {},
+  label,
+  placement = 'down',
 }: TaskDockProps) {
   const t = useT()
+  const title = label ?? t('task.transferTasks')
   const [open, setOpen] = useState(false)
+  const [anchor, setAnchor] = useState<{ left: number; bottom: number } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const total = remoteTasks.length + sharedTasks.length
   const active = [...remoteTasks, ...sharedTasks].filter(
     (task) => task.status === 'downloading' || task.status === 'paused',
@@ -191,18 +199,36 @@ export function TaskDock({
     }
   }, [open])
 
+  const toggle = () => {
+    if (open) {
+      setOpen(false)
+      return
+    }
+    if (placement === 'up' && triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect()
+      const width = 340
+      const left = Math.min(
+        Math.max(8, rect.left + rect.width / 2 - width / 2),
+        Math.max(8, window.innerWidth - width - 8),
+      )
+      setAnchor({ left, bottom: window.innerHeight - rect.top + 8 })
+    }
+    setOpen(true)
+  }
+
   return (
     <div className="task-dock" ref={rootRef}>
       <Tooltip>
         <TooltipTrigger asChild>
           <button
+            ref={triggerRef}
             type="button"
             className={`titlebar-btn task-dock-trigger${open ? ' active' : ''}`}
-            aria-label={t('task.transferTasks')}
+            aria-label={title}
             aria-haspopup="dialog"
             aria-expanded={open}
             onMouseDown={(event) => event.stopPropagation()}
-            onClick={() => setOpen((value) => !value)}
+            onClick={toggle}
           >
             <Download size={15} />
             {active > 0 && (
@@ -210,12 +236,27 @@ export function TaskDock({
             )}
           </button>
         </TooltipTrigger>
-        <TooltipContent>{t('task.transferTasks')}</TooltipContent>
+        <TooltipContent>{title}</TooltipContent>
       </Tooltip>
       {open && (
-        <div className="task-dock-popover" role="dialog" aria-label={t('task.transferTasks')}>
+        <div
+          className={`task-dock-popover${placement === 'up' ? ' up' : ''}`}
+          role="dialog"
+          aria-label={title}
+          style={
+            placement === 'up' && anchor
+              ? {
+                  position: 'fixed',
+                  top: 'auto',
+                  right: 'auto',
+                  left: anchor.left,
+                  bottom: anchor.bottom,
+                }
+              : undefined
+          }
+        >
           <div className="task-dock-head">
-            <span>{t('task.transferTasks')}</span>
+            <span>{title}</span>
             <em>{total}</em>
           </div>
           <div className="task-dock-list">

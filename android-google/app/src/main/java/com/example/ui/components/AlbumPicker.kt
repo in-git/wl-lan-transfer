@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
@@ -192,11 +196,11 @@ private fun AlbumPickerScreen(
                     ) {
                         HigEmptyState(
                             icon = Icons.Outlined.PhotoLibrary,
-                            title = "需要访问相册才能选择照片",
-                            description = "开启权限后即可浏览本机照片与视频",
+                            title = AppStrings.get(R.string.error_need_album_permission),
+                            description = AppStrings.get(R.string.hint_permission_to_browse),
                             action = {
                                 HigButton(
-                                    text = "开启权限",
+                                    text = AppStrings.get(R.string.action_grant_permission),
                                     onClick = { permissionLauncher.launch(permissions) },
                                     variant = HigButtonVariant.Primary,
                                     size = HigButtonSize.Default,
@@ -209,8 +213,8 @@ private fun AlbumPickerScreen(
                 items.isEmpty() -> {
                     HigEmptyState(
                         icon = Icons.Outlined.PhotoLibrary,
-                        title = "暂无照片或视频",
-                        description = "本机相册中还没有可发送的内容",
+                        title = AppStrings.get(R.string.empty_no_photos_videos),
+                        description = AppStrings.get(R.string.empty_album),
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
@@ -281,7 +285,7 @@ private fun AlbumHeader(
     ) {
         HigIconButton(
             icon = Icons.Outlined.Close,
-            contentDescription = "关闭",
+            contentDescription = AppStrings.get(R.string.action_close),
             onClick = onDismiss,
             tint = MaterialTheme.colorScheme.onSurface,
             containerSize = 32.dp,
@@ -289,7 +293,7 @@ private fun AlbumHeader(
             modifier = Modifier.align(Alignment.CenterStart),
         )
         Text(
-            text = "最近项目",
+            text = AppStrings.get(R.string.label_recent_items),
             style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.SemiBold,
             ),
@@ -353,7 +357,7 @@ private fun AlbumCell(
             if (selectionIndex >= 0) {
                 Icon(
                     imageVector = Icons.Filled.Check,
-                    contentDescription = "已选中",
+                    contentDescription = AppStrings.get(R.string.label_selected),
                     tint = Color.White,
                     modifier = Modifier.size(14.dp),
                 )
@@ -397,7 +401,7 @@ private fun AlbumVideoThumbnail(uri: Uri) {
         ) {
             Icon(
                 imageVector = Icons.Filled.PlayArrow,
-                contentDescription = "视频",
+                contentDescription = AppStrings.get(R.string.label_videos),
                 tint = Color.White,
                 modifier = Modifier.size(18.dp),
             )
@@ -429,7 +433,7 @@ private fun AlbumBottomBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "预览",
+                text = AppStrings.get(R.string.action_preview),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (selectedCount > 0) {
                     MaterialTheme.colorScheme.primary
@@ -472,14 +476,14 @@ private fun AlbumBottomBar(
                 }
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "原图",
+                    text = AppStrings.get(R.string.label_original),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
             Spacer(Modifier.width(16.dp))
             HigButton(
-                text = if (selectedCount > 0) "发送($selectedCount)" else "发送",
+                text = if (selectedCount > 0) AppStrings.get(R.string.action_send_count, selectedCount) else AppStrings.get(R.string.action_send),
                 onClick = onSend,
                 variant = if (selectedCount > 0) {
                     HigButtonVariant.Primary
@@ -546,7 +550,7 @@ private fun AlbumPreviewDialog(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
-                    contentDescription = "关闭预览",
+                    contentDescription = AppStrings.get(R.string.action_close_preview),
                     tint = Color.White,
                     modifier = Modifier.size(26.dp),
                 )

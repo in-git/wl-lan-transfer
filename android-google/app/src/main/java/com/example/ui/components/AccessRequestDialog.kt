@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -64,7 +68,6 @@ import com.example.ui.theme.HigShapes
 import com.example.util.AccessRootsHelper
 import com.example.util.MediaCategory
 import com.example.util.MediaLibraryRepository
-import com.example.util.SafAccessHelper
 
 /** 共享方处理桌面端的远程文件访问申请 */
 @Composable
@@ -83,20 +86,7 @@ fun AccessRequestDialog(
     var pendingMediaRoot by remember(request.requestId) { mutableStateOf<String?>(null) }
     var error by remember(request.requestId) { mutableStateOf<String?>(null) }
     var submitting by remember(request.requestId) { mutableStateOf(false) }
-    val name = request.fromName.ifBlank { "对方设备" }
-
-    val picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree(),
-    ) { uri ->
-        if (uri != null) {
-            if (SafAccessHelper.takePersistablePermission(context, uri)) {
-                roots = (roots + uri.toString()).distinct()
-                error = null
-            } else {
-                error = "无法获取该文件夹的长期访问权限"
-            }
-        }
-    }
+    val name = request.fromName.ifBlank { AppStrings.get(R.string.label_other_device) }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -110,7 +100,7 @@ fun AccessRequestDialog(
                 selectedMedia = selectedMedia + option.root
                 error = null
             } else {
-                error = "未获得媒体访问权限"
+                error = AppStrings.get(R.string.error_no_media_permission)
             }
         }
     }
@@ -132,7 +122,7 @@ fun AccessRequestDialog(
             selectedMedia = selectedMedia + AccessRootsHelper.ALL_FILES
             error = null
         } else {
-            error = "未获得全部文件访问权限"
+            error = AppStrings.get(R.string.error_no_file_permission)
         }
     }
 
@@ -143,7 +133,7 @@ fun AccessRequestDialog(
             selectedMedia = selectedMedia + AccessRootsHelper.ALL_FILES
             error = null
         } else {
-            error = "未获得存储访问权限"
+            error = AppStrings.get(R.string.error_no_storage_permission)
         }
     }
 
@@ -170,7 +160,7 @@ fun AccessRequestDialog(
                         Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
                     )
                 }.isSuccess
-                if (!fallback) error = "无法打开全部文件访问设置"
+                if (!fallback) error = AppStrings.get(R.string.error_cannot_open_settings)
             }
         } else {
             legacyStorageLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -226,12 +216,12 @@ fun AccessRequestDialog(
         }
     }
     val summary = buildString {
-        if (selectedMedia.isNotEmpty()) append("${selectedMedia.size} 项")
+        if (selectedMedia.isNotEmpty()) append(AppStrings.get(R.string.label_count_items, selectedMedia.size))
         if (roots.isNotEmpty()) {
             if (isNotEmpty()) append(" · ")
-            append("${roots.size} 个文件夹")
+            append(AppStrings.get(R.string.label_count_folders, roots.size))
         }
-        if (isNotEmpty()) insert(0, "已选 ")
+        if (isNotEmpty()) insert(0, AppStrings.get(R.string.label_selected_prefix))
     }
 
     Box(
@@ -260,14 +250,14 @@ fun AccessRequestDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "拒绝",
+                        contentDescription = AppStrings.get(R.string.action_decline),
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(24.dp),
                     )
                 }
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    text = "访问请求",
+                    text = AppStrings.get(R.string.label_access_request),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
@@ -333,7 +323,7 @@ fun AccessRequestDialog(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "对方将能看到你共享的内容，但不能修改。",
+                        text = AppStrings.get(R.string.hint_read_only),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                     )
@@ -341,7 +331,7 @@ fun AccessRequestDialog(
 
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "共享内容",
+                    text = AppStrings.get(R.string.label_shared_content),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -361,92 +351,6 @@ fun AccessRequestDialog(
                             repeat(3 - row.size) {
                                 Spacer(Modifier.weight(1f))
                             }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "文件夹",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    roots.forEach { root ->
-                        val folderName = remember(root) {
-                            SafAccessHelper.displayName(context, Uri.parse(root))
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(HigShapes.small)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Folder,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = folderName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clickable(enabled = !submitting) {
-                                        roots = roots - root
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = "移除",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                    }
-                    Surface(
-                        onClick = { picker.launch(null) },
-                        enabled = !submitting,
-                        shape = HigShapes.small,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outline,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "添加文件夹",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
                         }
                     }
                 }
@@ -501,7 +405,7 @@ fun AccessRequestDialog(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("拒绝", style = MaterialTheme.typography.bodyMedium)
+                            Text(AppStrings.get(R.string.action_decline), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     val confirmEnabled = hasSelection && !submitting
@@ -528,7 +432,7 @@ fun AccessRequestDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = if (submitting) "处理中…" else "允许访问",
+                                text = if (submitting) AppStrings.get(R.string.status_processing) else AppStrings.get(R.string.action_allow_access),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -548,11 +452,11 @@ private data class MediaShareOption(
 )
 
 private val mediaShareOptions = listOf(
-    MediaShareOption("全部文件", AccessRootsHelper.ALL_FILES, null, Icons.Outlined.FolderOpen),
-    MediaShareOption("图片", AccessRootsHelper.MEDIA_IMAGES, MediaCategory.IMAGE, Icons.Outlined.Image),
-    MediaShareOption("视频", AccessRootsHelper.MEDIA_VIDEOS, MediaCategory.VIDEO, Icons.Outlined.Videocam),
-    MediaShareOption("文档", AccessRootsHelper.MEDIA_DOCUMENTS, MediaCategory.DOCUMENT, Icons.Outlined.Description),
-    MediaShareOption("应用信息", AccessRootsHelper.APPS, null, Icons.Outlined.Apps),
+    MediaShareOption(AppStrings.get(R.string.label_all_files), AccessRootsHelper.ALL_FILES, null, Icons.Outlined.FolderOpen),
+    MediaShareOption(AppStrings.get(R.string.label_photos), AccessRootsHelper.MEDIA_IMAGES, MediaCategory.IMAGE, Icons.Outlined.Image),
+    MediaShareOption(AppStrings.get(R.string.label_videos), AccessRootsHelper.MEDIA_VIDEOS, MediaCategory.VIDEO, Icons.Outlined.Videocam),
+    MediaShareOption(AppStrings.get(R.string.label_documents), AccessRootsHelper.MEDIA_DOCUMENTS, MediaCategory.DOCUMENT, Icons.Outlined.Description),
+    MediaShareOption(AppStrings.get(R.string.label_app_info), AccessRootsHelper.APPS, null, Icons.Outlined.Apps),
 )
 
 @Composable

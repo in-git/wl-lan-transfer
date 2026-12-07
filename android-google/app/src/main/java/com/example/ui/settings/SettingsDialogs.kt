@@ -1,5 +1,9 @@
 package com.example.ui.settings
 
+import com.example.R
+
+import com.example.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,16 +43,16 @@ internal fun EditNicknameDialog(
 ) {
     var text by rememberSaveable { mutableStateOf(currentNickname.ifBlank { randomNickname() }) }
     HigAlertDialog(
-        title = "修改我的设备昵称",
+        title = AppStrings.get(R.string.dialog_edit_nickname),
         onDismiss = onDismiss,
-        confirmText = "保存",
+        confirmText = AppStrings.get(R.string.action_save),
         confirmEnabled = text.isNotBlank(),
         onConfirm = { onConfirm(text.trim()) },
         content = {
             HigTextField(
                 value = text,
                 onValueChange = { text = it.take(24) },
-                placeholder = "设备昵称",
+                placeholder = AppStrings.get(R.string.hint_device_nickname),
                 trailing = {
                     IconButton(
                         onClick = { text = randomNickname(text) },
@@ -56,7 +60,7 @@ internal fun EditNicknameDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Shuffle,
-                            contentDescription = "换一个随机名字",
+                            contentDescription = AppStrings.get(R.string.action_random_name),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -80,31 +84,31 @@ internal fun UpdateDialog(
     if (state is UpdateUiState.Checking && state.silent) return
 
     val title = when (state) {
-        is UpdateUiState.Checking -> "检查更新"
-        is UpdateUiState.Available -> "发现新版本 ${state.info.manifest.versionName}"
-        is UpdateUiState.Downloading -> "正在下载 ${state.info.manifest.versionName}"
-        is UpdateUiState.ReadyToInstall -> "更新包已就绪"
-        UpdateUiState.UpToDate -> "已是最新版本"
+        is UpdateUiState.Checking -> AppStrings.get(R.string.action_check_updates)
+        is UpdateUiState.Available -> AppStrings.get(R.string.update_found, state.info.manifest.versionName)
+        is UpdateUiState.Downloading -> AppStrings.get(R.string.update_downloading_version, state.info.manifest.versionName)
+        is UpdateUiState.ReadyToInstall -> AppStrings.get(R.string.status_update_ready)
+        UpdateUiState.UpToDate -> AppStrings.get(R.string.status_up_to_date)
         is UpdateUiState.Error ->
-            if (state.info == null) "检查更新失败" else "下载更新失败"
+            if (state.info == null) AppStrings.get(R.string.status_check_update_failed) else AppStrings.get(R.string.status_download_update_failed)
         UpdateUiState.Idle -> return
     }
     val confirmText = when (state) {
-        is UpdateUiState.Checking -> "正在检查…"
-        is UpdateUiState.Available -> "下载并安装"
-        is UpdateUiState.Downloading -> "取消下载"
-        is UpdateUiState.ReadyToInstall -> "立即安装"
-        UpdateUiState.UpToDate -> "知道了"
-        is UpdateUiState.Error -> if (state.info == null) "知道了" else "重试"
+        is UpdateUiState.Checking -> AppStrings.get(R.string.status_checking)
+        is UpdateUiState.Available -> AppStrings.get(R.string.action_download_install)
+        is UpdateUiState.Downloading -> AppStrings.get(R.string.action_cancel_download)
+        is UpdateUiState.ReadyToInstall -> AppStrings.get(R.string.action_install_now)
+        UpdateUiState.UpToDate -> AppStrings.get(R.string.action_got_it)
+        is UpdateUiState.Error -> if (state.info == null) AppStrings.get(R.string.action_got_it) else AppStrings.get(R.string.action_retry)
         UpdateUiState.Idle -> ""
     }
     val dismissText = when (state) {
-        is UpdateUiState.Checking -> "取消"
-        is UpdateUiState.Available -> "稍后"
+        is UpdateUiState.Checking -> AppStrings.get(R.string.action_cancel)
+        is UpdateUiState.Available -> AppStrings.get(R.string.action_later)
         is UpdateUiState.Downloading -> null
-        is UpdateUiState.ReadyToInstall -> "稍后"
+        is UpdateUiState.ReadyToInstall -> AppStrings.get(R.string.action_later)
         UpdateUiState.UpToDate -> null
-        is UpdateUiState.Error -> if (state.info == null) null else "取消"
+        is UpdateUiState.Error -> if (state.info == null) null else AppStrings.get(R.string.action_cancel)
         UpdateUiState.Idle -> null
     }
     val confirm: () -> Unit = when (state) {
@@ -137,10 +141,10 @@ internal fun UpdateDialog(
                 is UpdateUiState.Available -> UpdateReleaseNotes(state.info)
                 is UpdateUiState.Downloading -> UpdateDownloadContent(state.progress)
                 is UpdateUiState.ReadyToInstall -> UpdateBody(
-                    "版本 ${state.info.manifest.versionName} 已下载并校验完成，安装时请按系统提示操作。",
+                    AppStrings.get(R.string.status_downloaded_installable),
                 )
                 UpdateUiState.UpToDate -> UpdateBody(
-                    "当前版本 v${BuildConfig.VERSION_NAME} 已是最新，无需更新。",
+                    AppStrings.get(R.string.status_up_to_date),
                 )
                 is UpdateUiState.Error -> UpdateBody(state.message, isError = true)
                 UpdateUiState.Idle -> Unit
@@ -162,7 +166,7 @@ private fun UpdateCheckingContent() {
             color = MaterialTheme.colorScheme.primary,
         )
         Text(
-            text = "正在获取版本信息…",
+            text = AppStrings.get(R.string.status_fetching_version),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -180,7 +184,7 @@ private fun UpdateDownloadContent(progress: Int?) {
                 modifier = Modifier.fillMaxWidth(),
                 gapSize = 0.dp,
             )
-            UpdateBody("正在下载更新包…")
+            UpdateBody(AppStrings.get(R.string.status_downloading_update))
         } else {
             LinearProgressIndicator(
                 progress = { progress / 100f },
@@ -188,7 +192,7 @@ private fun UpdateDownloadContent(progress: Int?) {
                 gapSize = 0.dp,
                 drawStopIndicator = {},
             )
-            UpdateBody("已下载 $progress%")
+            UpdateBody(AppStrings.get(R.string.status_downloaded_progress, progress))
         }
     }
 }
@@ -233,7 +237,7 @@ private fun UpdateReleaseNotes(info: AppUpdateInfo) {
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        val notes = info.manifest.releaseNotes.ifEmpty { listOf("修复已知问题并提升传输稳定性。") }
+        val notes = info.manifest.releaseNotes.ifEmpty { listOf(AppStrings.get(R.string.update_notes_default)) }
         notes.take(6).forEach { note ->
             Text(
                 text = "• $note",

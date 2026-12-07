@@ -14,7 +14,7 @@ let version = 0
 function readInitialLang(): Lang {
   const saved = localStorage.getItem(LANG_KEY)
   if (saved === 'zh-CN' || saved === 'en-US') return saved
-  return 'zh-CN'
+  return 'en-US'
 }
 
 function emit() {

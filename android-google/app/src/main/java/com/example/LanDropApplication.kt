@@ -12,6 +12,7 @@ class LanDropApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppStrings.init(this)
         createNotificationChannels()
     }
 
@@ -24,7 +25,7 @@ class LanDropApplication : Application() {
                 getString(R.string.notification_channel_service),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "保持局域网 UDP 设备发现与文件接收服务持续运行"
+                description = AppStrings.get(R.string.channel_service_desc)
                 setShowBadge(false)
             }
 
@@ -33,24 +34,24 @@ class LanDropApplication : Application() {
                 getString(R.string.notification_channel_messages),
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "收到局域网好友新消息或文件时提醒"
+                description = AppStrings.get(R.string.channel_messages_desc)
             }
 
             val silentMessageChannel = NotificationChannel(
                 CHANNEL_MESSAGES_SILENT,
-                "${getString(R.string.notification_channel_messages)} · 静音",
+                getString(R.string.notification_channel_messages_silent, getString(R.string.notification_channel_messages)),
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "关闭提示音后接收局域网好友新消息或文件"
+                description = AppStrings.get(R.string.channel_silent_desc)
                 setSound(null, null)
             }
 
             val quietServiceChannel = NotificationChannel(
                 CHANNEL_SERVICE_QUIET,
-                "${getString(R.string.notification_channel_service)} · 静默",
+                getString(R.string.notification_channel_service_quiet, getString(R.string.notification_channel_service)),
                 NotificationManager.IMPORTANCE_MIN,
             ).apply {
-                description = "关闭通知后仅保留后台传输服务"
+                description = AppStrings.get(R.string.channel_quiet_desc)
                 setShowBadge(false)
             }
 

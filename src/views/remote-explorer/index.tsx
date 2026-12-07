@@ -6,16 +6,22 @@ import {
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { Download, ExternalLink, Loader2, Package, QrCode } from 'lucide-react'
-import { Button } from '../../components/ui/button'
+import { Download, ExternalLink, LayoutGrid, Package, QrCode } from 'lucide-react'
 import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
 } from '../../components/ui/context-menu'
 import QrCodeModal from '../../components/QrCodeModal'
+import { TaskDock } from '../../components/TaskDock'
 import { useT } from '../../i18n'
-import type { RemoteEntry, RemoteListing, RemoteSelectionItem } from '../../types'
+import { formatSize } from '../../lib/format'
+import type {
+  RemoteDownloadEvent,
+  RemoteEntry,
+  RemoteListing,
+  RemoteSelectionItem,
+} from '../../types'
 import ExplorerCard from './ExplorerCard'
 import ExplorerRow from './ExplorerRow'
 import ExplorerToolbar from './ExplorerToolbar'
@@ -30,6 +36,9 @@ import {
   type ExplorerLocation,
 } from './helpers'
 
+/** 未选中时仅对小于该体积的文件提前准备拖拽载荷 */
+const DRAG_PREFETCH_LIMIT = 16 * 1024 * 1024
+
 interface RemoteExplorerProps {
   peerId: string
   roots: string[]
@@ -41,6 +50,11 @@ interface RemoteExplorerProps {
   onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
   onOpenFile: (path: string) => void
   onNativeDrag: (path: string) => void
+  remoteTasks: RemoteDownloadEvent[]
+  onPauseDownload: (id: string) => void
+  onResumeDownload: (id: string) => void
+  onCancelDownload: (id: string) => void
+  onDismissDownload: (id: string) => void
 }
 
 /** 资源管理器结构的远程文件浏览模块 */
@@ -55,6 +69,11 @@ export default function RemoteExplorer({
   onPrepareDrag,
   onOpenFile,
   onNativeDrag,
+  remoteTasks,
+  onPauseDownload,
+  onResumeDownload,
+  onCancelDownload,
+  onDismissDownload,
 }: RemoteExplorerProps) {
   const t = useT()
   const [treeChildren, setTreeChildren] = useState<Record<string, RemoteEntry[]>>({})
@@ -86,9 +105,16 @@ export default function RemoteExplorer({
   /** 框选过程中命中的文件，实时高亮 */
   const [marqueePaths, setMarqueePaths] = useState<Set<string>>(new Set())
   const [visibleCount, setVisibleCount] = useState(GRID_PAGE_SIZE)
+  const [gridColumns, setGridColumns] = useState(8)
   const listingCache = useRef<Record<string, RemoteEntry[]>>({})
   const localCache = useRef<Record<string, string>>({})
   const dragCache = useRef<Record<string, string>>({})
+  const treeChildrenRef = useRef(treeChildren)
+  treeChildrenRef.current = treeChildren
+  const treeLoadingRef = useRef(treeLoading)
+  treeLoadingRef.current = treeLoading
+  /** 正在准备的拖拽载荷，避免重复下载 */
+  const dragPreparing = useRef<Record<string, Promise<string | null> | undefined>>({})
   const anchorPath = useRef('')
   const gridRef = useRef<HTMLDivElement>(null)
   const marqueeStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -164,6 +190,7 @@ export default function RemoteExplorer({
   }, [entries, peerId, onPreviewUrl, mediaUrls, mediaFailed])
 
   const selectedEntries = entries.filter((entry) => selectedPaths.has(entry.path))
+  const totalSize = entries.reduce((sum, entry) => sum + (entry.isDir ? 0 : entry.size), 0)
 
   const fetchListing = async (path: string) => {
     const cached = listingCache.current[path]
@@ -172,6 +199,48 @@ export default function RemoteExplorer({
     listingCache.current[path] = listing.entries
     return listing.entries
   }
+
+  /** 主区域进入文件夹时，同步展开左侧目录树并补齐路径上的节点 */
+  useEffect(() => {
+    const parents = crumbs
+      .slice(0, -1)
+      .map((crumb) => crumb.path)
+      .filter(Boolean)
+    if (parents.length === 0) return
+    setTreeExpanded((prev) => {
+      let changed = false
+      const next = new Set(prev)
+      parents.forEach((path) => {
+        if (!next.has(path)) {
+          next.add(path)
+          changed = true
+        }
+      })
+      return changed ? next : prev
+    })
+    const missing = parents.filter(
+      (path) => !treeChildrenRef.current[path] && !treeLoadingRef.current.has(path),
+    )
+    missing.forEach((path) => {
+      setTreeLoading((prev) => new Set(prev).add(path))
+      void fetchListing(path)
+        .then((list) => {
+          setTreeChildren((prev) => ({
+            ...prev,
+            [path]: list.filter((entry) => entry.isDir),
+          }))
+        })
+        .catch(() => {})
+        .finally(() => {
+          setTreeLoading((prev) => {
+            const next = new Set(prev)
+            next.delete(path)
+            return next
+          })
+        })
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPath])
 
   const loadPath = async (path: string) => {
     setCurrentPath(path)
@@ -484,6 +553,31 @@ export default function RemoteExplorer({
     }
   }
 
+  /** 拖拽前准备本地副本，复用进行中的准备请求 */
+  const ensureDragPath = (entry: RemoteEntry) => {
+    const cached = localCache.current[entry.path] ?? dragCache.current[entry.path]
+    if (cached) return Promise.resolve(cached)
+    const pending = dragPreparing.current[entry.path]
+    if (pending) return pending
+    const promise = onPrepareDrag(peerId, [toSelection(entry)])
+      .then((local) => {
+        if (local) dragCache.current[entry.path] = local
+        return local
+      })
+      .finally(() => {
+        delete dragPreparing.current[entry.path]
+      })
+    dragPreparing.current[entry.path] = promise
+    return promise
+  }
+
+  /** 按下时提前准备拖拽载荷，让拖拽手势更快响应 */
+  const prefetchDrag = (entry: RemoteEntry, selected: boolean) => {
+    if (dragPreparing.current[entry.path]) return
+    if (!selected && (entry.isDir || entry.size > DRAG_PREFETCH_LIMIT)) return
+    void ensureDragPath(entry)
+  }
+
   const startDrag = (entry: RemoteEntry) => (event: DragEvent) => {
     event.preventDefault()
     const cached = localCache.current[entry.path] ?? dragCache.current[entry.path]
@@ -491,10 +585,8 @@ export default function RemoteExplorer({
       onNativeDrag(cached)
       return
     }
-    void onPrepareDrag(peerId, [toSelection(entry)]).then((local) => {
-      if (!local) return
-      dragCache.current[entry.path] = local
-      onNativeDrag(local)
+    void ensureDragPath(entry).then((local) => {
+      if (local) onNativeDrag(local)
     })
   }
 
@@ -600,6 +692,10 @@ export default function RemoteExplorer({
                     onSelect={(event) => selectEntry(entry, event)}
                     onDoubleClick={() => handleDoubleClick(entry)}
                     onContextMenu={() => prepareContext(entry)}
+                    onPointerDown={(event) => {
+                      if (event.button !== 0 || event.detail > 1) return
+                      prefetchDrag(entry, selectedPaths.has(entry.path))
+                    }}
                     onDragStart={startDrag(entry)}
                     onDownload={() => void downloadEntry(entry)}
                     onShowQr={() => void showQr(entry)}
@@ -611,6 +707,7 @@ export default function RemoteExplorer({
             <div
               ref={gridRef}
               className="explorer-grid"
+              style={{ gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))` }}
               onPointerDown={startMarquee}
               onPointerMove={moveMarquee}
               onPointerUp={endMarquee}
@@ -651,6 +748,10 @@ export default function RemoteExplorer({
                   onSelect={(event) => selectEntry(entry, event)}
                   onDoubleClick={() => handleDoubleClick(entry)}
                   onContextMenu={() => prepareContext(entry)}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0 || event.detail > 1) return
+                    prefetchDrag(entry, selectedPaths.has(entry.path))
+                  }}
                   onDragStart={startDrag(entry)}
                   onMediaError={() =>
                     setMediaFailed((prev) => ({ ...prev, [entry.path]: true }))
@@ -676,22 +777,40 @@ export default function RemoteExplorer({
       <div className="explorer-footer">
         <span className="explorer-count">
           {hasSelection ? t('remote.itemCount', { count: entries.length }) : t('remote.selectFolderHint')}
+          {hasSelection && totalSize > 0
+            ? ` · ${t('remote.totalSize', { size: formatSize(totalSize) })}`
+            : ''}
           {selectedPaths.size > 0
             ? ` · ${t('remote.selectedCount', { count: selectedPaths.size })}`
             : ''}
         </span>
         <div className="explorer-footer-actions">
-          {selectedPaths.size > 0 && (
-            <Button
-              variant="outline"
-              className="settings-footer-btn"
-              disabled={zipping}
-              onClick={() => void zipEntries(selectedEntries)}
-            >
-              {zipping ? <Loader2 size={13} className="spin" /> : <Package size={13} />}
-              {t('remote.zipDownloadCount', { count: selectedPaths.size })}
-            </Button>
+          {viewMode === 'grid' && (
+            <label className="explorer-columns" title={t('remote.fileColumns')}>
+              <LayoutGrid size={13} />
+              <input
+                type="range"
+                min={2}
+                max={8}
+                step={1}
+                value={gridColumns}
+                aria-label={t('remote.fileColumns')}
+                onChange={(event) => setGridColumns(Number(event.target.value))}
+              />
+              <span>{gridColumns}</span>
+            </label>
           )}
+          <div className="explorer-queue">
+            <TaskDock
+              remoteTasks={remoteTasks}
+              label={t('task.downloadTasks')}
+              placement="up"
+              onPause={onPauseDownload}
+              onResume={onResumeDownload}
+              onCancel={onCancelDownload}
+              onDismiss={onDismissDownload}
+            />
+          </div>
         </div>
       </div>
 

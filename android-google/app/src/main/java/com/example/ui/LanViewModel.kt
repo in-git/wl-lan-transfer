@@ -1,5 +1,9 @@
 package com.example.ui
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -128,7 +132,7 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
             .distinctBy { "${it.ipAddress}:${it.httpPort}" }
         if (peers.isEmpty()) {
             if (!automatic) {
-                _updateState.value = UpdateUiState.Error("未发现在线 PC，无法获取临时更新包")
+                _updateState.value = UpdateUiState.Error(AppStrings.get(R.string.error_no_online_pc))
             }
             return
         }
@@ -170,11 +174,10 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
                 automatic -> UpdateUiState.Idle
                 sawManifest -> UpdateUiState.UpToDate
                 missingManifest && lastError == null -> UpdateUiState.Error(
-                    "PC 尚未提供临时更新包，请准备 android-update.json 和 APK",
+                    AppStrings.get(R.string.error_no_update_from_pc),
                 )
                 else -> {
-                    val detail = lastError?.message?.take(160)
-                    UpdateUiState.Error("检查更新失败：${detail.takeUnless { it.isNullOrBlank() } ?: "网络连接异常"}")
+                    UpdateUiState.Error(AppStrings.get(R.string.status_check_update_failed))
                 }
             }
         }
@@ -206,7 +209,7 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
                 throw e
             } catch (e: Exception) {
                 _updateState.value = UpdateUiState.Error(
-                    message = "下载更新失败：${e.message?.take(160) ?: "未知错误"}",
+                    message = AppStrings.get(R.string.status_download_update_failed),
                     info = info,
                 )
             }

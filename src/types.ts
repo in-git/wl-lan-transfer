@@ -117,6 +117,8 @@ export interface RemoteSelectionItem {
 export interface RemoteAccessSessionState {
   status: 'pending' | 'granted'
   roots: string[]
+  /** 待授权倒计时截止时间（毫秒时间戳），仅 pending 时存在 */
+  deadline?: number
 }
 
 /** 控制方下载任务事件 */

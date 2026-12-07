@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -154,16 +158,16 @@ fun ImageGalleryPreviewDialog(
 
         val actions = buildList {
             onDownload?.let { action ->
-                add(PreviewAction(Icons.Outlined.Download, "下载", "download_image") { action(currentIndex) })
+                add(PreviewAction(Icons.Outlined.Download, AppStrings.get(R.string.action_download), "download_image") { action(currentIndex) })
             }
             onSaveToGallery?.let { action ->
-                add(PreviewAction(Icons.Outlined.SaveAlt, "存相册", "save_image_to_gallery") { action(currentIndex) })
+                add(PreviewAction(Icons.Outlined.SaveAlt, AppStrings.get(R.string.action_save_to_gallery_short), "save_image_to_gallery") { action(currentIndex) })
             }
             onForward?.let { action ->
-                add(PreviewAction(Icons.AutoMirrored.Outlined.Send, "转发", "forward_image") { action(currentIndex) })
+                add(PreviewAction(Icons.AutoMirrored.Outlined.Send, AppStrings.get(R.string.action_forward), "forward_image") { action(currentIndex) })
             }
             onShare?.let { action ->
-                add(PreviewAction(Icons.Outlined.Share, "分享", "share_image") { action(currentIndex) })
+                add(PreviewAction(Icons.Outlined.Share, AppStrings.get(R.string.action_share), "share_image") { action(currentIndex) })
             }
         }
 
@@ -291,7 +295,7 @@ fun ZoomableImage(
 
     AsyncImage(
         model = model,
-        contentDescription = "图片大图预览",
+        contentDescription = AppStrings.get(R.string.label_image_preview),
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
@@ -327,7 +331,7 @@ fun PreviewCloseButton(
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.5f)),
     ) {
-        Icon(Icons.Outlined.Close, contentDescription = "关闭预览", tint = Color.White)
+        Icon(Icons.Outlined.Close, contentDescription = AppStrings.get(R.string.action_close_preview), tint = Color.White)
     }
 }
 

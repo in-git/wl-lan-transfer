@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -79,7 +83,7 @@ fun ShareTargetDialog(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "分享到设备",
+                        text = AppStrings.get(R.string.label_share_to_device),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
@@ -112,10 +116,10 @@ fun ShareTargetDialog(
                         modifier = Modifier
                             .padding(top = 12.dp)
                             .heightIn(max = 380.dp),
-                        emptyText = "暂无局域网设备",
+                        emptyText = AppStrings.get(R.string.empty_no_lan_devices),
                     )
                     HigButton(
-                        text = "取消",
+                        text = AppStrings.get(R.string.action_cancel),
                         onClick = onDismiss,
                         variant = HigButtonVariant.Secondary,
                         modifier = Modifier
@@ -131,9 +135,21 @@ fun ShareTargetDialog(
 private fun SharedContent.summary(): String {
     if (!text.isNullOrBlank()) {
         val singleLine = text.replace('\n', ' ').trim()
-        return if (singleLine.length > 80) "文字：${singleLine.take(80)}…" else "文字：$singleLine"
+        return if (singleLine.length > 80) AppStrings.get(R.string.share_text_preview_truncated, singleLine.take(80)) else AppStrings.get(R.string.share_text_preview, singleLine)
     }
-    if (files.isEmpty()) return "空内容"
+    if (files.isEmpty()) return AppStrings.get(R.string.status_empty_content)
     if (files.size == 1) return files.first().displayName
-    return "${files.size} 个文件：${files.take(2).joinToString("、") { it.displayName }}${if (files.size > 2) " 等" else ""}"
+    return if (files.size > 2) {
+        AppStrings.get(
+            R.string.share_files_summary_more,
+            files.size,
+            files.take(2).joinToString(AppStrings.get(R.string.list_separator)) { it.displayName },
+        )
+    } else {
+        AppStrings.get(
+            R.string.share_files_summary,
+            files.size,
+            files.take(2).joinToString(AppStrings.get(R.string.list_separator)) { it.displayName },
+        )
+    }
 }

@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
@@ -143,7 +147,7 @@ private fun AppPickerScreen(
             }
             preparing = false
             if (pairs.isEmpty()) {
-                Toast.makeText(context, "无法读取应用安装包", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, AppStrings.get(R.string.status_cannot_read_apk), Toast.LENGTH_SHORT).show()
             } else {
                 onSend(pairs.map { it.first }, pairs.toMap())
             }
@@ -189,7 +193,7 @@ private fun AppPickerScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "关闭",
+                        contentDescription = AppStrings.get(R.string.action_close),
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(24.dp),
                     )
@@ -197,12 +201,12 @@ private fun AppPickerScreen(
                 Spacer(Modifier.width(4.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "分享应用",
+                        text = AppStrings.get(R.string.label_share_apps),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "选择要发送给对方的安装包",
+                        text = AppStrings.get(R.string.label_select_apk),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -212,7 +216,7 @@ private fun AppPickerScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("搜索应用") },
+                placeholder = { Text(AppStrings.get(R.string.hint_search_apps)) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Outlined.Search,
@@ -249,7 +253,7 @@ private fun AppPickerScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (query.isBlank()) "没有可分享的应用" else "没有匹配的应用",
+                        text = if (query.isBlank()) AppStrings.get(R.string.empty_no_shareable_apps) else AppStrings.get(R.string.empty_no_matching_apps),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -282,13 +286,13 @@ private fun AppPickerScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "已选 ${selected.size} 个应用",
+                    text = AppStrings.get(R.string.label_selected_apps, selected.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 HigButton(
-                    text = if (preparing) "准备中…" else "发送",
+                    text = if (preparing) AppStrings.get(R.string.status_preparing) else AppStrings.get(R.string.action_send),
                     onClick = { send() },
                     enabled = selected.isNotEmpty() && !preparing,
                     size = HigButtonSize.Default,
@@ -346,7 +350,11 @@ private fun AppRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${app.versionName.ifBlank { "未知版本" }} · ${FileHelper.formatFileSize(app.sizeBytes)}",
+                text = AppStrings.get(
+                    R.string.app_version_line,
+                    app.versionName.ifBlank { AppStrings.get(R.string.unknown_version) },
+                    FileHelper.formatFileSize(app.sizeBytes),
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

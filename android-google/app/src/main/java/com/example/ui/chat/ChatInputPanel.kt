@@ -1,15 +1,18 @@
 package com.example.ui.chat
 
+import com.example.R
+
+import com.example.AppStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,7 +87,7 @@ internal fun ChatTimeHeader(timestamp: Long) {
         (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }.let { yesterday ->
             yesterday.get(Calendar.YEAR) == value.get(Calendar.YEAR) &&
                 yesterday.get(Calendar.DAY_OF_YEAR) == value.get(Calendar.DAY_OF_YEAR)
-        } -> "昨天 $time"
+        } -> AppStrings.get(R.string.label_yesterday_time, time)
         else -> SimpleDateFormat("M月d日 HH:mm", Locale.getDefault()).format(Date(timestamp))
     }
     Text(
@@ -138,7 +141,7 @@ internal fun EmojiPanel(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.Backspace,
-                    contentDescription = "删除",
+                    contentDescription = AppStrings.get(R.string.action_delete),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
@@ -147,7 +150,6 @@ internal fun EmojiPanel(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatInputBar(
     inputText: String,
@@ -188,7 +190,7 @@ internal fun ChatInputBar(
                 } else {
                     Icons.Outlined.EmojiEmotions
                 },
-                contentDescription = if (showEmojiPanel) "键盘" else "表情",
+                contentDescription = if (showEmojiPanel) AppStrings.get(R.string.label_keyboard) else AppStrings.get(R.string.label_emoji),
                 onClick = onToggleEmoji,
                 containerSize = 36.dp,
                 iconSize = 22.dp,
@@ -219,7 +221,7 @@ internal fun ChatInputBar(
                     ) {
                         if (inputText.isEmpty()) {
                             Text(
-                                text = "发消息",
+                                text = AppStrings.get(R.string.hint_message_input),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -233,7 +235,7 @@ internal fun ChatInputBar(
 
             if (canSend) {
                 HigButton(
-                    text = "发送",
+                    text = AppStrings.get(R.string.action_send),
                     onClick = onSend,
                     variant = HigButtonVariant.Primary,
                     size = HigButtonSize.Sm,
@@ -242,7 +244,7 @@ internal fun ChatInputBar(
             } else {
                 HigIconButton(
                     icon = Icons.Outlined.AddCircleOutline,
-                    contentDescription = "更多功能",
+                    contentDescription = AppStrings.get(R.string.label_more),
                     onClick = onToggleAttachment,
                     containerSize = 36.dp,
                     iconSize = 24.dp,
@@ -262,43 +264,48 @@ internal fun ChatInputBar(
 
         if (showAttachmentPanel) {
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
-            FlowRow(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 12.dp, vertical = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top,
             ) {
                 AttachOptionButton(
                     icon = Icons.Outlined.PhotoLibrary,
-                    label = "相册",
+                    label = AppStrings.get(R.string.label_album),
                     testTag = "pick_photos_button",
                     onClick = onPickAlbum,
+                    modifier = Modifier.weight(1f),
                 )
                 AttachOptionButton(
                     icon = Icons.Outlined.PhotoCamera,
-                    label = "拍照",
+                    label = AppStrings.get(R.string.label_camera),
                     testTag = "take_photo_button",
                     onClick = onTakePhoto,
+                    modifier = Modifier.weight(1f),
                 )
                 AttachOptionButton(
                     icon = Icons.AutoMirrored.Outlined.InsertDriveFile,
-                    label = "文件",
+                    label = AppStrings.get(R.string.label_file),
                     testTag = "pick_files_button",
                     onClick = onPickFile,
+                    modifier = Modifier.weight(1f),
                 )
                 AttachOptionButton(
                     icon = Icons.Outlined.Apps,
-                    label = "应用",
+                    label = AppStrings.get(R.string.label_apps),
                     testTag = "pick_apps_button",
                     onClick = onPickApp,
+                    modifier = Modifier.weight(1f),
                 )
                 if (onPickRemote != null) {
                     AttachOptionButton(
                         icon = Icons.Outlined.FolderOpen,
-                        label = "远程文件",
+                        label = AppStrings.get(R.string.label_remote_files),
                         testTag = "pick_remote_button",
                         onClick = onPickRemote,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -312,17 +319,19 @@ internal fun AttachOptionButton(
     label: String,
     testTag: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
+        modifier = modifier
             .clip(HigShapes.medium)
             .clickable(onClick = onClick)
             .testTag(testTag),
     ) {
         Box(
             modifier = Modifier
-                .size(56.dp)
+                .fillMaxWidth()
+                .aspectRatio(1f)
                 .clip(HigShapes.large)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .border(1.dp, MaterialTheme.colorScheme.outline, HigShapes.large),

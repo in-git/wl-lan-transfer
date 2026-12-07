@@ -1,0 +1,1630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>远程模块 · UI 设计稿</title>
+<style>
+  :root {
+    --label: #1d1d1f;
+    --label-2: #48484a;
+    --label-3: #6e6e73;
+    --page-bg: #eef0f3;
+    --system-bg: #ffffff;
+    --panel: #ffffff;
+    --fill: rgba(0, 0, 0, 0.045);
+    --fill-strong: rgba(0, 0, 0, 0.08);
+    --separator: rgba(0, 0, 0, 0.08);
+    --accent: #007aff;
+    --accent-soft: rgba(0, 122, 255, 0.12);
+    --green: #34c759;
+    --green-soft: rgba(52, 199, 89, 0.12);
+    --red: #ff3b30;
+    --red-soft: rgba(255, 59, 48, 0.1);
+    --orange: #ff9500;
+    --orange-soft: rgba(255, 149, 0, 0.12);
+    --purple: #af52de;
+    --purple-soft: rgba(175, 82, 222, 0.12);
+    --star: #f0a500;
+    --glass: rgba(255, 255, 255, 0.78);
+    --shadow-window: 0 24px 70px rgba(16, 24, 40, 0.16), 0 2px 6px rgba(16, 24, 40, 0.06);
+    --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 22px rgba(16, 24, 40, 0.05);
+    --font-sans: -apple-system, BlinkMacSystemFont, 'DM Sans', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    --font-heading: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  }
+
+  body.dark {
+    --label: #f5f5f7;
+    --label-2: #b0b0b6;
+    --label-3: #98989d;
+    --page-bg: #0f0f11;
+    --system-bg: #1c1c1e;
+    --panel: #242426;
+    --fill: rgba(255, 255, 255, 0.06);
+    --fill-strong: rgba(255, 255, 255, 0.12);
+    --separator: rgba(255, 255, 255, 0.1);
+    --accent: #0a84ff;
+    --accent-soft: rgba(10, 132, 255, 0.18);
+    --green: #30d158;
+    --green-soft: rgba(48, 209, 88, 0.18);
+    --red: #ff453a;
+    --red-soft: rgba(255, 69, 58, 0.16);
+    --orange: #ff9f0a;
+    --orange-soft: rgba(255, 159, 10, 0.18);
+    --purple: #bf5af2;
+    --purple-soft: rgba(191, 90, 242, 0.18);
+    --star: #ffd60a;
+    --glass: rgba(36, 36, 38, 0.8);
+    --shadow-window: 0 30px 90px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    min-height: 100vh;
+    padding: 40px 32px 64px;
+    background: var(--page-bg);
+    color: var(--label);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    width: min(1180px, 100%);
+    margin: 0 auto 28px;
+    flex-wrap: wrap;
+  }
+
+  .page-head h1 {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .page-head p {
+    margin: 6px 0 0;
+    color: var(--label-3);
+    font-size: 13px;
+  }
+
+  .page-tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .tabs {
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid var(--separator);
+    border-radius: 10px;
+    background: var(--system-bg);
+  }
+
+  .tabs button {
+    height: 32px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--label-2);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 160ms ease, color 160ms ease;
+  }
+
+  .tabs button:hover { color: var(--label); }
+
+  .tabs button.active {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .theme-toggle {
+    height: 38px;
+    padding: 0 16px;
+    border: 1px solid var(--separator);
+    border-radius: 10px;
+    background: var(--system-bg);
+    color: var(--label);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .panel[hidden] { display: none; }
+
+  .panel {
+    width: min(1180px, 100%);
+    margin: 0 auto;
+  }
+
+  /* ---------- 应用窗口 ---------- */
+  .app-window {
+    display: flex;
+    flex-direction: column;
+    height: 740px;
+    overflow: hidden;
+    border: 1px solid var(--separator);
+    border-radius: 18px;
+    background: var(--system-bg);
+    box-shadow: var(--shadow-window);
+  }
+
+  .win-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--separator);
+    background: var(--system-bg);
+  }
+
+  .win-dot { width: 12px; height: 12px; border-radius: 50%; }
+  .win-dot.r { background: #ff5f57; }
+  .win-dot.y { background: #febc2e; }
+  .win-dot.g { background: #28c840; }
+
+  .win-title {
+    margin-left: 10px;
+    color: var(--label-3);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .remote-module {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 20px 24px 22px;
+    gap: 16px;
+  }
+
+  /* ---------- 通用头部 ---------- */
+  .module-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .head-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .icon-btn {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--separator);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--label-2);
+    cursor: pointer;
+    transition: background 160ms ease, color 160ms ease;
+  }
+
+  .icon-btn:hover { background: var(--fill); color: var(--label); }
+
+  .icon-btn.danger {
+    border-color: color-mix(in srgb, var(--red) 26%, var(--separator));
+    background: var(--red-soft);
+    color: var(--red);
+  }
+
+  .head-text { min-width: 0; }
+
+  .head-text h2 {
+    margin: 0;
+    overflow: hidden;
+    font-family: var(--font-heading);
+    font-size: 21px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .head-text p {
+    margin: 3px 0 0;
+    color: var(--label-3);
+    font-size: 12.5px;
+  }
+
+  .head-right {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 13px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 550;
+  }
+
+  .badge.live {
+    background: var(--red-soft);
+    color: var(--red);
+  }
+
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 18%, transparent);
+  }
+
+  /* ---------- 方案 A · 数据看板 ---------- */
+  .kpi-row {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .kpi {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    padding: 16px 18px;
+    border: 1px solid var(--separator);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: var(--shadow-card);
+  }
+
+  .kpi-ico {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .kpi-ico.green { background: var(--green-soft); color: var(--green); }
+  .kpi-ico.orange { background: var(--orange-soft); color: var(--orange); }
+  .kpi-ico.purple { background: var(--purple-soft); color: var(--purple); }
+
+  .kpi-body { min-width: 0; }
+
+  .kpi-body em {
+    display: block;
+    font-family: var(--font-heading);
+    font-size: 22px;
+    font-weight: 700;
+    font-style: normal;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+
+  .kpi-body span {
+    display: block;
+    margin-top: 4px;
+    color: var(--label-3);
+    font-size: 11.5px;
+  }
+
+  .kpi-spark {
+    display: flex;
+    flex: none;
+    align-items: flex-end;
+    gap: 2px;
+    width: 46px;
+    height: 28px;
+    margin-left: auto;
+  }
+
+  .kpi-spark i {
+    flex: 1;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--accent) 26%, transparent);
+  }
+
+  .kpi-spark i.on { background: var(--accent); }
+
+  .kpi.green .kpi-spark i { background: color-mix(in srgb, var(--green) 26%, transparent); }
+  .kpi.green .kpi-spark i.on { background: var(--green); }
+
+  .dash-grid {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) 356px;
+    gap: 16px;
+    min-height: 0;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--separator);
+    border-radius: 16px;
+    background: var(--panel);
+    box-shadow: var(--shadow-card);
+  }
+
+  .card-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 20px 14px;
+  }
+
+  .card-head h3 {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  .card-head p {
+    margin: 3px 0 0;
+    color: var(--label-3);
+    font-size: 11.5px;
+  }
+
+  .seg {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid var(--separator);
+    border-radius: 8px;
+    background: var(--fill);
+  }
+
+  .seg button {
+    height: 24px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--label-3);
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .seg button.on {
+    background: var(--panel);
+    color: var(--label);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .histogram {
+    display: flex;
+    flex: none;
+    align-items: flex-end;
+    gap: 5px;
+    height: 104px;
+    margin: 0 20px 4px;
+    padding: 14px 14px 0;
+    border-radius: 12px;
+    background: var(--fill);
+  }
+
+  .histogram i {
+    flex: 1;
+    min-width: 0;
+    height: var(--h);
+    border-radius: 4px 4px 2px 2px;
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+
+  .histogram i.on { background: var(--accent); }
+
+  .hist-axis {
+    display: flex;
+    flex: none;
+    justify-content: space-between;
+    margin: 6px 20px 0;
+    padding: 0 2px;
+    color: var(--label-3);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .timeline {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    margin-top: 12px;
+    padding: 4px 20px 12px;
+    overflow: auto;
+  }
+
+  .timeline::before {
+    content: '';
+    position: absolute;
+    top: 26px;
+    bottom: 20px;
+    left: 38px;
+    width: 1.5px;
+    background: var(--separator);
+  }
+
+  .batch-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+    color: var(--label-3);
+    font-size: 11px;
+  }
+
+  .batch-label span {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--fill);
+    font-weight: 550;
+  }
+
+  .batch-label em {
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tl-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 0;
+  }
+
+  .tl-ico {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border: 3px solid var(--panel);
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    box-sizing: content-box;
+  }
+
+  .tl-ico.green { background: var(--green-soft); color: var(--green); }
+  .tl-ico.red { background: var(--red-soft); color: var(--red); }
+
+  .tl-main { min-width: 0; flex: 1; }
+
+  .tl-main strong {
+    display: block;
+    overflow: hidden;
+    color: var(--label);
+    font-size: 12.5px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tl-main span {
+    display: block;
+    margin-top: 2px;
+    color: var(--label-3);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tl-tag {
+    flex: none;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--label-3);
+    font-size: 10px;
+  }
+
+  .queue-card .card-head { padding-bottom: 10px; }
+
+  .queue-list {
+    flex: 1;
+    min-height: 0;
+    padding: 0 16px 16px;
+    overflow: auto;
+  }
+
+  .queue-active {
+    padding: 14px;
+    border: 1px solid var(--separator);
+    border-radius: 14px;
+    background: var(--fill);
+  }
+
+  .queue-active-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .ring { position: relative; flex: none; width: 46px; height: 46px; }
+
+  .ring svg { transform: rotate(-90deg); }
+
+  .ring-track { fill: none; stroke: var(--separator); stroke-width: 4; }
+
+  .ring-fill {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-dasharray: 113;
+    stroke-dashoffset: 36;
+  }
+
+  .ring b {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 10.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .queue-info { min-width: 0; flex: 1; }
+
+  .queue-info strong {
+    display: block;
+    overflow: hidden;
+    font-size: 12.5px;
+    font-weight: 550;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .queue-info span {
+    display: block;
+    margin-top: 3px;
+    color: var(--label-3);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .queue-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--separator);
+    color: var(--label-3);
+    font-size: 10.5px;
+  }
+
+  .queue-btns { display: inline-flex; gap: 4px; }
+
+  .mini-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--panel);
+    color: var(--label-2);
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .mini-btn:hover { color: var(--label); }
+
+  .queue-done {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--fill);
+  }
+
+  .queue-done .done-ico {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: var(--green-soft);
+    color: var(--green);
+  }
+
+  .queue-done .done-main { flex: 1; min-width: 0; }
+
+  .queue-done .done-main strong {
+    display: block;
+    overflow: hidden;
+    font-size: 12px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .queue-done .done-main span {
+    display: block;
+    margin-top: 2px;
+    color: var(--label-3);
+    font-size: 10.5px;
+  }
+
+  /* ---------- 方案 B · 沉浸式时间轴 ---------- */
+  .stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--separator);
+    border-radius: 18px;
+    background: var(--fill);
+  }
+
+  .stage-scroll {
+    height: 100%;
+    padding: 28px 0 40px;
+    overflow: auto;
+  }
+
+  .flow-day {
+    width: 640px;
+    max-width: calc(100% - 64px);
+    margin: 0 auto 18px;
+    color: var(--label-3);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .flow-card {
+    position: relative;
+    width: 640px;
+    max-width: calc(100% - 64px);
+    margin: 0 auto 18px;
+    padding: 20px 22px;
+    border: 1px solid var(--separator);
+    border-radius: 16px;
+    background: var(--panel);
+    box-shadow: var(--shadow-card);
+  }
+
+  .flow-card::before {
+    content: '';
+    position: absolute;
+    top: 34px;
+    left: -32px;
+    width: 9px;
+    height: 9px;
+    border: 3px solid var(--accent);
+    border-radius: 50%;
+    background: var(--system-bg);
+  }
+
+  .flow-card::after {
+    content: '';
+    position: absolute;
+    top: 49px;
+    bottom: -19px;
+    left: -27px;
+    width: 1.5px;
+    background: var(--separator);
+  }
+
+  .flow-card:last-child::after { display: none; }
+
+  .flow-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .flow-head h3 {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-size: 14.5px;
+    font-weight: 650;
+  }
+
+  .flow-head em {
+    color: var(--label-3);
+    font-size: 11px;
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .flow-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--label-3);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .flow-rows { display: flex; flex-direction: column; gap: 12px; }
+
+  .flow-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .flow-row .tl-ico { border-color: var(--panel); }
+
+  .flow-row p { margin: 0; flex: 1; min-width: 0; font-size: 12.5px; }
+
+  .flow-row p span {
+    display: block;
+    margin-top: 2px;
+    color: var(--label-3);
+    font-size: 10.5px;
+  }
+
+  .dock {
+    position: absolute;
+    right: 20px;
+    bottom: 20px;
+    width: 340px;
+    padding: 16px;
+    border: 1px solid var(--separator);
+    border-radius: 16px;
+    background: var(--glass);
+    box-shadow: var(--shadow-card);
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+
+  .dock-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .dock-head h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 650;
+  }
+
+  .dock-head em {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--label-3);
+    font-size: 10.5px;
+    font-style: normal;
+  }
+
+  .dock .queue-active { background: var(--panel); }
+
+  /* ---------- 方案 C · 远程文件画布 ---------- */
+  .explorer-shell {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--separator);
+    border-radius: 18px;
+    background: var(--panel);
+    box-shadow: var(--shadow-card);
+  }
+
+  .explorer-toolbar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    height: 60px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--separator);
+  }
+
+  .nav-group {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--separator);
+    border-radius: 9px;
+    background: var(--fill);
+  }
+
+  .nav-group .icon-btn {
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+  }
+
+  .breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .crumb {
+    padding: 5px 9px;
+    border-radius: 7px;
+    color: var(--label-3);
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .crumb.on {
+    color: var(--label);
+    font-weight: 600;
+  }
+
+  .crumb-sep { color: var(--label-3); opacity: 0.6; }
+
+  .toolbar-spacer { flex: 1; }
+
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 190px;
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--separator);
+    border-radius: 9px;
+    background: var(--fill);
+    color: var(--label-3);
+    font-size: 12px;
+  }
+
+  .view-toggle {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid var(--separator);
+    border-radius: 9px;
+    background: var(--fill);
+  }
+
+  .view-toggle button {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 28px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--label-3);
+    cursor: pointer;
+  }
+
+  .view-toggle button.on {
+    background: var(--panel);
+    color: var(--label);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .explorer-main {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .places {
+    flex: none;
+    width: 232px;
+    padding: 14px 10px;
+    overflow: auto;
+    background: var(--fill);
+    border-right: 1px solid var(--separator);
+  }
+
+  .places-title {
+    padding: 4px 12px 10px;
+    color: var(--label-3);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+  }
+
+  .place-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    color: var(--label-2);
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: background 160ms ease, color 160ms ease;
+  }
+
+  .place-row svg { flex: none; color: var(--accent); }
+
+  .place-row:hover { background: var(--fill-strong); }
+
+  .place-row.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .places-sep {
+    height: 1px;
+    margin: 12px 12px;
+    background: var(--separator);
+  }
+
+  .place-badge {
+    margin-left: auto;
+    color: var(--label-3);
+    font-size: 10.5px;
+    font-weight: 500;
+  }
+
+  .gallery {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 20px 22px;
+  }
+
+  .gallery-head {
+    display: flex;
+    flex: none;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .gallery-head h3 {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  .gallery-head span { color: var(--label-3); font-size: 11.5px; }
+
+  .tiles {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 18px;
+    overflow: auto;
+    align-content: start;
+  }
+
+  .tile {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    cursor: pointer;
+  }
+
+  .tile-cover {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1 / 1;
+    border: 1px solid var(--separator);
+    border-radius: 14px;
+    background: var(--fill);
+    overflow: hidden;
+    transition: transform 180ms ease, box-shadow 180ms ease;
+  }
+
+  .tile:hover .tile-cover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card);
+  }
+
+  .tile-cover.folder { background: var(--accent-soft); border-color: transparent; }
+  .tile-cover.img { background: var(--purple-soft); border-color: transparent; }
+  .tile-cover.video { background: var(--orange-soft); border-color: transparent; }
+  .tile-cover.doc { background: var(--fill); }
+
+  .tile-cover svg { opacity: 0.9; }
+  .tile-cover.folder svg { color: var(--accent); opacity: 1; }
+  .tile-cover.img svg { color: var(--purple); }
+  .tile-cover.video svg { color: var(--orange); }
+  .tile-cover.doc svg { color: var(--label-3); }
+
+  .tile-badge {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--glass);
+    color: var(--label-2);
+    font-size: 10px;
+    font-weight: 550;
+    backdrop-filter: blur(8px);
+  }
+
+  .tile-name {
+    overflow: hidden;
+    color: var(--label);
+    font-size: 12.5px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tile-meta {
+    margin-top: -4px;
+    color: var(--label-3);
+    font-size: 10.5px;
+  }
+
+  .statusbar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: 38px;
+    padding: 0 18px;
+    border-top: 1px solid var(--separator);
+    background: var(--fill);
+    color: var(--label-3);
+    font-size: 11px;
+  }
+
+  .statusbar .sel { color: var(--accent); font-weight: 600; }
+
+  .notes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .note {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 12px;
+    border: 1px solid var(--separator);
+    border-radius: 999px;
+    background: var(--system-bg);
+    color: var(--label-2);
+    font-size: 11.5px;
+  }
+
+  .note i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  @media (max-width: 900px) {
+    body { padding: 24px 16px 48px; }
+    .app-window { height: auto; min-height: 640px; }
+    .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dash-grid { grid-template-columns: 1fr; }
+    .queue-card { min-height: 300px; }
+    .places { display: none; }
+    .dock { position: static; width: auto; margin: 0 20px 20px; }
+    .stage { overflow: visible; }
+    .stage-scroll { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path d="m22 8-6 4 6 4V8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="2" y="6" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 2v6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14" y="3" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.2-3.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="19" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="m8.6 10.6 6.8-3.8M8.6 13.4l6.8 3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-image-2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="9.5" r="1.8" fill="currentColor"/><path d="m4 17 4.5-4.5a2 2 0 0 1 2.8 0L17 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-video-2" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m10 9.2 4.5 2.8-4.5 2.8V9.2Z" fill="currentColor"/></symbol>
+  <symbol id="i-folder-2" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2c.6 0 1.2.3 1.6.8l.9 1.2c.4.5 1 .8 1.6.8h5.7A2.5 2.5 0 0 1 21 10.3v6.2A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9Z" fill="currentColor" opacity="0.18"/><path d="M3 8h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="page-head">
+  <div>
+    <h1>远程模块 · UI 设计稿</h1>
+    <p>remote-module-body 布局方案 · 苹果 HIG 视觉语言 · 可切换深色模式</p>
+  </div>
+  <div class="page-tools">
+    <div class="tabs" role="tablist">
+      <button type="button" data-tab="a" class="active">共享监控 · 方案 A</button>
+      <button type="button" data-tab="b">共享监控 · 方案 B</button>
+      <button type="button" data-tab="c">远程文件 · 方案 C</button>
+    </div>
+    <button type="button" class="theme-toggle" id="themeToggle">深色模式</button>
+  </div>
+</div>
+
+<!-- ================= 方案 A ================= -->
+<section class="panel" data-panel="a">
+  <div class="app-window">
+    <div class="win-bar">
+      <span class="win-dot r"></span><span class="win-dot y"></span><span class="win-dot g"></span>
+      <span class="win-title">LanLink — 共享监控</span>
+    </div>
+    <div class="remote-module">
+      <header class="module-head">
+        <div class="head-left">
+          <button type="button" class="icon-btn" aria-label="返回"><svg width="17" height="17"><use href="#i-arrow-left"/></svg></button>
+          <div class="head-text">
+            <h2>MacBook Pro · 张伟</h2>
+            <p>正在共享 3 个文件夹 · 会话已持续 42 分钟</p>
+          </div>
+        </div>
+        <div class="head-right">
+          <span class="badge live"><span class="live-dot"></span>共享中</span>
+          <button type="button" class="icon-btn danger" aria-label="停止共享"><svg width="17" height="17"><use href="#i-stop"/></svg></button>
+        </div>
+      </header>
+
+      <div class="kpi-row">
+        <div class="kpi">
+          <span class="kpi-ico"><svg width="19" height="19"><use href="#i-activity"/></svg></span>
+          <div class="kpi-body"><em>128</em><span>访问操作</span></div>
+          <div class="kpi-spark"><i style="height:30%"></i><i style="height:52%"></i><i style="height:40%"></i><i style="height:68%"></i><i style="height:55%"></i><i class="on" style="height:92%"></i><i style="height:72%"></i></div>
+        </div>
+        <div class="kpi green">
+          <span class="kpi-ico green"><svg width="19" height="19"><use href="#i-download"/></svg></span>
+          <div class="kpi-body"><em>12</em><span>下载任务 · 已完成 9</span></div>
+          <div class="kpi-spark"><i style="height:36%"></i><i style="height:48%"></i><i style="height:62%"></i><i style="height:44%"></i><i class="on" style="height:88%"></i><i style="height:66%"></i><i style="height:80%"></i></div>
+        </div>
+        <div class="kpi">
+          <span class="kpi-ico orange"><svg width="19" height="19"><use href="#i-check"/></svg></span>
+          <div class="kpi-body"><em>2.4 GB</em><span>本次已传输</span></div>
+          <div class="kpi-spark"><i style="height:22%"></i><i style="height:40%"></i><i style="height:58%"></i><i style="height:50%"></i><i style="height:74%"></i><i style="height:64%"></i><i class="on" style="height:96%"></i></div>
+        </div>
+        <div class="kpi">
+          <span class="kpi-ico purple"><svg width="19" height="19"><use href="#i-share"/></svg></span>
+          <div class="kpi-body"><em>2</em><span>活跃下载</span></div>
+          <div class="kpi-spark"><i style="height:48%"></i><i style="height:32%"></i><i style="height:64%"></i><i class="on" style="height:84%"></i><i style="height:56%"></i><i style="height:42%"></i><i style="height:30%"></i></div>
+        </div>
+      </div>
+
+      <div class="dash-grid">
+        <section class="card activity-card">
+          <div class="card-head">
+            <div>
+              <h3>访问活动</h3>
+              <p>近 24 小时操作分布</p>
+            </div>
+            <div class="seg">
+              <button type="button" class="on">今天</button>
+              <button type="button">本周</button>
+            </div>
+          </div>
+          <div class="histogram">
+            <i style="--h:18%"></i><i style="--h:26%"></i><i style="--h:14%"></i><i style="--h:34%"></i><i style="--h:48%"></i><i style="--h:40%"></i><i style="--h:22%"></i><i style="--h:30%"></i><i style="--h:52%"></i><i style="--h:64%"></i><i style="--h:44%"></i><i style="--h:36%"></i><i style="--h:70%"></i><i style="--h:88%"></i><i style="--h:62%"></i><i style="--h:48%"></i><i style="--h:40%"></i><i style="--h:32%"></i><i style="--h:58%"></i><i style="--h:76%"></i><i class="on" style="--h:92%"></i><i style="--h:50%"></i><i style="--h:24%"></i><i style="--h:16%"></i>
+          </div>
+          <div class="hist-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>现在</span></div>
+          <div class="timeline">
+            <div class="batch-label"><span>最近批次</span><em>今天 14:20 – 14:32</em></div>
+            <div class="tl-row">
+              <span class="tl-ico"><svg width="15" height="15"><use href="#i-download"/></svg></span>
+              <div class="tl-main"><strong>下载 2026 品牌视觉.pdf</strong><span>14:32 · 48.6 MB</span></div>
+              <span class="tl-tag">已完成</span>
+            </div>
+            <div class="tl-row">
+              <span class="tl-ico"><svg width="15" height="15"><use href="#i-folder"/></svg></span>
+              <div class="tl-main"><strong>浏览 项目资料 / 设计稿</strong><span>14:29 · 只读访问</span></div>
+              <span class="tl-tag">浏览</span>
+            </div>
+            <div class="tl-row">
+              <span class="tl-ico green"><svg width="15" height="15"><use href="#i-check"/></svg></span>
+              <div class="tl-main"><strong>下载 产品截图 01.png</strong><span>14:24 · 3.2 MB</span></div>
+              <span class="tl-tag">已完成</span>
+            </div>
+            <div class="tl-row">
+              <span class="tl-ico"><svg width="15" height="15"><use href="#i-arrow-left"/></svg></span>
+              <div class="tl-main"><strong>建立访问会话</strong><span>14:20 · 权限：只读</span></div>
+              <span class="tl-tag">连接</span>
+            </div>
+          </div>
+        </section>
+
+        <aside class="card queue-card">
+          <div class="card-head">
+            <div>
+              <h3>下载队列</h3>
+              <p>实时传输状态</p>
+            </div>
+            <span class="badge">2 进行中</span>
+          </div>
+          <div class="queue-list">
+            <div class="queue-active">
+              <div class="queue-active-top">
+                <div class="ring">
+                  <svg width="46" height="46"><circle class="ring-track" cx="23" cy="23" r="18"/><circle class="ring-fill" cx="23" cy="23" r="18"/></svg>
+                  <b>68%</b>
+                </div>
+                <div class="queue-info">
+                  <strong>宣传片 4K.mp4</strong>
+                  <span>1.2 GB / 1.8 GB · 12.4 MB/s</span>
+                </div>
+              </div>
+              <div class="queue-actions">
+                <span>剩余约 48 秒</span>
+                <span class="queue-btns">
+                  <button type="button" class="mini-btn"><svg width="12" height="12"><use href="#i-pause"/></svg>暂停</button>
+                  <button type="button" class="mini-btn"><svg width="12" height="12"><use href="#i-x"/></svg>取消</button>
+                </span>
+              </div>
+            </div>
+            <div class="queue-done">
+              <span class="done-ico"><svg width="14" height="14"><use href="#i-check"/></svg></span>
+              <div class="done-main"><strong>2026 品牌视觉.pdf</strong><span>48.6 MB · 已完成</span></div>
+            </div>
+            <div class="queue-done">
+              <span class="done-ico"><svg width="14" height="14"><use href="#i-check"/></svg></span>
+              <div class="done-main"><strong>产品截图 01.png</strong><span>3.2 MB · 已完成</span></div>
+            </div>
+            <div class="queue-done">
+              <span class="done-ico" style="background:var(--orange-soft);color:var(--orange)"><svg width="14" height="14"><use href="#i-pause"/></svg></span>
+              <div class="done-main"><strong>设计素材.zip</strong><span>已暂停 · 268 MB / 640 MB</span></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <span class="note"><i></i>顶部 KPI 指标条，一眼看清访问量与流量</span>
+    <span class="note"><i></i>24 小时柱状图 + 批次时间轴，活动可视化</span>
+    <span class="note"><i></i>下载队列用环形进度 + 实时速度</span>
+    <span class="note"><i></i>16px 模块间距、16px 卡片圆角，更舒展</span>
+  </div>
+</section>
+
+<!-- ================= 方案 B ================= -->
+<section class="panel" data-panel="b" hidden>
+  <div class="app-window">
+    <div class="win-bar">
+      <span class="win-dot r"></span><span class="win-dot y"></span><span class="win-dot g"></span>
+      <span class="win-title">LanLink — 共享监控</span>
+    </div>
+    <div class="remote-module">
+      <header class="module-head">
+        <div class="head-left">
+          <button type="button" class="icon-btn" aria-label="返回"><svg width="17" height="17"><use href="#i-arrow-left"/></svg></button>
+          <div class="head-text">
+            <h2>MacBook Pro · 张伟</h2>
+            <p>正在共享 3 个文件夹 · 会话已持续 42 分钟</p>
+          </div>
+        </div>
+        <div class="head-right">
+          <span class="badge live"><span class="live-dot"></span>共享中</span>
+          <button type="button" class="icon-btn danger" aria-label="停止共享"><svg width="17" height="17"><use href="#i-stop"/></svg></button>
+        </div>
+      </header>
+
+      <div class="stage">
+        <div class="stage-scroll">
+          <div class="flow-day">今天 · 12 月 7 日</div>
+
+          <article class="flow-card">
+            <div class="flow-head">
+              <h3>最近批次</h3>
+              <em class="flow-time"><svg width="11" height="11"><use href="#i-activity"/></svg>14:20 – 14:32</em>
+            </div>
+            <div class="flow-rows">
+              <div class="flow-row">
+                <span class="tl-ico"><svg width="15" height="15"><use href="#i-download"/></svg></span>
+                <p>下载 2026 品牌视觉.pdf<span>14:32 · 48.6 MB</span></p>
+                <span class="tl-tag">已完成</span>
+              </div>
+              <div class="flow-row">
+                <span class="tl-ico"><svg width="15" height="15"><use href="#i-folder"/></svg></span>
+                <p>浏览 项目资料 / 设计稿<span>14:29 · 只读访问</span></p>
+                <span class="tl-tag">浏览</span>
+              </div>
+              <div class="flow-row">
+                <span class="tl-ico green"><svg width="15" height="15"><use href="#i-check"/></svg></span>
+                <p>下载 产品截图 01.png<span>14:24 · 3.2 MB</span></p>
+                <span class="tl-tag">已完成</span>
+              </div>
+              <div class="flow-row">
+                <span class="tl-ico"><svg width="15" height="15"><use href="#i-arrow-left"/></svg></span>
+                <p>建立访问会话<span>14:20 · 权限：只读</span></p>
+                <span class="tl-tag">连接</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="flow-card">
+            <div class="flow-head">
+              <h3>访问批次</h3>
+              <em class="flow-time"><svg width="11" height="11"><use href="#i-activity"/></svg>11:02 – 11:18</em>
+            </div>
+            <div class="flow-rows">
+              <div class="flow-row">
+                <span class="tl-ico"><svg width="15" height="15"><use href="#i-download"/></svg></span>
+                <p>下载 发布会照片.jpg<span>11:18 · 12.8 MB</span></p>
+                <span class="tl-tag">已完成</span>
+              </div>
+              <div class="flow-row">
+                <span class="tl-ico red"><svg width="15" height="15"><use href="#i-x"/></svg></span>
+                <p>取消下载 宣传片 4K.mp4<span>11:09 · 用户取消</span></p>
+                <span class="tl-tag">已取消</span>
+              </div>
+              <div class="flow-row">
+                <span class="tl-ico"><svg width="15" height="15"><use href="#i-arrow-left"/></svg></span>
+                <p>建立访问会话<span>11:02 · 权限：只读</span></p>
+                <span class="tl-tag">连接</span>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="dock">
+          <div class="dock-head">
+            <h3><svg width="14" height="14"><use href="#i-download"/></svg>下载队列</h3>
+            <em>2 进行中</em>
+          </div>
+          <div class="queue-active">
+            <div class="queue-active-top">
+              <div class="ring">
+                <svg width="46" height="46"><circle class="ring-track" cx="23" cy="23" r="18"/><circle class="ring-fill" cx="23" cy="23" r="18"/></svg>
+                <b>68%</b>
+              </div>
+              <div class="queue-info">
+                <strong>宣传片 4K.mp4</strong>
+                <span>1.2 GB / 1.8 GB · 12.4 MB/s</span>
+              </div>
+            </div>
+            <div class="queue-actions">
+              <span>剩余约 48 秒</span>
+              <span class="queue-btns">
+                <button type="button" class="mini-btn"><svg width="12" height="12"><use href="#i-pause"/></svg>暂停</button>
+                <button type="button" class="mini-btn"><svg width="12" height="12"><use href="#i-x"/></svg>取消</button>
+              </span>
+            </div>
+          </div>
+          <div class="queue-done">
+            <span class="done-ico"><svg width="14" height="14"><use href="#i-check"/></svg></span>
+            <div class="done-main"><strong>2026 品牌视觉.pdf</strong><span>48.6 MB · 已完成</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <span class="note"><i></i>居中时间轴叙事，阅读路径单一清晰</span>
+    <span class="note"><i></i>批次卡片承载完整上下文，宽留白</span>
+    <span class="note"><i></i>下载队列变毛玻璃浮层，常驻右下角</span>
+  </div>
+</section>
+
+<!-- ================= 方案 C ================= -->
+<section class="panel" data-panel="c" hidden>
+  <div class="app-window">
+    <div class="win-bar">
+      <span class="win-dot r"></span><span class="win-dot y"></span><span class="win-dot g"></span>
+      <span class="win-title">LanLink — 远程文件</span>
+    </div>
+    <div class="remote-module">
+      <header class="module-head">
+        <div class="head-left">
+          <button type="button" class="icon-btn" aria-label="返回"><svg width="17" height="17"><use href="#i-arrow-left"/></svg></button>
+          <div class="head-text">
+            <h2>MacBook Pro · 张伟</h2>
+            <p>只读访问 · 已共享 3 个文件夹</p>
+          </div>
+        </div>
+        <div class="head-right">
+          <span class="badge"><svg width="15" height="15"><use href="#i-folder"/></svg>远程文件</span>
+          <button type="button" class="icon-btn danger" aria-label="断开连接"><svg width="17" height="17"><use href="#i-stop"/></svg></button>
+        </div>
+      </header>
+
+      <div class="explorer-shell">
+        <div class="explorer-toolbar">
+          <div class="nav-group">
+            <button type="button" class="icon-btn" aria-label="后退"><svg width="15" height="15"><use href="#i-chev-l"/></svg></button>
+            <button type="button" class="icon-btn" aria-label="前进"><svg width="15" height="15"><use href="#i-chev-r"/></svg></button>
+            <button type="button" class="icon-btn" aria-label="上级"><svg width="15" height="15"><use href="#i-chev-up"/></svg></button>
+          </div>
+          <div class="breadcrumb">
+            <span class="crumb">共享文件</span>
+            <span class="crumb-sep">/</span>
+            <span class="crumb">项目资料</span>
+            <span class="crumb-sep">/</span>
+            <span class="crumb on">2026 设计稿</span>
+          </div>
+          <div class="toolbar-spacer"></div>
+          <div class="search-box"><svg width="14" height="14"><use href="#i-search"/></svg>搜索此文件夹</div>
+          <div class="view-toggle">
+            <button type="button" class="on" aria-label="图标"><svg width="15" height="15"><use href="#i-grid"/></svg></button>
+            <button type="button" aria-label="列表"><svg width="15" height="15"><use href="#i-list"/></svg></button>
+          </div>
+        </div>
+
+        <div class="explorer-main">
+          <aside class="places">
+            <div class="places-title">位置</div>
+            <div class="place-row on"><svg width="17" height="17"><use href="#i-folder-2"/></svg>共享文件<span class="place-badge">3</span></div>
+            <div class="place-row"><svg width="17" height="17"><use href="#i-folder-2"/></svg>文档</div>
+            <div class="place-row"><svg width="17" height="17"><use href="#i-image-2"/></svg>图片</div>
+            <div class="place-row"><svg width="17" height="17"><use href="#i-video-2"/></svg>视频</div>
+            <div class="place-row"><svg width="17" height="17"><use href="#i-download"/></svg>下载</div>
+            <div class="places-sep"></div>
+            <div class="places-title">最近访问</div>
+            <div class="place-row"><svg width="17" height="17"><use href="#i-folder-2"/></svg>2026 设计稿</div>
+            <div class="place-row"><svg width="17" height="17"><use href="#i-folder-2"/></svg>品牌视觉</div>
+          </aside>
+
+          <div class="gallery">
+            <div class="gallery-head">
+              <h3>2026 设计稿</h3>
+              <span>12 个对象 · 共 1.8 GB</span>
+            </div>
+            <div class="tiles">
+              <div class="tile">
+                <div class="tile-cover folder"><svg width="46" height="46"><use href="#i-folder-2"/></svg><span class="tile-badge">文件夹</span></div>
+                <div class="tile-name">品牌视觉</div>
+                <div class="tile-meta">8 个项目</div>
+              </div>
+              <div class="tile">
+                <div class="tile-cover folder"><svg width="46" height="46"><use href="#i-folder-2"/></svg><span class="tile-badge">文件夹</span></div>
+                <div class="tile-name">产品截图</div>
+                <div class="tile-meta">24 个项目</div>
+              </div>
+              <div class="tile">
+                <div class="tile-cover img"><svg width="42" height="42"><use href="#i-image-2"/></svg></div>
+                <div class="tile-name">产品截图 01.png</div>
+                <div class="tile-meta">3.2 MB</div>
+              </div>
+              <div class="tile">
+                <div class="tile-cover img"><svg width="42" height="42"><use href="#i-image-2"/></svg></div>
+                <div class="tile-name">发布会照片.jpg</div>
+                <div class="tile-meta">12.8 MB</div>
+              </div>
+              <div class="tile">
+                <div class="tile-cover video"><svg width="42" height="42"><use href="#i-video-2"/></svg></div>
+                <div class="tile-name">宣传片 4K.mp4</div>
+                <div class="tile-meta">1.8 GB</div>
+              </div>
+              <div class="tile">
+                <div class="tile-cover doc"><svg width="40" height="40"><use href="#i-file"/></svg></div>
+                <div class="tile-name">2026 品牌视觉.pdf</div>
+                <div class="tile-meta">48.6 MB</div>
+              </div>
+              <div class="tile">
+                <div class="tile-cover doc"><svg width="40" height="40"><use href="#i-file"/></svg></div>
+                <div class="tile-name">设计素材.zip</div>
+                <div class="tile-meta">640 MB</div>
+              </div>
+              <div class="tile">
+                <div class="tile-cover img"><svg width="42" height="42"><use href="#i-image-2"/></svg></div>
+                <div class="tile-name">界面预览.png</div>
+                <div class="tile-meta">5.6 MB</div>
+              </div>
+              <div class="tile">
+                <div class="tile-cover doc"><svg width="40" height="40"><use href="#i-file"/></svg></div>
+                <div class="tile-name">项目预算.xlsx</div>
+                <div class="tile-meta">1.4 MB</div>
+              </div>
+              <div class="tile">
+                <div class="tile-cover doc"><svg width="40" height="40"><use href="#i-file"/></svg></div>
+                <div class="tile-name">需求文档.docx</div>
+                <div class="tile-meta">860 KB</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="statusbar">
+          <span>12 个项目 · <span class="sel">已选择 2 个</span> · 共 1.8 GB</span>
+          <span>只读访问 · 连接正常</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <span class="note"><i></i>工具栏改为胶囊分组，留白更足</span>
+    <span class="note"><i></i>位置侧栏加宽，图标与行高放大</span>
+    <span class="note"><i></i>默认图标网格，大图块 + 18px 间距</span>
+    <span class="note"><i></i>底部状态栏聚合数量、选中与容量</span>
+  </div>
+</section>
+
+<script>
+  (function () {
+    var tabs = document.querySelectorAll('.tabs button');
+    var panels = document.querySelectorAll('.panel[data-panel]');
+
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        var key = tab.getAttribute('data-tab');
+        tabs.forEach(function (t) { t.classList.toggle('active', t === tab); });
+        panels.forEach(function (p) {
+          p.hidden = p.getAttribute('data-panel') !== key;
+        });
+      });
+    });
+
+    var toggle = document.getElementById('themeToggle');
+    toggle.addEventListener('click', function () {
+      var dark = document.body.classList.toggle('dark');
+      toggle.textContent = dark ? '浅色模式' : '深色模式';
+    });
+  })();
+</script>
+
+</body>
+</html>

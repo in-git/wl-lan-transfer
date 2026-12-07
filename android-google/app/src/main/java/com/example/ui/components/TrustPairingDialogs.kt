@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import com.example.AppStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,18 +77,17 @@ fun TrustLevelDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("设备信任") },
+        title = { Text(AppStrings.get(R.string.label_device_trust)) },
         text = {
             Column {
                 Text(
-                    text = "「$peerName」当前为${trustLevelName(currentLevel)}",
+                    text = AppStrings.get(R.string.label_current_trust_status, peerName, trustLevelName(currentLevel)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
                 TrustOptionRow(
-                    title = "普通信任",
-                    subtitle = "发送文件时无需确认",
+                    title = AppStrings.get(R.string.label_normal_trust),
                     selected = currentLevel == 1,
                     onClick = {
                         onSelectNormal()
@@ -92,12 +95,7 @@ fun TrustLevelDialog(
                     },
                 )
                 TrustOptionRow(
-                    title = "绝对信任",
-                    subtitle = if (canPair) {
-                        "需对方输入 4 位验证码确认"
-                    } else {
-                        "对方离线，暂时无法配对"
-                    },
+                    title = AppStrings.get(R.string.label_full_trust),
                     selected = currentLevel == 2,
                     enabled = canPair,
                     onClick = {
@@ -108,7 +106,7 @@ fun TrustLevelDialog(
                 if (currentLevel > 0) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "取消信任",
+                        text = AppStrings.get(R.string.action_remove_trust),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier
@@ -123,7 +121,7 @@ fun TrustLevelDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            TextButton(onClick = onDismiss) { Text(AppStrings.get(R.string.action_close)) }
         },
     )
 }
@@ -131,7 +129,6 @@ fun TrustLevelDialog(
 @Composable
 private fun TrustOptionRow(
     title: String,
-    subtitle: String,
     selected: Boolean,
     enabled: Boolean = true,
     onClick: () -> Unit,
@@ -153,11 +150,6 @@ private fun TrustOptionRow(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                 },
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (selected) {
@@ -181,7 +173,7 @@ fun IncomingTrustDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var submitting by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
-    val name = request.fromName.ifBlank { "对方设备" }
+    val name = request.fromName.ifBlank { AppStrings.get(R.string.label_other_device) }
 
     LaunchedEffect(request.requestId) {
         code = ""
@@ -236,14 +228,14 @@ fun IncomingTrustDialog(
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            text = "绝对信任请求",
+                            text = AppStrings.get(R.string.label_full_trust_request),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
                             imageVector = Icons.Outlined.Close,
-                            contentDescription = "拒绝",
+                            contentDescription = AppStrings.get(R.string.action_decline),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .size(18.dp)
@@ -275,7 +267,10 @@ fun IncomingTrustDialog(
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                text = "局域网设备 · ${request.fromIp.ifBlank { "未知地址" }}",
+                                text = AppStrings.get(
+                                    R.string.label_lan_device_with_ip,
+                                    request.fromIp.ifBlank { AppStrings.get(R.string.label_unknown_address) },
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -302,13 +297,13 @@ fun IncomingTrustDialog(
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "将能读取您设备上所有的文件",
+                                text = AppStrings.get(R.string.hint_can_read_all_files),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "建立绝对信任后，「$name」无需确认即可访问本机的相册、文档等全部文件。请仅在完全信任该设备时继续。",
+                                text = AppStrings.get(R.string.hint_will_access_all_files),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -348,7 +343,7 @@ fun IncomingTrustDialog(
                                 .height(40.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text("拒绝", style = MaterialTheme.typography.bodyMedium)
+                                Text(AppStrings.get(R.string.action_decline), style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                         val confirmEnabled = code.length == 4 && !submitting
@@ -372,7 +367,7 @@ fun IncomingTrustDialog(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "确认信任",
+                                    text = AppStrings.get(R.string.action_confirm_trust),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
                                 )
@@ -489,14 +484,14 @@ fun AbsoluteTrustDialog(
 
     AlertDialog(
         onDismissRequest = { if (waiting) onCancel() else onClose() },
-        title = { Text("绝对信任配对") },
+        title = { Text(AppStrings.get(R.string.label_full_trust_pairing)) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = if (waiting) {
-                        "请让「${state.peerName}」在设备上输入以下验证码"
+                        AppStrings.get(R.string.hint_ask_peer_enter_code)
                     } else {
-                        "未能与「${state.peerName}」建立绝对信任"
+                        AppStrings.get(R.string.status_pairing_failed)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -533,7 +528,7 @@ fun AbsoluteTrustDialog(
                     Spacer(Modifier.height(8.dp))
                 }
                 Text(
-                    text = if (waiting) "等待对方确认…" else state.message ?: "配对失败",
+                    text = if (waiting) AppStrings.get(R.string.status_waiting_peer_confirm) else state.message ?: AppStrings.get(R.string.status_pairing_failed),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (waiting) {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -551,14 +546,14 @@ fun AbsoluteTrustDialog(
                         clipboard.setText(AnnotatedString(state.code))
                         copied = true
                     },
-                ) { Text(if (copied) "已复制" else "复制验证码") }
+                ) { Text(if (copied) AppStrings.get(R.string.status_copied) else AppStrings.get(R.string.action_copy_verification_code)) }
             } else {
-                TextButton(onClick = onClose) { Text("关闭") }
+                TextButton(onClick = onClose) { Text(AppStrings.get(R.string.action_close)) }
             }
         },
         dismissButton = {
             if (waiting) {
-                TextButton(onClick = onCancel) { Text("取消") }
+                TextButton(onClick = onCancel) { Text(AppStrings.get(R.string.action_cancel)) }
             }
         },
     )
@@ -638,21 +633,21 @@ private fun TrustSuccessDialog(
 
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        text = "配对成功",
+                        text = AppStrings.get(R.string.status_pairing_success),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "已与「$peerName」建立绝对信任",
+                        text = AppStrings.get(R.string.status_trust_established),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "现在可访问对方共享的文件",
+                        text = AppStrings.get(R.string.status_can_access_shared_files),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -670,7 +665,7 @@ private fun TrustSuccessDialog(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
-                                text = "完成",
+                                text = AppStrings.get(R.string.action_done),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -680,7 +675,7 @@ private fun TrustSuccessDialog(
                     onRemoveTrust?.let { remove ->
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = "取消信任",
+                            text = AppStrings.get(R.string.action_remove_trust),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier
@@ -698,7 +693,7 @@ private fun TrustSuccessDialog(
 }
 
 fun trustLevelName(level: Int): String = when (level) {
-    2 -> "绝对信任"
-    1 -> "普通信任"
-    else -> "陌生设备"
+    2 -> AppStrings.get(R.string.label_full_trust)
+    1 -> AppStrings.get(R.string.label_normal_trust)
+    else -> AppStrings.get(R.string.label_unknown_device)
 }

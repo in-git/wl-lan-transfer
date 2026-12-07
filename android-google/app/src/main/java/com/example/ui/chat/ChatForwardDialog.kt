@@ -1,5 +1,9 @@
 package com.example.ui.chat
 
+import com.example.R
+
+import com.example.AppStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,7 +89,7 @@ internal fun ForwardTargetDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "转发给",
+                            text = AppStrings.get(R.string.label_forward_to),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
@@ -94,7 +98,7 @@ internal fun ForwardTargetDialog(
                         )
                         HigIconButton(
                             icon = Icons.Outlined.Close,
-                            contentDescription = "关闭",
+                            contentDescription = AppStrings.get(R.string.action_close),
                             onClick = onDismiss,
                             modifier = Modifier.padding(end = 8.dp),
                         )
@@ -108,7 +112,7 @@ internal fun ForwardTargetDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "没有可转发的设备",
+                                text = AppStrings.get(R.string.empty_no_forward_targets),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

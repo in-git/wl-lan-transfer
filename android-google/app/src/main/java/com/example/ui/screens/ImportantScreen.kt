@@ -1,7 +1,13 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import com.example.AppStrings
+
+import android.media.MediaMetadataRetriever
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +57,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.example.data.local.MessageEntity
 import com.example.data.model.MessageType
 import com.example.data.model.TransferStatus
@@ -75,6 +86,8 @@ import com.example.util.FileHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ImportantScreen(
@@ -96,7 +109,7 @@ fun ImportantScreen(
                 previewText = message.textContent
             }
         } else if (message.transferStatus != TransferStatus.COMPLETED.name) {
-            Toast.makeText(context, "文件尚未接收完成", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, AppStrings.get(R.string.status_file_incomplete), Toast.LENGTH_SHORT).show()
         } else {
             val opened = FileHelper.openLocalFile(
                 context = context,
@@ -104,7 +117,7 @@ fun ImportantScreen(
                 mimeType = message.mimeType,
             )
             if (!opened) {
-                Toast.makeText(context, "无法打开该文件", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, AppStrings.get(R.string.status_cannot_open_file), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -122,7 +135,7 @@ fun ImportantScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
-            HigLargeTitle(title = "重要")
+            HigLargeTitle(title = AppStrings.get(R.string.label_important))
 
             if (importantMessages.isEmpty()) {
                 Box(
@@ -133,8 +146,8 @@ fun ImportantScreen(
                 ) {
                     HigEmptyState(
                         icon = Icons.Outlined.BookmarkBorder,
-                        title = "暂无重要内容",
-                        description = "长按聊天消息并点击「标记为重要」即可添加",
+                        title = AppStrings.get(R.string.empty_no_important),
+                        description = AppStrings.get(R.string.hint_long_press_important),
                     )
                 }
             } else {
@@ -171,9 +184,9 @@ fun ImportantScreen(
 
     previewRichMessage?.let { message ->
         HigAlertDialog(
-            title = "富文本消息",
+            title = AppStrings.get(R.string.label_rich_text_message),
             onDismiss = { previewRichMessage = null },
-            confirmText = "知道了",
+            confirmText = AppStrings.get(R.string.action_got_it),
             onConfirm = { previewRichMessage = null },
             dismissText = null,
             content = {
@@ -213,7 +226,7 @@ private fun ImportantTextPreviewDialog(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "重要消息",
+                            text = AppStrings.get(R.string.label_important_messages),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
@@ -223,7 +236,7 @@ private fun ImportantTextPreviewDialog(
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
-                                contentDescription = "关闭",
+                                contentDescription = AppStrings.get(R.string.action_close),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -290,13 +303,16 @@ private fun ImportantRow(
     val isText = message.messageType == MessageType.TEXT.name
     val isRich = isText && isRichTextMessage(message)
     val category = FileHelper.fileCategory(message.messageType, message.mimeType, message.fileName)
+    val context = LocalContext.current
+    val completed = message.transferStatus == TransferStatus.COMPLETED.name
+    val showCover = completed && (category == FileCategory.IMAGE || category == FileCategory.VIDEO)
     val title = when {
-        isRich -> "富文本消息"
+        isRich -> AppStrings.get(R.string.label_rich_text_message)
         isText -> message.textContent
-        else -> message.fileName.ifBlank { "未命名文件" }
+        else -> message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) }
     }
     val meta = if (isText) {
-        listOf(if (isRich) "富文本" else "文字消息", timeText, peerName.ifBlank { "设备" })
+        listOf(if (isRich) AppStrings.get(R.string.label_rich_text) else AppStrings.get(R.string.label_text_message), timeText, peerName.ifBlank { AppStrings.get(R.string.label_device) })
             .filter { it.isNotBlank() }
             .joinToString(" · ")
     } else {
@@ -304,7 +320,7 @@ private fun ImportantRow(
             category.label,
             FileHelper.formatFileSize(message.fileSizeBytes),
             timeText,
-            peerName.ifBlank { "设备" },
+            peerName.ifBlank { AppStrings.get(R.string.label_device) },
         ).joinToString(" · ")
     }
 
@@ -324,22 +340,48 @@ private fun ImportantRow(
             modifier = Modifier.size(40.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = if (isText) {
-                        if (isRich) Icons.Outlined.Description else Icons.Outlined.ChatBubbleOutline
-                    } else {
-                        when (category) {
-                            FileCategory.IMAGE -> Icons.Outlined.Image
-                            FileCategory.VIDEO -> Icons.Outlined.Videocam
-                            FileCategory.DOCUMENT -> Icons.Outlined.Description
-                            FileCategory.ARCHIVE -> Icons.Outlined.FolderOpen
-                            else -> Icons.AutoMirrored.Outlined.InsertDriveFile
+                if (showCover) {
+                    // 图片、视频直接展示封面
+                    if (category == FileCategory.IMAGE) {
+                        val imageUri = FileHelper.localFileUri(context, message.localPath)
+                        if (imageUri != null) {
+                            AsyncImage(
+                                model = imageUri,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(HigShapes.medium),
+                            )
+                        } else {
+                            CoverPlaceholder(Icons.Outlined.Image)
                         }
-                    },
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+                    } else {
+                        VideoFrameCover(
+                            path = message.localPath,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(HigShapes.medium),
+                        )
+                    }
+                } else {
+                    Icon(
+                        imageVector = if (isText) {
+                            if (isRich) Icons.Outlined.Description else Icons.Outlined.ChatBubbleOutline
+                        } else {
+                            when (category) {
+                                FileCategory.IMAGE -> Icons.Outlined.Image
+                                FileCategory.VIDEO -> Icons.Outlined.Videocam
+                                FileCategory.DOCUMENT -> Icons.Outlined.Description
+                                FileCategory.ARCHIVE -> Icons.Outlined.FolderOpen
+                                else -> Icons.AutoMirrored.Outlined.InsertDriveFile
+                            }
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -363,9 +405,53 @@ private fun ImportantRow(
         IconButton(onClick = onUnstar) {
             Icon(
                 imageVector = Icons.Filled.Bookmark,
-                contentDescription = "取消重要",
+                contentDescription = AppStrings.get(R.string.action_unmark_important),
                 tint = WarningAmber,
             )
         }
+    }
+}
+
+@Composable
+private fun CoverPlaceholder(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(20.dp),
+    )
+}
+
+/** 视频封面：取视频首帧渲染，取帧失败时回退为图标 */
+@Composable
+private fun VideoFrameCover(
+    path: String,
+    modifier: Modifier = Modifier,
+) {
+    var frame by remember(path) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(path) {
+        frame = withContext(Dispatchers.IO) {
+            runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(path)
+                    retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        ?.asImageBitmap()
+                } finally {
+                    retriever.release()
+                }
+            }.getOrNull()
+        }
+    }
+    val bitmap = frame
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
+    } else {
+        CoverPlaceholder(Icons.Outlined.Videocam)
     }
 }

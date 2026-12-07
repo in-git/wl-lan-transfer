@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import com.example.AppStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +31,7 @@ import com.example.ui.components.hig.HigSegmentedControl
 import com.example.ui.components.isAndroidPlatform
 import com.example.ui.components.isDesktopPlatform
 
-private val platformFilters = listOf("全部", "安卓", "Windows")
+private val platformFilters = listOf(AppStrings.get(R.string.label_all), AppStrings.get(R.string.label_android), "Windows")
 
 @Composable
 fun DevicesScreen(
@@ -57,10 +61,7 @@ fun DevicesScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            HigLargeTitle(
-                title = "设备",
-                subtitle = "${peers.size} 台在线设备",
-            )
+            HigLargeTitle(title = AppStrings.get(R.string.label_devices))
 
             HigSegmentedControl(
                 options = platformFilters,
@@ -78,9 +79,9 @@ fun DevicesScreen(
                 onPeerClick = onPeerClick,
                 modifier = Modifier.weight(1f),
                 emptyText = when (filterIndex) {
-                    1 -> "暂无安卓设备"
-                    2 -> "暂无 Windows 设备"
-                    else -> "暂无局域网设备"
+                    1 -> AppStrings.get(R.string.empty_no_android_devices)
+                    2 -> AppStrings.get(R.string.empty_no_windows_devices)
+                    else -> AppStrings.get(R.string.empty_no_lan_devices)
                 },
             )
         }

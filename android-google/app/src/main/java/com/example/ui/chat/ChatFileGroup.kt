@@ -1,5 +1,9 @@
 package com.example.ui.chat
 
+import com.example.R
+
+import com.example.AppStrings
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -161,7 +165,7 @@ internal fun FileGroupRow(
                 }
             }
             Text(
-                text = "共 ${messages.size} 个文件 · ${FileHelper.formatFileSize(totalSize)}",
+                text = AppStrings.get(R.string.label_file_count_total, messages.size, FileHelper.formatFileSize(totalSize)),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 2.dp, top = 6.dp),
@@ -230,7 +234,7 @@ private fun FileGridCell(
                     )
                 }
                 Text(
-                    text = message.fileName.ifBlank { "未知文件" },
+                    text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -249,7 +253,7 @@ private fun FileGridCell(
             if (failed) {
                 Icon(
                     imageVector = Icons.Outlined.ErrorOutline,
-                    contentDescription = "传输失败",
+                    contentDescription = AppStrings.get(R.string.status_transfer_failed),
                     tint = DangerRed,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -298,7 +302,7 @@ private fun FileOverflowCell(
             color = MaterialTheme.colorScheme.primary,
         )
         Text(
-            text = "查看全部",
+            text = AppStrings.get(R.string.action_view_all),
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(top = 2.dp),
@@ -353,7 +357,7 @@ internal fun FileGroupDialog(
                                 .height(48.dp),
                         ) {
                             Text(
-                                text = "文件 (${files.size})",
+                                text = AppStrings.get(R.string.label_files_count, files.size),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
                                 ),
@@ -362,7 +366,7 @@ internal fun FileGroupDialog(
                             )
                             HigIconButton(
                                 icon = Icons.Outlined.Close,
-                                contentDescription = "关闭",
+                                contentDescription = AppStrings.get(R.string.action_close),
                                 onClick = onDismiss,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
@@ -454,7 +458,7 @@ private fun FileDialogCell(
                 )
             }
             Text(
-                text = message.fileName.ifBlank { "未知文件" },
+                text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -462,11 +466,11 @@ private fun FileDialogCell(
             )
             Text(
                 text = when (message.transferStatus) {
-                    TransferStatus.SENDING.name -> "发送中 · $pct%"
-                    TransferStatus.RECEIVING.name -> "接收中 · $pct%"
+                    TransferStatus.SENDING.name -> AppStrings.get(R.string.status_sending_progress, pct)
+                    TransferStatus.RECEIVING.name -> AppStrings.get(R.string.status_receiving_progress, pct)
                     TransferStatus.COMPLETED.name -> FileHelper.formatFileSize(message.fileSizeBytes)
-                    TransferStatus.FAILED.name -> message.errorMessage ?: "传输失败"
-                    else -> "等待中"
+                    TransferStatus.FAILED.name -> message.errorMessage ?: AppStrings.get(R.string.status_transfer_failed)
+                    else -> AppStrings.get(R.string.status_waiting)
                 },
                 fontSize = 10.sp,
                 color = if (message.transferStatus == TransferStatus.FAILED.name) {

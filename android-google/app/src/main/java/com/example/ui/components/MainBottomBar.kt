@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import com.example.R
+
+import com.example.AppStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -32,10 +36,10 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.components.hig.HigUnreadBadge
 
 enum class MainTab(val label: String, val icon: ImageVector) {
-    MESSAGES("会话", Icons.Outlined.ChatBubbleOutline),
-    IMPORTANT("重要", Icons.Outlined.BookmarkBorder),
-    RECENT("最近", Icons.Outlined.History),
-    SETTINGS("设置", Icons.Outlined.Settings),
+    MESSAGES(AppStrings.get(R.string.tab_chats), Icons.Outlined.ChatBubbleOutline),
+    IMPORTANT(AppStrings.get(R.string.label_important), Icons.Outlined.BookmarkBorder),
+    RECENT(AppStrings.get(R.string.label_recent), Icons.Outlined.History),
+    SETTINGS(AppStrings.get(R.string.label_settings), Icons.Outlined.Settings),
 }
 
 @Composable

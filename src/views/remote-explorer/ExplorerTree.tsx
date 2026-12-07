@@ -59,6 +59,7 @@ export default function ExplorerTree({
 
   return (
     <aside className="explorer-tree" role="tree" aria-label={t('remote.authorizedDirs')}>
+      <div className="explorer-tree-title">{t('remote.locations')}</div>
       {rootNodes.length === 0 && (
         <div className="explorer-tree-hint">{t('remote.noAuthorizedFolders')}</div>
       )}

@@ -1,14 +1,14 @@
-import type { DragEvent, MouseEvent, ReactNode } from 'react'
+import type { DragEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
 import { Check, Play } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
-import FileTypeIcon from '../../components/FileTypeIcon'
 import { formatSize } from '../../lib/format'
 import type { RemoteEntry } from '../../types'
 import { isImageEntry, isVideoEntry } from './helpers'
 import MacFolderIcon from './MacFolderIcon'
+import MaterialFileIcon from './MaterialFileIcon'
 
 interface ExplorerCardProps {
   entry: RemoteEntry
@@ -19,6 +19,7 @@ interface ExplorerCardProps {
   onSelect: (event: MouseEvent) => void
   onDoubleClick: () => void
   onContextMenu: () => void
+  onPointerDown: (event: PointerEvent<HTMLDivElement>) => void
   onDragStart: (event: DragEvent) => void
   onMediaError: () => void
 }
@@ -32,6 +33,7 @@ export default function ExplorerCard({
   onSelect,
   onDoubleClick,
   onContextMenu,
+  onPointerDown,
   onDragStart,
   onMediaError,
 }: ExplorerCardProps) {
@@ -42,7 +44,7 @@ export default function ExplorerCard({
     !mediaFailed
 
   const renderPreview = () => {
-    if (entry.isDir) return <MacFolderIcon size={46} />
+    if (entry.isDir) return <MacFolderIcon size={54} />
     if (isImageEntry(entry) && mediaUrl && !mediaFailed) {
       return (
         <img src={mediaUrl} alt="" loading="lazy" draggable={false} onError={onMediaError} />
@@ -65,7 +67,7 @@ export default function ExplorerCard({
         </>
       )
     }
-    return <FileTypeIcon fileName={entry.name} size={38} />
+    return <MaterialFileIcon fileName={entry.name} size={44} />
   }
 
   return (
@@ -77,10 +79,15 @@ export default function ExplorerCard({
           onClick={onSelect}
           onDoubleClick={onDoubleClick}
           onContextMenu={onContextMenu}
+          onPointerDown={onPointerDown}
           draggable
           onDragStart={onDragStart}
         >
-          <div className={`explorer-card-preview${mediaReady ? ' is-media' : ''}`}>
+          <div
+            className={`explorer-card-preview${mediaReady ? ' is-media' : ''}${
+              entry.isDir ? ' is-dir' : ''
+            }`}
+          >
             {renderPreview()}
           </div>
           {selected && (

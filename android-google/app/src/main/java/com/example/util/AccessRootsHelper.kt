@@ -1,5 +1,9 @@
 package com.example.util
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.ApplicationInfo
@@ -36,11 +40,11 @@ object AccessRootsHelper {
     )
 
     val mediaRoots = listOf(
-        MediaRoot("图片", MEDIA_IMAGES, MediaCategory.IMAGE),
-        MediaRoot("视频", MEDIA_VIDEOS, MediaCategory.VIDEO),
-        MediaRoot("文档", MEDIA_DOCUMENTS, MediaCategory.DOCUMENT),
-        MediaRoot("压缩包", MEDIA_ARCHIVES, MediaCategory.ARCHIVE),
-        MediaRoot("安装包", MEDIA_APK, MediaCategory.APK),
+        MediaRoot(AppStrings.get(R.string.label_photos), MEDIA_IMAGES, MediaCategory.IMAGE),
+        MediaRoot(AppStrings.get(R.string.label_videos), MEDIA_VIDEOS, MediaCategory.VIDEO),
+        MediaRoot(AppStrings.get(R.string.label_documents), MEDIA_DOCUMENTS, MediaCategory.DOCUMENT),
+        MediaRoot(AppStrings.get(R.string.label_archives), MEDIA_ARCHIVES, MediaCategory.ARCHIVE),
+        MediaRoot(AppStrings.get(R.string.label_apk), MEDIA_APK, MediaCategory.APK),
     )
 
     class AccessFile(
@@ -68,14 +72,14 @@ object AccessRootsHelper {
                     )
 
                     root == APPS -> RemoteEntry(
-                        name = "应用信息",
+                        name = AppStrings.get(R.string.label_app_info),
                         path = APPS,
                         isDir = true,
                         size = 0L,
                     )
 
                     root == ALL_FILES -> RemoteEntry(
-                        name = "全部文件",
+                        name = AppStrings.get(R.string.label_all_files),
                         path = ALL_FILES,
                         isDir = true,
                         size = 0L,

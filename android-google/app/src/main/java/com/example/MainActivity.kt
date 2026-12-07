@@ -245,7 +245,7 @@ class MainActivity : ComponentActivity() {
                         request = request,
                         onSubmit = { code, accept, onResult ->
                             viewModel.respondTrustRequest(request.requestId, code, accept) { ok, error ->
-                                onResult(if (ok) null else (error ?: "配对失败"))
+                                onResult(if (ok) null else (error ?: AppStrings.get(R.string.status_pairing_failed)))
                             }
                         },
                     )
@@ -281,7 +281,7 @@ class MainActivity : ComponentActivity() {
                             pendingShare = null
                             Toast.makeText(
                                 this@MainActivity,
-                                "已添加到与 ${peer.nickname} 的发送队列",
+                                AppStrings.get(R.string.status_added_to_queue),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         },

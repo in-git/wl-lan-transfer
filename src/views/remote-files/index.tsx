@@ -1,4 +1,5 @@
-import { ArrowLeft, CircleStop, FolderSearch, Loader2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowLeft, CircleStop, Loader2 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { useT } from '../../i18n'
 import {
@@ -10,6 +11,7 @@ import RemoteExplorer from '../remote-explorer'
 import type {
   Peer,
   RemoteAccessSessionState,
+  RemoteDownloadEvent,
   RemoteListing,
   RemoteSelectionItem,
   TrustedPeer,
@@ -30,6 +32,11 @@ interface RemoteFilesViewProps {
   onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
   onOpenFile: (path: string) => void
   onNativeDrag: (path: string) => void
+  remoteTasks: RemoteDownloadEvent[]
+  onPauseDownload: (id: string) => void
+  onResumeDownload: (id: string) => void
+  onCancelDownload: (id: string) => void
+  onDismissDownload: (id: string) => void
   onBack: () => void
 }
 
@@ -146,6 +153,11 @@ export default function RemoteFilesView({
   onPrepareDrag,
   onOpenFile,
   onNativeDrag,
+  remoteTasks,
+  onPauseDownload,
+  onResumeDownload,
+  onCancelDownload,
+  onDismissDownload,
   onBack,
 }: RemoteFilesViewProps) {
   const t = useT()
@@ -160,6 +172,20 @@ export default function RemoteFilesView({
         }
       : null
   const session = selected ? remoteAccess[selected.id] ?? null : null
+  const pendingDeadline = session?.status === 'pending' ? session.deadline ?? 0 : 0
+  const [countdown, setCountdown] = useState(0)
+
+  useEffect(() => {
+    if (!pendingDeadline) {
+      setCountdown(0)
+      return
+    }
+    const tick = () =>
+      setCountdown(Math.max(0, Math.ceil((pendingDeadline - Date.now()) / 1000)))
+    tick()
+    const timer = window.setInterval(tick, 500)
+    return () => window.clearInterval(timer)
+  }, [pendingDeadline])
 
   return (
     <div className="remote-module">
@@ -178,13 +204,17 @@ export default function RemoteFilesView({
             </TooltipTrigger>
             <TooltipContent>{t('remote.backToChat')}</TooltipContent>
           </Tooltip>
-          <h1>{selected ? selected.name : t('remote.title')}</h1>
+          <div className="remote-module-heading">
+            <h1>{selected ? selected.name : t('remote.title')}</h1>
+            {selected && session?.status === 'granted' && (
+              <p>
+                {t('remote.readOnly')} ·{' '}
+                {t('shared.sharingFolders', { n: session.roots.length })}
+              </p>
+            )}
+          </div>
         </div>
         <div className="remote-module-head-actions">
-          <span className="remote-module-badge">
-            <FolderSearch size={15} />
-            {t('remote.title')}
-          </span>
           {selected && session && (session.status === 'granted' || session.status === 'pending') && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -227,6 +257,11 @@ export default function RemoteFilesView({
             onPrepareDrag={onPrepareDrag}
             onOpenFile={onOpenFile}
             onNativeDrag={onNativeDrag}
+            remoteTasks={remoteTasks}
+            onPauseDownload={onPauseDownload}
+            onResumeDownload={onResumeDownload}
+            onCancelDownload={onCancelDownload}
+            onDismissDownload={onDismissDownload}
           />
         )}
 
@@ -235,6 +270,9 @@ export default function RemoteFilesView({
             <Loader2 size={24} className="spin" />
             <h3>{t('remote.waitingConfirm', { name: selected.name })}</h3>
             <p>{t('remote.waitingDesc')}</p>
+            <p className="remote-connect-countdown">
+              {t('format.seconds', { n: countdown })}
+            </p>
             <Button
               variant="outline"
               className="settings-footer-btn"

@@ -380,6 +380,11 @@ export default function App() {
             onPrepareDrag={lan.prepareRemoteDrag}
             onOpenFile={lan.openFile}
             onNativeDrag={(path) => lan.startNativeDrag(path, false)}
+            remoteTasks={Object.values(lan.remoteDownloads)}
+            onPauseDownload={lan.pauseRemoteDownload}
+            onResumeDownload={lan.resumeRemoteDownload}
+            onCancelDownload={lan.cancelRemoteDownload}
+            onDismissDownload={lan.dismissRemoteDownload}
             onBack={() => {
               if (remotePeerId) lan.openChat(remotePeerId)
               setRemoteOpen(false)

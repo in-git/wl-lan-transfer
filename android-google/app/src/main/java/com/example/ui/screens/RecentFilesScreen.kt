@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -86,7 +90,7 @@ import com.example.ui.chat.shareMessage
 import com.example.ui.chat.toMenuOffset
 import com.example.ui.components.HigContextMenu
 import com.example.ui.components.HigContextMenuItem
-import com.example.ui.components.ImagePreviewDialog
+import com.example.ui.components.ImageGalleryPreviewDialog
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.theme.HigShapes
@@ -108,7 +112,7 @@ fun RecentFilesScreen(
     val recentFiles by viewModel.recentFiles.collectAsStateWithLifecycle()
     val timeFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     var selectedCategory by rememberSaveable { mutableStateOf(FileCategory.ALL) }
-    var previewImage by remember { mutableStateOf<MessageEntity?>(null) }
+    var previewImageIndex by remember { mutableStateOf(-1) }
     var previewVideo by remember { mutableStateOf<Uri?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -119,7 +123,7 @@ fun RecentFilesScreen(
             }
             Toast.makeText(
                 context,
-                if (saved) "已保存到相册" else "保存失败，请稍后重试",
+                if (saved) AppStrings.get(R.string.status_saved_to_gallery) else AppStrings.get(R.string.status_save_failed),
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -131,7 +135,7 @@ fun RecentFilesScreen(
             }
             Toast.makeText(
                 context,
-                if (saved) "已保存到下载目录" else "保存失败，请稍后重试",
+                if (saved) AppStrings.get(R.string.status_saved_to_downloads) else AppStrings.get(R.string.status_save_failed),
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -145,7 +149,7 @@ fun RecentFilesScreen(
         if (granted && message != null) {
             saveImageToGallery(message)
         } else if (!granted) {
-            Toast.makeText(context, "需要存储权限才能保存到相册", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, AppStrings.get(R.string.error_need_storage_permission), Toast.LENGTH_SHORT).show()
         }
     }
     val requestSaveImage: (MessageEntity) -> Unit = { message ->
@@ -176,6 +180,14 @@ fun RecentFilesScreen(
             }
         }
     }
+    // 当前列表中的全部图片，预览时支持左右滑动切换
+    val previewImages = remember(visibleFiles) {
+        visibleFiles.filter {
+            FileHelper.fileCategory(it.messageType, it.mimeType, it.fileName) == FileCategory.IMAGE
+        }.mapNotNull { message ->
+            FileHelper.localFileUri(context, message.localPath)?.let { message to it }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -190,7 +202,7 @@ fun RecentFilesScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
-            HigLargeTitle(title = "最近")
+            HigLargeTitle(title = AppStrings.get(R.string.label_recent))
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -237,8 +249,8 @@ fun RecentFilesScreen(
                 ) {
                     HigEmptyState(
                         icon = Icons.Outlined.FolderOpen,
-                        title = if (recentFiles.isEmpty()) "暂无最近文件" else "该分类暂无文件",
-                        description = "接收或发送的文件会在这里列出",
+                        title = if (recentFiles.isEmpty()) AppStrings.get(R.string.empty_no_recent_files) else AppStrings.get(R.string.empty_no_category_files),
+                        description = AppStrings.get(R.string.empty_no_file_history),
                     )
                 }
             } else {
@@ -263,9 +275,12 @@ fun RecentFilesScreen(
                                     FileCategory.IMAGE, FileCategory.VIDEO -> {
                                         val uri = FileHelper.localFileUri(context, message.localPath)
                                         if (uri == null) {
-                                            Toast.makeText(context, "文件不可用或已被移动", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, AppStrings.get(R.string.status_file_unavailable_moved), Toast.LENGTH_SHORT).show()
                                         } else if (category == FileCategory.IMAGE) {
-                                            previewImage = message
+                                            val index = previewImages.indexOfFirst {
+                                                it.first.messageId == message.messageId
+                                            }
+                                            if (index >= 0) previewImageIndex = index
                                         } else {
                                             previewVideo = uri
                                         }
@@ -277,7 +292,7 @@ fun RecentFilesScreen(
                                             mimeType = message.mimeType,
                                         )
                                         if (!opened) {
-                                            Toast.makeText(context, "没有找到可用的预览程序", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, AppStrings.get(R.string.status_cannot_preview), Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 }
@@ -298,17 +313,15 @@ fun RecentFilesScreen(
         }
     }
 
-    previewImage?.let { message ->
-        val imageUri = FileHelper.localFileUri(context, message.localPath)
-        if (imageUri != null) {
-            ImagePreviewDialog(
-                model = imageUri,
-                onDismiss = { previewImage = null },
-                onDownload = { downloadImage(message) },
-                onSaveToGallery = { requestSaveImage(message) },
-                onShare = { shareMessage(context, message) },
-            )
-        }
+    if (previewImageIndex >= 0 && previewImages.isNotEmpty()) {
+        ImageGalleryPreviewDialog(
+            models = previewImages.map { it.second },
+            initialIndex = previewImageIndex.coerceIn(0, previewImages.lastIndex),
+            onDismiss = { previewImageIndex = -1 },
+            onDownload = { downloadImage(previewImages[it].first) },
+            onSaveToGallery = { requestSaveImage(previewImages[it].first) },
+            onShare = { shareMessage(context, previewImages[it].first) },
+        )
     }
     previewVideo?.let { uri ->
         RecentVideoPreviewDialog(uri = uri, onDismiss = { previewVideo = null })
@@ -333,10 +346,10 @@ private fun RecentFileRow(
     val accent = category == FileCategory.IMAGE || category == FileCategory.VIDEO
     val completed = message.transferStatus == "COMPLETED"
     val statusText = when (message.transferStatus) {
-        "COMPLETED" -> "已完成"
-        "FAILED" -> "失败"
-        "SENDING", "PENDING" -> "发送中"
-        "RECEIVING" -> "接收中"
+        "COMPLETED" -> AppStrings.get(R.string.status_completed)
+        "FAILED" -> AppStrings.get(R.string.status_failed)
+        "SENDING", "PENDING" -> AppStrings.get(R.string.status_sending)
+        "RECEIVING" -> AppStrings.get(R.string.status_receiving)
         else -> message.transferStatus
     }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -345,24 +358,24 @@ private fun RecentFileRow(
 
     val menuItems = buildList {
         if (completed) {
-            add(HigContextMenuItem(Icons.Outlined.OpenInNew, "打开", onClick = onClick))
+            add(HigContextMenuItem(Icons.Outlined.OpenInNew, AppStrings.get(R.string.action_open), onClick = onClick))
         }
-        add(HigContextMenuItem(Icons.Outlined.IosShare, "分享", onClick = onShare))
-        add(HigContextMenuItem(Icons.Outlined.FileDownload, "保存到下载", onClick = onSaveToDownloads))
+        add(HigContextMenuItem(Icons.Outlined.IosShare, AppStrings.get(R.string.action_share), onClick = onShare))
+        add(HigContextMenuItem(Icons.Outlined.FileDownload, AppStrings.get(R.string.action_save_to_downloads), onClick = onSaveToDownloads))
         if (onSaveToGallery != null) {
-            add(HigContextMenuItem(Icons.Outlined.SaveAlt, "保存到相册", onClick = onSaveToGallery))
+            add(HigContextMenuItem(Icons.Outlined.SaveAlt, AppStrings.get(R.string.action_save_to_gallery), onClick = onSaveToGallery))
         }
         add(
             HigContextMenuItem(
                 icon = Icons.Outlined.ContentCopy,
-                label = "复制",
+                label = AppStrings.get(R.string.action_copy),
                 onClick = { copyMessageToClipboard(context, message) },
             ),
         )
         add(
             HigContextMenuItem(
                 icon = if (message.isImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
-                label = if (message.isImportant) "取消重要" else "重要",
+                label = if (message.isImportant) AppStrings.get(R.string.action_unmark_important) else AppStrings.get(R.string.label_important),
                 onClick = onToggleImportant,
                 accentColor = if (message.isImportant) WarningAmber else null,
             ),
@@ -370,7 +383,7 @@ private fun RecentFileRow(
         add(
             HigContextMenuItem(
                 icon = Icons.Outlined.DeleteOutline,
-                label = "删除",
+                label = AppStrings.get(R.string.action_delete),
                 onClick = onDelete,
                 destructive = true,
                 dividerBefore = true,
@@ -444,7 +457,7 @@ private fun RecentFileRow(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = message.fileName.ifBlank { "未命名文件" },
+                    text = message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) },
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -472,7 +485,7 @@ private fun RecentFileRow(
                     shape = HigShapes.xsmall,
                 ) {
                     Text(
-                        text = if (isIncoming) "接收" else "发送",
+                        text = if (isIncoming) AppStrings.get(R.string.action_receive) else AppStrings.get(R.string.action_send),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -522,7 +535,7 @@ private fun RecentVideoPreviewDialog(
                             mediaController.show()
                         }
                         setOnErrorListener { _, _, _ ->
-                            Toast.makeText(context, "视频无法播放", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, AppStrings.get(R.string.status_video_unplayable), Toast.LENGTH_SHORT).show()
                             onDismiss()
                             true
                         }
@@ -552,6 +565,6 @@ private fun RecentPreviewCloseButton(
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.5f)),
     ) {
-        Icon(Icons.Filled.Close, contentDescription = "关闭预览", tint = Color.White)
+        Icon(Icons.Filled.Close, contentDescription = AppStrings.get(R.string.action_close_preview), tint = Color.White)
     }
 }

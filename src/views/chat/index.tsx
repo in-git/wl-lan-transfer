@@ -849,6 +849,21 @@ export default function ChatView({
 
   const accessActive = remoteAccess?.status === 'granted'
   const accessPending = remoteAccess?.status === 'pending'
+  const accessDeadline = accessPending ? remoteAccess?.deadline ?? 0 : 0
+  const [accessLeft, setAccessLeft] = useState(0)
+
+  useEffect(() => {
+    if (!accessDeadline) {
+      setAccessLeft(0)
+      return
+    }
+    const tick = () =>
+      setAccessLeft(Math.max(0, Math.ceil((accessDeadline - Date.now()) / 1000)))
+    tick()
+    const timer = window.setInterval(tick, 500)
+    return () => window.clearInterval(timer)
+  }, [accessDeadline])
+
   return (
     <section className={`chat-panel${peer.online ? '' : ' offline'}`}>
       <header className="chat-header">
@@ -911,7 +926,7 @@ export default function ChatView({
               </TooltipTrigger>
               <TooltipContent>
                 {accessPending
-                  ? t('chat.viewAccessProgress')
+                  ? `${t('remote.waitingConfirm', { name: peer.name })} · ${t('format.seconds', { n: accessLeft })}`
                   : accessActive
                     ? t('chat.openRemoteFiles')
                     : peer.online
@@ -1003,6 +1018,24 @@ export default function ChatView({
       )}
 
       <div className="messages-wrap">
+      {accessPending && (
+        <div className="chat-access-countdown" role="status" aria-live="polite">
+          <Loader2 size={15} className="spin" />
+          <span className="chat-access-countdown-text">
+            {t('remote.waitingConfirm', { name: peer.name })}
+          </span>
+          <span className="chat-access-countdown-time">
+            {t('format.seconds', { n: accessLeft })}
+          </span>
+          <button
+            type="button"
+            className="chat-access-countdown-cancel"
+            onClick={() => onStopRemoteAccess(peer.id)}
+          >
+            {t('remote.cancelRequest')}
+          </button>
+        </div>
+      )}
       <div
         className="messages"
         ref={scrollRef}

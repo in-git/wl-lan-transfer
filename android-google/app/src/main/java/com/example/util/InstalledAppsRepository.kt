@@ -1,5 +1,9 @@
 package com.example.util
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -38,7 +42,7 @@ object InstalledAppsRepository {
             runCatching {
                 val info = context.packageManager.getApplicationInfo(app.packageName, 0)
                 val source = File(info.sourceDir)
-                require(source.isFile) { "找不到应用安装包" }
+                require(source.isFile) { AppStrings.get(R.string.error_apk_not_found) }
                 val dir = File(context.cacheDir, "outgoing_apps").apply { mkdirs() }
                 val safeName = app.label.replace(Regex("""[\\/:*?"<>|]"""), "_")
                 val target = FileHelper.allocateUniqueFile(

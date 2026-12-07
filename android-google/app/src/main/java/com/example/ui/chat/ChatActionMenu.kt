@@ -1,5 +1,9 @@
 package com.example.ui.chat
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -59,7 +63,7 @@ internal fun MessageActionMenu(
         add(
             HigContextMenuItem(
                 icon = Icons.Outlined.ContentCopy,
-                label = "复制",
+                label = AppStrings.get(R.string.action_copy),
                 onClick = { copyMessageToClipboard(context, message) },
             ),
         )
@@ -67,7 +71,7 @@ internal fun MessageActionMenu(
             add(
                 HigContextMenuItem(
                     icon = Icons.AutoMirrored.Outlined.Forward,
-                    label = "转发",
+                    label = AppStrings.get(R.string.action_forward),
                     onClick = onForward,
                 ),
             )
@@ -75,14 +79,14 @@ internal fun MessageActionMenu(
         add(
             HigContextMenuItem(
                 icon = Icons.Outlined.IosShare,
-                label = "分享",
+                label = AppStrings.get(R.string.action_share),
                 onClick = { shareMessage(context, message) },
             ),
         )
         add(
             HigContextMenuItem(
                 icon = if (message.isImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
-                label = if (message.isImportant) "取消重要" else "重要",
+                label = if (message.isImportant) AppStrings.get(R.string.action_unmark_important) else AppStrings.get(R.string.label_important),
                 onClick = onToggleImportant,
                 accentColor = if (message.isImportant) {
                     com.example.ui.theme.WarningAmber
@@ -95,7 +99,7 @@ internal fun MessageActionMenu(
             add(
                 HigContextMenuItem(
                     icon = Icons.AutoMirrored.Outlined.Undo,
-                    label = "撤回",
+                    label = AppStrings.get(R.string.action_recall),
                     onClick = onRecall,
                 ),
             )
@@ -103,7 +107,7 @@ internal fun MessageActionMenu(
         add(
             HigContextMenuItem(
                 icon = Icons.Outlined.DeleteOutline,
-                label = "删除",
+                label = AppStrings.get(R.string.action_delete),
                 onClick = onDelete,
                 destructive = true,
                 dividerBefore = true,
@@ -122,17 +126,17 @@ internal fun MessageActionMenu(
 internal fun copyMessageToClipboard(context: Context, message: MessageEntity) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     val clip = if (message.messageType == MessageType.TEXT.name) {
-        ClipData.newPlainText("消息", message.textContent)
+        ClipData.newPlainText(AppStrings.get(R.string.label_messages), message.textContent)
     } else {
         val uri = FileHelper.localFileUri(context, message.localPath)
         if (uri != null) {
-            ClipData.newUri(context.contentResolver, message.fileName.ifBlank { "文件" }, uri)
+            ClipData.newUri(context.contentResolver, message.fileName.ifBlank { AppStrings.get(R.string.label_file) }, uri)
         } else {
-            ClipData.newPlainText("文件路径", message.localPath)
+            ClipData.newPlainText(AppStrings.get(R.string.label_file_path), message.localPath)
         }
     }
     clipboard.setPrimaryClip(clip)
-    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, AppStrings.get(R.string.status_copied), Toast.LENGTH_SHORT).show()
 }
 
 internal fun shareMessage(context: Context, message: MessageEntity) {
@@ -144,19 +148,19 @@ internal fun shareMessage(context: Context, message: MessageEntity) {
     } else {
         val uri = FileHelper.localFileUri(context, message.localPath)
         if (uri == null) {
-            Toast.makeText(context, "文件不可用，无法分享", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, AppStrings.get(R.string.status_file_unavailable_share), Toast.LENGTH_SHORT).show()
             return
         }
         Intent(Intent.ACTION_SEND).apply {
             type = message.mimeType.ifBlank { "*/*" }
-            putExtra(Intent.EXTRA_SUBJECT, message.fileName.ifBlank { "文件" })
+            putExtra(Intent.EXTRA_SUBJECT, message.fileName.ifBlank { AppStrings.get(R.string.label_file) })
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
     runCatching {
         context.startActivity(
-            Intent.createChooser(intent, "分享").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent.createChooser(intent, AppStrings.get(R.string.action_share)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }.onFailure {
         Toast.makeText(context, "无法分享", Toast.LENGTH_SHORT).show()
@@ -207,7 +211,7 @@ internal fun ForwardTargetRow(
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = nickname.ifBlank { "未命名设备" },
+                    text = nickname.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,

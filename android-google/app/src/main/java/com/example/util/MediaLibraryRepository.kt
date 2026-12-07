@@ -1,5 +1,9 @@
 package com.example.util
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
@@ -12,13 +16,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class MediaCategory(val label: String) {
-    ALL("全部"),
-    IMAGE("图片"),
-    VIDEO("视频"),
-    AUDIO("音频"),
-    DOCUMENT("文档"),
-    APK("安装包"),
-    ARCHIVE("压缩包"),
+    ALL(AppStrings.get(R.string.label_all)),
+    IMAGE(AppStrings.get(R.string.label_photos)),
+    VIDEO(AppStrings.get(R.string.label_videos)),
+    AUDIO(AppStrings.get(R.string.label_audio)),
+    DOCUMENT(AppStrings.get(R.string.label_documents)),
+    APK(AppStrings.get(R.string.label_apk)),
+    ARCHIVE(AppStrings.get(R.string.label_archives)),
 }
 
 data class MediaItem(

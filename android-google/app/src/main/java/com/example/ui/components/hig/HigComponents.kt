@@ -1,5 +1,9 @@
 package com.example.ui.components.hig
 
+import com.example.R
+
+import com.example.AppStrings
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,9 +64,9 @@ import com.example.ui.theme.HigShapes
 fun HigToolbar(
     title: String,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     backButtonModifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Column(
@@ -81,12 +85,13 @@ fun HigToolbar(
             if (onBack != null) {
                 HigIconButton(
                     icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = AppStrings.get(R.string.action_back),
                     onClick = onBack,
                     modifier = backButtonModifier,
                 )
                 Spacer(Modifier.width(4.dp))
             }
+            leading?.invoke()
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -99,15 +104,6 @@ fun HigToolbar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -125,7 +121,6 @@ fun HigToolbar(
 fun HigLargeTitle(
     title: String,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -145,16 +140,6 @@ fun HigLargeTitle(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -308,7 +293,6 @@ fun HigListSection(
 fun HigListRow(
     title: String,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
     onClick: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
@@ -337,16 +321,6 @@ fun HigListRow(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -416,14 +390,14 @@ fun HigAvatar(
             when {
                 isDesktop -> Icon(
                     imageVector = Icons.Outlined.Computer,
-                    contentDescription = "桌面设备",
+                    contentDescription = AppStrings.get(R.string.label_desktop_device),
                     tint = accent,
                     modifier = Modifier.size(size * 0.48f),
                 )
 
                 isAndroid -> Icon(
                     imageVector = Icons.Outlined.Smartphone,
-                    contentDescription = "安卓设备",
+                    contentDescription = AppStrings.get(R.string.label_android_device),
                     tint = accent,
                     modifier = Modifier.size(size * 0.48f),
                 )
@@ -437,7 +411,7 @@ fun HigAvatar(
 
                 else -> Icon(
                     imageVector = Icons.Outlined.Smartphone,
-                    contentDescription = "设备",
+                    contentDescription = AppStrings.get(R.string.label_device),
                     tint = accent,
                     modifier = Modifier.size(size * 0.48f),
                 )
@@ -603,7 +577,6 @@ fun HigSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
     testTag: String? = null,
 ) {
     Row(
@@ -619,14 +592,6 @@ fun HigSwitchRow(
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
         Spacer(Modifier.width(12.dp))
         Switch(

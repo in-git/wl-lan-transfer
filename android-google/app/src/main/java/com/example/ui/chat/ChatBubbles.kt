@@ -1,5 +1,9 @@
 package com.example.ui.chat
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -128,7 +132,7 @@ internal fun MessageRow(
     onForwardMessage: (MessageEntity) -> Unit,
 ) {
     val isOutgoing = message.direction == MessageDirection.OUTGOING.name
-    val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: "设备"
+    val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: AppStrings.get(R.string.label_device)
     val avatarSize = 36.dp
 
     Row(
@@ -227,7 +231,7 @@ internal fun MessageRow(
                 (message.transferStatus == TransferStatus.SENDING.name || message.transferStatus == TransferStatus.FAILED.name)
             ) {
                 Text(
-                    text = if (message.transferStatus == TransferStatus.FAILED.name) "发送失败" else "发送中",
+                    text = if (message.transferStatus == TransferStatus.FAILED.name) AppStrings.get(R.string.status_send_failed) else AppStrings.get(R.string.status_sending),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (message.transferStatus == TransferStatus.FAILED.name) {
                         DangerRed
@@ -242,7 +246,7 @@ internal fun MessageRow(
         if (isOutgoing) {
             Spacer(Modifier.width(8.dp))
             QqAvatar(
-                nickname = ownNickname.ifBlank { "我" },
+                nickname = ownNickname.ifBlank { AppStrings.get(R.string.label_me) },
                 platform = "android",
                 isOnline = true,
                 size = avatarSize,
@@ -287,7 +291,7 @@ internal fun TextBubble(
                     onClick = {
                         if (link != null) {
                             runCatching { uriHandler.openUri(link) }.onFailure {
-                                android.widget.Toast.makeText(context, "无法打开链接", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, AppStrings.get(R.string.status_cannot_open_link), android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                     },
@@ -311,7 +315,7 @@ internal fun TextBubble(
                 )
                 if (!textExpanded && textOverflows) {
                     Text(
-                        text = "显示更多",
+                        text = AppStrings.get(R.string.action_show_more),
                         style = MaterialTheme.typography.labelLarge,
                         color = if (isOutgoing) {
                             MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
@@ -457,7 +461,7 @@ internal fun ImageGroupRow(
     onForward: (MessageEntity) -> Unit,
 ) {
     val isOutgoing = messages.first().direction == MessageDirection.OUTGOING.name
-    val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: "设备"
+    val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: AppStrings.get(R.string.label_device)
     val avatarSize = 36.dp
     val shown = remember(messages) { messages.take(ChatImageGridMaxCount) }
     val overflowCount = messages.size - shown.size
@@ -538,7 +542,7 @@ internal fun ImageGroupRow(
             if (isOutgoing) {
                 Spacer(Modifier.width(8.dp))
                 QqAvatar(
-                    nickname = ownNickname.ifBlank { "我" },
+                    nickname = ownNickname.ifBlank { AppStrings.get(R.string.label_me) },
                     platform = "android",
                     isOnline = true,
                     size = avatarSize,
@@ -608,7 +612,7 @@ private fun ImageGridCell(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "+${overflowCount}张",
+                    text = AppStrings.get(R.string.label_overflow_photos, overflowCount),
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
                 )
@@ -703,7 +707,7 @@ internal fun VideoBubble(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "播放视频",
+                        contentDescription = AppStrings.get(R.string.action_play_video),
                         tint = Color.White,
                         modifier = Modifier.size(28.dp),
                     )
@@ -811,7 +815,7 @@ internal fun FileBubble(
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = message.fileName.ifBlank { "未知文件" },
+                            text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
@@ -819,7 +823,7 @@ internal fun FileBubble(
                         )
                         Spacer(Modifier.height(2.dp))
                         val sizeText = FileHelper.formatFileSize(message.fileSizeBytes)
-                        val chunkTag = if (message.chunkCount > 1) " · ${message.chunkCount}片" else ""
+                        val chunkTag = if (message.chunkCount > 1) AppStrings.get(R.string.label_chunk_suffix, message.chunkCount) else ""
                         Text(
                             text = "$sizeText$chunkTag",
                             style = MaterialTheme.typography.labelSmall,

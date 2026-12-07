@@ -1,5 +1,9 @@
 package com.example.network
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.Context
 import android.net.wifi.WifiManager
 import com.example.data.local.PeerDao
@@ -139,7 +143,7 @@ class LanDiscoveryManager(
                         val now = System.currentTimeMillis()
                         val updated = PeerEntity(
                             deviceCode = parsed.deviceCode,
-                            nickname = parsed.nickname.ifBlank { "设备 ${parsed.deviceCode.takeLast(4)}" },
+                            nickname = parsed.nickname.ifBlank { AppStrings.get(R.string.label_device_with_code, parsed.deviceCode.takeLast(4)) },
                             ipAddress = remoteIp,
                             httpPort = if (parsed.port > 0) parsed.port else TransferConstants.HTTP_SERVER_PORT,
                             platform = parsed.platform.ifBlank { "unknown" },
@@ -240,7 +244,7 @@ class LanDiscoveryManager(
 
     suspend fun probePeerByIp(ip: String, port: Int = TransferConstants.HTTP_SERVER_PORT): Result<PeerEntity> {
         val cleanIp = ip.trim()
-        if (cleanIp.isEmpty()) return Result.failure(IllegalArgumentException("IP 不能为空"))
+        if (cleanIp.isEmpty()) return Result.failure(IllegalArgumentException(AppStrings.get(R.string.error_ip_empty)))
         return try {
             val request = Request.Builder()
                 .url("http://$cleanIp:$port/api/info")
@@ -254,7 +258,7 @@ class LanDiscoveryManager(
                 val info = json.decodeFromString(PeerInfoResponse.serializer(), body)
                 val myCode = profileProvider().deviceCode
                 if (info.deviceCode == myCode) {
-                    return Result.failure(IllegalArgumentException("不能添加本机设备"))
+                    return Result.failure(IllegalArgumentException(AppStrings.get(R.string.error_cannot_add_self)))
                 }
                 val existing = peerDao.getPeer(info.deviceCode)
                 val peer = PeerEntity(

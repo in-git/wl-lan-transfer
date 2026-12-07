@@ -1,5 +1,9 @@
 package com.example.util
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -10,10 +14,10 @@ import java.io.InputStream
 import java.util.Locale
 
 /** 请求路径不在授权目录内 */
-class AccessPathDeniedException : Exception("不在授权范围内")
+class AccessPathDeniedException : Exception(AppStrings.get(R.string.error_path_not_authorized))
 
 /** 请求的目录或文件不存在 */
-class AccessEntryNotFoundException : Exception("文件不存在")
+class AccessEntryNotFoundException : Exception(AppStrings.get(R.string.error_file_not_found))
 
 /** SAF 目录访问：把授权 tree URI 当作不透明路径提供给控制方 */
 object SafAccessHelper {
@@ -39,7 +43,7 @@ object SafAccessHelper {
     fun displayName(context: Context, treeUri: Uri): String {
         val documentUri = treeToDocumentUri(treeUri)
         val name = documentUri?.let { queryName(context, it) }
-        return name?.takeIf { it.isNotBlank() } ?: (treeUri.lastPathSegment ?: "文件夹")
+        return name?.takeIf { it.isNotBlank() } ?: (treeUri.lastPathSegment ?: AppStrings.get(R.string.label_folder))
     }
 
     fun list(context: Context, roots: List<Uri>, path: String): RemoteListing {

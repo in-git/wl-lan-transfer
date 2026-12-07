@@ -1,0 +1,371 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wenlong LAN Transfer</string>
+    <string name="onboarding_title">Wenlong LAN Transfer</string>
+    <string name="onboarding_nickname_label">Nickname</string>
+    <string name="onboarding_device_code_label">Device code</string>
+    <string name="onboarding_start_button">Get Started</string>
+    <string name="status_online">Online</string>
+    <string name="status_offline">Offline</string>
+    <string name="service_running">Discovering in background</string>
+    <string name="service_stopped">Background service paused</string>
+    <string name="notification_channel_service">LAN service</string>
+    <string name="notification_channel_messages">Messages &amp; files</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_save">Save</string>
+    <string name="action_send">Send</string>
+    <string name="action_share">Share</string>
+    <string name="action_forward">Forward</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_recall">Recall</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_done">Done</string>
+    <string name="action_later">Later</string>
+    <string name="action_got_it">Got it</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_download">Download</string>
+    <string name="action_open">Open</string>
+    <string name="action_preview">Preview</string>
+    <string name="action_receive">Receive</string>
+    <string name="action_more">More</string>
+    <string name="action_back">Back</string>
+    <string name="action_decline">Decline</string>
+    <string name="action_allow_access">Allow access</string>
+    <string name="action_grant_permission">Grant permission</string>
+    <string name="action_view_all">View all</string>
+    <string name="action_show_more">Show more</string>
+    <string name="action_save_to_gallery">Save to gallery</string>
+    <string name="action_save_to_gallery_short">Save to gallery</string>
+    <string name="action_save_to_downloads">Save to Downloads</string>
+    <string name="action_save_as">Save as</string>
+    <string name="action_share_file">Share file</string>
+    <string name="action_copy_device_code">Copy device code</string>
+    <string name="action_copy_verification_code">Copy code</string>
+    <string name="action_stop_control">Stop control</string>
+    <string name="action_remove_trust">Remove trust</string>
+    <string name="action_set_normal_trust">Set as normal trust</string>
+    <string name="action_confirm_trust">Confirm trust</string>
+    <string name="action_trust_device">Trust device</string>
+    <string name="action_unmark_important">Remove from important</string>
+    <string name="action_random_name">Random name</string>
+    <string name="action_check_updates">Check for updates</string>
+    <string name="action_download_install">Download &amp; install</string>
+    <string name="action_cancel_download">Cancel download</string>
+    <string name="action_install_now">Install now</string>
+    <string name="action_play_video">Play video</string>
+    <string name="action_close_preview">Close preview</string>
+    <string name="action_back_to_latest">Back to latest</string>
+    <string name="action_end_access">End access</string>
+    <string name="action_back_to_remote_home">Back to remote files</string>
+    <string name="action_up_one_level">Up one level</string>
+    <string name="action_export">Export</string>
+    <string name="action_send_to_lan">Send to LAN device</string>
+    <string name="action_save_to_device">Save to this device</string>
+    <string name="action_send_count">Send (%1$s)</string>
+    <string name="label_device">Device</string>
+    <string name="label_devices">Devices</string>
+    <string name="tab_chats">Chats</string>
+    <string name="label_videos">Videos</string>
+    <string name="label_photos">Photos</string>
+    <string name="label_documents">Documents</string>
+    <string name="label_archives">Archives</string>
+    <string name="label_apk">APK</string>
+    <string name="label_audio">Audio</string>
+    <string name="label_other">Other</string>
+    <string name="label_all">All</string>
+    <string name="label_messages">Messages</string>
+    <string name="label_file">File</string>
+    <string name="label_apps">Apps</string>
+    <string name="label_important">Important</string>
+    <string name="label_recent">Recent</string>
+    <string name="label_settings">Settings</string>
+    <string name="label_trust">Trust</string>
+    <string name="label_remote_access">Remote access</string>
+    <string name="label_remote_files">Remote files</string>
+    <string name="label_recent_items">Recents</string>
+    <string name="label_album">Gallery</string>
+    <string name="label_camera">Camera</string>
+    <string name="label_keyboard">Keyboard</string>
+    <string name="label_emoji">Emoji</string>
+    <string name="hint_message_input">Message</string>
+    <string name="label_more">More</string>
+    <string name="label_chat_settings">Chat settings</string>
+    <string name="label_device_trust">Device trust</string>
+    <string name="label_my_device">My device</string>
+    <string name="label_device_code">Device code</string>
+    <string name="label_lan_ip">LAN IP</string>
+    <string name="label_no_lan_ip">No LAN IP</string>
+    <string name="label_allow_notifications">Allow notifications</string>
+    <string name="label_message_sound">Message sound</string>
+    <string name="label_background_running">Background service</string>
+    <string name="label_app_info">App info</string>
+    <string name="label_all_files">All files</string>
+    <string name="label_folder">Folder</string>
+    <string name="label_online_devices">Online devices</string>
+    <string name="label_offline_devices">Offline devices</string>
+    <string name="label_unknown_address">Unknown address</string>
+    <string name="label_yesterday">Yesterday</string>
+    <string name="label_yesterday_time">Yesterday %1$s</string>
+    <string name="label_me">Me</string>
+    <string name="label_unknown_file">Unknown file</string>
+    <string name="label_untitled_file">Untitled file</string>
+    <string name="label_unnamed_device">Unnamed device</string>
+    <string name="label_unknown_device">Unknown device</string>
+    <string name="label_other_device">Other device</string>
+    <string name="label_this_device">This device</string>
+    <string name="label_desktop_device">Desktop</string>
+    <string name="label_android_device">Android</string>
+    <string name="label_android">Android</string>
+    <string name="label_rich_text_message">Rich text message</string>
+    <string name="label_rich_text">Rich text</string>
+    <string name="label_text_message">Text message</string>
+    <string name="label_important_messages">Important messages</string>
+    <string name="label_access_request">Access request</string>
+    <string name="label_shared_content">Shared content</string>
+    <string name="label_file_path">File path</string>
+    <string name="label_selected">Selected</string>
+    <string name="label_original">Original</string>
+    <string name="label_trusted_devices">Trusted devices</string>
+    <string name="label_full_trust">Full trust</string>
+    <string name="label_normal_trust">Normal trust</string>
+    <string name="label_forward_to">Forward to</string>
+    <string name="label_share_to_device">Share to device</string>
+    <string name="label_select_receiver">Select receiver</string>
+    <string name="label_select_apk">Select package</string>
+    <string name="label_share_apps">Share apps</string>
+    <string name="label_image_preview">Image preview</string>
+    <string name="label_full_trust_request">Full trust request</string>
+    <string name="label_full_trust_pairing">Full trust pairing</string>
+    <string name="label_current_trust_status">“%1$s” is currently %2$s</string>
+    <string name="label_lan_device_with_ip">LAN device · %1$s</string>
+    <string name="label_device_with_code">Device %1$s</string>
+    <string name="label_count_items">%1$s items</string>
+    <string name="label_count_folders">%1$s folders</string>
+    <string name="label_selected_prefix">Selected\u0020</string>
+    <string name="label_selected_items">%1$s selected</string>
+    <string name="label_selected_apps">%1$s apps selected</string>
+    <string name="label_files_count">Files (%1$s)</string>
+    <string name="label_file_count_total">%1$s files · %2$s</string>
+    <string name="label_total_size">Total %1$s</string>
+    <string name="label_chunk_suffix">\u0020· %1$s chunks</string>
+    <string name="label_overflow_photos">+%1$s</string>
+    <string name="label_onboarding_illustration">LAN transfer illustration</string>
+    <string name="label_clear_chat">Clear chat history</string>
+    <string name="label_clear_all_messages">Clear all messages</string>
+    <string name="hint_read_only">Read-only access</string>
+    <string name="hint_permission_to_browse">Grant permission to browse</string>
+    <string name="hint_search_apps">Search apps</string>
+    <string name="hint_select_shared_content">Select content to share</string>
+    <string name="hint_connect_same_lan">Connect to the same LAN</string>
+    <string name="hint_tap_to_open">Tap to open</string>
+    <string name="hint_tap_download_to_save">Tap download to save</string>
+    <string name="hint_tap_preview_size">Tap to preview · %1$s</string>
+    <string name="hint_long_press_important">Long-press a message to mark it important</string>
+    <string name="hint_enter_nickname">Enter a nickname</string>
+    <string name="hint_device_nickname">Device nickname</string>
+    <string name="hint_ask_peer_enter_code">Ask the other device to enter the code</string>
+    <string name="hint_ask_reauthorize">Ask the other device to authorize again</string>
+    <string name="hint_can_read_all_files">Can read all files</string>
+    <string name="hint_will_access_all_files">Will be able to access all files on this device</string>
+    <string name="suggestion_my_phone">My phone</string>
+    <string name="suggestion_work_phone">Work phone</string>
+    <string name="suggestion_android_tablet">Android tablet</string>
+    <string name="suggestion_portable_device">Portable device</string>
+    <string name="status_transfer_interrupted">Transfer interrupted</string>
+    <string name="status_save_failed">Save failed</string>
+    <string name="status_saved">Saved</string>
+    <string name="status_saved_to_gallery">Saved to gallery</string>
+    <string name="status_saved_to_downloads">Saved to Downloads</string>
+    <string name="status_download_failed">Download failed</string>
+    <string name="status_read_directory_failed">Failed to read folder</string>
+    <string name="status_check_update_failed">Check for updates failed</string>
+    <string name="status_download_update_failed">Download failed</string>
+    <string name="status_pairing_failed">Pairing failed</string>
+    <string name="status_pairing_success">Paired</string>
+    <string name="status_trust_established">Trust established</string>
+    <string name="status_can_access_shared_files">Shared files accessible</string>
+    <string name="status_trust_revoked">Trust removed</string>
+    <string name="status_chat_cleared">Chat history cleared</string>
+    <string name="status_all_messages_cleared">All messages cleared</string>
+    <string name="status_deleted">Deleted</string>
+    <string name="status_recalled">Recalled</string>
+    <string name="status_forwarded">Forwarded</string>
+    <string name="status_added_to_queue">Added to send queue</string>
+    <string name="status_transfer_failed">Transfer failed</string>
+    <string name="status_send_failed">Send failed</string>
+    <string name="status_share_failed">Share failed</string>
+    <string name="status_preview_failed">Preview failed</string>
+    <string name="status_partial_save_failed">Some items failed to save</string>
+    <string name="status_cannot_preview">Cannot preview this file</string>
+    <string name="status_cannot_open_file">Cannot open this file</string>
+    <string name="status_cannot_share_file">Cannot share this file</string>
+    <string name="status_file_unavailable_share">File unavailable, cannot share</string>
+    <string name="status_cannot_share">Cannot share</string>
+    <string name="status_file_unavailable_moved">File unavailable or moved</string>
+    <string name="status_video_unplayable">Cannot play video</string>
+    <string name="status_cannot_open_link">Cannot open link</string>
+    <string name="status_empty_content">Empty content</string>
+    <string name="status_file_incomplete">File not fully received</string>
+    <string name="status_apk_unavailable">Package unavailable</string>
+    <string name="status_cannot_read_apk">Cannot read app package</string>
+    <string name="status_cannot_read_source">Cannot read source file</string>
+    <string name="status_chunk_send_failed">Chunk sending failed</string>
+    <string name="status_access_ended">Access ended</string>
+    <string name="status_remote_unavailable">Remote access unavailable</string>
+    <string name="status_waiting_authorization">Waiting for authorization</string>
+    <string name="status_waiting_authorization_ellipsis">Waiting for authorization…</string>
+    <string name="status_waiting_peer_confirm">Waiting for the other device…</string>
+    <string name="status_processing">Processing…</string>
+    <string name="status_preparing">Preparing…</string>
+    <string name="status_generating">Generating…</string>
+    <string name="status_generating_plain">Generating</string>
+    <string name="status_completed">Completed</string>
+    <string name="status_failed">Failed</string>
+    <string name="status_receiving">Receiving</string>
+    <string name="status_sending">Sending</string>
+    <string name="status_waiting">Waiting</string>
+    <string name="status_sent">Sent</string>
+    <string name="status_copied">Copied</string>
+    <string name="status_device_code_copied">Device code copied</string>
+    <string name="status_update_ready">Update ready</string>
+    <string name="status_checking">Checking…</string>
+    <string name="status_downloaded_installable">Downloaded, ready to install</string>
+    <string name="status_fetching_version">Getting version info…</string>
+    <string name="status_downloading_update">Downloading update…</string>
+    <string name="status_downloaded_progress">Downloaded %1$s%%</string>
+    <string name="status_up_to_date">Up to date</string>
+    <string name="status_saving_files">Saving %1$s files…</string>
+    <string name="status_downloading_size">Downloading · %1$s</string>
+    <string name="status_sending_progress">Sending · %1$s%%</string>
+    <string name="status_receiving_progress">Receiving · %1$s%%</string>
+    <string name="status_sending_progress_long">Sending · %1$s%%</string>
+    <string name="status_receiving_progress_long">Receiving · %1$s%%</string>
+    <string name="status_sending_detail">Sending · %1$s%% (%2$s/%3$s chunks)</string>
+    <string name="status_receiving_detail">Receiving · %1$s%% (%2$s/%3$s chunks)</string>
+    <string name="status_error_progress">%1$s · %2$s%%</string>
+    <string name="dialog_delete_irreversible">This cannot be undone</string>
+    <string name="dialog_edit_nickname">Edit device nickname</string>
+    <string name="export_title">Export %1$s items</string>
+    <string name="update_found">New version %1$s available</string>
+    <string name="update_downloading_version">Downloading %1$s</string>
+    <string name="update_notes_default">Bug fixes and improved transfer stability.</string>
+    <string name="share_text_preview">Text: %1$s</string>
+    <string name="share_text_preview_truncated">Text: %1$s…</string>
+    <string name="share_files_summary">%1$s files: %2$s</string>
+    <string name="share_files_summary_more">%1$s files: %2$s etc.</string>
+    <string name="list_separator">,\u0020</string>
+    <string name="nickname_separator">\u0020</string>
+    <string name="preview_image">[Image] %1$s</string>
+    <string name="preview_video">[Video] %1$s</string>
+    <string name="preview_file">[File] %1$s</string>
+    <string name="notification_title_with_nickname">Wenlong LAN Transfer · %1$s</string>
+    <string name="notification_service_running">Wenlong LAN Transfer background service running</string>
+    <string name="service_notification_text">Device code %1$s · %2$s devices online · Receiving messages and files</string>
+    <string name="notification_channel_messages_silent">%1$s · Silent</string>
+    <string name="notification_channel_service_quiet">%1$s · Quiet</string>
+    <string name="channel_service_desc">Keeps LAN UDP discovery and file receiving running</string>
+    <string name="channel_messages_desc">Alerts for new messages or files from LAN friends</string>
+    <string name="channel_silent_desc">Receives new messages and files without sound</string>
+    <string name="channel_quiet_desc">Keeps only the background transfer service</string>
+    <string name="error_cannot_connect_peer">Unable to connect to the other device</string>
+    <string name="error_pairing_expired">Pairing request expired</string>
+    <string name="error_cannot_notify_peer">Unable to notify the other device</string>
+    <string name="error_peer_address_unknown">Peer address unknown</string>
+    <string name="error_remote_not_authorized">Remote access not authorized</string>
+    <string name="error_access_revoked">The other device revoked access</string>
+    <string name="error_file_not_found">File not found</string>
+    <string name="error_timeout_retry">Timed out, please try again</string>
+    <string name="error_invalid_code">Invalid verification code</string>
+    <string name="error_pairing_rejected">The other device declined pairing</string>
+    <string name="error_trust_cancelled_peer">The other device removed trust</string>
+    <string name="error_authorization_timeout">Authorization timed out</string>
+    <string name="error_access_denied">Access denied by the other device</string>
+    <string name="error_incomplete_authorization">Incomplete authorization info</string>
+    <string name="error_access_request_expired">Access request expired</string>
+    <string name="error_select_shared_content">Select content to share</string>
+    <string name="error_no_media_permission">Media access not granted</string>
+    <string name="error_no_file_permission">File access not granted</string>
+    <string name="error_no_storage_permission">Storage access not granted</string>
+    <string name="error_need_storage_permission">Storage permission required</string>
+    <string name="error_need_album_permission">Photo permission required</string>
+    <string name="error_need_camera_permission">Camera permission required</string>
+    <string name="error_allow_install_app">Allow app installation</string>
+    <string name="error_cannot_open_installer">Unable to open system installer</string>
+    <string name="error_cannot_open_install_settings">Unable to open install permission settings</string>
+    <string name="error_cannot_open_settings">Unable to open settings</string>
+    <string name="error_apk_not_found">App package not found</string>
+    <string name="error_path_not_authorized">Outside authorized scope</string>
+    <string name="error_ip_empty">IP cannot be empty</string>
+    <string name="error_cannot_add_self">Cannot add this device</string>
+    <string name="error_apk_url_scheme">APK URL must use HTTP/HTTPS</string>
+    <string name="error_apk_url_invalid">Invalid APK URL</string>
+    <string name="error_invalid_version_code">Invalid version code</string>
+    <string name="error_version_name_empty">Version name cannot be empty</string>
+    <string name="error_apk_url_empty">APK URL cannot be empty</string>
+    <string name="error_invalid_sha256">Invalid SHA-256 format</string>
+    <string name="error_download_failed_http">Download failed: HTTP %1$s</string>
+    <string name="error_empty_download_response">Empty download response</string>
+    <string name="error_apk_checksum_failed">Package verification failed, please download again</string>
+    <string name="error_cannot_save_apk">Unable to save package</string>
+    <string name="error_cannot_read_apk">Unable to read package</string>
+    <string name="error_apk_package_mismatch">Package name does not match this app</string>
+    <string name="error_apk_version_mismatch">Package version does not match the update manifest</string>
+    <string name="error_chunk_failed_http">Chunk %1$s failed: HTTP %2$s</string>
+    <string name="error_no_online_pc">No online PC found</string>
+    <string name="error_no_update_from_pc">The PC has no update package</string>
+    <string name="empty_no_shareable_apps">No apps to share</string>
+    <string name="empty_no_matching_apps">No matching apps</string>
+    <string name="empty_no_photos_videos">No photos or videos</string>
+    <string name="empty_album">Gallery is empty</string>
+    <string name="empty_no_devices">No devices</string>
+    <string name="empty_no_lan_devices">No LAN devices</string>
+    <string name="empty_no_android_devices">No Android devices</string>
+    <string name="empty_no_windows_devices">No Windows devices</string>
+    <string name="empty_no_forward_targets">No devices to forward to</string>
+    <string name="empty_no_important">Nothing important</string>
+    <string name="empty_no_recent_files">No recent files</string>
+    <string name="empty_no_category_files">No files in this category</string>
+    <string name="empty_no_file_history">No file history</string>
+    <string name="empty_folder">Folder is empty</string>
+    <string name="empty_no_content">No content</string>
+    <string name="unknown_version">Unknown version</string>
+    <string name="app_version_line">%1$s · %2$s</string>
+    <string-array name="nickname_adjectives">
+        <item>Quiet</item>
+        <item>Happy</item>
+        <item>Brave</item>
+        <item>Gentle</item>
+        <item>Playful</item>
+        <item>Sparkling</item>
+        <item>Leisurely</item>
+        <item>Mysterious</item>
+        <item>Energetic</item>
+        <item>Cuddly</item>
+        <item>Clever</item>
+        <item>Calm</item>
+        <item>Free</item>
+        <item>Romantic</item>
+        <item>Cool</item>
+        <item>Glowing</item>
+    </string-array>
+    <string-array name="nickname_nouns">
+        <item>Little Whale</item>
+        <item>Shiba</item>
+        <item>Fox</item>
+        <item>Red Panda</item>
+        <item>Cloud</item>
+        <item>Moon</item>
+        <item>Star</item>
+        <item>Dolphin</item>
+        <item>Lemon</item>
+        <item>Persimmon</item>
+        <item>Potato</item>
+        <item>Tangyuan</item>
+        <item>Bunny</item>
+        <item>Dino</item>
+        <item>Mushroom</item>
+        <item>Adventurer</item>
+    </string-array>
+</resources>

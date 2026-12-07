@@ -1,5 +1,9 @@
 package com.example.network
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.Context
 import android.media.RingtoneManager
 import android.net.Uri
@@ -410,9 +414,9 @@ class LanEngine(context: Context) {
 
     private fun messagePreview(message: MessageEntity): String = when (message.messageType) {
         MessageType.TEXT.name -> message.textContent.replace("\n", " ").take(60)
-        MessageType.IMAGE.name -> "[图片] ${message.fileName}".take(60)
-        MessageType.VIDEO.name -> "[视频] ${message.fileName}".take(60)
-        else -> "[文件] ${message.fileName}".take(60)
+        MessageType.IMAGE.name -> AppStrings.get(R.string.preview_image, message.fileName).take(60)
+        MessageType.VIDEO.name -> AppStrings.get(R.string.preview_video, message.fileName).take(60)
+        else -> AppStrings.get(R.string.preview_file, message.fileName).take(60)
     }
 
     suspend fun probePeerByIp(ip: String, port: Int = TransferConstants.HTTP_SERVER_PORT): Result<PeerEntity> {
@@ -444,7 +448,7 @@ class LanEngine(context: Context) {
             val previous = _trustedPeers.value.firstOrNull { it.deviceCode == deviceCode }?.level ?: 0
             prefs.setTrustLevel(deviceCode, nickname, level)
             if (level == 0 && previous > 0) {
-                revokeRemoteAccessFor(deviceCode, "信任已取消")
+                revokeRemoteAccessFor(deviceCode, AppStrings.get(R.string.status_trust_revoked))
                 markPendingRevocation(deviceCode)
                 if (peerDao.getPeer(deviceCode)?.isOnline == true) {
                     var attempts = 3
@@ -515,7 +519,7 @@ class LanEngine(context: Context) {
                 ) {
                     _absoluteTrustState.value = current.copy(
                         status = AbsoluteTrustStatus.FAILED,
-                        message = "无法连接对方设备",
+                        message = AppStrings.get(R.string.error_cannot_connect_peer),
                     )
                 }
                 return@launch
@@ -525,7 +529,7 @@ class LanEngine(context: Context) {
             if (current?.requestId == requestId && current.status == AbsoluteTrustStatus.WAITING) {
                 _absoluteTrustState.value = current.copy(
                     status = AbsoluteTrustStatus.FAILED,
-                    message = "等待超时，请重新发起",
+                    message = AppStrings.get(R.string.error_timeout_retry),
                 )
                 transferClient.cancelTrustRequest(peer, requestId)
             }
@@ -560,9 +564,9 @@ class LanEngine(context: Context) {
         inputCode: String,
         accept: Boolean,
     ): String? {
-        val pending = _incomingTrustRequest.value ?: return "配对请求已失效"
-        if (pending.requestId != requestId) return "配对请求已失效"
-        if (accept && pending.code != inputCode.trim()) return "验证码不一致，请重新输入"
+        val pending = _incomingTrustRequest.value ?: return AppStrings.get(R.string.error_pairing_expired)
+        if (pending.requestId != requestId) return AppStrings.get(R.string.error_pairing_expired)
+        if (accept && pending.code != inputCode.trim()) return AppStrings.get(R.string.error_invalid_code)
 
         if (pending.fromPort > 0) {
             val target = PeerEntity(
@@ -575,9 +579,9 @@ class LanEngine(context: Context) {
                 isOnline = true,
             )
             val result = transferClient.sendTrustRespond(target, requestId, accept)
-            if (accept && result.isFailure) return "无法通知对方设备"
+            if (accept && result.isFailure) return AppStrings.get(R.string.error_cannot_notify_peer)
         } else if (accept) {
-            return "对方设备地址未知，无法建立绝对信任"
+            return AppStrings.get(R.string.error_peer_address_unknown)
         }
 
         _incomingTrustRequest.value = null
@@ -635,7 +639,7 @@ class LanEngine(context: Context) {
         } else {
             _absoluteTrustState.value = current.copy(
                 status = AbsoluteTrustStatus.FAILED,
-                message = "对方拒绝了配对请求",
+                message = AppStrings.get(R.string.error_pairing_rejected),
             )
         }
     }
@@ -654,7 +658,7 @@ class LanEngine(context: Context) {
         if (payload.from.isBlank()) return
         prefs.setTrustLevel(payload.from, payload.fromName, 0)
         clearPendingRevocation(payload.from)
-        revokeRemoteAccessFor(payload.from, "对方已取消信任")
+        revokeRemoteAccessFor(payload.from, AppStrings.get(R.string.error_trust_cancelled_peer))
         if (_incomingTrustRequest.value?.fromDeviceCode == payload.from) {
             _incomingTrustRequest.value = null
         }
@@ -716,7 +720,7 @@ class LanEngine(context: Context) {
                 updateRemoteAccessState(
                     peer.deviceCode,
                     RemoteAccessStatus.FAILED,
-                    message = "无法连接对方设备",
+                    message = AppStrings.get(R.string.error_cannot_connect_peer),
                 )
                 return@launch
             }
@@ -725,7 +729,7 @@ class LanEngine(context: Context) {
                 updateRemoteAccessState(
                     peer.deviceCode,
                     RemoteAccessStatus.FAILED,
-                    message = "等待对方授权超时",
+                    message = AppStrings.get(R.string.error_authorization_timeout),
                 )
             }
         }
@@ -749,7 +753,7 @@ class LanEngine(context: Context) {
 
     suspend fun listRemoteAccess(peerDeviceCode: String, path: String): Result<RemoteListing> {
         val session = transferClient.remoteSession(peerDeviceCode)
-            ?: return Result.failure(IllegalStateException("远程访问未授权"))
+            ?: return Result.failure(IllegalStateException(AppStrings.get(R.string.error_remote_not_authorized)))
         val result = transferClient.fetchRemoteListing(session, path)
         handleRemoteAccessFailure(peerDeviceCode, result)
         return result
@@ -762,7 +766,7 @@ class LanEngine(context: Context) {
         preview: Boolean = false,
     ): Result<File> {
         val session = transferClient.remoteSession(peerDeviceCode)
-            ?: return Result.failure(IllegalStateException("远程访问未授权"))
+            ?: return Result.failure(IllegalStateException(AppStrings.get(R.string.error_remote_not_authorized)))
         val targetDir = if (preview) {
             File(appContext.cacheDir, "remote_preview").apply { mkdirs() }
         } else {
@@ -779,7 +783,7 @@ class LanEngine(context: Context) {
             updateRemoteAccessState(
                 peerDeviceCode,
                 RemoteAccessStatus.REVOKED,
-                message = "对方已撤销访问权限",
+                message = AppStrings.get(R.string.error_access_revoked),
             )
         }
     }
@@ -792,7 +796,7 @@ class LanEngine(context: Context) {
             updateRemoteAccessState(
                 pending.peerDeviceCode,
                 RemoteAccessStatus.DENIED,
-                message = "对方拒绝了远程访问请求",
+                message = AppStrings.get(R.string.error_access_denied),
             )
             return
         }
@@ -800,7 +804,7 @@ class LanEngine(context: Context) {
             updateRemoteAccessState(
                 pending.peerDeviceCode,
                 RemoteAccessStatus.DENIED,
-                message = "授权信息不完整",
+                message = AppStrings.get(R.string.error_incomplete_authorization),
             )
             return
         }
@@ -870,8 +874,8 @@ class LanEngine(context: Context) {
         approved: Boolean,
         roots: List<String>,
     ): String? {
-        val pending = incomingAccessRequests[requestId] ?: return "访问申请已失效"
-        if (pending.fromPort <= 0) return "对方设备地址未知，无法授权"
+        val pending = incomingAccessRequests[requestId] ?: return AppStrings.get(R.string.error_access_request_expired)
+        if (pending.fromPort <= 0) return AppStrings.get(R.string.error_peer_address_unknown)
 
         val normalizedRoots = if (approved) {
             roots.map { it.trim() }
@@ -880,7 +884,7 @@ class LanEngine(context: Context) {
         } else {
             emptyList()
         }
-        if (approved && normalizedRoots.isEmpty()) return "请至少选择一个文件夹或媒体类型"
+        if (approved && normalizedRoots.isEmpty()) return AppStrings.get(R.string.error_select_shared_content)
 
         val profile = currentProfile
         val token = if (approved) UUID.randomUUID().toString() else ""
@@ -895,7 +899,7 @@ class LanEngine(context: Context) {
             ts = System.currentTimeMillis(),
         )
         val sent = transferClient.sendAccessRespond(pending.fromIp, pending.fromPort, payload)
-        if (sent.isFailure) return "无法通知对方设备"
+        if (sent.isFailure) return AppStrings.get(R.string.error_cannot_notify_peer)
 
         incomingAccessRequests.remove(requestId)
         if (_incomingAccessRequest.value?.requestId == requestId) {

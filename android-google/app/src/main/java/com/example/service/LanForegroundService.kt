@@ -1,5 +1,7 @@
 package com.example.service
 
+import com.example.AppStrings
+
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
@@ -130,11 +132,15 @@ class LanForegroundService : Service() {
         )
 
         val title = if (nickname.isNotBlank()) {
-            "文龙局域网传输 · $nickname"
+            AppStrings.get(R.string.notification_title_with_nickname, nickname)
         } else {
-            "文龙局域网传输后台服务运行中"
+            AppStrings.get(R.string.notification_service_running)
         }
-        val text = "设备码 ${deviceCode.ifBlank { "生成中" }} · 在线设备 $onlineCount 台 · 持续接收消息与文件"
+        val text = AppStrings.get(
+            R.string.service_notification_text,
+            deviceCode.ifBlank { AppStrings.get(R.string.status_generating_plain) },
+            onlineCount,
+        )
 
         return NotificationCompat.Builder(
             this,

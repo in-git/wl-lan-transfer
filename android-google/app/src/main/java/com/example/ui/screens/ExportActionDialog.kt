@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -95,9 +99,9 @@ fun ExportActionDialog(
         savedCount = pair.first
         totalCount = pair.second
         val message = if (savedCount == totalCount) {
-            "已保存 $savedCount 个文件到 LanDrop 下载目录"
+            AppStrings.get(R.string.status_saved)
         } else {
-            "已保存 $savedCount/$totalCount 个文件，部分文件读取失败"
+            AppStrings.get(R.string.status_partial_save_failed)
         }
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         onDismiss()
@@ -146,7 +150,7 @@ fun ExportActionDialog(
                                 )
                                 Toast.makeText(
                                     context,
-                                    "已添加到与 ${peer.nickname} 的发送队列",
+                                    AppStrings.get(R.string.status_added_to_queue),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                                 onDismiss()
@@ -171,12 +175,12 @@ private fun MenuContent(
     onCancel: () -> Unit,
 ) {
     Text(
-        text = "导出 $itemCount 项",
+        text = AppStrings.get(R.string.export_title, itemCount),
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.onSurface,
     )
     Text(
-        text = "共 ${FileHelper.formatFileSize(totalSize)}",
+        text = AppStrings.get(R.string.label_total_size, FileHelper.formatFileSize(totalSize)),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 4.dp),
@@ -185,20 +189,18 @@ private fun MenuContent(
     Spacer(Modifier.height(16.dp))
     ExportOptionRow(
         icon = Icons.AutoMirrored.Outlined.Send,
-        title = "发送到局域网设备",
-        subtitle = "在聊天中发送给已连接的设备",
+        title = AppStrings.get(R.string.action_send_to_lan),
         onClick = onSend,
     )
     Spacer(Modifier.height(8.dp))
     ExportOptionRow(
         icon = Icons.Outlined.Download,
-        title = "保存到本机",
-        subtitle = "保存到 LanDrop 下载目录，方便再次分享",
+        title = AppStrings.get(R.string.action_save_to_device),
         onClick = onSave,
     )
 
     HigButton(
-        text = "取消",
+        text = AppStrings.get(R.string.action_cancel),
         onClick = onCancel,
         variant = HigButtonVariant.Secondary,
         modifier = Modifier
@@ -217,7 +219,7 @@ private fun DeviceContent(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-            contentDescription = "返回",
+            contentDescription = AppStrings.get(R.string.action_back),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .size(24.dp)
@@ -225,7 +227,7 @@ private fun DeviceContent(
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            text = "选择接收设备",
+            text = AppStrings.get(R.string.label_select_receiver),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -237,10 +239,10 @@ private fun DeviceContent(
         modifier = Modifier
             .padding(top = 12.dp)
             .heightIn(max = 360.dp),
-        emptyText = "暂无局域网设备",
+        emptyText = AppStrings.get(R.string.empty_no_lan_devices),
     )
     HigButton(
-        text = "取消",
+        text = AppStrings.get(R.string.action_cancel),
         onClick = onCancel,
         variant = HigButtonVariant.Secondary,
         modifier = Modifier
@@ -263,7 +265,7 @@ private fun SavingContent(itemCount: Int) {
             modifier = Modifier.size(30.dp),
         )
         Text(
-            text = "正在保存 $itemCount 项文件…",
+            text = AppStrings.get(R.string.status_saving_files, itemCount),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -274,7 +276,6 @@ private fun SavingContent(itemCount: Int) {
 private fun ExportOptionRow(
     icon: ImageVector,
     title: String,
-    subtitle: String,
     onClick: () -> Unit,
 ) {
     Row(
@@ -298,13 +299,6 @@ private fun ExportOptionRow(
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -331,7 +325,7 @@ fun ExportSelectionBar(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "已选 $count 项",
+                    text = AppStrings.get(R.string.label_selected_items, count),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -342,14 +336,14 @@ fun ExportSelectionBar(
                 )
             }
             HigButton(
-                text = "取消",
+                text = AppStrings.get(R.string.action_cancel),
                 onClick = onClear,
                 variant = HigButtonVariant.Ghost,
                 size = HigButtonSize.Sm,
             )
             Spacer(Modifier.width(8.dp))
             HigButton(
-                text = "导出",
+                text = AppStrings.get(R.string.action_export),
                 onClick = onExport,
                 size = HigButtonSize.Sm,
             )

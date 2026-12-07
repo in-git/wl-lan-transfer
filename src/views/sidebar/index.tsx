@@ -196,6 +196,9 @@ export default function SidebarView({
     [controlledPeerIds],
   )
 
+  const trustLevelOf = (peerId: string) =>
+    trustedPeers.find((peer) => peer.id === peerId)?.level ?? 0
+
   const filteredOnlineDevices = useMemo(() => {
     const available = onlineDevices.filter((peer) => !trustedIds.has(peer.id))
     const key = keyword.trim().toLowerCase()
@@ -221,13 +224,15 @@ export default function SidebarView({
 
   const filteredTrusted = useMemo(() => {
     const key = keyword.trim().toLowerCase()
-    if (!key) return trustedPeers
-    return trustedPeers.filter(
-      (peer) =>
-        peer.nickname.toLowerCase().includes(key) ||
-        peer.id.toLowerCase().includes(key) ||
-        deviceCode(peer.id).toLowerCase().includes(key),
-    )
+    const list = key
+      ? trustedPeers.filter(
+          (peer) =>
+            peer.nickname.toLowerCase().includes(key) ||
+            peer.id.toLowerCase().includes(key) ||
+            deviceCode(peer.id).toLowerCase().includes(key),
+        )
+      : trustedPeers
+    return [...list].sort((a, b) => b.level - a.level)
   }, [trustedPeers, keyword])
 
   /** 信任设备中当前在线的部分 */
@@ -253,11 +258,8 @@ export default function SidebarView({
     return [
       ...filteredOffline.map((item) => ({ ...item, trusted: false })),
       ...trustedOffline,
-    ]
+    ].sort((a, b) => trustLevelOf(b.id) - trustLevelOf(a.id))
   }, [filteredOffline, filteredTrusted, onlineDevices])
-
-  const trustLevelOf = (peerId: string) =>
-    trustedPeers.find((peer) => peer.id === peerId)?.level ?? 0
 
   const renderTrustMenu = (
     peerId: string,

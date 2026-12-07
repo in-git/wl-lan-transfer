@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -24,6 +28,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Icon
@@ -74,9 +79,6 @@ import com.example.ui.chat.shareMessage
 import com.example.ui.components.AlbumPickerDialog
 import com.example.ui.components.AppPickerDialog
 import com.example.ui.components.ImageGalleryPreviewDialog
-import com.example.ui.components.hig.HigButton
-import com.example.ui.components.hig.HigButtonSize
-import com.example.ui.components.hig.HigButtonVariant
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigToolbar
 import com.example.util.ApkInstallResult
@@ -195,7 +197,7 @@ fun ChatScreen(
             pendingCameraFile = file
             takePictureLauncher.launch(uri)
         } else {
-            Toast.makeText(context, "需要相机权限才能拍照发送图片", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, AppStrings.get(R.string.error_need_camera_permission), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -206,7 +208,7 @@ fun ChatScreen(
             }
             Toast.makeText(
                 context,
-                if (saved) "已保存到相册" else "保存失败，请稍后重试",
+                if (saved) AppStrings.get(R.string.status_saved_to_gallery) else AppStrings.get(R.string.status_save_failed),
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -220,7 +222,7 @@ fun ChatScreen(
         if (granted && message != null) {
             saveImageToGallery(message)
         } else if (!granted) {
-            Toast.makeText(context, "需要存储权限才能保存图片", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, AppStrings.get(R.string.error_need_storage_permission), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -245,7 +247,7 @@ fun ChatScreen(
             }
             Toast.makeText(
                 context,
-                if (saved) "已保存到下载目录" else "保存失败，请稍后重试",
+                if (saved) AppStrings.get(R.string.status_saved_to_downloads) else AppStrings.get(R.string.status_save_failed),
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -255,7 +257,7 @@ fun ChatScreen(
         viewModel.forwardMessage(target, message)
         Toast.makeText(
             context,
-            "已转发给 ${target.nickname.ifBlank { "设备" }}",
+            AppStrings.get(R.string.status_forwarded),
             Toast.LENGTH_SHORT,
         ).show()
     }
@@ -278,12 +280,12 @@ fun ChatScreen(
                     ApkInstallResult.STARTED -> Unit
                     ApkInstallResult.NEED_PERMISSION -> Toast.makeText(
                         context,
-                        "请允许安装未知应用后重新点击安装",
+                        AppStrings.get(R.string.error_allow_install_app),
                         Toast.LENGTH_LONG,
                     ).show()
                     ApkInstallResult.FAILED -> Toast.makeText(
                         context,
-                        "安装包不可用：${fileMsg.localPath}",
+                        AppStrings.get(R.string.status_apk_unavailable),
                         Toast.LENGTH_LONG,
                     ).show()
                 }
@@ -296,7 +298,7 @@ fun ChatScreen(
                 if (!opened) {
                     Toast.makeText(
                         context,
-                        "文件已保存在下载目录：${fileMsg.localPath}",
+                        AppStrings.get(R.string.status_saved_to_downloads),
                         Toast.LENGTH_LONG,
                     ).show()
                 }
@@ -319,26 +321,38 @@ fun ChatScreen(
                     .imePadding(),
             ) {
                 HigToolbar(
-                    title = peer?.nickname ?: "设备 ${NetworkUtils.formatDeviceCode(peerDeviceCode)}",
-                    subtitle = peer?.let { "${it.ipAddress}:${it.httpPort}" },
+                    title = peer?.nickname ?: AppStrings.get(R.string.label_device_with_code, NetworkUtils.formatDeviceCode(peerDeviceCode)),
                     onBack = onBack,
                     backButtonModifier = Modifier.testTag("chat_back_button"),
                     trailing = {
                         if (peerDeviceCode in sharedAccessPeers) {
-                            HigButton(
-                                text = "结束访问",
+                            Surface(
                                 onClick = {
                                     viewModel.endSharedAccess(peerDeviceCode)
-                                    Toast.makeText(context, "已结束访问", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, AppStrings.get(R.string.status_access_ended), Toast.LENGTH_SHORT).show()
                                 },
-                                variant = HigButtonVariant.Destructive,
-                                size = HigButtonSize.Xs,
-                                modifier = Modifier.testTag("end_shared_access_button"),
-                            )
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                                contentColor = MaterialTheme.colorScheme.error,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .testTag("end_shared_access_button"),
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Stop,
+                                        contentDescription = AppStrings.get(R.string.action_end_access),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                         }
                         HigIconButton(
                             icon = Icons.Outlined.MoreVert,
-                            contentDescription = "更多",
+                            contentDescription = AppStrings.get(R.string.action_more),
                             onClick = onOpenChatSettings,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -383,11 +397,11 @@ fun ChatScreen(
                                     onFileClick = openFile,
                                     onRecallMessage = { message ->
                                         viewModel.recallMessage(message)
-                                        Toast.makeText(context, "已撤回", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, AppStrings.get(R.string.status_recalled), Toast.LENGTH_SHORT).show()
                                     },
                                     onDeleteMessage = { message ->
                                         viewModel.deleteMessage(message)
-                                        Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, AppStrings.get(R.string.status_deleted), Toast.LENGTH_SHORT).show()
                                     },
                                     onToggleImportant = { message ->
                                         viewModel.toggleMessageImportant(message)
@@ -400,7 +414,7 @@ fun ChatScreen(
                                 is ChatDisplayItem.Files -> FileGroupRow(
                                     messages = item.messages,
                                     peer = peer,
-                                    peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: "设备",
+                                    peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: AppStrings.get(R.string.label_device),
                                     onFileClick = openFile,
                                     onOpenAll = { openedFileGroup = item.messages },
                                     onToggleImportant = { message ->
@@ -408,7 +422,7 @@ fun ChatScreen(
                                     },
                                     onDelete = { message ->
                                         viewModel.deleteMessage(message)
-                                        Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, AppStrings.get(R.string.status_deleted), Toast.LENGTH_SHORT).show()
                                     },
                                     onForward = { message ->
                                         forwardSource = message
@@ -425,7 +439,7 @@ fun ChatScreen(
                                     },
                                     onDelete = { message ->
                                         viewModel.deleteMessage(message)
-                                        Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, AppStrings.get(R.string.status_deleted), Toast.LENGTH_SHORT).show()
                                     },
                                     onForward = { message ->
                                         forwardSource = message
@@ -459,7 +473,7 @@ fun ChatScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.KeyboardArrowDown,
-                            contentDescription = "回到最新消息",
+                            contentDescription = AppStrings.get(R.string.action_back_to_latest),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .padding(10.dp)
@@ -588,7 +602,7 @@ fun ChatScreen(
             onDelete = { message ->
                 viewModel.deleteMessage(message)
                 openedFileGroup = openedFileGroup?.filterNot { it.messageId == message.messageId }
-                Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, AppStrings.get(R.string.status_deleted), Toast.LENGTH_SHORT).show()
             },
             onForward = { message ->
                 openedFileGroup = null

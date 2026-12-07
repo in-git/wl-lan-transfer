@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -30,12 +34,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -54,18 +59,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.RemoteEntry
 import com.example.network.RemoteAccessStatus
 import com.example.ui.LanViewModel
+import com.example.ui.chat.pressPosition
+import com.example.ui.chat.secondaryClick
+import com.example.ui.chat.toMenuOffset
+import com.example.ui.components.HigContextMenu
+import com.example.ui.components.HigContextMenuItem
 import com.example.ui.components.fileKindColor
 import com.example.ui.components.fileKindIcon
 import com.example.ui.components.fileKindOf
 import com.example.ui.components.hig.HigButton
 import com.example.ui.components.hig.HigButtonVariant
 import com.example.ui.components.hig.HigEmptyState
+import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigToolbar
 import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
@@ -91,7 +104,7 @@ fun RemoteAccessScreen(
     val status = access?.status
 
     var pathStack by remember(peerDeviceCode) {
-        mutableStateOf(listOf(RemotePathNode("远程文件", "")))
+        mutableStateOf(listOf(RemotePathNode(AppStrings.get(R.string.label_remote_files), "")))
     }
     var entries by remember(peerDeviceCode) { mutableStateOf<List<RemoteEntry>>(emptyList()) }
     var loading by remember(peerDeviceCode) { mutableStateOf(false) }
@@ -116,7 +129,7 @@ fun RemoteAccessScreen(
         entries = emptyList()
         viewModel.listRemoteAccess(peerDeviceCode, currentPath)
             .onSuccess { entries = it.entries }
-            .onFailure { error = it.message ?: "读取目录失败" }
+            .onFailure { error = it.message ?: AppStrings.get(R.string.status_read_directory_failed) }
         loading = false
     }
 
@@ -152,7 +165,7 @@ fun RemoteAccessScreen(
     }
 
     fun openRemoteFile(entry: RemoteEntry) {
-        withRemoteFile(entry, preview = true, fallback = "预览失败") { file ->
+        withRemoteFile(entry, preview = true, fallback = AppStrings.get(R.string.status_preview_failed)) { file ->
             val opened = FileHelper.openLocalFile(
                 context,
                 file.absolutePath,
@@ -161,7 +174,7 @@ fun RemoteAccessScreen(
             if (!opened) {
                 Toast.makeText(
                     context,
-                    "没有可打开该文件的应用，请点击下载保存",
+                    AppStrings.get(R.string.hint_tap_download_to_save),
                     Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -169,20 +182,20 @@ fun RemoteAccessScreen(
     }
 
     fun startDownload(entry: RemoteEntry) {
-        withRemoteFile(entry, preview = false, fallback = "下载失败") { file ->
+        withRemoteFile(entry, preview = false, fallback = AppStrings.get(R.string.status_download_failed)) { file ->
             Toast.makeText(
                 context,
-                "已保存到 ${file.parentFile?.name ?: "下载"}/${file.name}",
+                AppStrings.get(R.string.status_saved),
                 Toast.LENGTH_SHORT,
             ).show()
         }
     }
 
     fun shareRemoteFile(entry: RemoteEntry) {
-        withRemoteFile(entry, preview = true, fallback = "分享失败") { file ->
+        withRemoteFile(entry, preview = true, fallback = AppStrings.get(R.string.status_share_failed)) { file ->
             val uri = FileHelper.localFileUri(context, file.absolutePath)
             if (uri == null) {
-                Toast.makeText(context, "无法分享该文件", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, AppStrings.get(R.string.status_cannot_share_file), Toast.LENGTH_SHORT).show()
                 return@withRemoteFile
             }
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -191,9 +204,9 @@ fun RemoteAccessScreen(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             runCatching {
-                context.startActivity(Intent.createChooser(intent, "分享文件"))
+                context.startActivity(Intent.createChooser(intent, AppStrings.get(R.string.action_share_file)))
             }.onFailure {
-                Toast.makeText(context, "没有可分享的应用", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, AppStrings.get(R.string.empty_no_shareable_apps), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -201,7 +214,7 @@ fun RemoteAccessScreen(
     var saveAsEntry by remember(peerDeviceCode) { mutableStateOf<RemoteEntry?>(null) }
 
     fun saveRemoteFileAs(entry: RemoteEntry, target: Uri) {
-        withRemoteFile(entry, preview = true, fallback = "保存失败") { file ->
+        withRemoteFile(entry, preview = true, fallback = AppStrings.get(R.string.status_save_failed)) { file ->
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     runCatching {
@@ -213,7 +226,7 @@ fun RemoteAccessScreen(
                 }
                 Toast.makeText(
                     context,
-                    if (saved) "已保存" else "保存失败",
+                    if (saved) AppStrings.get(R.string.status_saved) else AppStrings.get(R.string.status_save_failed),
                     Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -245,8 +258,18 @@ fun RemoteAccessScreen(
             ) {
                 HigToolbar(
                     title = pathStack.last().name,
-                    subtitle = peer?.nickname?.takeIf { it.isNotBlank() },
                     onBack = { if (pathStack.size > 1) goUp() else onBack() },
+                    leading = if (pathStack.size > 1) {
+                        {
+                            HigIconButton(
+                                icon = Icons.Outlined.Home,
+                                contentDescription = AppStrings.get(R.string.action_back_to_remote_home),
+                                onClick = { pathStack = pathStack.take(1) },
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
                 when (status) {
                     null, RemoteAccessStatus.REQUESTING -> WaitingContent(
@@ -257,7 +280,7 @@ fun RemoteAccessScreen(
                     RemoteAccessStatus.FAILED,
                     RemoteAccessStatus.REVOKED,
                     -> ErrorContent(
-                        message = access?.message ?: "远程访问不可用",
+                        message = access?.message ?: AppStrings.get(R.string.status_remote_unavailable),
                         onRetry = { peer?.let { viewModel.startRemoteAccess(it) } },
                         onBack = onBack,
                     )
@@ -279,7 +302,7 @@ fun RemoteAccessScreen(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "返回上一级",
+                                    text = AppStrings.get(R.string.action_up_one_level),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -323,19 +346,19 @@ private fun WaitingContent(onCancel: () -> Unit) {
         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(16.dp))
         Text(
-            text = "等待对方授权…",
+            text = AppStrings.get(R.string.status_waiting_authorization_ellipsis),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "对方确认共享文件夹后即可浏览和下载",
+            text = AppStrings.get(R.string.status_waiting_authorization),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(20.dp))
         HigButton(
-            text = "取消",
+            text = AppStrings.get(R.string.action_cancel),
             onClick = onCancel,
             variant = HigButtonVariant.Secondary,
         )
@@ -351,16 +374,16 @@ private fun ErrorContent(
     HigEmptyState(
         icon = Icons.Outlined.Shield,
         title = message,
-        description = "需要对方重新授权后才能继续访问",
+        description = AppStrings.get(R.string.hint_ask_reauthorize),
         modifier = Modifier.fillMaxSize(),
         action = {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HigButton(
-                    text = "返回",
+                    text = AppStrings.get(R.string.action_back),
                     onClick = onBack,
                     variant = HigButtonVariant.Secondary,
                 )
-                HigButton(text = "重试", onClick = onRetry)
+                HigButton(text = AppStrings.get(R.string.action_retry), onClick = onRetry)
             }
         },
     )
@@ -387,15 +410,15 @@ private fun ListingContent(
 
         error != null -> HigEmptyState(
             icon = Icons.Outlined.Shield,
-            title = "读取目录失败",
+            title = AppStrings.get(R.string.status_read_directory_failed),
             description = error,
             modifier = Modifier.fillMaxSize(),
         )
 
         entries.isEmpty() -> HigEmptyState(
             icon = Icons.Outlined.Folder,
-            title = "文件夹为空",
-            description = "这里还没有可浏览的内容",
+            title = AppStrings.get(R.string.empty_folder),
+            description = AppStrings.get(R.string.empty_no_content),
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -430,11 +453,25 @@ private fun RemoteEntryRow(
 ) {
     val kind = fileKindOf("", entry.name)
     var menuExpanded by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    val density = LocalDensity.current
     val onLongClick: (() -> Unit)? = if (entry.isDir) {
         null
     } else {
         { menuExpanded = true }
     }
+    val menuItems = listOf(
+        HigContextMenuItem(
+            icon = Icons.Outlined.IosShare,
+            label = AppStrings.get(R.string.action_share),
+            onClick = onShare,
+        ),
+        HigContextMenuItem(
+            icon = Icons.Outlined.SaveAlt,
+            label = AppStrings.get(R.string.action_save_as),
+            onClick = onSaveAs,
+        ),
+    )
     Box {
         Surface(
             shape = HigShapes.small,
@@ -443,6 +480,11 @@ private fun RemoteEntryRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(HigShapes.small)
+                .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
+                .secondaryClick {
+                    menuOffset = with(density) { toMenuOffset(it) }
+                    if (!entry.isDir) menuExpanded = true
+                }
                 .combinedClickable(
                     enabled = progress == null,
                     onClick = onClick,
@@ -475,9 +517,9 @@ private fun RemoteEntryRow(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = when {
-                        entry.isDir -> "文件夹"
+                        entry.isDir -> AppStrings.get(R.string.label_folder)
                         progress != null -> progressText(progress)
-                        else -> "点击预览 · ${FileHelper.formatFileSize(entry.size)}"
+                        else -> AppStrings.get(R.string.hint_tap_preview_size, FileHelper.formatFileSize(entry.size))
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -515,13 +557,13 @@ private fun RemoteEntryRow(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Download,
-                        contentDescription = "下载",
+                        contentDescription = AppStrings.get(R.string.action_download),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "下载",
+                        text = AppStrings.get(R.string.action_download),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -529,25 +571,12 @@ private fun RemoteEntryRow(
             }
         }
         }
-        DropdownMenu(
+        HigContextMenu(
             expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-        ) {
-            DropdownMenuItem(
-                text = { Text("分享") },
-                onClick = {
-                    menuExpanded = false
-                    onShare()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("另存为") },
-                onClick = {
-                    menuExpanded = false
-                    onSaveAs()
-                },
-            )
-        }
+            onDismiss = { menuExpanded = false },
+            offset = menuOffset,
+            items = menuItems,
+        )
     }
 }
 
@@ -562,6 +591,6 @@ private fun progressText(progress: Pair<Long, Long>): String {
             FileHelper.formatFileSize(total),
         )
     } else {
-        "下载中 · ${FileHelper.formatFileSize(done)}"
+        AppStrings.get(R.string.status_downloading_size, FileHelper.formatFileSize(done))
     }
 }

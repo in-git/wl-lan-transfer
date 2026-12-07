@@ -1,5 +1,9 @@
 package com.example.network
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.Context
 import android.net.Uri
 import com.example.data.local.MessageDao
@@ -156,7 +160,7 @@ class LanHttpServer(
                 status = TransferStatus.PAUSED.name,
                 bytesTransferred = received,
                 completedChunks = session.receivedChunks.size,
-                errorMessage = "传输中断",
+                errorMessage = AppStrings.get(R.string.status_transfer_interrupted),
             )
         }
     }
@@ -455,9 +459,9 @@ class LanHttpServer(
 
     private fun messagePreviewText(message: MessageEntity): String = when (message.messageType) {
         MessageType.TEXT.name -> message.textContent.replace("\n", " ").take(60)
-        MessageType.IMAGE.name -> "[图片] ${message.fileName}".take(60)
-        MessageType.VIDEO.name -> "[视频] ${message.fileName}".take(60)
-        else -> "[文件] ${message.fileName}".take(60)
+        MessageType.IMAGE.name -> AppStrings.get(R.string.preview_image, message.fileName).take(60)
+        MessageType.VIDEO.name -> AppStrings.get(R.string.preview_video, message.fileName).take(60)
+        else -> AppStrings.get(R.string.preview_file, message.fileName).take(60)
     }
 
     private suspend fun handleIncomingWholeUpload(
@@ -569,7 +573,7 @@ class LanHttpServer(
                     status = TransferStatus.PAUSED.name,
                     bytesTransferred = totalRead,
                     completedChunks = 0,
-                    errorMessage = "传输中断",
+                    errorMessage = AppStrings.get(R.string.status_transfer_interrupted),
                 )
                 sendJson(output, 400, ApiAckResponse(false, "Incomplete stream"))
                 return
@@ -586,9 +590,9 @@ class LanHttpServer(
 
             val isViewing = activeChatPeerProvider() == peer.deviceCode
             val preview = when {
-                isImage -> "[图片] ${targetFile.name}"
-                isVideo -> "[视频] ${targetFile.name}"
-                else -> "[文件] ${targetFile.name}"
+                isImage -> AppStrings.get(R.string.preview_image, targetFile.name)
+                isVideo -> AppStrings.get(R.string.preview_video, targetFile.name)
+                else -> AppStrings.get(R.string.preview_file, targetFile.name)
             }
             peerDao.updateLastMessage(peer.deviceCode, preview, now, !isViewing)
             onIncomingAlert(peer, preview)
@@ -600,7 +604,7 @@ class LanHttpServer(
                 status = TransferStatus.PAUSED.name,
                 bytesTransferred = totalRead,
                 completedChunks = 0,
-                errorMessage = "传输中断",
+                errorMessage = AppStrings.get(R.string.status_transfer_interrupted),
             )
             sendJson(output, 500, ApiAckResponse(false, e.message ?: "Write error"))
         }
@@ -736,7 +740,7 @@ class LanHttpServer(
                     status = TransferStatus.PAUSED.name,
                     bytesTransferred = session.chunkSizes.values.sum(),
                     completedChunks = session.receivedChunks.size,
-                    errorMessage = "传输中断",
+                    errorMessage = AppStrings.get(R.string.status_transfer_interrupted),
                 )
                 sendJson(output, 400, ApiAckResponse(false, "Incomplete chunk"))
                 return
@@ -781,9 +785,9 @@ class LanHttpServer(
 
                     val isViewing = activeChatPeerProvider() == peer.deviceCode
                     val preview = when {
-                        isImage -> "[图片] ${finalFile.name}"
-                        isVideo -> "[视频] ${finalFile.name}"
-                        else -> "[文件] ${finalFile.name}"
+                        isImage -> AppStrings.get(R.string.preview_image, finalFile.name)
+                        isVideo -> AppStrings.get(R.string.preview_video, finalFile.name)
+                        else -> AppStrings.get(R.string.preview_file, finalFile.name)
                     }
                     peerDao.updateLastMessage(peer.deviceCode, preview, System.currentTimeMillis(), !isViewing)
                     onIncomingAlert(peer, preview)
@@ -812,7 +816,7 @@ class LanHttpServer(
                 status = TransferStatus.PAUSED.name,
                 bytesTransferred = session.chunkSizes.values.sum(),
                 completedChunks = session.receivedChunks.size,
-                errorMessage = "传输中断",
+                errorMessage = AppStrings.get(R.string.status_transfer_interrupted),
             )
             sendJson(output, 500, ApiAckResponse(false, e.message ?: "Chunk error"))
         }
@@ -889,9 +893,9 @@ class LanHttpServer(
                     )
                     val isViewing = activeChatPeerProvider() == peer.deviceCode
                     val preview = when {
-                        isImage -> "[图片] ${target.name}"
-                        isVideo -> "[视频] ${target.name}"
-                        else -> "[文件] ${target.name}"
+                        isImage -> AppStrings.get(R.string.preview_image, target.name)
+                        isVideo -> AppStrings.get(R.string.preview_video, target.name)
+                        else -> AppStrings.get(R.string.preview_file, target.name)
                     }
                     peerDao.updateLastMessage(peer.deviceCode, preview, now, !isViewing)
                     onIncomingAlert(peer, preview)
@@ -1041,11 +1045,11 @@ class LanHttpServer(
             val listing = AccessRootsHelper.list(context, roots, query["path"].orEmpty())
             sendJsonRaw(output, 200, json.encodeToString(RemoteListing.serializer(), listing))
         } catch (_: AccessPathDeniedException) {
-            sendJson(output, 403, ApiAckResponse(false, "不在授权范围内"))
+            sendJson(output, 403, ApiAckResponse(false, AppStrings.get(R.string.error_path_not_authorized)))
         } catch (_: AccessEntryNotFoundException) {
-            sendJson(output, 404, ApiAckResponse(false, "文件不存在"))
+            sendJson(output, 404, ApiAckResponse(false, AppStrings.get(R.string.error_file_not_found)))
         } catch (_: Exception) {
-            sendJson(output, 500, ApiAckResponse(false, "读取目录失败"))
+            sendJson(output, 500, ApiAckResponse(false, AppStrings.get(R.string.status_read_directory_failed)))
         }
     }
 
@@ -1058,10 +1062,10 @@ class LanHttpServer(
         val file = try {
             AccessRootsHelper.openFile(context, roots, query["path"].orEmpty())
         } catch (_: AccessPathDeniedException) {
-            sendJson(output, 403, ApiAckResponse(false, "不在授权范围内"))
+            sendJson(output, 403, ApiAckResponse(false, AppStrings.get(R.string.error_path_not_authorized)))
             return
         } catch (_: AccessEntryNotFoundException) {
-            sendJson(output, 404, ApiAckResponse(false, "文件不存在"))
+            sendJson(output, 404, ApiAckResponse(false, AppStrings.get(R.string.error_file_not_found)))
             return
         } catch (_: Exception) {
             sendJson(output, 500, ApiAckResponse(false, "读取文件失败"))

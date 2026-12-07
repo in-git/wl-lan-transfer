@@ -1,5 +1,9 @@
 package com.example.update
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -44,8 +48,8 @@ internal fun isUpdateAvailable(remoteVersionCode: Int, currentVersionCode: Int):
 
 internal fun resolveApkDownloadUrl(manifestUrl: String, apkUrl: String): String {
     val downloadUri = URI.create(manifestUrl).resolve(apkUrl)
-    require(downloadUri.scheme == "http" || downloadUri.scheme == "https") { "APK 地址仅支持 HTTP/HTTPS" }
-    require(!downloadUri.host.isNullOrBlank()) { "APK 地址无效" }
+    require(downloadUri.scheme == "http" || downloadUri.scheme == "https") { AppStrings.get(R.string.error_apk_url_scheme) }
+    require(!downloadUri.host.isNullOrBlank()) { AppStrings.get(R.string.error_apk_url_invalid) }
     return downloadUri.toString()
 }
 
@@ -67,10 +71,10 @@ class AppUpdateManager(private val context: Context) {
             if (!response.isSuccessful) error("HTTP ${response.code}")
             val body = response.body?.string().orEmpty()
             val manifest = json.decodeFromString(AndroidUpdateManifest.serializer(), body)
-            require(manifest.versionCode > 0) { "版本号无效" }
-            require(manifest.versionName.isNotBlank()) { "版本名称不能为空" }
-            require(manifest.apkUrl.isNotBlank()) { "APK 地址不能为空" }
-            require(SHA256_PATTERN.matches(manifest.sha256)) { "SHA-256 格式无效" }
+            require(manifest.versionCode > 0) { AppStrings.get(R.string.error_invalid_version_code) }
+            require(manifest.versionName.isNotBlank()) { AppStrings.get(R.string.error_version_name_empty) }
+            require(manifest.apkUrl.isNotBlank()) { AppStrings.get(R.string.error_apk_url_empty) }
+            require(SHA256_PATTERN.matches(manifest.sha256)) { AppStrings.get(R.string.error_invalid_sha256) }
 
             val downloadUrl = resolveApkDownloadUrl(manifestUrl, manifest.apkUrl)
 
@@ -102,8 +106,8 @@ class AppUpdateManager(private val context: Context) {
 
         try {
             call.execute().use { response ->
-                if (!response.isSuccessful) error("下载失败：HTTP ${response.code}")
-                val body = response.body ?: error("下载响应为空")
+                if (!response.isSuccessful) error(AppStrings.get(R.string.error_download_failed_http, response.code))
+                val body = response.body ?: error(AppStrings.get(R.string.error_empty_download_response))
                 val total = body.contentLength()
                 val digest = MessageDigest.getInstance("SHA-256")
                 var downloaded = 0L
@@ -126,12 +130,12 @@ class AppUpdateManager(private val context: Context) {
 
                 val actualSha256 = digest.digest().toHexString()
                 if (!actualSha256.equals(info.manifest.sha256, ignoreCase = true)) {
-                    error("安装包校验失败，请重新下载")
+                    error(AppStrings.get(R.string.error_apk_checksum_failed))
                 }
             }
 
             target.delete()
-            if (!part.renameTo(target)) error("无法保存安装包")
+            if (!part.renameTo(target)) error(AppStrings.get(R.string.error_cannot_save_apk))
             target
         } finally {
             if (part.exists()) part.delete()
@@ -140,12 +144,12 @@ class AppUpdateManager(private val context: Context) {
 
     fun validateApk(file: File, info: AppUpdateInfo) {
         val archive = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
-            ?: error("无法读取安装包")
+            ?: error(AppStrings.get(R.string.error_cannot_read_apk))
         if (archive.packageName != context.packageName) {
-            error("安装包包名与当前应用不一致")
+            error(AppStrings.get(R.string.error_apk_package_mismatch))
         }
         if (archive.versionCodeLong() != info.manifest.versionCode.toLong()) {
-            error("安装包版本与更新清单不一致")
+            error(AppStrings.get(R.string.error_apk_version_mismatch))
         }
     }
 

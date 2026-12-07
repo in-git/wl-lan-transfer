@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.R
+
+import com.example.AppStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +48,7 @@ fun HomeScreen(
                 .statusBarsPadding(),
         ) {
             HigLargeTitle(
-                title = "会话",
+                title = AppStrings.get(R.string.label_devices),
                 trailing = {
                     if (profile.deviceCode.isNotBlank()) {
                         HigCodeChip(text = profile.deviceCode)
@@ -57,7 +61,7 @@ fun HomeScreen(
                 style = DeviceListStyle.Conversation,
                 onPeerClick = onPeerClick,
                 modifier = Modifier.weight(1f),
-                emptyText = "暂无会话",
+                emptyText = AppStrings.get(R.string.empty_no_devices),
                 trustedPeers = trustedPeers,
                 onSetTrust = { peer, level -> viewModel.setTrustLevel(peer, level) },
                 onStartAbsoluteTrust = { peer -> viewModel.startAbsoluteTrust(peer) },

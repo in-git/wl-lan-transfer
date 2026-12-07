@@ -1,5 +1,9 @@
 package com.example.network
 
+import com.example.R
+
+import com.example.AppStrings
+
 import android.content.Context
 import android.net.Uri
 import com.example.data.local.MessageDao
@@ -50,7 +54,7 @@ data class RemoteAccessSession(
 )
 
 /** 对方撤销授权或 token 失效 */
-class RemoteAccessRevokedException : Exception("对方已撤销访问权限")
+class RemoteAccessRevokedException : Exception(AppStrings.get(R.string.error_access_revoked))
 
 class LanTransferClient(
     private val context: Context,
@@ -127,12 +131,12 @@ class LanTransferClient(
                     } else {
                         "HTTP ${response.code}: ${detail.take(300)}"
                     }
-                    messageDao.finishTransfer(msgId, TransferStatus.PAUSED.name, 0L, 0, errorMessage = "传输中断")
+                    messageDao.finishTransfer(msgId, TransferStatus.PAUSED.name, 0L, 0, errorMessage = AppStrings.get(R.string.status_transfer_interrupted))
                     Result.failure(IllegalStateException(err))
                 }
             }
         } catch (e: Exception) {
-            messageDao.finishTransfer(msgId, TransferStatus.PAUSED.name, 0L, 0, errorMessage = "传输中断")
+            messageDao.finishTransfer(msgId, TransferStatus.PAUSED.name, 0L, 0, errorMessage = AppStrings.get(R.string.status_transfer_interrupted))
             Result.failure(e)
         }
     }
@@ -147,7 +151,7 @@ class LanTransferClient(
             }
             val uri = FileHelper.localFileUri(context, message.localPath)
                 ?: return@withContext Result.failure(
-                    IllegalStateException("本地文件不存在，无法转发"),
+                    IllegalStateException(AppStrings.get(R.string.error_file_not_found)),
                 )
             sendUriFile(peer, uri)
         }
@@ -332,7 +336,7 @@ class LanTransferClient(
                 when {
                     response.code == 403 -> Result.failure(RemoteAccessRevokedException())
                     !response.isSuccessful -> Result.failure(
-                        IllegalStateException("读取目录失败（HTTP ${response.code}）"),
+                        IllegalStateException(AppStrings.get(R.string.status_read_directory_failed)),
                     )
                     else -> {
                         val raw = response.body?.string().orEmpty()
@@ -362,11 +366,11 @@ class LanTransferClient(
                 when {
                     response.code == 403 -> return@use Result.failure(RemoteAccessRevokedException())
                     !response.isSuccessful -> return@use Result.failure(
-                        IllegalStateException("下载失败（HTTP ${response.code}）"),
+                        IllegalStateException(AppStrings.get(R.string.status_download_failed)),
                     )
                 }
                 val body = response.body ?: return@use Result.failure(
-                    IllegalStateException("下载失败：响应为空"),
+                    IllegalStateException(AppStrings.get(R.string.status_download_failed)),
                 )
                 val total = body.contentLength().takeIf { it > 0L } ?: entry.size
                 val target = FileHelper.allocateUniqueFile(
@@ -469,9 +473,9 @@ class LanTransferClient(
             messageDao.upsertMessage(message)
 
             val preview = when {
-                isImage -> "[图片] ${meta.displayName}"
-                isVideo -> "[视频] ${meta.displayName}"
-                else -> "[文件] ${meta.displayName}"
+                isImage -> AppStrings.get(R.string.preview_image, meta.displayName)
+                isVideo -> AppStrings.get(R.string.preview_video, meta.displayName)
+                else -> AppStrings.get(R.string.preview_file, meta.displayName)
             }
             peerDao.updateLastMessage(peer.deviceCode, preview, now, false)
 
@@ -505,7 +509,7 @@ class LanTransferClient(
                     status = TransferStatus.PAUSED.name,
                     bytesTransferred = sent,
                     completedChunks = 0,
-                    errorMessage = "传输中断",
+                    errorMessage = AppStrings.get(R.string.status_transfer_interrupted),
                 )
                 Result.failure(e)
             }
@@ -531,7 +535,7 @@ class LanTransferClient(
             override fun writeTo(sink: BufferedSink) {
                 val stream = localFile?.let { FileInputStream(it) }
                     ?: context.contentResolver.openInputStream(uri)
-                    ?: throw IllegalStateException("无法读取源文件")
+                    ?: throw IllegalStateException(AppStrings.get(R.string.status_cannot_read_source))
 
                 stream.use { input ->
                     val buf = ByteArray(TransferConstants.IO_BUFFER_SIZE)
@@ -585,7 +589,7 @@ class LanTransferClient(
             } else {
                 val err = "HTTP ${response.code}"
                 val sent = runCatching { messageDao.getMessage(messageId)?.bytesTransferred ?: 0L }.getOrDefault(0L)
-                messageDao.finishTransfer(messageId, TransferStatus.PAUSED.name, sent, 0, errorMessage = "传输中断")
+                messageDao.finishTransfer(messageId, TransferStatus.PAUSED.name, sent, 0, errorMessage = AppStrings.get(R.string.status_transfer_interrupted))
                 Result.failure(IllegalStateException(err))
             }
         }
@@ -716,7 +720,7 @@ class LanTransferClient(
                             if (resp.isSuccessful) {
                                 chunkOk = true
                             } else {
-                                lastErr = IllegalStateException("分片 ${chunkIndex + 1} 失败: HTTP ${resp.code}")
+                                lastErr = IllegalStateException(AppStrings.get(R.string.error_chunk_failed_http, chunkIndex + 1, resp.code))
                             }
                         }
                     } catch (e: Exception) {
@@ -730,9 +734,9 @@ class LanTransferClient(
                         status = TransferStatus.PAUSED.name,
                         bytesTransferred = totalSentBeforeChunk,
                         completedChunks = chunkIndex,
-                        errorMessage = "传输中断",
+                        errorMessage = AppStrings.get(R.string.status_transfer_interrupted),
                     )
-                    return Result.failure(lastErr ?: IllegalStateException("分片发送失败"))
+                    return Result.failure(lastErr ?: IllegalStateException(AppStrings.get(R.string.status_chunk_send_failed)))
                 }
 
                 totalSentBeforeChunk += currentChunkLen
