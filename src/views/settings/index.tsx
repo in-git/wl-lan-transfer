@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '../../lib/api'
+import { isAccessAlertEnabled, setAccessAlertEnabled } from '../../lib/accessAlert'
 import { isSoundEnabled, setSoundEnabled } from '../../lib/sound'
 import type { PcUpdateInfo } from '../../types'
 import { version as APP_VERSION } from '../../../package.json'
@@ -111,6 +112,7 @@ export default function SettingsView({
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const [sound, setSound] = useState(isSoundEnabled)
+  const [accessAlert, setAccessAlert] = useState(isAccessAlertEnabled)
   const [autoStart, setAutoStart] = useState(false)
   const [contextMenu, setContextMenu] = useState(true)
   const [updateInfo, setUpdateInfo] = useState<PcUpdateInfo | null>(null)
@@ -125,6 +127,7 @@ export default function SettingsView({
       setError('')
       setCopied(false)
       setSound(isSoundEnabled())
+      setAccessAlert(isAccessAlertEnabled())
       isAutostartEnabled()
         .then(setAutoStart)
         .catch(() => setAutoStart(false))
@@ -336,6 +339,19 @@ export default function SettingsView({
             onChange={(value) => {
               setSound(value)
               setSoundEnabled(value)
+            }}
+          />
+        </QqRow>
+        <QqRow
+          label="访问请求自动提醒"
+          hint="收到远程访问请求时自动打开窗口、震动并置顶，仅当前请求生效"
+        >
+          <QqSwitch
+            label="访问请求自动提醒"
+            checked={accessAlert}
+            onChange={(value) => {
+              setAccessAlert(value)
+              setAccessAlertEnabled(value)
             }}
           />
         </QqRow>

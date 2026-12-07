@@ -121,6 +121,8 @@ pub fn run() {
             commands::stop_remote_access,
             commands::disconnect_remote_access,
             commands::list_remote_access,
+            commands::remote_access_preview_url,
+            commands::remote_access_alive,
             commands::download_remote_access_file,
             commands::download_remote_access_selection,
             commands::start_remote_download,

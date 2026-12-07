@@ -72,6 +72,7 @@ import com.example.ui.chat.isChatImageMessage
 import com.example.ui.chat.messageLocalModel
 import com.example.ui.chat.shareMessage
 import com.example.ui.components.AlbumPickerDialog
+import com.example.ui.components.AppPickerDialog
 import com.example.ui.components.ImageGalleryPreviewDialog
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigToolbar
@@ -101,6 +102,7 @@ fun ChatScreen(
     var showAttachmentPanel by rememberSaveable { mutableStateOf(false) }
     var showEmojiPanel by rememberSaveable { mutableStateOf(false) }
     var showAlbumPicker by rememberSaveable { mutableStateOf(false) }
+    var showAppPicker by rememberSaveable { mutableStateOf(false) }
     var previewImages by remember { mutableStateOf<Pair<List<ChatImagePreviewEntry>, Int>?>(null) }
     var previewVideoModel by remember { mutableStateOf<Any?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -500,6 +502,10 @@ fun ChatScreen(
                         showAttachmentPanel = false
                         filePickerLauncher.launch(arrayOf("*/*"))
                     },
+                    onPickApp = {
+                        showAttachmentPanel = false
+                        showAppPicker = true
+                    },
                     onEmoji = { inputText += it },
                     onDeleteEmoji = {
                         if (inputText.isNotEmpty()) {
@@ -522,6 +528,16 @@ fun ChatScreen(
             onSend = { uris ->
                 showAlbumPicker = false
                 peer?.let { target -> viewModel.sendUris(target, uris) }
+            },
+        )
+    }
+
+    if (showAppPicker) {
+        AppPickerDialog(
+            onDismiss = { showAppPicker = false },
+            onSend = { uris, overrides ->
+                showAppPicker = false
+                peer?.let { target -> viewModel.sendUris(target, uris, overrides) }
             },
         )
     }

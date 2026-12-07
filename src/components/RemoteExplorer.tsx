@@ -16,12 +16,19 @@ import {
   ExternalLink,
   LayoutGrid,
   List,
+  ListChecks,
   Loader2,
   Package,
+  Play,
   QrCode,
   RefreshCw,
 } from 'lucide-react'
 import { Button } from './ui/button'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from './ui/tooltip'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -38,6 +45,7 @@ interface RemoteExplorerProps {
   peerId: string
   roots: string[]
   onList: (peerId: string, path: string) => Promise<RemoteListing>
+  onPreviewUrl: (peerId: string, path: string) => Promise<string>
   onDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
   onStartDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
   onZipDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
@@ -93,6 +101,42 @@ const MacFolderIcon = ({ size = 16 }: { size?: number }) => (
   </svg>
 )
 
+const IMAGE_EXTENSIONS = new Set([
+  'jpg',
+  'jpeg',
+  'png',
+  'gif',
+  'webp',
+  'bmp',
+  'svg',
+  'avif',
+  'heic',
+])
+
+const VIDEO_EXTENSIONS = new Set([
+  'mp4',
+  'm4v',
+  'mov',
+  'webm',
+  'mkv',
+  'avi',
+  'wmv',
+])
+
+const extensionOf = (name: string) => {
+  const dot = name.lastIndexOf('.')
+  return dot >= 0 ? name.slice(dot + 1).toLowerCase() : ''
+}
+
+const isImageEntry = (entry: RemoteEntry) =>
+  !entry.isDir && IMAGE_EXTENSIONS.has(extensionOf(entry.name))
+
+const isVideoEntry = (entry: RemoteEntry) =>
+  !entry.isDir && VIDEO_EXTENSIONS.has(extensionOf(entry.name))
+
+/** 网格视图每批渲染数量，滚动到底部继续追加 */
+const GRID_PAGE_SIZE = 60
+
 const typeLabel = (entry: RemoteEntry) => {
   if (entry.isDir) return '文件夹'
   const dot = entry.name.lastIndexOf('.')
@@ -111,6 +155,7 @@ export function RemoteExplorer({
   peerId,
   roots,
   onList,
+  onPreviewUrl,
   onDownload,
   onStartDownload,
   onZipDownload,
@@ -132,6 +177,8 @@ export function RemoteExplorer({
   const [zipping, setZipping] = useState(false)
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
   const [qrTarget, setQrTarget] = useState<{ path: string; title: string } | null>(null)
+  const [mediaUrls, setMediaUrls] = useState<Record<string, string>>({})
+  const [mediaFailed, setMediaFailed] = useState<Record<string, boolean>>({})
   /** 通过根目录列表获取真实显示名（安卓为 content URI，需用对方返回的名称） */
   const [listedRoots, setListedRoots] = useState<RemoteEntry[] | null>(null)
   const [marquee, setMarquee] = useState<{
@@ -140,6 +187,9 @@ export function RemoteExplorer({
     width: number
     height: number
   } | null>(null)
+  /** 框选过程中命中的文件，实时高亮 */
+  const [marqueePaths, setMarqueePaths] = useState<Set<string>>(new Set())
+  const [visibleCount, setVisibleCount] = useState(GRID_PAGE_SIZE)
   const listingCache = useRef<Record<string, RemoteEntry[]>>({})
   const localCache = useRef<Record<string, string>>({})
   const anchorPath = useRef('')
@@ -179,6 +229,43 @@ export function RemoteExplorer({
     }
   }, [peerId, onList, roots])
 
+  useEffect(() => {
+    let alive = true
+    const pending = entries.filter(
+      (entry) =>
+        (isImageEntry(entry) || isVideoEntry(entry)) &&
+        !mediaUrls[entry.path] &&
+        !mediaFailed[entry.path],
+    )
+    if (pending.length === 0) return
+    void Promise.all(
+      pending.map(async (entry) => {
+        try {
+          return [entry.path, await onPreviewUrl(peerId, entry.path)] as const
+        } catch {
+          return [entry.path, ''] as const
+        }
+      }),
+    ).then((pairs) => {
+      if (!alive) return
+      const next: Record<string, string> = {}
+      const failed: Record<string, boolean> = {}
+      pairs.forEach(([path, url]) => {
+        if (url) next[path] = url
+        else failed[path] = true
+      })
+      if (Object.keys(next).length > 0) {
+        setMediaUrls((prev) => ({ ...prev, ...next }))
+      }
+      if (Object.keys(failed).length > 0) {
+        setMediaFailed((prev) => ({ ...prev, ...failed }))
+      }
+    })
+    return () => {
+      alive = false
+    }
+  }, [entries, peerId, onPreviewUrl, mediaUrls, mediaFailed])
+
   const selectedEntries = entries.filter((entry) => selectedPaths.has(entry.path))
 
   const fetchListing = async (path: string) => {
@@ -193,6 +280,8 @@ export function RemoteExplorer({
     setCurrentPath(path)
     setSelectedPaths(new Set())
     setMarquee(null)
+    setMarqueePaths(new Set())
+    setVisibleCount(GRID_PAGE_SIZE)
     setError('')
     setHasSelection(path !== '')
     if (!path) {
@@ -334,6 +423,11 @@ export function RemoteExplorer({
     if (local) onOpenFile(local)
   }
 
+  /** 双击仅进入文件夹，不再把文件保存到本机 */
+  const handleDoubleClick = (entry: RemoteEntry) => {
+    if (entry.isDir) enterFolder(entry)
+  }
+
   const showQr = async (entry: RemoteEntry) => {
     if (entry.isDir) return
     const local = await ensureLocal(entry)
@@ -349,6 +443,34 @@ export function RemoteExplorer({
       setZipping(false)
     }
   }
+
+  const allSelected = entries.length > 0 && selectedPaths.size === entries.length
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedPaths(new Set())
+      return
+    }
+    setSelectedPaths(new Set(entries.map((entry) => entry.path)))
+    anchorPath.current = entries[0]?.path ?? ''
+  }
+
+  const downloadSelection = async () => {
+    if (zipping) return
+    if (selectedEntries.length === 1 && !selectedEntries[0].isDir) {
+      await downloadEntry(selectedEntries[0])
+      return
+    }
+    await zipEntries(selectedEntries)
+  }
+
+  const shareSelectionQr = async () => {
+    if (selectedEntries.length !== 1 || selectedEntries[0].isDir) return
+    await showQr(selectedEntries[0])
+  }
+
+  const cardSelected = (path: string) =>
+    selectedPaths.has(path) || (marquee !== null && marqueePaths.has(path))
 
   const selectEntry = (entry: RemoteEntry, event: MouseEvent) => {
     const paths = entries.map((item) => item.path)
@@ -390,6 +512,7 @@ export function RemoteExplorer({
       height: 0,
     }
     marqueeAdditiveRef.current = event.ctrlKey || event.metaKey
+    setMarqueePaths(new Set())
     setMarquee({ ...marqueeRectRef.current })
     grid.setPointerCapture(event.pointerId)
     event.preventDefault()
@@ -410,6 +533,21 @@ export function RemoteExplorer({
     }
     marqueeRectRef.current = next
     setMarquee(next)
+
+    // 框选过程中实时高亮命中的文件
+    const left = rect.left + next.left - grid.scrollLeft
+    const top = rect.top + next.top - grid.scrollTop
+    const right = left + next.width
+    const bottom = top + next.height
+    const picked = new Set<string>()
+    grid.querySelectorAll<HTMLElement>('[data-explorer-path]').forEach((el) => {
+      const box = el.getBoundingClientRect()
+      if (box.right >= left && box.left <= right && box.bottom >= top && box.top <= bottom) {
+        const path = el.dataset.explorerPath
+        if (path) picked.add(path)
+      }
+    })
+    setMarqueePaths(picked)
   }
 
   const endMarquee = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -436,6 +574,7 @@ export function RemoteExplorer({
     }
     marqueeStartRef.current = null
     setMarquee(null)
+    setMarqueePaths(new Set())
     if (grid.hasPointerCapture(event.pointerId)) {
       grid.releasePointerCapture(event.pointerId)
     }
@@ -571,7 +710,7 @@ export function RemoteExplorer({
             selectedPaths.has(entry.path) ? ' selected' : ''
           }`}
           onClick={(event) => selectEntry(entry, event)}
-          onDoubleClick={() => void openEntry(entry)}
+          onDoubleClick={() => handleDoubleClick(entry)}
           onContextMenu={() => prepareContext(entry)}
           draggable={!entry.isDir}
           onDragStart={startDrag(entry)}
@@ -596,26 +735,67 @@ export function RemoteExplorer({
     </ContextMenu>
   )
 
-  const renderCard = (entry: RemoteEntry) => (
+  const renderCardPreview = (entry: RemoteEntry) => {
+    const url = mediaUrls[entry.path]
+    const failed = mediaFailed[entry.path]
+    if (entry.isDir) return <MacFolderIcon size={44} />
+    if (isImageEntry(entry) && url && !failed) {
+      return (
+        <img
+          src={url}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          onError={() =>
+            setMediaFailed((prev) => ({ ...prev, [entry.path]: true }))
+          }
+        />
+      )
+    }
+    if (isVideoEntry(entry) && url && !failed) {
+      return (
+        <>
+          <video
+            src={url}
+            muted
+            playsInline
+            preload="metadata"
+            draggable={false}
+            onError={() =>
+              setMediaFailed((prev) => ({ ...prev, [entry.path]: true }))
+            }
+          />
+          <span className="explorer-video-play">
+            <Play size={11} fill="currentColor" />
+          </span>
+        </>
+      )
+    }
+    return <FileTypeIcon fileName={entry.name} size={34} />
+  }
+
+  const renderCard = (entry: RemoteEntry) => {
+    const mediaReady =
+      !entry.isDir &&
+      (isImageEntry(entry) || isVideoEntry(entry)) &&
+      Boolean(mediaUrls[entry.path]) &&
+      !mediaFailed[entry.path]
+    return (
     <ContextMenu key={entry.path}>
       <ContextMenuTrigger asChild>
         <div
-          className={`explorer-card${selectedPaths.has(entry.path) ? ' selected' : ''}`}
+          className={`explorer-card${cardSelected(entry.path) ? ' selected' : ''}`}
           data-explorer-path={entry.path}
           onClick={(event) => selectEntry(entry, event)}
-          onDoubleClick={() => void openEntry(entry)}
+          onDoubleClick={() => handleDoubleClick(entry)}
           onContextMenu={() => prepareContext(entry)}
           draggable={!entry.isDir}
           onDragStart={startDrag(entry)}
         >
-          <div className="explorer-card-preview">
-            {entry.isDir ? (
-              <MacFolderIcon size={30} />
-            ) : (
-              <FileTypeIcon fileName={entry.name} size={26} />
-            )}
+          <div className={`explorer-card-preview${mediaReady ? ' is-media' : ''}`}>
+            {renderCardPreview(entry)}
           </div>
-          {selectedPaths.has(entry.path) && (
+          {cardSelected(entry.path) && (
             <span className="explorer-card-check">
               <Check size={11} strokeWidth={3} />
             </span>
@@ -634,7 +814,8 @@ export function RemoteExplorer({
       </ContextMenuTrigger>
       {contextItems(entry)}
     </ContextMenu>
-  )
+    )
+  }
 
   return (
     <div className="remote-explorer">
@@ -703,6 +884,55 @@ export function RemoteExplorer({
             <LayoutGrid size={14} />
           </button>
         </div>
+        <div className="explorer-selection-tools">
+          {selectedPaths.size > 0 && (
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="explorer-tool"
+                    aria-label="下载所选"
+                    disabled={zipping}
+                    onClick={() => void downloadSelection()}
+                  >
+                    {zipping ? (
+                      <Loader2 size={14} className="spin" />
+                    ) : (
+                      <Download size={14} />
+                    )}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>下载所选</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="explorer-tool"
+                    aria-label="二维码分享"
+                    disabled={
+                      selectedEntries.length !== 1 || selectedEntries[0].isDir
+                    }
+                    onClick={() => void shareSelectionQr()}
+                  >
+                    <QrCode size={14} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>二维码分享</TooltipContent>
+              </Tooltip>
+            </>
+          )}
+          <button
+            type="button"
+            className="explorer-select-all"
+            disabled={!hasSelection || entries.length === 0}
+            onClick={toggleSelectAll}
+          >
+            <ListChecks size={14} />
+            <span>{allSelected ? '取消全选' : '全选'}</span>
+          </button>
+        </div>
         {loading && <Loader2 size={15} className="spin" />}
       </div>
 
@@ -746,6 +976,15 @@ export function RemoteExplorer({
               onPointerMove={moveMarquee}
               onPointerUp={endMarquee}
               onPointerCancel={endMarquee}
+              onScroll={(event) => {
+                const el = event.currentTarget
+                if (el.scrollTop + el.clientHeight < el.scrollHeight - 120) return
+                setVisibleCount((count) =>
+                  count >= entries.length
+                    ? count
+                    : Math.min(count + GRID_PAGE_SIZE, entries.length),
+                )
+              }}
               onClick={(event) => {
                 if (event.target !== event.currentTarget) return
                 if (suppressGridClickRef.current) {
@@ -760,7 +999,7 @@ export function RemoteExplorer({
               {hasSelection && !error && !loading && entries.length === 0 && (
                 <div className="explorer-empty">此文件夹为空</div>
               )}
-              {entries.map(renderCard)}
+              {entries.slice(0, visibleCount).map(renderCard)}
               {marquee && (
                 <div
                   className="explorer-marquee"

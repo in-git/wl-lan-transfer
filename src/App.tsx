@@ -165,6 +165,15 @@ export default function App() {
     lan.clearRemoteClosed()
   }, [lan.remoteClosed, remoteOpen, remotePeerId, lan.openChat, lan.clearRemoteClosed])
 
+  useEffect(() => {
+    if (!remoteOpen || !remotePeerId) return
+    const peerId = remotePeerId
+    const timer = window.setInterval(() => {
+      void lan.checkRemoteAccess(peerId)
+    }, 5000)
+    return () => window.clearInterval(timer)
+  }, [remoteOpen, remotePeerId, lan.checkRemoteAccess])
+
   const markFileOpening = () => {
     setOpeningFile(true)
     window.clearTimeout(openingTimer.current)
@@ -334,6 +343,7 @@ export default function App() {
             onStartRemoteAccess={(peerId) => void lan.startRemoteAccess(peerId)}
             onStopRemoteAccess={(peerId) => void lan.stopRemoteAccess(peerId)}
             onListRemoteAccess={lan.listRemoteAccess}
+            onPreviewUrl={lan.remoteAccessPreviewUrl}
             onDownloadRemoteFile={lan.downloadRemoteFile}
             onStartRemoteDownload={lan.startRemoteDownload}
             onZipDownload={lan.downloadRemoteSelection}

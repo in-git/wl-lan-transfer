@@ -25,9 +25,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Warning
@@ -95,8 +98,9 @@ fun AccessRequestDialog(
         val root = pendingMediaRoot
         pendingMediaRoot = null
         val option = mediaShareOptions.firstOrNull { it.root == root }
-        if (option != null) {
-            if (MediaLibraryRepository.hasPermissionFor(context, option.category)) {
+        val category = option?.category
+        if (option != null && category != null) {
+            if (MediaLibraryRepository.hasPermissionFor(context, category)) {
                 selectedMedia = selectedMedia + option.root
                 error = null
             } else {
@@ -111,8 +115,14 @@ fun AccessRequestDialog(
             selectedMedia = selectedMedia - option.root
             return
         }
-        val permissions = MediaLibraryRepository.permissionsFor(option.category)
-        if (permissions.isEmpty() || MediaLibraryRepository.hasPermissionFor(context, option.category)) {
+        val category = option.category
+        if (category == null) {
+            selectedMedia = selectedMedia + option.root
+            error = null
+            return
+        }
+        val permissions = MediaLibraryRepository.permissionsFor(category)
+        if (permissions.isEmpty() || MediaLibraryRepository.hasPermissionFor(context, category)) {
             selectedMedia = selectedMedia + option.root
             error = null
         } else {
@@ -136,7 +146,7 @@ fun AccessRequestDialog(
 
     val hasSelection = roots.isNotEmpty() || selectedMedia.isNotEmpty()
     val summary = buildString {
-        if (selectedMedia.isNotEmpty()) append("${selectedMedia.size} 类媒体")
+        if (selectedMedia.isNotEmpty()) append("${selectedMedia.size} 项")
         if (roots.isNotEmpty()) {
             if (isNotEmpty()) append(" · ")
             append("${roots.size} 个文件夹")
@@ -176,18 +186,14 @@ fun AccessRequestDialog(
                     )
                 }
                 Spacer(Modifier.width(4.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "访问请求",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = "确认对方可以查看的内容",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = "访问请求",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(44.dp))
             }
 
             Column(
@@ -213,28 +219,18 @@ fun AccessRequestDialog(
                         showStatusDot = false,
                     )
                     Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "局域网设备 · ${request.fromIp.ifBlank { "未知地址" }}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "请求访问你的文件",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    Text(
+                        text = if (request.fromIp.isBlank()) {
+                            name
+                        } else {
+                            "$name · ${request.fromIp}"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -243,97 +239,47 @@ fun AccessRequestDialog(
                         .fillMaxWidth()
                         .border(
                             width = 1.dp,
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f),
                             shape = HigShapes.small,
                         )
                         .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Warning,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = "对方可查看和下载所选内容",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "仅允许浏览和下载，不能修改或删除文件；结束会话后授权立即失效。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = "对方将能看到你共享的内容，但不能修改。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
 
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    text = "系统媒体",
+                    text = "共享内容",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "选择允许对方查看的内容",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    mediaShareOptions.forEach { option ->
-                        val selected = option.root in selectedMedia
-                        Surface(
-                            onClick = { toggleMedia(option) },
-                            enabled = !submitting,
-                            shape = HigShapes.small,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.surface
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outline
-                                },
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(88.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 8.dp),
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Icon(
-                                    imageVector = option.icon,
-                                    contentDescription = null,
-                                    tint = if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(24.dp),
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    mediaShareOptions.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { option ->
+                                MediaShareTile(
+                                    option = option,
+                                    selected = option.root in selectedMedia,
+                                    enabled = !submitting,
+                                    onClick = { toggleMedia(option) },
+                                    modifier = Modifier.weight(1f),
                                 )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                )
+                            }
+                            repeat(3 - row.size) {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }
@@ -344,12 +290,6 @@ fun AccessRequestDialog(
                     text = "文件夹",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "可添加任意目录",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -464,6 +404,8 @@ fun AccessRequestDialog(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -523,7 +465,7 @@ fun AccessRequestDialog(
 private data class MediaShareOption(
     val label: String,
     val root: String,
-    val category: MediaCategory,
+    val category: MediaCategory?,
     val icon: ImageVector,
 )
 
@@ -531,4 +473,65 @@ private val mediaShareOptions = listOf(
     MediaShareOption("图片", AccessRootsHelper.MEDIA_IMAGES, MediaCategory.IMAGE, Icons.Outlined.Image),
     MediaShareOption("视频", AccessRootsHelper.MEDIA_VIDEOS, MediaCategory.VIDEO, Icons.Outlined.Videocam),
     MediaShareOption("文档", AccessRootsHelper.MEDIA_DOCUMENTS, MediaCategory.DOCUMENT, Icons.Outlined.Description),
+    MediaShareOption("压缩包", AccessRootsHelper.MEDIA_ARCHIVES, MediaCategory.ARCHIVE, Icons.Outlined.FolderZip),
+    MediaShareOption("安装包", AccessRootsHelper.MEDIA_APK, MediaCategory.APK, Icons.Outlined.Android),
+    MediaShareOption("应用信息", AccessRootsHelper.APPS, null, Icons.Outlined.Apps),
 )
+
+@Composable
+private fun MediaShareTile(
+    option: MediaShareOption,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = HigShapes.small,
+        color = if (selected) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        border = BorderStroke(
+            1.dp,
+            if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outline
+            },
+        ),
+        modifier = modifier.height(80.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                imageVector = option.icon,
+                contentDescription = null,
+                tint = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = option.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+        }
+    }
+}

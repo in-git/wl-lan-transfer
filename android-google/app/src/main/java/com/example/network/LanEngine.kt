@@ -6,6 +6,7 @@ import android.net.Uri
 import com.example.data.local.AppDatabase
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerEntity
+import com.example.data.model.AccessEndedPayload
 import com.example.data.model.AccessRequestPayload
 import com.example.data.model.AccessRespondPayload
 import com.example.data.model.AccessRevokePayload
@@ -93,6 +94,8 @@ data class IncomingAccessRequest(
 private data class AccessGrant(
     val token: String,
     val roots: List<String>,
+    val fromIp: String,
+    val fromPort: Int,
 )
 
 /** 本机发起的绝对信任配对状态 */
@@ -165,6 +168,9 @@ class LanEngine(context: Context) {
     private val _incomingAccessRequest = MutableStateFlow<IncomingAccessRequest?>(null)
     val incomingAccessRequest: StateFlow<IncomingAccessRequest?> = _incomingAccessRequest.asStateFlow()
 
+    private val _sharedAccessPeers = MutableStateFlow<Set<String>>(emptySet())
+    val sharedAccessPeers: StateFlow<Set<String>> = _sharedAccessPeers.asStateFlow()
+
     private val pendingAccessRequests = ConcurrentHashMap<String, PendingAccessRequest>()
     private val incomingAccessRequests = ConcurrentHashMap<String, IncomingAccessRequest>()
     private val accessGrants = ConcurrentHashMap<String, AccessGrant>()
@@ -236,6 +242,32 @@ class LanEngine(context: Context) {
                         engineScope.launch { runCatching { sendRevocationIfPossible(deviceCode) } }
                     }
                 }
+                val offlineCodes = peers.asSequence()
+                    .filterNot { it.isOnline }
+                    .map { it.deviceCode }
+                    .toSet()
+                val staleShared = accessGrants.keys.filter { it in offlineCodes }
+                if (staleShared.isNotEmpty()) {
+                    staleShared.forEach { accessGrants.remove(it) }
+                    publishSharedAccessPeers()
+                }
+                if (offlineCodes.isNotEmpty()) {
+                    val staleRequestIds = incomingAccessRequests
+                        .filterValues { it.fromDeviceCode in offlineCodes }
+                        .keys
+                    if (staleRequestIds.isNotEmpty()) {
+                        staleRequestIds.forEach { incomingAccessRequests.remove(it) }
+                        if (_incomingAccessRequest.value?.fromDeviceCode in offlineCodes) {
+                            _incomingAccessRequest.value = null
+                        }
+                    }
+                }
+                offlineCodes.forEach { deviceCode ->
+                    if (_remoteAccess.value.containsKey(deviceCode)) {
+                        transferClient.clearRemoteSession(deviceCode)
+                        _remoteAccess.value = _remoteAccess.value - deviceCode
+                    }
+                }
             }
         }
         _localIps.value = NetworkUtils.getLocalIpv4Addresses()
@@ -259,6 +291,7 @@ class LanEngine(context: Context) {
         pendingAccessRequests.clear()
         incomingAccessRequests.clear()
         accessGrants.clear()
+        publishSharedAccessPeers()
         _incomingAccessRequest.value = null
         transferClient.clearAllRemoteSessions()
         _remoteAccess.value = emptyMap()
@@ -450,6 +483,7 @@ class LanEngine(context: Context) {
     /** 取消信任后同时终止远程访问，避免旧授权继续可用 */
     private suspend fun revokeRemoteAccessFor(deviceCode: String, reason: String) {
         accessGrants.remove(deviceCode)
+        publishSharedAccessPeers()
         transferClient.remoteSession(deviceCode)?.let { session ->
             transferClient.revokeRemoteAccess(session, currentProfile.deviceCode)
             transferClient.clearRemoteSession(deviceCode)
@@ -868,10 +902,16 @@ class LanEngine(context: Context) {
             _incomingAccessRequest.value = null
         }
         if (approved) {
-            accessGrants[pending.fromDeviceCode] = AccessGrant(token, normalizedRoots)
+            accessGrants[pending.fromDeviceCode] = AccessGrant(
+                token = token,
+                roots = normalizedRoots,
+                fromIp = pending.fromIp,
+                fromPort = pending.fromPort,
+            )
         } else {
             accessGrants.remove(pending.fromDeviceCode)
         }
+        publishSharedAccessPeers()
         return null
     }
 
@@ -879,7 +919,30 @@ class LanEngine(context: Context) {
         val grant = accessGrants[payload.from] ?: return
         if (payload.token.isBlank() || grant.token == payload.token) {
             accessGrants.remove(payload.from)
+            publishSharedAccessPeers()
         }
+    }
+
+    /** 共享方主动断开控制方的远程访问 */
+    suspend fun endSharedAccess(peerDeviceCode: String) {
+        val grant = accessGrants.remove(peerDeviceCode) ?: return
+        publishSharedAccessPeers()
+        val peer = peerDao.getPeer(peerDeviceCode)
+        val peerIp = grant.fromIp.ifBlank { peer?.ipAddress ?: "" }
+        val peerPort = if (grant.fromPort > 0) grant.fromPort else (peer?.httpPort ?: 0)
+        if (peerIp.isBlank() || peerPort <= 0) return
+        transferClient.sendAccessEnded(
+            peerIp = peerIp,
+            peerPort = peerPort,
+            payload = AccessEndedPayload(
+                from = currentProfile.deviceCode,
+                token = grant.token,
+            ),
+        )
+    }
+
+    private fun publishSharedAccessPeers() {
+        _sharedAccessPeers.value = accessGrants.keys.toSet()
     }
 
     private fun accessGrantRoots(token: String): List<String>? {
@@ -889,5 +952,6 @@ class LanEngine(context: Context) {
 
     private fun isAllowedAccessRoot(root: String): Boolean =
         AccessRootsHelper.isMediaRoot(root) ||
+            AccessRootsHelper.isAppRoot(root) ||
             runCatching { SafAccessHelper.isLocalTree(Uri.parse(root)) }.getOrDefault(false)
 }

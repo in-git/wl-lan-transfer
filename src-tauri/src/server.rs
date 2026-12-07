@@ -3,11 +3,12 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State};
-use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::header::{CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE, RANGE};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -16,7 +17,7 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::access::{
@@ -78,6 +79,59 @@ fn sanitize_file_id(id: &str) -> String {
             }
         })
         .collect()
+}
+
+fn media_content_type(path: &std::path::Path) -> &'static str {
+    let ext = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "svg" => "image/svg+xml",
+        "avif" => "image/avif",
+        "heic" => "image/heic",
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "webm" => "video/webm",
+        "mkv" => "video/x-matroska",
+        "avi" => "video/x-msvideo",
+        _ => "application/octet-stream",
+    }
+}
+
+fn parse_range(value: Option<&HeaderValue>, size: u64) -> Option<(u64, u64)> {
+    if size == 0 {
+        return None;
+    }
+    let raw = value?.to_str().ok()?;
+    let raw = raw.strip_prefix("bytes=")?;
+    let (start, end) = raw.split_once('-')?;
+    if start.is_empty() {
+        let suffix: u64 = end.parse().ok()?;
+        if suffix == 0 {
+            return None;
+        }
+        return Some((size.saturating_sub(suffix), size - 1));
+    }
+    let start: u64 = start.parse().ok()?;
+    if start >= size {
+        return None;
+    }
+    let end = if end.is_empty() {
+        size - 1
+    } else {
+        end.parse::<u64>().ok()?.min(size - 1)
+    };
+    if end < start {
+        return None;
+    }
+    Some((start, end))
 }
 
 async fn save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSession) {
@@ -203,6 +257,7 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) -> Result<u16, String> 
     };
     restore_uploads(&ctx).await;
     spawn_upload_watchdog(ctx.clone());
+    spawn_grant_watchdog(ctx.clone());
     let router = build_router(ctx);
     tokio::spawn(async move {
         if let Err(err) = axum::serve(
@@ -249,6 +304,7 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/access/ended", post(access_ended))
         .route("/api/access/list", get(access_list))
         .route("/api/access/download", get(access_download))
+        .route("/api/remote-preview", get(remote_preview))
         .route("/api/access/download/cancel", post(access_download_cancel))
         .route("/api/share/{name}", get(shared_file))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
@@ -614,6 +670,12 @@ struct AccessQuery {
     /// 控制方生成的下载任务 ID，双方共用以便互相取消
     #[serde(default)]
     download_id: String,
+    /// 预览请求：不记录下载任务与活动轨迹
+    #[serde(default)]
+    preview: Option<u8>,
+    /// 静默请求：不记录浏览活动
+    #[serde(default)]
+    silent: Option<u8>,
 }
 
 fn grant_for_token(ctx: &Ctx, token: &str) -> Option<(String, access::AccessGrant)> {
@@ -816,6 +878,7 @@ async fn access_respond(
                 token: payload.token,
             },
         );
+        spawn_session_keepalive(ctx.clone(), pending.peer_id.clone());
         let _ = ctx.app.emit(
             "access-state",
             AccessStateEvent {
@@ -848,11 +911,7 @@ async fn access_revoke(
 ) -> Json<Value> {
     let removed = {
         let mut grants = ctx.state.access_grants.lock().unwrap();
-        let matches = grants
-            .get(&payload.from)
-            .map(|grant| payload.token.is_empty() || grant.token == payload.token)
-            .unwrap_or(false);
-        if matches {
+        if grants.contains_key(&payload.from) {
             grants.remove(&payload.from)
         } else {
             None
@@ -892,11 +951,7 @@ async fn access_ended(
 ) -> Json<Value> {
     let removed = {
         let mut sessions = ctx.state.access_sessions.lock().unwrap();
-        let matches = sessions
-            .get(&payload.from)
-            .map(|session| payload.token.is_empty() || session.token == payload.token)
-            .unwrap_or(false);
-        if matches {
+        if sessions.contains_key(&payload.from) {
             sessions.remove(&payload.from)
         } else {
             None
@@ -922,16 +977,19 @@ async fn access_list(State(ctx): State<Ctx>, Query(query): Query<AccessQuery>) -
     let Some((peer_id, grant)) = grant_for_token(&ctx, &query.token) else {
         return (StatusCode::FORBIDDEN, "授权已失效").into_response();
     };
+    touch_grant(&ctx.state, &query.token);
 
     if query.path.trim().is_empty() {
-        record_shared_activity(
-            &ctx.app,
-            &ctx.state,
-            &peer_id,
-            &grant.peer_name,
-            "browse",
-            "浏览共享目录".to_string(),
-        );
+        if query.silent.unwrap_or(0) != 1 {
+            record_shared_activity(
+                &ctx.app,
+                &ctx.state,
+                &peer_id,
+                &grant.peer_name,
+                "browse",
+                "浏览共享目录".to_string(),
+            );
+        }
         let entries = grant
             .roots
             .iter()
@@ -999,10 +1057,15 @@ impl Drop for SharedDownloadGuard {
 }
 
 /// 控制方下载授权目录内的文件
-async fn access_download(State(ctx): State<Ctx>, Query(query): Query<AccessQuery>) -> Response {
+async fn access_download(
+    State(ctx): State<Ctx>,
+    Query(query): Query<AccessQuery>,
+    headers: HeaderMap,
+) -> Response {
     let Some((peer_id, grant)) = grant_for_token(&ctx, &query.token) else {
         return (StatusCode::FORBIDDEN, "授权已失效").into_response();
     };
+    touch_grant(&ctx.state, &query.token);
     let Some(target) = access::canonical_inside(&grant.roots, &query.path) else {
         return (StatusCode::FORBIDDEN, "不在授权范围内").into_response();
     };
@@ -1031,6 +1094,67 @@ async fn access_download(State(ctx): State<Ctx>, Query(query): Query<AccessQuery
         })
         .collect();
     let size = meta.len();
+    if query.preview.unwrap_or(0) == 1 {
+        let content_type = media_content_type(&target);
+        if let Some((start, end)) = parse_range(headers.get(RANGE), size) {
+            if file.seek(std::io::SeekFrom::Start(start)).await.is_err() {
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+            let length = end - start + 1;
+            let stream = async_stream::stream! {
+                let mut buffer = vec![0u8; 64 * 1024];
+                let mut remaining = length;
+                while remaining > 0 {
+                    let limit = remaining.min(buffer.len() as u64) as usize;
+                    match file.read(&mut buffer[..limit]).await {
+                        Ok(0) => break,
+                        Ok(read) => {
+                            remaining -= read as u64;
+                            yield Ok::<Bytes, std::io::Error>(Bytes::copy_from_slice(&buffer[..read]));
+                        }
+                        Err(err) => {
+                            yield Err(err);
+                            break;
+                        }
+                    }
+                }
+            };
+            return Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(CONTENT_TYPE, content_type)
+                .header(CONTENT_DISPOSITION, "inline")
+                .header(CONTENT_LENGTH, length)
+                .header(
+                    "content-range",
+                    format!("bytes {}-{}/{}", start, end, size),
+                )
+                .header("accept-ranges", "bytes")
+                .body(Body::from_stream(stream))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+        }
+        let stream = async_stream::stream! {
+            let mut buffer = vec![0u8; 64 * 1024];
+            loop {
+                match file.read(&mut buffer).await {
+                    Ok(0) => break,
+                    Ok(read) => {
+                        yield Ok::<Bytes, std::io::Error>(Bytes::copy_from_slice(&buffer[..read]));
+                    }
+                    Err(err) => {
+                        yield Err(err);
+                        break;
+                    }
+                }
+            }
+        };
+        return Response::builder()
+            .header(CONTENT_TYPE, content_type)
+            .header(CONTENT_DISPOSITION, "inline")
+            .header(CONTENT_LENGTH, size)
+            .header("accept-ranges", "bytes")
+            .body(Body::from_stream(stream))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+    }
     let task_id = if query.download_id.trim().is_empty() {
         uuid::Uuid::new_v4().to_string()
     } else {
@@ -1144,6 +1268,173 @@ async fn access_download(State(ctx): State<Ctx>, Query(query): Query<AccessQuery
         .header("content-length", size)
         .body(Body::from_stream(stream))
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+#[derive(Deserialize)]
+struct RemotePreviewQuery {
+    peer: String,
+    path: String,
+}
+
+/// 控制方本机预览代理：从对方拉取图片/视频并以 inline 方式返回，避免把 token 暴露给前端
+async fn remote_preview(
+    State(ctx): State<Ctx>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(query): Query<RemotePreviewQuery>,
+    headers: HeaderMap,
+) -> Response {
+    if !addr.ip().is_loopback() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let session = ctx
+        .state
+        .access_sessions
+        .lock()
+        .unwrap()
+        .get(&query.peer)
+        .cloned();
+    let Some(session) = session else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let Ok(mut url) = reqwest::Url::parse(&format!(
+        "http://{}:{}/api/access/download",
+        session.peer_ip, session.peer_port
+    )) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    url.query_pairs_mut()
+        .append_pair("token", &session.token)
+        .append_pair("path", &query.path)
+        .append_pair("preview", "1");
+
+    let mut request = ctx.state.client.get(url);
+    if let Some(range) = headers.get(RANGE).and_then(|value| value.to_str().ok()) {
+        request = request.header("range", range);
+    }
+    let response = match request.send().await {
+        Ok(response) => response,
+        Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
+    };
+    if !response.status().is_success() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+
+    let status = if response.status() == reqwest::StatusCode::PARTIAL_CONTENT {
+        StatusCode::PARTIAL_CONTENT
+    } else {
+        StatusCode::OK
+    };
+    let mut builder = Response::builder()
+        .status(status)
+        .header(
+            CONTENT_TYPE,
+            media_content_type(std::path::Path::new(&query.path)),
+        )
+        .header(CONTENT_DISPOSITION, "inline")
+        .header("accept-ranges", "bytes");
+    if let Some(value) = response.headers().get(reqwest::header::CONTENT_LENGTH) {
+        builder = builder.header(CONTENT_LENGTH, value);
+    }
+    if let Some(value) = response.headers().get("content-range") {
+        builder = builder.header("content-range", value);
+    }
+    builder
+        .body(Body::from_stream(response.bytes_stream()))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+/// 记录控制方心跳，掉线后由看门狗自动回收授权
+fn touch_grant(state: &AppState, token: &str) {
+    let mut grants = state.access_grants.lock().unwrap();
+    for grant in grants.values_mut() {
+        if grant.token == token {
+            grant.last_alive = now_ms();
+        }
+    }
+}
+
+/// 共享方看门狗：控制方长时间无心跳且不在线时，立即收回授权
+fn spawn_grant_watchdog(ctx: Ctx) {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            let now = now_ms();
+            let online: std::collections::HashSet<String> =
+                ctx.state.peers.lock().unwrap().keys().cloned().collect();
+            let expired: Vec<(String, String)> = {
+                let grants = ctx.state.access_grants.lock().unwrap();
+                grants
+                    .iter()
+                    .filter(|(peer_id, grant)| {
+                        !online.contains(*peer_id) && now - grant.last_alive > 12_000
+                    })
+                    .map(|(peer_id, grant)| (peer_id.clone(), grant.peer_name.clone()))
+                    .collect()
+            };
+            for (peer_id, peer_name) in expired {
+                record_shared_activity(
+                    &ctx.app,
+                    &ctx.state,
+                    &peer_id,
+                    &peer_name,
+                    "revoke",
+                    "对方已离线，访问已终止".to_string(),
+                );
+                revoke_peer_access(&ctx.app, &ctx.state, &peer_id, "对方已离线");
+            }
+        }
+    });
+}
+
+/// 控制方后台心跳：会话存续期间持续通知共享方，进程掉线后共享方自动收回授权
+fn spawn_session_keepalive(ctx: Ctx, peer_id: String) {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            let session = ctx
+                .state
+                .access_sessions
+                .lock()
+                .unwrap()
+                .get(&peer_id)
+                .cloned();
+            let Some(session) = session else {
+                break;
+            };
+            let url = format!(
+                "http://{}:{}/api/access/list",
+                session.peer_ip, session.peer_port
+            );
+            let request = ctx
+                .state
+                .client
+                .get(url)
+                .query(&[
+                    ("token", session.token.as_str()),
+                    ("path", ""),
+                    ("silent", "1"),
+                ])
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await;
+            if let Ok(response) = request {
+                if response.status().as_u16() == 403 {
+                    ctx.state.access_sessions.lock().unwrap().remove(&peer_id);
+                    let _ = ctx.app.emit(
+                        "access-state",
+                        AccessStateEvent {
+                            peer_id: peer_id.clone(),
+                            peer_name: session.peer_name.clone(),
+                            status: "revoked".to_string(),
+                            roots: Vec::new(),
+                            message: Some("对方已收回访问权限".to_string()),
+                        },
+                    );
+                    break;
+                }
+            }
+        }
+    });
 }
 
 /// 双方互相通知取消下载：token 可匹配共享授权或控制方会话

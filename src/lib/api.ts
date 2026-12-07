@@ -52,6 +52,10 @@ export const api = {
     invoke<void>('respond_remote_access', { requestId, approved, roots }),
   listRemoteAccess: (peerId: string, path: string) =>
     invoke<RemoteListing>('list_remote_access', { peerId, path }),
+  remoteAccessPreviewUrl: (peerId: string, path: string) =>
+    invoke<string>('remote_access_preview_url', { peerId, path }),
+  remoteAccessAlive: (peerId: string) =>
+    invoke<boolean>('remote_access_alive', { peerId }),
   downloadRemoteAccessFile: (peerId: string, path: string, name?: string) =>
     invoke<string>('download_remote_access_file', { peerId, path, name: name ?? null }),
   downloadRemoteAccessSelection: (peerId: string, items: RemoteSelectionItem[]) =>

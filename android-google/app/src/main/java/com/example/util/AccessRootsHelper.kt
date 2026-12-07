@@ -2,18 +2,26 @@ package com.example.util
 
 import android.content.ContentUris
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.MediaStore
 import com.example.data.model.RemoteEntry
 import com.example.data.model.RemoteListing
+import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.InputStream
+import org.json.JSONObject
 
-/** 远程访问同时支持 SAF 文件夹与系统媒体分类 */
+/** 远程访问同时支持 SAF 文件夹、系统媒体分类与已安装应用 */
 object AccessRootsHelper {
 
     const val MEDIA_IMAGES = "media://images"
     const val MEDIA_VIDEOS = "media://videos"
     const val MEDIA_DOCUMENTS = "media://documents"
+    const val MEDIA_ARCHIVES = "media://archives"
+    const val MEDIA_APK = "media://apk"
+    const val APPS = "app://installed"
 
     data class MediaRoot(
         val label: String,
@@ -25,6 +33,8 @@ object AccessRootsHelper {
         MediaRoot("图片", MEDIA_IMAGES, MediaCategory.IMAGE),
         MediaRoot("视频", MEDIA_VIDEOS, MediaCategory.VIDEO),
         MediaRoot("文档", MEDIA_DOCUMENTS, MediaCategory.DOCUMENT),
+        MediaRoot("压缩包", MEDIA_ARCHIVES, MediaCategory.ARCHIVE),
+        MediaRoot("安装包", MEDIA_APK, MediaCategory.APK),
     )
 
     class AccessFile(
@@ -35,21 +45,38 @@ object AccessRootsHelper {
 
     fun isMediaRoot(path: String): Boolean = mediaRoots.any { it.path == path }
 
+    fun isAppRoot(path: String): Boolean = path == APPS
+
     suspend fun list(context: Context, roots: List<String>, path: String): RemoteListing {
         if (path.isBlank()) {
             val entries = roots.mapNotNull { root ->
                 val media = mediaRoots.firstOrNull { it.path == root }
-                if (media != null) {
-                    RemoteEntry(name = media.label, path = media.path, isDir = true, size = 0L)
-                } else {
-                    val uri = runCatching { Uri.parse(root) }.getOrNull() ?: return@mapNotNull null
-                    if (!SafAccessHelper.isLocalTree(uri)) return@mapNotNull null
-                    RemoteEntry(
-                        name = SafAccessHelper.displayName(context, uri),
-                        path = root,
+                when {
+                    media != null -> RemoteEntry(
+                        name = media.label,
+                        path = media.path,
                         isDir = true,
                         size = 0L,
                     )
+
+                    root == APPS -> RemoteEntry(
+                        name = "应用信息",
+                        path = APPS,
+                        isDir = true,
+                        size = 0L,
+                    )
+
+                    else -> {
+                        val uri = runCatching { Uri.parse(root) }.getOrNull()
+                            ?: return@mapNotNull null
+                        if (!SafAccessHelper.isLocalTree(uri)) return@mapNotNull null
+                        RemoteEntry(
+                            name = SafAccessHelper.displayName(context, uri),
+                            path = root,
+                            isDir = true,
+                            size = 0L,
+                        )
+                    }
                 }
             }
             return RemoteListing(path = "", entries = entries)
@@ -77,7 +104,14 @@ object AccessRootsHelper {
             )
         }
 
-        if (path.startsWith(MEDIA_SCHEME)) throw AccessEntryNotFoundException()
+        if (path == APPS) {
+            if (APPS !in roots) throw AccessPathDeniedException()
+            return RemoteListing(path = APPS, entries = installedAppEntries(context))
+        }
+
+        if (path.startsWith(MEDIA_SCHEME) || path.startsWith(APPS_SCHEME)) {
+            throw AccessEntryNotFoundException()
+        }
         return SafAccessHelper.list(context, safRoots(roots), path)
     }
 
@@ -103,10 +137,76 @@ object AccessRootsHelper {
             return AccessFile(name, size, stream)
         }
 
-        if (path.startsWith(MEDIA_SCHEME)) throw AccessEntryNotFoundException()
+        if (path.startsWith("$APPS/")) {
+            if (APPS !in roots) throw AccessPathDeniedException()
+            return appInfoFile(context, path.removePrefix("$APPS/"))
+        }
+
+        if (path.startsWith(MEDIA_SCHEME) || path.startsWith(APPS_SCHEME)) {
+            throw AccessEntryNotFoundException()
+        }
         val file = SafAccessHelper.openFile(context, safRoots(roots), path)
         return AccessFile(file.name, file.length, file.stream)
     }
+
+    private fun installedAppEntries(context: Context): List<RemoteEntry> =
+        installedApps(context)
+            .map { info ->
+                val label = appLabel(context, info)
+                RemoteEntry(
+                    name = label,
+                    path = "$APPS/${info.packageName}",
+                    isDir = false,
+                    size = runCatching { File(info.sourceDir).length() }.getOrDefault(0L),
+                )
+            }
+            .sortedBy { it.name.lowercase() }
+
+    private fun appInfoFile(context: Context, packageName: String): AccessFile {
+        val packageManager = context.packageManager
+        val info = runCatching { packageManager.getApplicationInfo(packageName, 0) }
+            .getOrNull() ?: throw AccessEntryNotFoundException()
+        val packageInfo = runCatching { packageManager.getPackageInfo(packageName, 0) }
+            .getOrNull()
+
+        val label = appLabel(context, info)
+        val content = JSONObject()
+            .put("name", label)
+            .put("packageName", packageName)
+            .put("versionName", packageInfo?.versionName.orEmpty())
+            .put("versionCode", packageInfo?.let { versionCodeOf(it) } ?: 0L)
+            .put("minSdk", info.minSdkVersion)
+            .put("targetSdk", info.targetSdkVersion)
+            .put("firstInstallTime", packageInfo?.firstInstallTime ?: 0L)
+            .put("lastUpdateTime", packageInfo?.lastUpdateTime ?: 0L)
+            .put("apkSizeBytes", runCatching { File(info.sourceDir).length() }.getOrDefault(0L))
+            .put("apkPath", info.sourceDir.orEmpty())
+            .put("systemApp", info.flags and ApplicationInfo.FLAG_SYSTEM != 0)
+            .toString(2)
+
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        return AccessFile(
+            name = "$label-$packageName.json",
+            length = bytes.size.toLong(),
+            stream = ByteArrayInputStream(bytes),
+        )
+    }
+
+    private fun installedApps(context: Context): List<ApplicationInfo> = runCatching {
+        context.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
+    }.getOrDefault(emptyList())
+
+    private fun appLabel(context: Context, info: ApplicationInfo): String = runCatching {
+        context.packageManager.getApplicationLabel(info).toString()
+    }.getOrDefault(info.packageName)
+
+    @Suppress("DEPRECATION")
+    private fun versionCodeOf(info: android.content.pm.PackageInfo): Long =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            info.versionCode.toLong()
+        }
 
     private fun queryMeta(context: Context, uri: Uri): Pair<String, Long?>? = runCatching {
         context.contentResolver.query(
@@ -137,4 +237,5 @@ object AccessRootsHelper {
             .filter { SafAccessHelper.isLocalTree(it) }
 
     private const val MEDIA_SCHEME = "media://"
+    private const val APPS_SCHEME = "app://"
 }

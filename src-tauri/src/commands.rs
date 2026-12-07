@@ -559,6 +559,7 @@ pub async fn respond_remote_access(
                 peer_ip: pending.from_ip.clone(),
                 peer_port: pending.from_port,
                 roots: normalized,
+                last_alive: util::now_ms(),
             },
         );
     }
@@ -749,6 +750,70 @@ pub async fn list_remote_access(
         });
     }
     Err("无法解析对方返回的目录".to_string())
+}
+
+/// 控制方本机预览地址：图片/视频通过本地代理加载，避免暴露 token
+#[tauri::command]
+pub fn remote_access_preview_url(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    path: String,
+) -> Result<String, String> {
+    if !state
+        .access_sessions
+        .lock()
+        .unwrap()
+        .contains_key(&peer_id)
+    {
+        return Err("远程访问未授权".to_string());
+    }
+    let port = state.http_port.load(std::sync::atomic::Ordering::SeqCst);
+    let mut url = reqwest::Url::parse(&format!("http://127.0.0.1:{}/api/remote-preview", port))
+        .map_err(|_| "无法生成预览地址".to_string())?;
+    url.query_pairs_mut()
+        .append_pair("peer", &peer_id)
+        .append_pair("path", &path);
+    Ok(url.to_string())
+}
+
+/// 控制方定时检查远程会话是否仍然有效；对方停止共享后返回 false
+#[tauri::command]
+pub async fn remote_access_alive(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+) -> Result<bool, String> {
+    let inner = state.inner().clone();
+    let session = inner
+        .access_sessions
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .cloned()
+        .ok_or_else(|| "远程访问未授权".to_string())?;
+    let url = format!(
+        "http://{}:{}/api/access/list",
+        session.peer_ip, session.peer_port
+    );
+    let response = inner
+        .client
+        .get(url)
+        .query(&[
+            ("token", session.token.as_str()),
+            ("path", ""),
+            ("silent", "1"),
+        ])
+        .send()
+        .await
+        .map_err(|_| "无法连接对方设备".to_string())?;
+    if response.status().as_u16() == 403 {
+        inner.access_sessions.lock().unwrap().remove(&peer_id);
+        return Ok(false);
+    }
+    if response.status().is_success() {
+        Ok(true)
+    } else {
+        Err(format!("对方返回错误（HTTP {}）", response.status()))
+    }
 }
 
 /// 远程文件的本机保存名：优先使用对方给出的显示名（兼容安卓 content URI）

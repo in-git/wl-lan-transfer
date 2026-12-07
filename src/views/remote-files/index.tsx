@@ -22,6 +22,7 @@ interface RemoteFilesViewProps {
   onStartRemoteAccess: (peerId: string) => void
   onStopRemoteAccess: (peerId: string) => void
   onListRemoteAccess: (peerId: string, path: string) => Promise<RemoteListing>
+  onPreviewUrl: (peerId: string, path: string) => Promise<string>
   onDownloadRemoteFile: (peerId: string, path: string, name?: string) => Promise<string | null>
   onStartRemoteDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
   onZipDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
@@ -39,6 +40,7 @@ export default function RemoteFilesView({
   onStartRemoteAccess,
   onStopRemoteAccess,
   onListRemoteAccess,
+  onPreviewUrl,
   onDownloadRemoteFile,
   onStartRemoteDownload,
   onZipDownload,
@@ -92,6 +94,7 @@ export default function RemoteFilesView({
             peerId={selected.id}
             roots={session.roots}
             onList={onListRemoteAccess}
+            onPreviewUrl={onPreviewUrl}
             onDownload={onDownloadRemoteFile}
             onStartDownload={onStartRemoteDownload}
             onZipDownload={onZipDownload}

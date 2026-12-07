@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -156,6 +157,7 @@ internal fun ChatInputBar(
     onPickAlbum: () -> Unit,
     onTakePhoto: () -> Unit,
     onPickFile: () -> Unit,
+    onPickApp: () -> Unit,
     onEmoji: (String) -> Unit,
     onDeleteEmoji: () -> Unit,
     inputFocusRequester: FocusRequester,
@@ -259,7 +261,7 @@ internal fun ChatInputBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 AttachOptionButton(
@@ -279,6 +281,12 @@ internal fun ChatInputBar(
                     label = "文件",
                     testTag = "pick_files_button",
                     onClick = onPickFile,
+                )
+                AttachOptionButton(
+                    icon = Icons.Outlined.Apps,
+                    label = "应用",
+                    testTag = "pick_apps_button",
+                    onClick = onPickApp,
                 )
             }
         }

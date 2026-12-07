@@ -171,6 +171,13 @@ data class AccessRevokePayload(
     val token: String = "",
 )
 
+/** 共享方主动断开远程访问：共享方 → 控制方 */
+@Serializable
+data class AccessEndedPayload(
+    val from: String = "",
+    val token: String = "",
+)
+
 /** 远程目录项 */
 @Serializable
 data class RemoteEntry(

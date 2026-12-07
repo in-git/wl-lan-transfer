@@ -68,6 +68,7 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
     val absoluteTrustState: StateFlow<AbsoluteTrustState?> = engine.absoluteTrustState
     val remoteAccess: StateFlow<Map<String, RemoteAccessState>> = engine.remoteAccess
     val incomingAccessRequest: StateFlow<IncomingAccessRequest?> = engine.incomingAccessRequest
+    val sharedAccessPeers: StateFlow<Set<String>> = engine.sharedAccessPeers
 
     private val _peerFilter = MutableStateFlow(PeerFilter.ALL)
     val peerFilter: StateFlow<PeerFilter> = _peerFilter.asStateFlow()
@@ -331,6 +332,10 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         preview: Boolean = false,
     ): Result<File> =
         engine.downloadRemoteAccessFile(peerDeviceCode, entry, onProgress, preview)
+
+    fun endSharedAccess(peerDeviceCode: String) {
+        viewModelScope.launch { engine.endSharedAccess(peerDeviceCode) }
+    }
 
     fun respondAccessRequest(
         requestId: String,

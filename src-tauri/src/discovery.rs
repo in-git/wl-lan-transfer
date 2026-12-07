@@ -61,16 +61,27 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
         let state = state.clone();
         tokio::spawn(async move {
             loop {
-                sleep(Duration::from_secs(3)).await;
+                sleep(Duration::from_secs(1)).await;
+                let mut removed = Vec::new();
                 let changed = {
                     let mut peers = state.peers.lock().unwrap();
                     let before = peers.len();
                     let now = now_ms();
-                    peers.retain(|_, peer| now - peer.last_seen < 12_000);
+                    peers.retain(|id, peer| {
+                        let keep = now - peer.last_seen < 12_000;
+                        if !keep {
+                            removed.push(id.clone());
+                        }
+                        keep
+                    });
                     peers.len() != before
                 };
                 if changed {
                     emit_peers(&app, &state);
+                }
+                // 设备离线后立即终止与它的远程访问关系
+                for peer_id in removed {
+                    crate::server::revoke_peer_access(&app, &state, &peer_id, "对方已离线");
                 }
             }
         });

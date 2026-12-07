@@ -1,9 +1,16 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,11 +28,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -59,8 +69,11 @@ import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigToolbar
 import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
+import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class RemotePathNode(val name: String, val path: String)
 
@@ -110,23 +123,110 @@ fun RemoteAccessScreen(
     val goUp = { if (pathStack.size > 1) pathStack = pathStack.dropLast(1) }
     BackHandler { if (pathStack.size > 1) goUp() else onBack() }
 
-    fun startDownload(entry: RemoteEntry) {
+    fun withRemoteFile(
+        entry: RemoteEntry,
+        preview: Boolean,
+        fallback: String,
+        onFile: (File) -> Unit,
+    ) {
         if (downloads.containsKey(entry.path)) return
         downloads = downloads + (entry.path to (0L to entry.size))
         scope.launch {
-            val result = viewModel.downloadRemoteAccessFile(peerDeviceCode, entry) { done, total ->
-                downloads = downloads + (entry.path to (done to total))
-            }
+            val result = viewModel.downloadRemoteAccessFile(
+                peerDeviceCode = peerDeviceCode,
+                entry = entry,
+                onProgress = { done, total ->
+                    downloads = downloads + (entry.path to (done to total))
+                },
+                preview = preview,
+            )
             downloads = downloads - entry.path
-            result.onSuccess { file ->
+            result.onSuccess(onFile).onFailure { failure ->
                 Toast.makeText(
                     context,
-                    "已保存到 ${file.parentFile?.name ?: "下载"}/${file.name}",
+                    failure.message ?: fallback,
                     Toast.LENGTH_SHORT,
                 ).show()
-            }.onFailure { failure ->
-                Toast.makeText(context, failure.message ?: "下载失败", Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    fun openRemoteFile(entry: RemoteEntry) {
+        withRemoteFile(entry, preview = true, fallback = "预览失败") { file ->
+            val opened = FileHelper.openLocalFile(
+                context,
+                file.absolutePath,
+                FileHelper.guessMimeType(entry.name),
+            )
+            if (!opened) {
+                Toast.makeText(
+                    context,
+                    "没有可打开该文件的应用，请点击下载保存",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    fun startDownload(entry: RemoteEntry) {
+        withRemoteFile(entry, preview = false, fallback = "下载失败") { file ->
+            Toast.makeText(
+                context,
+                "已保存到 ${file.parentFile?.name ?: "下载"}/${file.name}",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun shareRemoteFile(entry: RemoteEntry) {
+        withRemoteFile(entry, preview = true, fallback = "分享失败") { file ->
+            val uri = FileHelper.localFileUri(context, file.absolutePath)
+            if (uri == null) {
+                Toast.makeText(context, "无法分享该文件", Toast.LENGTH_SHORT).show()
+                return@withRemoteFile
+            }
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = FileHelper.guessMimeType(entry.name)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            runCatching {
+                context.startActivity(Intent.createChooser(intent, "分享文件"))
+            }.onFailure {
+                Toast.makeText(context, "没有可分享的应用", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    var saveAsEntry by remember(peerDeviceCode) { mutableStateOf<RemoteEntry?>(null) }
+
+    fun saveRemoteFileAs(entry: RemoteEntry, target: Uri) {
+        withRemoteFile(entry, preview = true, fallback = "保存失败") { file ->
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(target)?.use { output ->
+                            file.inputStream().use { input -> input.copyTo(output) }
+                            true
+                        } ?: false
+                    }.getOrDefault(false)
+                }
+                Toast.makeText(
+                    context,
+                    if (saved) "已保存" else "保存失败",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    val saveAsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*"),
+    ) { uri ->
+        val entry = saveAsEntry
+        saveAsEntry = null
+        if (uri != null && entry != null) {
+            saveRemoteFileAs(entry, uri)
         }
     }
 
@@ -194,8 +294,14 @@ fun RemoteAccessScreen(
                                 if (entry.isDir) {
                                     pathStack = pathStack + RemotePathNode(entry.name, entry.path)
                                 } else {
-                                    startDownload(entry)
+                                    openRemoteFile(entry)
                                 }
+                            },
+                            onDownload = { entry -> startDownload(entry) },
+                            onShare = { entry -> shareRemoteFile(entry) },
+                            onSaveAs = { entry ->
+                                saveAsEntry = entry
+                                saveAsLauncher.launch(entry.name)
                             },
                         )
                     }
@@ -267,6 +373,9 @@ private fun ListingContent(
     error: String?,
     downloads: Map<String, Pair<Long, Long>>,
     onEntryClick: (RemoteEntry) -> Unit,
+    onDownload: (RemoteEntry) -> Unit,
+    onShare: (RemoteEntry) -> Unit,
+    onSaveAs: (RemoteEntry) -> Unit,
 ) {
     when {
         loading -> Box(
@@ -292,38 +401,56 @@ private fun ListingContent(
 
         else -> LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             items(entries, key = { it.path }) { entry ->
                 RemoteEntryRow(
                     entry = entry,
                     progress = downloads[entry.path],
                     onClick = { onEntryClick(entry) },
+                    onDownload = { onDownload(entry) },
+                    onShare = { onShare(entry) },
+                    onSaveAs = { onSaveAs(entry) },
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RemoteEntryRow(
     entry: RemoteEntry,
     progress: Pair<Long, Long>?,
     onClick: () -> Unit,
+    onDownload: () -> Unit,
+    onShare: () -> Unit,
+    onSaveAs: () -> Unit,
 ) {
     val kind = fileKindOf("", entry.name)
-    Surface(
-        shape = HigShapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(HigShapes.medium)
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+    var menuExpanded by remember { mutableStateOf(false) }
+    val onLongClick: (() -> Unit)? = if (entry.isDir) {
+        null
+    } else {
+        { menuExpanded = true }
+    }
+    Box {
+        Surface(
+            shape = HigShapes.small,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(HigShapes.small)
+                .combinedClickable(
+                    enabled = progress == null,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                ),
+        ) {
+            Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -334,13 +461,13 @@ private fun RemoteEntryRow(
                 } else {
                     fileKindColor(kind)
                 },
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(22.dp),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.name,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -350,13 +477,13 @@ private fun RemoteEntryRow(
                     text = when {
                         entry.isDir -> "文件夹"
                         progress != null -> progressText(progress)
-                        else -> FileHelper.formatFileSize(entry.size)
+                        else -> "点击预览 · ${FileHelper.formatFileSize(entry.size)}"
                     },
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (!entry.isDir && progress != null) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     val total = progress.second
                     val ratio = if (total > 0L) {
                         (progress.first.toFloat() / total).coerceIn(0f, 1f)
@@ -378,12 +505,48 @@ private fun RemoteEntryRow(
                     modifier = Modifier.size(18.dp),
                 )
             } else if (progress == null) {
-                Text(
-                    text = "下载",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(HigShapes.small)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                        .clickable(onClick = onDownload)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Download,
+                        contentDescription = "下载",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "下载",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
+        }
+        }
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text("分享") },
+                onClick = {
+                    menuExpanded = false
+                    onShare()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("另存为") },
+                onClick = {
+                    menuExpanded = false
+                    onSaveAs()
+                },
+            )
         }
     }
 }

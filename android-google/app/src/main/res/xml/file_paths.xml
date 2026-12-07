@@ -6,6 +6,12 @@
     <cache-path
         name="share_in"
         path="share_in/" />
+    <cache-path
+        name="remote_preview"
+        path="remote_preview/" />
+    <cache-path
+        name="outgoing_apps"
+        path="outgoing_apps/" />
     <external-files-path
         name="downloads"
         path="Download/" />

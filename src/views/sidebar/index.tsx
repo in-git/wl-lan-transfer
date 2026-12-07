@@ -545,8 +545,7 @@ export default function SidebarView({
           )}
         </section>
 
-        {offlineDevices.length > 0 && (
-          <section className={`device-section ${openSection === 'offline' ? 'open' : ''}`}>
+        <section className={`device-section ${openSection === 'offline' ? 'open' : ''}`}>
             <div className="section-head section-head-toggle">
               <button
                 type="button"
@@ -624,10 +623,12 @@ export default function SidebarView({
                     </ContextMenu>
                   )
                 })}
+                {offlineDevices.length === 0 && (
+                  <div className="list-hint">暂无离线设备</div>
+                )}
               </div>
             )}
           </section>
-        )}
       </div>
 
       <div className="sidebar-footer">

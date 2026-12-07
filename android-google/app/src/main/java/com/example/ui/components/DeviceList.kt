@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -87,6 +90,8 @@ fun DeviceList(
     onSetTrust: ((PeerEntity, Int) -> Unit)? = null,
     onStartAbsoluteTrust: ((PeerEntity) -> Unit)? = null,
     onOpenRemoteAccess: ((PeerEntity) -> Unit)? = null,
+    controlledPeerCodes: Set<String> = emptySet(),
+    onEndSharedAccess: ((PeerEntity) -> Unit)? = null,
 ) {
     if (peers.isEmpty()) {
         Box(
@@ -110,6 +115,8 @@ fun DeviceList(
             onSetTrust = onSetTrust,
             onStartAbsoluteTrust = onStartAbsoluteTrust,
             onOpenRemoteAccess = onOpenRemoteAccess,
+            controlledPeerCodes = controlledPeerCodes,
+            onEndSharedAccess = onEndSharedAccess,
             modifier = modifier,
         )
 
@@ -133,6 +140,8 @@ private fun ConversationSections(
     onSetTrust: ((PeerEntity, Int) -> Unit)?,
     onStartAbsoluteTrust: ((PeerEntity) -> Unit)?,
     onOpenRemoteAccess: ((PeerEntity) -> Unit)?,
+    controlledPeerCodes: Set<String>,
+    onEndSharedAccess: ((PeerEntity) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val trustLevels = remember(trustedPeers) {
@@ -170,10 +179,14 @@ private fun ConversationSections(
                     ConversationRow(
                         peer = peer,
                         trustLevel = trustLevels[peer.deviceCode] ?: 0,
+                        isControlled = peer.deviceCode in controlledPeerCodes,
                         onClick = { onPeerClick(peer) },
                         onSetTrust = onSetTrust,
                         onStartAbsoluteTrust = onStartAbsoluteTrust,
                         onOpenRemoteAccess = onOpenRemoteAccess,
+                        onEndSharedAccess = onEndSharedAccess?.let { callback ->
+                            { callback(peer) }
+                        },
                     )
                 }
             }
@@ -254,10 +267,12 @@ private fun PeerCard(
 private fun ConversationRow(
     peer: PeerEntity,
     trustLevel: Int,
+    isControlled: Boolean,
     onClick: () -> Unit,
     onSetTrust: ((PeerEntity, Int) -> Unit)?,
     onStartAbsoluteTrust: ((PeerEntity) -> Unit)?,
     onOpenRemoteAccess: ((PeerEntity) -> Unit)?,
+    onEndSharedAccess: (() -> Unit)?,
 ) {
     val platform = when {
         peer.platform.contains("win", true) || peer.platform.contains("desktop", true) -> "Windows"
@@ -377,7 +392,26 @@ private fun ConversationRow(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    if (timestamp > 0L) {
+                    if (isControlled && onEndSharedAccess != null) {
+                        Surface(
+                            onClick = onEndSharedAccess,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                            contentColor = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Stop,
+                                    contentDescription = "终止控制",
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    } else if (timestamp > 0L) {
                         Text(
                             text = formatConversationTime(timestamp),
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = HigMono),

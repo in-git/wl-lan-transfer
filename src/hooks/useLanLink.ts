@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
+import { PhysicalPosition } from '@tauri-apps/api/dpi'
+import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
 import { open, save } from '@tauri-apps/plugin-dialog'
 
 import { api } from '../lib/api'
+import { isAccessAlertEnabled } from '../lib/accessAlert'
 import { randomNoteColor, setNoteColor } from '../lib/noteColors'
+import { playIncomingSound } from '../lib/sound'
 import {
   buildOfflineConversations,
   groupHistory,
@@ -121,6 +125,11 @@ export function useLanLink() {
   useEffect(() => {
     trustedRef.current = trustedPeers
   }, [trustedPeers])
+
+  useEffect(() => {
+    if (accessIncoming) return
+    void getCurrentWindow().setAlwaysOnTop(false).catch(() => {})
+  }, [accessIncoming])
 
   const upsertMessage = useCallback((message: ChatMessage) => {
     setByPeer((prev) => ({
@@ -312,12 +321,41 @@ export function useLanLink() {
     [],
   )
 
+  const alertIncomingAccess = useCallback(() => {
+    playIncomingSound()
+    const win = getCurrentWindow()
+    void win.requestUserAttention(UserAttentionType.Critical).catch(() => {})
+    if (!isAccessAlertEnabled()) return
+    void (async () => {
+      try {
+        await win.show()
+        await win.unminimize()
+        await win.setFocus()
+        await win.setAlwaysOnTop(true)
+        if (await win.isMaximized()) return
+        const origin = await win.outerPosition()
+        const offsets = [0, -8, 8, -6, 6, -3, 3, 0]
+        for (const dx of offsets) {
+          await win.setPosition(new PhysicalPosition(origin.x + dx, origin.y))
+          await new Promise((resolve) => window.setTimeout(resolve, 35))
+        }
+      } catch {
+        // 窗口操作失败时仍保留提示音与任务栏闪烁
+      }
+    })()
+  }, [])
+
+  const clearAccessAlert = useCallback(() => {
+    void getCurrentWindow().requestUserAttention(null).catch(() => {})
+  }, [])
+
   const handleAccessRequest = useCallback(
     (request: RemoteAccessIncomingRequest) => {
       setAccessIncoming(request)
+      alertIncomingAccess()
       showToast(`${request.fromName || '设备'} 请求访问你的文件`)
     },
-    [showToast],
+    [alertIncomingAccess, showToast],
   )
 
   const handleAccessState = useCallback(
@@ -339,7 +377,10 @@ export function useLanLink() {
       })
       setRemoteClosed({ peerId: event.peerId, status: event.status })
       if (event.status === 'revoked') {
-        showToast(`与「${event.peerName || '对方设备'}」的远程访问已被对方切断`)
+        showToast(
+          event.message ||
+            `与「${event.peerName || '对方设备'}」的远程访问已被对方切断`,
+        )
       } else {
         showToast(
           event.message ||
@@ -475,10 +516,32 @@ export function useLanLink() {
     [clearAccessTimer, showToast],
   )
 
+  /** 定时探测远程会话；对方停止共享后立即关闭远程文件页 */
+  const checkRemoteAccess = useCallback(
+    async (peerId: string) => {
+      try {
+        const alive = await api.remoteAccessAlive(peerId)
+        if (alive) return
+        setRemoteAccess((prev) => {
+          if (!prev[peerId]) return prev
+          const next = { ...prev }
+          delete next[peerId]
+          return next
+        })
+        setRemoteClosed({ peerId, status: 'revoked' })
+        showToast('对方已断开远程访问')
+      } catch {
+        /* 网络波动时不主动结束，等待下次检查 */
+      }
+    },
+    [showToast],
+  )
+
   const clearRemoteClosed = useCallback(() => setRemoteClosed(null), [])
 
   const respondAccessRequest = useCallback(
     async (requestId: string, approved: boolean, roots: string[]) => {
+      clearAccessAlert()
       try {
         await api.respondRemoteAccess(requestId, approved, roots)
         setAccessIncoming(null)
@@ -490,11 +553,16 @@ export function useLanLink() {
         return message
       }
     },
-    [showToast],
+    [clearAccessAlert, showToast],
   )
 
   const listRemoteAccess = useCallback(
     (peerId: string, path: string) => api.listRemoteAccess(peerId, path),
+    [],
+  )
+
+  const remoteAccessPreviewUrl = useCallback(
+    (peerId: string, path: string) => api.remoteAccessPreviewUrl(peerId, path),
     [],
   )
 
@@ -1276,8 +1344,10 @@ export function useLanLink() {
     clearRemoteClosed,
     startRemoteAccess,
     stopRemoteAccess,
+    checkRemoteAccess,
     respondAccessRequest,
     listRemoteAccess,
+    remoteAccessPreviewUrl,
     downloadRemoteFile,
     downloadRemoteSelection,
     startRemoteDownload,

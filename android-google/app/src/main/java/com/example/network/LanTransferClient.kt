@@ -6,6 +6,7 @@ import com.example.data.local.MessageDao
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerDao
 import com.example.data.local.PeerEntity
+import com.example.data.model.AccessEndedPayload
 import com.example.data.model.AccessRequestPayload
 import com.example.data.model.AccessRespondPayload
 import com.example.data.model.AccessRevokePayload
@@ -303,6 +304,18 @@ class LanTransferClient(
                 json.encodeToString(AccessRevokePayload.serializer(), payload),
             )
         }
+
+    /** 共享方主动断开，通知控制方关闭浏览会话 */
+    suspend fun sendAccessEnded(
+        peerIp: String,
+        peerPort: Int,
+        payload: AccessEndedPayload,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        postTrustJson(
+            "http://$peerIp:$peerPort/api/access/ended",
+            json.encodeToString(AccessEndedPayload.serializer(), payload),
+        )
+    }
 
     suspend fun fetchRemoteListing(
         session: RemoteAccessSession,
