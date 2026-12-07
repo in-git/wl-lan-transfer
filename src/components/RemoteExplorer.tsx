@@ -49,9 +49,9 @@ interface RemoteExplorerProps {
   onDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
   onStartDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
   onZipDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
+  onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
   onOpenFile: (path: string) => void
   onNativeDrag: (path: string) => void
-  onStop: () => void
 }
 
 interface Crumb {
@@ -159,9 +159,9 @@ export function RemoteExplorer({
   onDownload,
   onStartDownload,
   onZipDownload,
+  onPrepareDrag,
   onOpenFile,
   onNativeDrag,
-  onStop,
 }: RemoteExplorerProps) {
   const [treeChildren, setTreeChildren] = useState<Record<string, RemoteEntry[]>>({})
   const [treeExpanded, setTreeExpanded] = useState<Set<string>>(new Set())
@@ -192,6 +192,7 @@ export function RemoteExplorer({
   const [visibleCount, setVisibleCount] = useState(GRID_PAGE_SIZE)
   const listingCache = useRef<Record<string, RemoteEntry[]>>({})
   const localCache = useRef<Record<string, string>>({})
+  const dragCache = useRef<Record<string, string>>({})
   const anchorPath = useRef('')
   const gridRef = useRef<HTMLDivElement>(null)
   const marqueeStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -589,14 +590,15 @@ export function RemoteExplorer({
 
   const startDrag = (entry: RemoteEntry) => (event: DragEvent) => {
     event.preventDefault()
-    if (entry.isDir) return
-    const cached = localCache.current[entry.path]
+    const cached = localCache.current[entry.path] ?? dragCache.current[entry.path]
     if (cached) {
       onNativeDrag(cached)
       return
     }
-    void ensureLocal(entry).then((local) => {
-      if (local) onNativeDrag(local)
+    void onPrepareDrag(peerId, [toSelection(entry)]).then((local) => {
+      if (!local) return
+      dragCache.current[entry.path] = local
+      onNativeDrag(local)
     })
   }
 
@@ -712,7 +714,7 @@ export function RemoteExplorer({
           onClick={(event) => selectEntry(entry, event)}
           onDoubleClick={() => handleDoubleClick(entry)}
           onContextMenu={() => prepareContext(entry)}
-          draggable={!entry.isDir}
+          draggable
           onDragStart={startDrag(entry)}
         >
           <span className="col-name">
@@ -738,7 +740,7 @@ export function RemoteExplorer({
   const renderCardPreview = (entry: RemoteEntry) => {
     const url = mediaUrls[entry.path]
     const failed = mediaFailed[entry.path]
-    if (entry.isDir) return <MacFolderIcon size={44} />
+    if (entry.isDir) return <MacFolderIcon size={46} />
     if (isImageEntry(entry) && url && !failed) {
       return (
         <img
@@ -771,7 +773,7 @@ export function RemoteExplorer({
         </>
       )
     }
-    return <FileTypeIcon fileName={entry.name} size={34} />
+    return <FileTypeIcon fileName={entry.name} size={38} />
   }
 
   const renderCard = (entry: RemoteEntry) => {
@@ -789,7 +791,7 @@ export function RemoteExplorer({
           onClick={(event) => selectEntry(entry, event)}
           onDoubleClick={() => handleDoubleClick(entry)}
           onContextMenu={() => prepareContext(entry)}
-          draggable={!entry.isDir}
+          draggable
           onDragStart={startDrag(entry)}
         >
           <div className={`explorer-card-preview${mediaReady ? ' is-media' : ''}`}>
@@ -800,15 +802,13 @@ export function RemoteExplorer({
               <Check size={11} strokeWidth={3} />
             </span>
           )}
-          {renderActionButtons(entry, true)}
           <div className="explorer-card-info">
             <div className="explorer-card-name" title={entry.name}>
               {entry.name}
             </div>
-            <div className="explorer-card-meta">
-              {entry.isDir ? '文件夹' : typeLabel(entry)}
-              {!entry.isDir && ` · ${formatSize(entry.size)}`}
-            </div>
+            {!entry.isDir && (
+              <div className="explorer-card-meta">{formatSize(entry.size)}</div>
+            )}
           </div>
         </div>
       </ContextMenuTrigger>
@@ -1033,9 +1033,6 @@ export function RemoteExplorer({
               打包下载 ({selectedPaths.size})
             </Button>
           )}
-          <Button variant="outline" className="settings-footer-btn" onClick={onStop}>
-            断开连接
-          </Button>
         </div>
       </div>
 

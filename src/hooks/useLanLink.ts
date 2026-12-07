@@ -595,6 +595,19 @@ export function useLanLink() {
     [showToast],
   )
 
+  const prepareRemoteDrag = useCallback(
+    async (peerId: string, items: RemoteSelectionItem[]) => {
+      if (items.length === 0) return null
+      try {
+        return await api.prepareRemoteDrag(peerId, items)
+      } catch (err) {
+        showToast(String(err))
+        return null
+      }
+    },
+    [showToast],
+  )
+
   const startRemoteDownload = useCallback(
     async (peerId: string, path: string, name?: string) => {
       try {
@@ -1350,6 +1363,7 @@ export function useLanLink() {
     remoteAccessPreviewUrl,
     downloadRemoteFile,
     downloadRemoteSelection,
+    prepareRemoteDrag,
     startRemoteDownload,
     pauseRemoteDownload,
     resumeRemoteDownload,

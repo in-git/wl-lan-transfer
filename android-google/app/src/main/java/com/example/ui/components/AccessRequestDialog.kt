@@ -25,12 +25,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Warning
@@ -151,7 +149,7 @@ fun AccessRequestDialog(
             if (isNotEmpty()) append(" · ")
             append("${roots.size} 个文件夹")
         }
-        if (isEmpty()) append("请选择要共享的内容") else insert(0, "已选 ")
+        if (isNotEmpty()) insert(0, "已选 ")
     }
 
     Box(
@@ -169,7 +167,7 @@ fun AccessRequestDialog(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -200,32 +198,32 @@ fun AccessRequestDialog(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
             ) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(HigShapes.small)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(16.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     HigAvatar(
                         nickname = name,
                         platform = "desktop",
                         isOnline = true,
-                        size = 48.dp,
+                        size = 32.dp,
                         showStatusDot = false,
                     )
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (request.fromIp.isBlank()) {
                             name
                         } else {
                             "$name · ${request.fromIp}"
                         },
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -233,7 +231,7 @@ fun AccessRequestDialog(
                     )
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -242,32 +240,32 @@ fun AccessRequestDialog(
                             color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f),
                             shape = HigShapes.small,
                         )
-                        .padding(16.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Warning,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         text = "对方将能看到你共享的内容，但不能修改。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text = "共享内容",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    mediaShareOptions.chunked(3).forEach { row ->
+                    mediaShareOptions.chunked(4).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { option ->
                                 MediaShareTile(
@@ -278,20 +276,20 @@ fun AccessRequestDialog(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            repeat(3 - row.size) {
+                            repeat(4 - row.size) {
                                 Spacer(Modifier.weight(1f))
                             }
                         }
                     }
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text = "文件夹",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     roots.forEach { root ->
                         val folderName = remember(root) {
@@ -302,7 +300,7 @@ fun AccessRequestDialog(
                                 .fillMaxWidth()
                                 .clip(HigShapes.small)
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -382,7 +380,7 @@ fun AccessRequestDialog(
                     )
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(16.dp))
             }
 
             Box(
@@ -394,20 +392,18 @@ fun AccessRequestDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (hasSelection) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
+                if (hasSelection) {
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(
                         onClick = { submit(false) },
@@ -473,8 +469,6 @@ private val mediaShareOptions = listOf(
     MediaShareOption("图片", AccessRootsHelper.MEDIA_IMAGES, MediaCategory.IMAGE, Icons.Outlined.Image),
     MediaShareOption("视频", AccessRootsHelper.MEDIA_VIDEOS, MediaCategory.VIDEO, Icons.Outlined.Videocam),
     MediaShareOption("文档", AccessRootsHelper.MEDIA_DOCUMENTS, MediaCategory.DOCUMENT, Icons.Outlined.Description),
-    MediaShareOption("压缩包", AccessRootsHelper.MEDIA_ARCHIVES, MediaCategory.ARCHIVE, Icons.Outlined.FolderZip),
-    MediaShareOption("安装包", AccessRootsHelper.MEDIA_APK, MediaCategory.APK, Icons.Outlined.Android),
     MediaShareOption("应用信息", AccessRootsHelper.APPS, null, Icons.Outlined.Apps),
 )
 
@@ -503,7 +497,7 @@ private fun MediaShareTile(
                 MaterialTheme.colorScheme.outline
             },
         ),
-        modifier = modifier.height(80.dp),
+        modifier = modifier.height(68.dp),
     ) {
         Column(
             modifier = Modifier
@@ -520,9 +514,9 @@ private fun MediaShareTile(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = option.label,
                 style = MaterialTheme.typography.bodyMedium,

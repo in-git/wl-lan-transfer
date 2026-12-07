@@ -1,4 +1,4 @@
-import { ArrowLeft, FolderSearch, Loader2 } from 'lucide-react'
+import { ArrowLeft, CircleStop, FolderSearch, Loader2 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import {
   Tooltip,
@@ -26,6 +26,7 @@ interface RemoteFilesViewProps {
   onDownloadRemoteFile: (peerId: string, path: string, name?: string) => Promise<string | null>
   onStartRemoteDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
   onZipDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
+  onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
   onOpenFile: (path: string) => void
   onNativeDrag: (path: string) => void
   onBack: () => void
@@ -44,6 +45,7 @@ export default function RemoteFilesView({
   onDownloadRemoteFile,
   onStartRemoteDownload,
   onZipDownload,
+  onPrepareDrag,
   onOpenFile,
   onNativeDrag,
   onBack,
@@ -79,10 +81,29 @@ export default function RemoteFilesView({
           </Tooltip>
           <h1>{selected ? selected.name : '远程文件'}</h1>
         </div>
-        <span className="remote-module-badge">
-          <FolderSearch size={15} />
-          远程文件
-        </span>
+        <div className="remote-module-head-actions">
+          <span className="remote-module-badge">
+            <FolderSearch size={15} />
+            远程文件
+          </span>
+          {selected && session && (session.status === 'granted' || session.status === 'pending') && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="remote-module-stop"
+                  aria-label={session.status === 'pending' ? '取消申请' : '断开连接'}
+                  onClick={() => onStopRemoteAccess(selected.id)}
+                >
+                  <CircleStop size={16} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {session.status === 'pending' ? '取消访问申请' : '断开远程连接'}
+              </TooltipContent>
+            </Tooltip>
+          )}
+        </div>
       </header>
 
       <div className="remote-module-body">
@@ -98,9 +119,9 @@ export default function RemoteFilesView({
             onDownload={onDownloadRemoteFile}
             onStartDownload={onStartRemoteDownload}
             onZipDownload={onZipDownload}
+            onPrepareDrag={onPrepareDrag}
             onOpenFile={onOpenFile}
             onNativeDrag={onNativeDrag}
-            onStop={() => onStopRemoteAccess(selected.id)}
           />
         )}
 

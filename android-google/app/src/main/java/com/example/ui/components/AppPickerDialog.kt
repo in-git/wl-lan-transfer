@@ -1,6 +1,11 @@
 package com.example.ui.components
 
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
+import android.os.Build
+import android.view.Gravity
+import android.view.Window
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,13 +14,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,12 +48,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.example.ui.components.hig.HigButton
 import com.example.ui.components.hig.HigButtonSize
 import com.example.ui.theme.HigShapes
@@ -66,10 +77,14 @@ fun AppPickerDialog(
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
-            usePlatformDefaultWidth = false,
+            usePlatformDefaultWidth = true,
             decorFitsSystemWindows = false,
         ),
     ) {
+        val view = LocalView.current
+        val dialogWindow = remember(view) { (view.parent as? DialogWindowProvider)?.window }
+        val backgroundColor = MaterialTheme.colorScheme.surface.toArgb()
+        SideEffect { dialogWindow?.prepareAppPickerWindow(backgroundColor) }
         AppPickerScreen(onDismiss = onDismiss, onSend = onSend)
     }
 }
@@ -135,6 +150,19 @@ private fun AppPickerScreen(
         }
     }
 
+    // Dialog 内部分机型拿到的系统栏安全区为 0，用宿主 Activity 的 inset 兜底，
+    // 保证顶部标题与底部发送按钮都不会被系统栏挤出屏幕。
+    val density = LocalDensity.current
+    val activityInsets = rememberActivitySystemBarInsets()
+    val topInset: Dp = maxOf(
+        with(density) { WindowInsets.safeDrawing.getTop(density).toDp() },
+        activityInsets.first,
+    )
+    val bottomInset: Dp = maxOf(
+        with(density) { WindowInsets.safeDrawing.getBottom(density).toDp() },
+        activityInsets.second,
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -144,12 +172,12 @@ private fun AppPickerScreen(
         Column(
             modifier = Modifier
                 .widthIn(max = 680.dp)
-                .fillMaxSize(),
+                .fillMaxSize()
+                .padding(top = topInset, bottom = bottomInset),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -250,7 +278,6 @@ private fun AppPickerScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -331,5 +358,25 @@ private fun AppRow(
             onCheckedChange = { onToggle() },
             enabled = enabled,
         )
+    }
+}
+
+/** 把弹窗 Window 配置为铺满全屏，安全区由 Compose 侧按宿主 Activity 的 inset 处理。 */
+private fun Window.prepareAppPickerWindow(backgroundColor: Int) {
+    setBackgroundDrawable(ColorDrawable(backgroundColor))
+    setGravity(Gravity.TOP or Gravity.START)
+    setLayout(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.MATCH_PARENT,
+    )
+    attributes = attributes.apply {
+        dimAmount = 0f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            fitInsetsTypes = 0
+        }
     }
 }

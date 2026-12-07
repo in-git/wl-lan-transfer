@@ -1152,6 +1152,15 @@ a:focus-visible {
   margin-left: auto;
 }
 
+.chat-stop-icon {
+  color: var(--red);
+}
+
+.chat-stop-icon:hover {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+
 .chat-search-bar {
   flex: none;
   display: flex;
@@ -1182,7 +1191,6 @@ a:focus-visible {
 
 .chat-search-input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .chat-search-input::placeholder {
@@ -8387,9 +8395,7 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 .explorer-row:hover .explorer-actions,
-.explorer-row.selected .explorer-actions,
-.explorer-card:hover .explorer-actions,
-.explorer-card.selected .explorer-actions {
+.explorer-row.selected .explorer-actions {
   opacity: 1;
 }
 
@@ -8476,11 +8482,11 @@ body.sidebar-resizing .sidebar-resizer::after {
   position: relative;
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   align-content: start;
-  gap: 4px 8px;
+  gap: 2px 6px;
   min-height: 0;
-  padding: 14px;
+  padding: 12px;
   overflow: auto;
 }
 
@@ -8540,9 +8546,9 @@ body.sidebar-resizing .sidebar-resizer::after {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
-  padding: 8px 6px 10px;
+  padding: 6px 5px 8px;
   border: 1px solid transparent;
   border-radius: 10px;
   cursor: default;
@@ -8564,9 +8570,9 @@ body.sidebar-resizing .sidebar-resizer::after {
   display: grid;
   place-items: center;
   width: 100%;
-  height: 76px;
+  height: 62px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 7px;
 }
 
 .explorer-card-preview.is-media {
@@ -8596,9 +8602,9 @@ body.sidebar-resizing .sidebar-resizer::after {
   display: -webkit-box;
   overflow: hidden;
   color: var(--label);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
-  line-height: 1.35;
+  line-height: 1.3;
   word-break: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -8612,7 +8618,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   overflow: hidden;
   max-width: 100%;
   color: var(--label-3);
-  font-size: 10.5px;
+  font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -8632,29 +8638,11 @@ body.sidebar-resizing .sidebar-resizer::after {
   pointer-events: none;
 }
 
-.explorer-card .explorer-actions {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  padding: 1px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  backdrop-filter: blur(8px);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 140ms ease;
-}
-
-.explorer-card:hover .explorer-actions,
-.explorer-card.selected .explorer-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 .explorer-card-check {
   position: absolute;
   top: 6px;
   left: 6px;
+  z-index: 3;
   display: grid;
   place-items: center;
   width: 16px;
@@ -8823,7 +8811,8 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 .remote-module-back,
-.remote-module-head .shared-access-close {
+.remote-module-head .shared-access-close,
+.remote-module-head .remote-module-stop {
   display: grid;
   place-items: center;
   width: 30px;
@@ -8843,13 +8832,15 @@ body.sidebar-resizing .sidebar-resizer::after {
   color: var(--label);
 }
 
-.remote-module-head .shared-access-close {
+.remote-module-head .shared-access-close,
+.remote-module-head .remote-module-stop {
   border: 1px solid color-mix(in srgb, var(--red) 26%, var(--separator));
   background: color-mix(in srgb, var(--red) 8%, transparent);
   color: var(--red);
 }
 
-.remote-module-head .shared-access-close:hover {
+.remote-module-head .shared-access-close:hover,
+.remote-module-head .remote-module-stop:hover {
   background: color-mix(in srgb, var(--red) 18%, transparent);
 }
 

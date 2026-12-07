@@ -1050,6 +1050,21 @@ impl Drop for SharedDownloadGuard {
             .remove(&self.task.id);
         if self.task.is_canceled() {
             emit_shared_download(&self.app, &self.task, "canceled");
+            return;
+        }
+        // 客户端收满 content-length 后会主动断开，流来不及被再次轮询到 EOF；
+        // 以已发送字节数判定完成，避免正常下载被误报为中断。
+        let total = self.task.total;
+        if self.task.received() >= total {
+            emit_shared_download(&self.app, &self.task, "done");
+            record_shared_activity(
+                &self.app,
+                &self.state,
+                &self.task.peer_id,
+                &self.task.peer_name,
+                "download-done",
+                format!("下载完成 {}", self.task.file_name),
+            );
         } else {
             emit_shared_download(&self.app, &self.task, "failed");
         }
@@ -1353,21 +1368,17 @@ fn touch_grant(state: &AppState, token: &str) {
     }
 }
 
-/// 共享方看门狗：控制方长时间无心跳且不在线时，立即收回授权
+/// 共享方看门狗：仅以控制方心跳判断会话存续，避免 UDP 广播波动误收回授权
 fn spawn_grant_watchdog(ctx: Ctx) {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(3)).await;
             let now = now_ms();
-            let online: std::collections::HashSet<String> =
-                ctx.state.peers.lock().unwrap().keys().cloned().collect();
             let expired: Vec<(String, String)> = {
                 let grants = ctx.state.access_grants.lock().unwrap();
                 grants
                     .iter()
-                    .filter(|(peer_id, grant)| {
-                        !online.contains(*peer_id) && now - grant.last_alive > 12_000
-                    })
+                    .filter(|(_, grant)| now - grant.last_alive > 30_000)
                     .map(|(peer_id, grant)| (peer_id.clone(), grant.peer_name.clone()))
                     .collect()
             };

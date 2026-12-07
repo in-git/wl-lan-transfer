@@ -311,6 +311,7 @@ export default function App() {
               setRemoteOpen(true)
               if (!lan.remoteAccess[peerId]) void lan.startRemoteAccess(peerId)
             }}
+            onStopRemoteAccess={(peerId) => void lan.stopRemoteAccess(peerId)}
             sharedAccess={lan.sharedAccess[lan.activePeer.id] ?? null}
             onOpenSharedAccess={(peerId) => {
               lan.closeChat()
@@ -347,6 +348,7 @@ export default function App() {
             onDownloadRemoteFile={lan.downloadRemoteFile}
             onStartRemoteDownload={lan.startRemoteDownload}
             onZipDownload={lan.downloadRemoteSelection}
+            onPrepareDrag={lan.prepareRemoteDrag}
             onOpenFile={lan.openFile}
             onNativeDrag={(path) => lan.startNativeDrag(path, false)}
             onBack={() => {

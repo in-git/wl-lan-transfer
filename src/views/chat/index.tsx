@@ -3,6 +3,7 @@ import {
   AlignLeft,
   ChevronDown,
   ChevronUp,
+  CircleStop,
   Eye,
   FolderSearch,
   Loader2,
@@ -198,6 +199,7 @@ interface ChatViewProps {
   /** 当前设备的远程访问会话 */
   remoteAccess: RemoteAccessSessionState | null
   onOpenRemoteFiles: (peerId: string) => void
+  onStopRemoteAccess: (peerId: string) => void
   /** 对方正在访问本机时的共享状态 */
   sharedAccess: { peerName: string; roots: string[] } | null
   onOpenSharedAccess: (peerId: string) => void
@@ -236,6 +238,7 @@ export default function ChatView({
   trustLevel,
   remoteAccess,
   onOpenRemoteFiles,
+  onStopRemoteAccess,
   sharedAccess,
   onOpenSharedAccess,
 }: ChatViewProps) {
@@ -913,6 +916,22 @@ export default function ChatView({
                       ? '远程文件'
                       : '对方离线'}
               </TooltipContent>
+            </Tooltip>
+          )}
+          {accessActive && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="断开远程连接"
+                  className="chat-stop-icon"
+                  onClick={() => onStopRemoteAccess(peer.id)}
+                >
+                  <CircleStop size={17} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>断开远程连接</TooltipContent>
             </Tooltip>
           )}
           <Tooltip>

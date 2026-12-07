@@ -1475,6 +1475,121 @@ pub async fn download_remote_access_selection(
     Ok(zip_path.to_string_lossy().to_string())
 }
 
+/// 拖出远程文件/文件夹到系统前，先准备到临时目录，拖放时由系统复制到目标位置
+#[tauri::command]
+pub async fn prepare_remote_drag(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    items: Vec<RemoteSelectionItem>,
+) -> Result<String, String> {
+    if items.is_empty() {
+        return Err("没有可导出的文件".to_string());
+    }
+    let inner = state.inner().clone();
+    let session = inner
+        .access_sessions
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .cloned()
+        .ok_or_else(|| "远程访问未授权".to_string())?;
+
+    let drag_dir = inner.data_dir.join("drag-export");
+    tokio::fs::create_dir_all(&drag_dir)
+        .await
+        .map_err(|err| format!("无法创建临时目录：{err}"))?;
+
+    // 单个文件：直接下载到临时目录
+    if items.len() == 1 && !items[0].is_dir {
+        let name = remote_file_name(&items[0].path, Some(items[0].name.clone()));
+        let target = util::unique_path(&drag_dir, &name);
+        fetch_remote_file(&inner, &session, &peer_id, &items[0].path, &target).await?;
+        return Ok(target.to_string_lossy().to_string());
+    }
+
+    // 文件夹与多选：打包为 zip 到临时目录
+    let mut files: Vec<RemoteZipFile> = Vec::new();
+    let mut pending: Vec<(String, String, usize)> = Vec::new();
+    for item in &items {
+        let name = sanitize_zip_segment(&item.name);
+        if item.is_dir {
+            pending.push((item.path.clone(), format!("{name}/"), 0));
+        } else {
+            files.push(RemoteZipFile {
+                remote_path: item.path.clone(),
+                zip_name: name,
+            });
+        }
+    }
+
+    let mut visited: HashSet<String> = HashSet::new();
+    while let Some((dir, prefix, depth)) = pending.pop() {
+        if depth > 32 {
+            return Err("目录层级过深，无法打包".to_string());
+        }
+        if !visited.insert(dir.clone()) {
+            continue;
+        }
+        let entries = fetch_remote_entries(&inner, &session, &peer_id, &dir).await?;
+        for entry in entries {
+            let name = sanitize_zip_segment(&entry.name);
+            if entry.is_dir {
+                pending.push((entry.path, format!("{prefix}{name}/"), depth + 1));
+            } else {
+                files.push(RemoteZipFile {
+                    remote_path: entry.path,
+                    zip_name: format!("{prefix}{name}"),
+                });
+            }
+        }
+    }
+
+    if files.is_empty() {
+        return Err("所选文件夹为空".to_string());
+    }
+
+    let parts_dir = drag_dir.join(format!(".parts-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&parts_dir)
+        .await
+        .map_err(|err| format!("无法创建临时目录：{err}"))?;
+
+    let mut local_files: Vec<(String, PathBuf)> = Vec::new();
+    for (index, file) in files.iter().enumerate() {
+        let local = parts_dir.join(format!("{index}.part"));
+        if let Err(err) =
+            fetch_remote_file(&inner, &session, &peer_id, &file.remote_path, &local).await
+        {
+            let _ = tokio::fs::remove_dir_all(&parts_dir).await;
+            return Err(err);
+        }
+        local_files.push((file.zip_name.clone(), local));
+    }
+
+    let base = if items.len() == 1 {
+        sanitize_zip_segment(&items[0].name)
+    } else {
+        sanitize_zip_segment(&session.peer_name)
+    };
+    let zip_path = util::unique_path(&drag_dir, &format!("{base}.zip"));
+    let zip_target = zip_path.clone();
+    let zip_result = tokio::task::spawn_blocking(move || {
+        let mut zip = crate::zip_store::StoreZip::create(&zip_target)?;
+        for (name, path) in local_files {
+            zip.add_file(&name, &path)?;
+        }
+        zip.finish()
+    })
+    .await
+    .map_err(|err| format!("打包失败：{err}"))?;
+
+    let _ = tokio::fs::remove_dir_all(&parts_dir).await;
+    if let Err(err) = zip_result {
+        let _ = tokio::fs::remove_file(&zip_path).await;
+        return Err(err);
+    }
+    Ok(zip_path.to_string_lossy().to_string())
+}
+
 /// 共享方目录树：path 为空返回磁盘根目录，只列文件夹
 #[tauri::command]
 pub fn list_local_folders(path: Option<String>) -> Result<Vec<RemoteEntry>, String> {

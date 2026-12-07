@@ -243,27 +243,29 @@ fn inbox_dir(app: &AppHandle) -> PathBuf {
 }
 
 fn cleanup_old_files(data_dir: &Path) {
-    let dir = data_dir.join("drag-inbox");
-    let Ok(entries) = fs::read_dir(&dir) else {
-        return;
-    };
-    let Ok(now) = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH) else {
-        return;
-    };
-    let cutoff = now.saturating_sub(Duration::from_secs(24 * 3600));
-    for entry in entries.flatten() {
-        let Ok(meta) = entry.metadata() else { continue };
-        if !meta.is_file() {
-            continue;
-        }
-        let Ok(modified) = meta.modified() else {
+    for folder in ["drag-inbox", "drag-export"] {
+        let dir = data_dir.join(folder);
+        let Ok(entries) = fs::read_dir(&dir) else {
             continue;
         };
-        let Ok(modified) = modified.duration_since(SystemTime::UNIX_EPOCH) else {
+        let Ok(now) = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH) else {
             continue;
         };
-        if modified < cutoff {
-            let _ = fs::remove_file(entry.path());
+        let cutoff = now.saturating_sub(Duration::from_secs(24 * 3600));
+        for entry in entries.flatten() {
+            let Ok(meta) = entry.metadata() else { continue };
+            if !meta.is_file() {
+                continue;
+            }
+            let Ok(modified) = meta.modified() else {
+                continue;
+            };
+            let Ok(modified) = modified.duration_since(SystemTime::UNIX_EPOCH) else {
+                continue;
+            };
+            if modified < cutoff {
+                let _ = fs::remove_file(entry.path());
+            }
         }
     }
 }

@@ -125,6 +125,7 @@ pub fn run() {
             commands::remote_access_alive,
             commands::download_remote_access_file,
             commands::download_remote_access_selection,
+            commands::prepare_remote_drag,
             commands::start_remote_download,
             commands::pause_remote_download,
             commands::resume_remote_download,

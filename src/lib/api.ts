@@ -60,6 +60,8 @@ export const api = {
     invoke<string>('download_remote_access_file', { peerId, path, name: name ?? null }),
   downloadRemoteAccessSelection: (peerId: string, items: RemoteSelectionItem[]) =>
     invoke<string>('download_remote_access_selection', { peerId, items }),
+  prepareRemoteDrag: (peerId: string, items: RemoteSelectionItem[]) =>
+    invoke<string>('prepare_remote_drag', { peerId, items }),
   startRemoteDownload: (peerId: string, path: string, name?: string) =>
     invoke<string>('start_remote_download', { peerId, path, name: name ?? null }),
   pauseRemoteDownload: (id: string) => invoke<void>('pause_remote_download', { id }),
@@ -108,6 +110,7 @@ export const api = {
       {
         item: [path],
         icon: '',
+        mode: 'copy',
       },
       onDragEnd ? (payload) => onDragEnd(payload.result) : undefined,
     ),
