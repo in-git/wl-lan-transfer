@@ -5,7 +5,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '../../components/ui/tooltip'
-import { RemoteExplorer } from '../../components/RemoteExplorer'
+import RemoteExplorer from '../remote-explorer'
 import type {
   Peer,
   RemoteAccessSessionState,

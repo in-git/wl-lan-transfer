@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Check, Download, Eye, Pause, Play, X } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { formatSize } from '../lib/format'
 import type { RemoteDownloadEvent, SharedDownloadEvent } from '../types'
 
@@ -146,7 +148,7 @@ function TaskRow({
   )
 }
 
-/** 底部下载任务队列：同时展示本机下载与共享方入站下载 */
+/** 顶部右侧传输任务入口：图标 + 悬停提示 + 弹层，同时展示双方下载任务 */
 export function TaskDock({
   remoteTasks,
   sharedTasks,
@@ -159,42 +161,93 @@ export function TaskDock({
   onDismiss,
   onDismissShared,
 }: TaskDockProps) {
-  if (remoteTasks.length + sharedTasks.length === 0) return null
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const total = remoteTasks.length + sharedTasks.length
+  const active = [...remoteTasks, ...sharedTasks].filter(
+    (task) => task.status === 'downloading' || task.status === 'paused',
+  ).length
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
 
   return (
-    <section className="task-dock" aria-label="下载任务">
-      <div className="task-dock-list">
-        {remoteTasks.map((task) => (
-          <TaskRow
-            key={`remote-${task.id}`}
-            fileName={task.fileName}
-            peerName={task.peerName}
-            total={task.total}
-            received={task.received}
-            status={task.status}
-            shared={false}
-            onPause={() => onPause(task.id)}
-            onResume={() => onResume(task.id)}
-            onCancel={() => onCancel(task.id)}
-            onDismiss={() => onDismiss(task.id)}
-          />
-        ))}
-        {sharedTasks.map((task) => (
-          <TaskRow
-            key={`shared-${task.id}`}
-            fileName={task.fileName}
-            peerName={task.peerName}
-            total={task.total}
-            received={task.received}
-            status={task.status}
-            shared
-            onPause={() => onPauseShared(task.id)}
-            onResume={() => onResumeShared(task.id)}
-            onCancel={() => onCancelShared(task.id)}
-            onDismiss={() => onDismissShared(task.id)}
-          />
-        ))}
-      </div>
-    </section>
+    <div className="task-dock" ref={rootRef}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className={`titlebar-btn task-dock-trigger${open ? ' active' : ''}`}
+            aria-label="传输任务"
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <Download size={15} />
+            {active > 0 && (
+              <span className="task-dock-badge">{active > 99 ? '99+' : active}</span>
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>传输任务</TooltipContent>
+      </Tooltip>
+      {open && (
+        <div className="task-dock-popover" role="dialog" aria-label="传输任务">
+          <div className="task-dock-head">
+            <span>传输任务</span>
+            <em>{total}</em>
+          </div>
+          <div className="task-dock-list">
+            {total === 0 && <div className="task-dock-empty">暂无传输任务</div>}
+            {remoteTasks.map((task) => (
+              <TaskRow
+                key={`remote-${task.id}`}
+                fileName={task.fileName}
+                peerName={task.peerName}
+                total={task.total}
+                received={task.received}
+                status={task.status}
+                shared={false}
+                onPause={() => onPause(task.id)}
+                onResume={() => onResume(task.id)}
+                onCancel={() => onCancel(task.id)}
+                onDismiss={() => onDismiss(task.id)}
+              />
+            ))}
+            {sharedTasks.map((task) => (
+              <TaskRow
+                key={`shared-${task.id}`}
+                fileName={task.fileName}
+                peerName={task.peerName}
+                total={task.total}
+                received={task.received}
+                status={task.status}
+                shared
+                onPause={() => onPauseShared(task.id)}
+                onResume={() => onResumeShared(task.id)}
+                onCancel={() => onCancelShared(task.id)}
+                onDismiss={() => onDismissShared(task.id)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

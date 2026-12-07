@@ -8659,24 +8659,78 @@ body.sidebar-resizing .sidebar-resizer::after {
   gap: 8px;
 }
 
-/* ---------- 底部下载任务队列 ---------- */
+/* ---------- 顶部传输任务入口 ---------- */
 
 .task-dock {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 90;
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.task-dock-trigger {
+  position: relative;
+}
+
+.task-dock-trigger.active {
+  background: var(--fill-strong);
+  color: var(--accent);
+}
+
+.task-dock-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.task-dock-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 6px;
+  z-index: 120;
   display: flex;
   flex-direction: column;
   width: 340px;
-  max-height: 340px;
+  max-height: 360px;
   overflow: hidden;
   border: 1px solid var(--separator);
   border-radius: 14px;
   background: color-mix(in srgb, var(--panel) 92%, transparent);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
   backdrop-filter: saturate(180%) blur(24px);
-  animation: toast-in 260ms var(--spring) both;
+  animation: toast-in 220ms var(--spring) both;
+}
+
+.task-dock-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--separator) 70%, transparent);
+  color: var(--label-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.task-dock-head em {
+  color: var(--label-3);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .task-dock-list {
@@ -8684,6 +8738,13 @@ body.sidebar-resizing .sidebar-resizer::after {
   min-height: 0;
   overflow: auto;
   padding: 6px;
+}
+
+.task-dock-empty {
+  padding: 26px 12px;
+  color: var(--label-3);
+  font-size: 12px;
+  text-align: center;
 }
 
 .task-row {
@@ -9073,9 +9134,8 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 @media (max-width: 860px) {
-  .task-dock {
-    right: 12px;
-    bottom: 12px;
+  .task-dock-popover {
+    right: 8px;
     width: min(340px, calc(100vw - 24px));
   }
 

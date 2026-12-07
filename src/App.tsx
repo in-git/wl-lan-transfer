@@ -23,7 +23,7 @@ import { AbsoluteTrustDialog, TrustRequestDialog } from './components/TrustDialo
 import { RemoteAccessRequestDialog } from './components/RemoteAccessRequestDialog'
 import { SharedAccessBanner } from './components/SharedAccessBanner'
 import { DevicePickerProvider, useDevicePicker } from './components/DevicePicker'
-import { TaskDock } from './components/TaskDock'
+import TaskDock from './views/task-dock'
 import { deviceCode } from './lib/device'
 import { api } from './lib/api'
 import { useLanLink } from './hooks/useLanLink'
@@ -222,7 +222,22 @@ export default function App() {
       onSent={(peerId) => lan.openChat(peerId)}
     />
     <div className="app-frame">
-      <TitleBar />
+      <TitleBar
+        extraActions={
+          <TaskDock
+            remoteTasks={Object.values(lan.remoteDownloads)}
+            sharedTasks={Object.values(lan.sharedDownloads)}
+            onPause={lan.pauseRemoteDownload}
+            onResume={lan.resumeRemoteDownload}
+            onCancel={lan.cancelRemoteDownload}
+            onPauseShared={lan.pauseSharedDownload}
+            onResumeShared={lan.resumeSharedDownload}
+            onCancelShared={lan.cancelSharedDownload}
+            onDismiss={lan.dismissRemoteDownload}
+            onDismissShared={lan.dismissSharedDownload}
+          />
+        }
+      />
       <div
         className={`app-shell${
           lan.activePeer || importantOpen || remoteOpen || sharedOpen ? ' chat-open' : ''
@@ -383,19 +398,6 @@ export default function App() {
       </main>
 
       {lan.toast && <div className="toast">{lan.toast}</div>}
-
-      <TaskDock
-        remoteTasks={Object.values(lan.remoteDownloads)}
-        sharedTasks={Object.values(lan.sharedDownloads)}
-        onPause={lan.pauseRemoteDownload}
-        onResume={lan.resumeRemoteDownload}
-        onCancel={lan.cancelRemoteDownload}
-        onPauseShared={lan.pauseSharedDownload}
-        onResumeShared={lan.resumeSharedDownload}
-        onCancelShared={lan.cancelSharedDownload}
-        onDismiss={lan.dismissRemoteDownload}
-        onDismissShared={lan.dismissSharedDownload}
-      />
 
       {openingFile && (
         <div className="file-opening-overlay" role="status" aria-live="polite">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { getCurrentWindow, type Window } from '@tauri-apps/api/window'
 
 function safeWindow(): Window | null {
@@ -11,7 +11,7 @@ function safeWindow(): Window | null {
 import { Minus, Pin, PinOff, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 
-export default function TitleBar() {
+export default function TitleBar({ extraActions }: { extraActions?: ReactNode }) {
   const [pinned, setPinned] = useState(false)
 
   useEffect(() => {
@@ -54,6 +54,7 @@ export default function TitleBar() {
         <span className="titlebar-title">文龙局域网传输</span>
       </div>
       <div className="titlebar-actions">
+        {extraActions}
         <Tooltip>
           <TooltipTrigger asChild>
             <button

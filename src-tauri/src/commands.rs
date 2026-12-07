@@ -559,7 +559,6 @@ pub async fn respond_remote_access(
                 peer_ip: pending.from_ip.clone(),
                 peer_port: pending.from_port,
                 roots: normalized,
-                last_alive: util::now_ms(),
             },
         );
     }

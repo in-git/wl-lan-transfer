@@ -1,0 +1,104 @@
+import type { DragEvent, MouseEvent, ReactNode } from 'react'
+import { Check, Play } from 'lucide-react'
+import {
+  ContextMenu,
+  ContextMenuTrigger,
+} from '../../components/ui/context-menu'
+import FileTypeIcon from '../../components/FileTypeIcon'
+import { formatSize } from '../../lib/format'
+import type { RemoteEntry } from '../../types'
+import { isImageEntry, isVideoEntry } from './helpers'
+import MacFolderIcon from './MacFolderIcon'
+
+interface ExplorerCardProps {
+  entry: RemoteEntry
+  selected: boolean
+  mediaUrl?: string
+  mediaFailed: boolean
+  contextMenu: ReactNode
+  onSelect: (event: MouseEvent) => void
+  onDoubleClick: () => void
+  onContextMenu: () => void
+  onDragStart: (event: DragEvent) => void
+  onMediaError: () => void
+}
+
+export default function ExplorerCard({
+  entry,
+  selected,
+  mediaUrl,
+  mediaFailed,
+  contextMenu,
+  onSelect,
+  onDoubleClick,
+  onContextMenu,
+  onDragStart,
+  onMediaError,
+}: ExplorerCardProps) {
+  const mediaReady =
+    !entry.isDir &&
+    (isImageEntry(entry) || isVideoEntry(entry)) &&
+    Boolean(mediaUrl) &&
+    !mediaFailed
+
+  const renderPreview = () => {
+    if (entry.isDir) return <MacFolderIcon size={46} />
+    if (isImageEntry(entry) && mediaUrl && !mediaFailed) {
+      return (
+        <img src={mediaUrl} alt="" loading="lazy" draggable={false} onError={onMediaError} />
+      )
+    }
+    if (isVideoEntry(entry) && mediaUrl && !mediaFailed) {
+      return (
+        <>
+          <video
+            src={mediaUrl}
+            muted
+            playsInline
+            preload="metadata"
+            draggable={false}
+            onError={onMediaError}
+          />
+          <span className="explorer-video-play">
+            <Play size={11} fill="currentColor" />
+          </span>
+        </>
+      )
+    }
+    return <FileTypeIcon fileName={entry.name} size={38} />
+  }
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          className={`explorer-card${selected ? ' selected' : ''}`}
+          data-explorer-path={entry.path}
+          onClick={onSelect}
+          onDoubleClick={onDoubleClick}
+          onContextMenu={onContextMenu}
+          draggable
+          onDragStart={onDragStart}
+        >
+          <div className={`explorer-card-preview${mediaReady ? ' is-media' : ''}`}>
+            {renderPreview()}
+          </div>
+          {selected && (
+            <span className="explorer-card-check">
+              <Check size={11} strokeWidth={3} />
+            </span>
+          )}
+          <div className="explorer-card-info">
+            <div className="explorer-card-name" title={entry.name}>
+              {entry.name}
+            </div>
+            {!entry.isDir && (
+              <div className="explorer-card-meta">{formatSize(entry.size)}</div>
+            )}
+          </div>
+        </div>
+      </ContextMenuTrigger>
+      {contextMenu}
+    </ContextMenu>
+  )
+}

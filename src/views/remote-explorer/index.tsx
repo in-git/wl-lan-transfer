@@ -5,41 +5,29 @@ import {
   type DragEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from 'react'
+import { Download, ExternalLink, Loader2, Package, QrCode } from 'lucide-react'
+import { Button } from '../../components/ui/button'
 import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  ChevronRight,
-  Download,
-  ExternalLink,
-  LayoutGrid,
-  List,
-  ListChecks,
-  Loader2,
-  Package,
-  Play,
-  QrCode,
-  RefreshCw,
-} from 'lucide-react'
-import { Button } from './ui/button'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from './ui/tooltip'
-import {
-  ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
-  ContextMenuTrigger,
-} from './ui/context-menu'
-import FileTypeIcon from './FileTypeIcon'
-import QrCodeModal from './QrCodeModal'
-import { formatSize } from '../lib/format'
-import type { RemoteEntry, RemoteListing, RemoteSelectionItem } from '../types'
+} from '../../components/ui/context-menu'
+import QrCodeModal from '../../components/QrCodeModal'
+import type { RemoteEntry, RemoteListing, RemoteSelectionItem } from '../../types'
+import ExplorerCard from './ExplorerCard'
+import ExplorerRow from './ExplorerRow'
+import ExplorerToolbar from './ExplorerToolbar'
+import ExplorerTree from './ExplorerTree'
+import {
+  GRID_PAGE_SIZE,
+  isImageEntry,
+  isVideoEntry,
+  rootName,
+  toSelection,
+  type Crumb,
+  type ExplorerLocation,
+} from './helpers'
 
 interface RemoteExplorerProps {
   peerId: string
@@ -54,104 +42,8 @@ interface RemoteExplorerProps {
   onNativeDrag: (path: string) => void
 }
 
-interface Crumb {
-  name: string
-  path: string
-}
-
-interface ExplorerLocation {
-  crumbs: Crumb[]
-  path: string
-}
-
-const rootName = (path: string) =>
-  path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
-
-const formatDate = (value: number) => {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
-}
-
-/** macOS 风格的双色文件夹图标 */
-const MacFolderIcon = ({ size = 16 }: { size?: number }) => (
-  <svg
-    className="mac-folder-icon"
-    width={size}
-    height={size}
-    viewBox="0 0 20 20"
-    aria-hidden="true"
-  >
-    <path
-      className="folder-back"
-      d="M2.2 5.4c0-.9.7-1.6 1.6-1.6h3.5l1.5 1.7h7.4c.9 0 1.6.7 1.6 1.6v7.5c0 .9-.7 1.6-1.6 1.6H3.8c-.9 0-1.6-.7-1.6-1.6z"
-    />
-    <path
-      className="folder-front"
-      d="M2.2 8.1h15.6v6.5c0 .9-.7 1.6-1.6 1.6H3.8c-.9 0-1.6-.7-1.6-1.6z"
-    />
-  </svg>
-)
-
-const IMAGE_EXTENSIONS = new Set([
-  'jpg',
-  'jpeg',
-  'png',
-  'gif',
-  'webp',
-  'bmp',
-  'svg',
-  'avif',
-  'heic',
-])
-
-const VIDEO_EXTENSIONS = new Set([
-  'mp4',
-  'm4v',
-  'mov',
-  'webm',
-  'mkv',
-  'avi',
-  'wmv',
-])
-
-const extensionOf = (name: string) => {
-  const dot = name.lastIndexOf('.')
-  return dot >= 0 ? name.slice(dot + 1).toLowerCase() : ''
-}
-
-const isImageEntry = (entry: RemoteEntry) =>
-  !entry.isDir && IMAGE_EXTENSIONS.has(extensionOf(entry.name))
-
-const isVideoEntry = (entry: RemoteEntry) =>
-  !entry.isDir && VIDEO_EXTENSIONS.has(extensionOf(entry.name))
-
-/** 网格视图每批渲染数量，滚动到底部继续追加 */
-const GRID_PAGE_SIZE = 60
-
-const typeLabel = (entry: RemoteEntry) => {
-  if (entry.isDir) return '文件夹'
-  const dot = entry.name.lastIndexOf('.')
-  if (dot <= 0 || dot === entry.name.length - 1) return '文件'
-  return `${entry.name.slice(dot + 1).toUpperCase()} 文件`
-}
-
-const toSelection = (entry: RemoteEntry): RemoteSelectionItem => ({
-  path: entry.path,
-  name: entry.name,
-  isDir: entry.isDir,
-})
-
 /** 资源管理器结构的远程文件浏览模块 */
-export function RemoteExplorer({
+export default function RemoteExplorer({
   peerId,
   roots,
   onList,
@@ -633,316 +525,42 @@ export function RemoteExplorer({
     )
   }
 
-  const renderActionButtons = (entry: RemoteEntry, compact: boolean) => (
-    <span className={compact ? 'explorer-actions compact' : 'explorer-actions'}>
-      <button
-        type="button"
-        className="explorer-action"
-        title={entry.isDir ? '打包下载' : '下载'}
-        aria-label={entry.isDir ? `打包下载 ${entry.name}` : `下载 ${entry.name}`}
-        disabled={downloading.has(entry.path) || zipping}
-        draggable={false}
-        onDragStart={(event) => event.preventDefault()}
-        onClick={(event) => {
-          event.stopPropagation()
-          void downloadEntry(entry)
-        }}
-      >
-        {downloading.has(entry.path) ? (
-          <Loader2 size={14} className="spin" />
-        ) : (
-          <Download size={14} />
-        )}
-      </button>
-      {!entry.isDir && (
-        <button
-          type="button"
-          className="explorer-action"
-          title="二维码分享"
-          aria-label={`二维码分享 ${entry.name}`}
-          draggable={false}
-          onDragStart={(event) => event.preventDefault()}
-          onClick={(event) => {
-            event.stopPropagation()
-            void showQr(entry)
-          }}
-        >
-          <QrCode size={14} />
-        </button>
-      )}
-    </span>
-  )
-
-  const renderTreeNode = (node: RemoteEntry, depth: number): ReactNode => {
-    const expanded = treeExpanded.has(node.path)
-    const nodeLoading = treeLoading.has(node.path)
-    return (
-      <div key={node.path}>
-        <div
-          className={`explorer-tree-row${currentPath === node.path ? ' selected' : ''}`}
-          style={{ paddingLeft: 8 + depth * 14 }}
-          onClick={() => selectNode(node)}
-        >
-          <button
-            type="button"
-            className={`explorer-tree-arrow${expanded ? ' open' : ''}`}
-            aria-label={expanded ? '收起' : '展开'}
-            onClick={(event) => {
-              event.stopPropagation()
-              void toggleNode(node)
-            }}
-          >
-            <ChevronRight size={12} />
-          </button>
-          <MacFolderIcon size={15} />
-          <span className="explorer-tree-name">{node.name}</span>
-        </div>
-        {expanded && nodeLoading && <div className="explorer-tree-hint">加载中…</div>}
-        {expanded &&
-          (treeChildren[node.path] ?? []).map((child) => renderTreeNode(child, depth + 1))}
-      </div>
-    )
-  }
-
-  const renderRow = (entry: RemoteEntry) => (
-    <ContextMenu key={entry.path}>
-      <ContextMenuTrigger asChild>
-        <div
-          className={`explorer-row${entry.isDir ? ' dir' : ''}${
-            selectedPaths.has(entry.path) ? ' selected' : ''
-          }`}
-          onClick={(event) => selectEntry(entry, event)}
-          onDoubleClick={() => handleDoubleClick(entry)}
-          onContextMenu={() => prepareContext(entry)}
-          draggable
-          onDragStart={startDrag(entry)}
-        >
-          <span className="col-name">
-            {entry.isDir ? (
-              <MacFolderIcon size={18} />
-            ) : (
-              <FileTypeIcon fileName={entry.name} size={16} />
-            )}
-            <span className="explorer-row-name" title={entry.name}>
-              {entry.name}
-            </span>
-          </span>
-          <span className="col-date">{formatDate(entry.modified)}</span>
-          <span className="col-type">{typeLabel(entry)}</span>
-          <span className="col-size">{entry.isDir ? '' : formatSize(entry.size)}</span>
-          <span className="col-action">{renderActionButtons(entry, true)}</span>
-        </div>
-      </ContextMenuTrigger>
-      {contextItems(entry)}
-    </ContextMenu>
-  )
-
-  const renderCardPreview = (entry: RemoteEntry) => {
-    const url = mediaUrls[entry.path]
-    const failed = mediaFailed[entry.path]
-    if (entry.isDir) return <MacFolderIcon size={46} />
-    if (isImageEntry(entry) && url && !failed) {
-      return (
-        <img
-          src={url}
-          alt=""
-          loading="lazy"
-          draggable={false}
-          onError={() =>
-            setMediaFailed((prev) => ({ ...prev, [entry.path]: true }))
-          }
-        />
-      )
-    }
-    if (isVideoEntry(entry) && url && !failed) {
-      return (
-        <>
-          <video
-            src={url}
-            muted
-            playsInline
-            preload="metadata"
-            draggable={false}
-            onError={() =>
-              setMediaFailed((prev) => ({ ...prev, [entry.path]: true }))
-            }
-          />
-          <span className="explorer-video-play">
-            <Play size={11} fill="currentColor" />
-          </span>
-        </>
-      )
-    }
-    return <FileTypeIcon fileName={entry.name} size={38} />
-  }
-
-  const renderCard = (entry: RemoteEntry) => {
-    const mediaReady =
-      !entry.isDir &&
-      (isImageEntry(entry) || isVideoEntry(entry)) &&
-      Boolean(mediaUrls[entry.path]) &&
-      !mediaFailed[entry.path]
-    return (
-    <ContextMenu key={entry.path}>
-      <ContextMenuTrigger asChild>
-        <div
-          className={`explorer-card${cardSelected(entry.path) ? ' selected' : ''}`}
-          data-explorer-path={entry.path}
-          onClick={(event) => selectEntry(entry, event)}
-          onDoubleClick={() => handleDoubleClick(entry)}
-          onContextMenu={() => prepareContext(entry)}
-          draggable
-          onDragStart={startDrag(entry)}
-        >
-          <div className={`explorer-card-preview${mediaReady ? ' is-media' : ''}`}>
-            {renderCardPreview(entry)}
-          </div>
-          {cardSelected(entry.path) && (
-            <span className="explorer-card-check">
-              <Check size={11} strokeWidth={3} />
-            </span>
-          )}
-          <div className="explorer-card-info">
-            <div className="explorer-card-name" title={entry.name}>
-              {entry.name}
-            </div>
-            {!entry.isDir && (
-              <div className="explorer-card-meta">{formatSize(entry.size)}</div>
-            )}
-          </div>
-        </div>
-      </ContextMenuTrigger>
-      {contextItems(entry)}
-    </ContextMenu>
-    )
-  }
-
   return (
     <div className="remote-explorer">
-      <div className="explorer-toolbar">
-        <div className="explorer-nav">
-          <button
-            type="button"
-            className="explorer-tool"
-            aria-label="后退"
-            title="后退"
-            disabled={!canBack}
-            onClick={goBack}
-          >
-            <ArrowLeft size={15} />
-          </button>
-          <button
-            type="button"
-            className="explorer-tool"
-            aria-label="前进"
-            title="前进"
-            disabled={!canForward}
-            onClick={goForward}
-          >
-            <ArrowRight size={15} />
-          </button>
-          <button
-            type="button"
-            className="explorer-tool"
-            aria-label="刷新"
-            title="刷新"
-            disabled={!hasSelection}
-            onClick={refresh}
-          >
-            <RefreshCw size={14} />
-          </button>
-        </div>
-        <div className="explorer-address">
-          {crumbs.map((crumb, index) => (
-            <button
-              key={`${crumb.path}-${index}`}
-              type="button"
-              className={index === crumbs.length - 1 ? 'current' : ''}
-              onClick={() => goTo(index)}
-            >
-              {crumb.name}
-            </button>
-          ))}
-        </div>
-        <div className="explorer-view-toggle" role="group" aria-label="视图模式">
-          <button
-            type="button"
-            className={viewMode === 'list' ? 'active' : ''}
-            title="列表"
-            aria-label="列表视图"
-            onClick={() => setViewMode('list')}
-          >
-            <List size={14} />
-          </button>
-          <button
-            type="button"
-            className={viewMode === 'grid' ? 'active' : ''}
-            title="网格"
-            aria-label="网格视图"
-            onClick={() => setViewMode('grid')}
-          >
-            <LayoutGrid size={14} />
-          </button>
-        </div>
-        <div className="explorer-selection-tools">
-          {selectedPaths.size > 0 && (
-            <>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    className="explorer-tool"
-                    aria-label="下载所选"
-                    disabled={zipping}
-                    onClick={() => void downloadSelection()}
-                  >
-                    {zipping ? (
-                      <Loader2 size={14} className="spin" />
-                    ) : (
-                      <Download size={14} />
-                    )}
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>下载所选</TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    className="explorer-tool"
-                    aria-label="二维码分享"
-                    disabled={
-                      selectedEntries.length !== 1 || selectedEntries[0].isDir
-                    }
-                    onClick={() => void shareSelectionQr()}
-                  >
-                    <QrCode size={14} />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>二维码分享</TooltipContent>
-              </Tooltip>
-            </>
-          )}
-          <button
-            type="button"
-            className="explorer-select-all"
-            disabled={!hasSelection || entries.length === 0}
-            onClick={toggleSelectAll}
-          >
-            <ListChecks size={14} />
-            <span>{allSelected ? '取消全选' : '全选'}</span>
-          </button>
-        </div>
-        {loading && <Loader2 size={15} className="spin" />}
-      </div>
+      <ExplorerToolbar
+        crumbs={crumbs}
+        canBack={canBack}
+        canForward={canForward}
+        hasSelection={hasSelection}
+        loading={loading}
+        viewMode={viewMode}
+        zipping={zipping}
+        allSelected={allSelected}
+        entriesCount={entries.length}
+        selectedCount={selectedPaths.size}
+        singleFileSelected={
+          selectedEntries.length === 1 && !selectedEntries[0].isDir
+        }
+        onBack={goBack}
+        onForward={goForward}
+        onRefresh={refresh}
+        onGoTo={goTo}
+        onChangeView={setViewMode}
+        onDownloadSelection={() => void downloadSelection()}
+        onShareSelectionQr={() => void shareSelectionQr()}
+        onToggleSelectAll={toggleSelectAll}
+      />
 
       <div className="explorer-body">
-        <aside className="explorer-tree" role="tree" aria-label="授权目录">
-          {rootNodes.length === 0 && (
-            <div className="explorer-tree-hint">没有授权的文件夹</div>
-          )}
-          {rootNodes.map((node) => renderTreeNode(node, 0))}
-        </aside>
+        <ExplorerTree
+          rootNodes={rootNodes}
+          currentPath={currentPath}
+          treeChildren={treeChildren}
+          treeExpanded={treeExpanded}
+          treeLoading={treeLoading}
+          onSelect={selectNode}
+          onToggle={(node) => void toggleNode(node)}
+        />
 
         <div className="explorer-main">
           {viewMode === 'list' ? (
@@ -965,7 +583,22 @@ export function RemoteExplorer({
                 {hasSelection && !error && !loading && entries.length === 0 && (
                   <div className="explorer-empty">此文件夹为空</div>
                 )}
-                {entries.map(renderRow)}
+                {entries.map((entry) => (
+                  <ExplorerRow
+                    key={entry.path}
+                    entry={entry}
+                    selected={selectedPaths.has(entry.path)}
+                    downloading={downloading.has(entry.path)}
+                    zipping={zipping}
+                    contextMenu={contextItems(entry)}
+                    onSelect={(event) => selectEntry(entry, event)}
+                    onDoubleClick={() => handleDoubleClick(entry)}
+                    onContextMenu={() => prepareContext(entry)}
+                    onDragStart={startDrag(entry)}
+                    onDownload={() => void downloadEntry(entry)}
+                    onShowQr={() => void showQr(entry)}
+                  />
+                ))}
               </div>
             </>
           ) : (
@@ -999,7 +632,23 @@ export function RemoteExplorer({
               {hasSelection && !error && !loading && entries.length === 0 && (
                 <div className="explorer-empty">此文件夹为空</div>
               )}
-              {entries.slice(0, visibleCount).map(renderCard)}
+              {entries.slice(0, visibleCount).map((entry) => (
+                <ExplorerCard
+                  key={entry.path}
+                  entry={entry}
+                  selected={cardSelected(entry.path)}
+                  mediaUrl={mediaUrls[entry.path]}
+                  mediaFailed={Boolean(mediaFailed[entry.path])}
+                  contextMenu={contextItems(entry)}
+                  onSelect={(event) => selectEntry(entry, event)}
+                  onDoubleClick={() => handleDoubleClick(entry)}
+                  onContextMenu={() => prepareContext(entry)}
+                  onDragStart={startDrag(entry)}
+                  onMediaError={() =>
+                    setMediaFailed((prev) => ({ ...prev, [entry.path]: true }))
+                  }
+                />
+              ))}
               {marquee && (
                 <div
                   className="explorer-marquee"

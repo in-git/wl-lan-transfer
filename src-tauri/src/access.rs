@@ -194,8 +194,6 @@ pub struct AccessGrant {
     pub peer_ip: String,
     pub peer_port: u16,
     pub roots: Vec<PathBuf>,
-    /// 最近一次收到控制方心跳的时间，用于掉线检测
-    pub last_alive: i64,
 }
 
 /// 控制方保存的远程会话

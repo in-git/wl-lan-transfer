@@ -977,7 +977,6 @@ async fn access_list(State(ctx): State<Ctx>, Query(query): Query<AccessQuery>) -
     let Some((peer_id, grant)) = grant_for_token(&ctx, &query.token) else {
         return (StatusCode::FORBIDDEN, "授权已失效").into_response();
     };
-    touch_grant(&ctx.state, &query.token);
 
     if query.path.trim().is_empty() {
         if query.silent.unwrap_or(0) != 1 {
@@ -1080,7 +1079,6 @@ async fn access_download(
     let Some((peer_id, grant)) = grant_for_token(&ctx, &query.token) else {
         return (StatusCode::FORBIDDEN, "授权已失效").into_response();
     };
-    touch_grant(&ctx.state, &query.token);
     let Some(target) = access::canonical_inside(&grant.roots, &query.path) else {
         return (StatusCode::FORBIDDEN, "不在授权范围内").into_response();
     };
@@ -1358,27 +1356,20 @@ async fn remote_preview(
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
-/// 记录控制方心跳，掉线后由看门狗自动回收授权
-fn touch_grant(state: &AppState, token: &str) {
-    let mut grants = state.access_grants.lock().unwrap();
-    for grant in grants.values_mut() {
-        if grant.token == token {
-            grant.last_alive = now_ms();
-        }
-    }
-}
-
-/// 共享方看门狗：仅以控制方心跳判断会话存续，避免 UDP 广播波动误收回授权
+/// 共享方看门狗：仅在控制方真正离线（已从局域网发现中消失）时收回授权，
+/// 短暂心跳丢失或网络波动不结束共享会话
 fn spawn_grant_watchdog(ctx: Ctx) {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(3)).await;
-            let now = now_ms();
+            let online: Vec<String> = {
+                ctx.state.peers.lock().unwrap().keys().cloned().collect()
+            };
             let expired: Vec<(String, String)> = {
                 let grants = ctx.state.access_grants.lock().unwrap();
                 grants
                     .iter()
-                    .filter(|(_, grant)| now - grant.last_alive > 30_000)
+                    .filter(|(peer_id, _)| !online.contains(*peer_id))
                     .map(|(peer_id, grant)| (peer_id.clone(), grant.peer_name.clone()))
                     .collect()
             };

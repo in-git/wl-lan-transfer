@@ -1,0 +1,108 @@
+import type { DragEvent, MouseEvent, ReactNode } from 'react'
+import { Download, Loader2, QrCode } from 'lucide-react'
+import {
+  ContextMenu,
+  ContextMenuTrigger,
+} from '../../components/ui/context-menu'
+import FileTypeIcon from '../../components/FileTypeIcon'
+import { formatSize } from '../../lib/format'
+import type { RemoteEntry } from '../../types'
+import { formatDate, typeLabel } from './helpers'
+import MacFolderIcon from './MacFolderIcon'
+
+interface ExplorerRowProps {
+  entry: RemoteEntry
+  selected: boolean
+  downloading: boolean
+  zipping: boolean
+  contextMenu: ReactNode
+  onSelect: (event: MouseEvent) => void
+  onDoubleClick: () => void
+  onContextMenu: () => void
+  onDragStart: (event: DragEvent) => void
+  onDownload: () => void
+  onShowQr: () => void
+}
+
+export default function ExplorerRow({
+  entry,
+  selected,
+  downloading,
+  zipping,
+  contextMenu,
+  onSelect,
+  onDoubleClick,
+  onContextMenu,
+  onDragStart,
+  onDownload,
+  onShowQr,
+}: ExplorerRowProps) {
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          className={`explorer-row${entry.isDir ? ' dir' : ''}${selected ? ' selected' : ''}`}
+          onClick={onSelect}
+          onDoubleClick={onDoubleClick}
+          onContextMenu={onContextMenu}
+          draggable
+          onDragStart={onDragStart}
+        >
+          <span className="col-name">
+            {entry.isDir ? (
+              <MacFolderIcon size={18} />
+            ) : (
+              <FileTypeIcon fileName={entry.name} size={16} />
+            )}
+            <span className="explorer-row-name" title={entry.name}>
+              {entry.name}
+            </span>
+          </span>
+          <span className="col-date">{formatDate(entry.modified)}</span>
+          <span className="col-type">{typeLabel(entry)}</span>
+          <span className="col-size">{entry.isDir ? '' : formatSize(entry.size)}</span>
+          <span className="col-action">
+            <span className="explorer-actions compact">
+              <button
+                type="button"
+                className="explorer-action"
+                title={entry.isDir ? '打包下载' : '下载'}
+                aria-label={entry.isDir ? `打包下载 ${entry.name}` : `下载 ${entry.name}`}
+                disabled={downloading || zipping}
+                draggable={false}
+                onDragStart={(event) => event.preventDefault()}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onDownload()
+                }}
+              >
+                {downloading ? (
+                  <Loader2 size={14} className="spin" />
+                ) : (
+                  <Download size={14} />
+                )}
+              </button>
+              {!entry.isDir && (
+                <button
+                  type="button"
+                  className="explorer-action"
+                  title="二维码分享"
+                  aria-label={`二维码分享 ${entry.name}`}
+                  draggable={false}
+                  onDragStart={(event) => event.preventDefault()}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onShowQr()
+                  }}
+                >
+                  <QrCode size={14} />
+                </button>
+              )}
+            </span>
+          </span>
+        </div>
+      </ContextMenuTrigger>
+      {contextMenu}
+    </ContextMenu>
+  )
+}
