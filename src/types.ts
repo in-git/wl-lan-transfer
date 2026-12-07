@@ -256,7 +256,11 @@ export interface I18nRow {
 }
 
 export interface I18nPayload {
-  path: string
-  mtime: number
   rows: I18nRow[]
+}
+
+export interface I18nImportResult {
+  added: number
+  updated: number
+  total: number
 }

@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -144,6 +147,7 @@ internal fun EmojiPanel(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatInputBar(
     inputText: String,
@@ -158,6 +162,7 @@ internal fun ChatInputBar(
     onTakePhoto: () -> Unit,
     onPickFile: () -> Unit,
     onPickApp: () -> Unit,
+    onPickRemote: (() -> Unit)? = null,
     onEmoji: (String) -> Unit,
     onDeleteEmoji: () -> Unit,
     inputFocusRequester: FocusRequester,
@@ -257,12 +262,12 @@ internal fun ChatInputBar(
 
         if (showAttachmentPanel) {
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AttachOptionButton(
                     icon = Icons.Outlined.PhotoLibrary,
@@ -288,6 +293,14 @@ internal fun ChatInputBar(
                     testTag = "pick_apps_button",
                     onClick = onPickApp,
                 )
+                if (onPickRemote != null) {
+                    AttachOptionButton(
+                        icon = Icons.Outlined.FolderOpen,
+                        label = "远程文件",
+                        testTag = "pick_remote_button",
+                        onClick = onPickRemote,
+                    )
+                }
             }
         }
     }

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -6,6 +6,7 @@ use std::sync::{Arc, OnceLock, RwLock};
 use std::time::UNIX_EPOCH;
 
 use calamine::{open_workbook_auto, open_workbook_auto_from_rs, Data, Range, Reader};
+use rusqlite::{params, Connection, OptionalExtension};
 use rust_xlsxwriter::Workbook;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
@@ -14,6 +15,17 @@ use crate::state::AppState;
 
 const TEMPLATE: &[u8] = include_bytes!("../resources/i18n/messages.xlsx");
 const HEADERS: [&str; 4] = ["module", "key", "zh", "en"];
+
+const SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS messages (
+    key TEXT PRIMARY KEY,
+    zh TEXT NOT NULL DEFAULT '',
+    en TEXT NOT NULL DEFAULT '',
+    module TEXT NOT NULL DEFAULT '',
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_messages_module ON messages(module);
+"#;
 
 static LANG_EN: AtomicBool = AtomicBool::new(false);
 static DICT: OnceLock<RwLock<HashMap<String, I18nRow>>> = OnceLock::new();
@@ -97,53 +109,126 @@ pub struct I18nRow {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct I18nPayload {
-    pub path: String,
-    pub mtime: u64,
     pub rows: Vec<I18nRow>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct I18nImportResult {
+    pub added: usize,
+    pub updated: usize,
+    pub total: usize,
 }
 
 pub fn i18n_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("i18n")
 }
 
-pub fn i18n_file(data_dir: &Path) -> PathBuf {
-    i18n_dir(data_dir).join("messages.xlsx")
+pub fn db_file(data_dir: &Path) -> PathBuf {
+    i18n_dir(data_dir).join("messages.db")
 }
 
-/// 首次运行时释放内置翻译模板；已存在则补齐模板新增的 key，保留用户翻译
-pub fn ensure_i18n_file(data_dir: &Path) -> Result<PathBuf, String> {
+fn open_db(data_dir: &Path) -> Result<Connection, String> {
     let dir = i18n_dir(data_dir);
     std::fs::create_dir_all(&dir).map_err(|err| format!("无法创建翻译目录：{err}"))?;
-    let path = i18n_file(data_dir);
-    if !path.exists() {
-        std::fs::write(&path, TEMPLATE).map_err(|err| format!("无法写入翻译文件：{err}"))?;
-        return Ok(path);
-    }
-
-    let (Ok(mut rows), Ok(template)) = (read_rows(&path), read_template_rows()) else {
-        return Ok(path);
-    };
-    let known: HashSet<&str> = rows.iter().map(|row| row.key.as_str()).collect();
-    let missing: Vec<I18nRow> = template
-        .into_iter()
-        .filter(|row| !known.contains(row.key.as_str()))
-        .collect();
-    if !missing.is_empty() {
-        rows.extend(missing);
-        if let Err(err) = write_rows(&path, &rows) {
-            eprintln!("补齐翻译条目失败：{err}");
-        }
-    }
-    Ok(path)
+    let conn = Connection::open(db_file(data_dir))
+        .map_err(|err| format!("无法打开翻译数据库：{err}"))?;
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")
+        .map_err(|err| format!("无法初始化翻译数据库：{err}"))?;
+    conn.execute_batch(SCHEMA)
+        .map_err(|err| format!("无法初始化翻译数据表：{err}"))?;
+    Ok(conn)
 }
 
-fn mtime(path: &Path) -> u64 {
-    std::fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map(|duration| duration.as_secs())
+fn now_ts() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
         .unwrap_or(0)
+}
+
+fn read_all(conn: &Connection) -> Result<Vec<I18nRow>, String> {
+    let mut stmt = conn
+        .prepare("SELECT key, zh, en, module FROM messages ORDER BY module COLLATE NOCASE, key COLLATE NOCASE")
+        .map_err(|err| format!("无法读取翻译数据库：{err}"))?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(I18nRow {
+                key: row.get(0)?,
+                zh: row.get(1)?,
+                en: row.get(2)?,
+                module: row.get(3)?,
+            })
+        })
+        .map_err(|err| format!("无法读取翻译数据库：{err}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|err| format!("无法读取翻译数据库：{err}"))
+}
+
+fn upsert_row(conn: &Connection, row: &I18nRow) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO messages (key, zh, en, module, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(key) DO UPDATE SET
+            zh = excluded.zh,
+            en = excluded.en,
+            module = excluded.module,
+            updated_at = excluded.updated_at",
+        params![
+            row.key.trim(),
+            row.zh,
+            row.en,
+            row.module,
+            now_ts()
+        ],
+    )
+    .map_err(|err| format!("保存翻译条目失败：{err}"))?;
+    Ok(())
+}
+
+fn insert_missing(conn: &Connection, row: &I18nRow) -> Result<(), String> {
+    conn.execute(
+        "INSERT OR IGNORE INTO messages (key, zh, en, module, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            row.key.trim(),
+            row.zh,
+            row.en,
+            row.module,
+            now_ts()
+        ],
+    )
+    .map_err(|err| format!("写入翻译条目失败：{err}"))?;
+    Ok(())
+}
+
+/// 初始化翻译数据库：首次运行时从旧版 Excel（若存在）或内置模板导入，
+/// 之后每次启动补齐内置模板新增的 key，保留用户已有翻译。
+pub fn initialize(data_dir: &Path) -> Result<(), String> {
+    let conn = open_db(data_dir)?;
+    let count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM messages", [], |row| row.get(0))
+        .unwrap_or(0);
+    if count == 0 {
+        let legacy = i18n_dir(data_dir).join("messages.xlsx");
+        let seed = if legacy.exists() {
+            read_rows(&legacy).unwrap_or_else(|_| read_template_rows().unwrap_or_default())
+        } else {
+            read_template_rows().unwrap_or_default()
+        };
+        for row in &seed {
+            if !row.key.trim().is_empty() {
+                insert_missing(&conn, row)?;
+            }
+        }
+    }
+    if let Ok(template) = read_template_rows() {
+        for row in &template {
+            if !row.key.trim().is_empty() {
+                insert_missing(&conn, row)?;
+            }
+        }
+    }
+    install_rows(read_all(&conn)?);
+    Ok(())
 }
 
 fn cell_text(value: Option<&Data>) -> String {
@@ -198,10 +283,20 @@ fn collect_rows(range: &Range<Data>) -> Vec<I18nRow> {
 
 fn read_rows(path: &Path) -> Result<Vec<I18nRow>, String> {
     let mut workbook =
-        open_workbook_auto(path).map_err(|err| format!("无法读取翻译文件：{err}"))?;
-    let range = workbook
-        .worksheet_range("messages")
-        .map_err(|err| format!("缺少 messages 工作表：{err}"))?;
+        open_workbook_auto(path).map_err(|err| format!("无法读取 Excel 文件：{err}"))?;
+    let range = match workbook.worksheet_range("messages") {
+        Ok(range) => range,
+        Err(_) => {
+            let first = workbook
+                .sheet_names()
+                .first()
+                .cloned()
+                .ok_or_else(|| "Excel 文件没有工作表".to_string())?;
+            workbook
+                .worksheet_range(&first)
+                .map_err(|err| format!("无法读取 Excel 工作表：{err}"))?
+        }
+    };
     Ok(collect_rows(&range))
 }
 
@@ -215,7 +310,12 @@ fn read_template_rows() -> Result<Vec<I18nRow>, String> {
 }
 
 fn write_rows(path: &Path, rows: &[I18nRow]) -> Result<(), String> {
-    let tmp = path.with_file_name("messages.tmp.xlsx");
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|err| format!("无法创建导出目录：{err}"))?;
+        }
+    }
+    let tmp = path.with_extension("tmp.xlsx");
     let mut workbook = Workbook::new();
     {
         let sheet = workbook.add_worksheet();
@@ -243,23 +343,22 @@ fn write_rows(path: &Path, rows: &[I18nRow]) -> Result<(), String> {
     }
     workbook
         .save(&tmp)
-        .map_err(|err| format!("保存翻译文件失败：{err}"))?;
+        .map_err(|err| format!("保存 Excel 文件失败：{err}"))?;
     std::fs::rename(&tmp, path).map_err(|err| {
         let _ = std::fs::remove_file(&tmp);
-        format!("替换翻译文件失败，请先关闭 Excel：{err}")
+        format!("替换 Excel 文件失败，请先关闭该文件：{err}")
     })
 }
 
 #[tauri::command]
 pub fn i18n_load(state: State<'_, Arc<AppState>>) -> Result<I18nPayload, String> {
-    let path = ensure_i18n_file(&state.data_dir)?;
-    let rows = read_rows(&path)?;
-    install_rows(rows.clone());
-    Ok(I18nPayload {
-        path: path.to_string_lossy().to_string(),
-        mtime: mtime(&path),
-        rows,
-    })
+    initialize(&state.data_dir)?;
+    let mut rows = dict().read().unwrap().values().cloned().collect::<Vec<_>>();
+    rows.sort_by(|a, b| {
+        let module = a.module.to_lowercase().cmp(&b.module.to_lowercase());
+        module.then_with(|| a.key.to_lowercase().cmp(&b.key.to_lowercase()))
+    });
+    Ok(I18nPayload { rows })
 }
 
 #[tauri::command]
@@ -278,14 +377,82 @@ pub fn i18n_set_lang(
 }
 
 #[tauri::command]
-pub fn i18n_save(state: State<'_, Arc<AppState>>, rows: Vec<I18nRow>) -> Result<(), String> {
-    let path = ensure_i18n_file(&state.data_dir)?;
-    write_rows(&path, &rows)
+pub fn i18n_upsert_row(state: State<'_, Arc<AppState>>, row: I18nRow) -> Result<(), String> {
+    let key = row.key.trim().to_string();
+    if key.is_empty() {
+        return Err("翻译键名不能为空".to_string());
+    }
+    let mut normalized = row;
+    normalized.key = key;
+    let conn = open_db(&state.data_dir)?;
+    upsert_row(&conn, &normalized)?;
+    install_rows(read_all(&conn)?);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn i18n_delete_row(state: State<'_, Arc<AppState>>, key: String) -> Result<(), String> {
+    let conn = open_db(&state.data_dir)?;
+    conn.execute("DELETE FROM messages WHERE key = ?1", params![key])
+        .map_err(|err| format!("删除翻译条目失败：{err}"))?;
+    install_rows(read_all(&conn)?);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn i18n_import(
+    state: State<'_, Arc<AppState>>,
+    path: String,
+) -> Result<I18nImportResult, String> {
+    initialize(&state.data_dir)?;
+    let rows = read_rows(Path::new(&path))?;
+    let mut conn = open_db(&state.data_dir)?;
+    let tx = conn
+        .transaction()
+        .map_err(|err| format!("无法开始导入事务：{err}"))?;
+    let mut added = 0usize;
+    let mut updated = 0usize;
+    for row in rows {
+        if row.key.trim().is_empty() {
+            continue;
+        }
+        let exists = tx
+            .query_row(
+                "SELECT 1 FROM messages WHERE key = ?1",
+                params![row.key.trim()],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(|err| format!("读取翻译条目失败：{err}"))?
+            .is_some();
+        upsert_row(&tx, &row)?;
+        if exists {
+            updated += 1;
+        } else {
+            added += 1;
+        }
+    }
+    tx.commit()
+        .map_err(|err| format!("提交导入事务失败：{err}"))?;
+    install_rows(read_all(&conn)?);
+    Ok(I18nImportResult {
+        added,
+        updated,
+        total: added + updated,
+    })
+}
+
+#[tauri::command]
+pub fn i18n_export(state: State<'_, Arc<AppState>>, path: String) -> Result<(), String> {
+    let conn = open_db(&state.data_dir)?;
+    let rows = read_all(&conn)?;
+    write_rows(Path::new(&path), &rows)
 }
 
 #[tauri::command]
 pub fn i18n_open_dir(state: State<'_, Arc<AppState>>) -> Result<(), String> {
-    let path = ensure_i18n_file(&state.data_dir)?;
+    initialize(&state.data_dir)?;
+    let path = db_file(&state.data_dir);
     crate::util::reveal_in_folder(&path.to_string_lossy());
     Ok(())
 }

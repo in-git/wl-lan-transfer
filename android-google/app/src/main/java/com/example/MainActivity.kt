@@ -208,6 +208,11 @@ class MainActivity : ComponentActivity() {
                                             launchSingleTop = true
                                         }
                                     },
+                                    onOpenRemoteAccess = {
+                                        navController.navigate(RemoteAccessRoute(route.deviceCode)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
                                 )
                             }
                             composable<ChatSettingsRoute> { backStackEntry ->

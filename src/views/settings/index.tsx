@@ -19,23 +19,23 @@ import {
 import { api } from '../../lib/api'
 import { isAccessAlertEnabled, setAccessAlertEnabled } from '../../lib/accessAlert'
 import { isSoundEnabled, setSoundEnabled } from '../../lib/sound'
-import { getI18nPath, useLang, useT } from '../../i18n'
+import { useLang, useT } from '../../i18n'
 import type { PcUpdateInfo } from '../../types'
 import { version as APP_VERSION } from '../../../package.json'
 
 const isAndroid = /Android/i.test(navigator.userAgent)
 
-type PageKey = 'general' | 'i18n' | 'about'
+type PageKey = 'general' | 'language' | 'about'
 
 const NAV: { key: PageKey; labelKey: string; icon: typeof SlidersHorizontal }[] = [
   { key: 'general', labelKey: 'settings.nav.general', icon: SlidersHorizontal },
-  { key: 'i18n', labelKey: 'settings.nav.translation', icon: Languages },
+  { key: 'language', labelKey: 'settings.nav.language', icon: Languages },
   { key: 'about', labelKey: 'settings.nav.about', icon: Info },
 ]
 
 const TITLE_KEYS: Record<PageKey, string> = {
   general: 'settings.title.general',
-  i18n: 'settings.title.translation',
+  language: 'settings.title.language',
   about: 'settings.title.about',
 }
 
@@ -48,6 +48,7 @@ interface SettingsViewProps {
   onSave: (path: string, nickname: string) => Promise<void>
   onReset: () => void
   onOpenDir: () => void
+  onOpenTranslations: () => void
 }
 
 function QqRow({
@@ -106,6 +107,7 @@ export default function SettingsView({
   onSave,
   onReset,
   onOpenDir,
+  onOpenTranslations,
 }: SettingsViewProps) {
   const t = useT()
   const [lang, setLang] = useLang()
@@ -360,26 +362,6 @@ export default function SettingsView({
 
       <h2 className="qq-section-title">{t('settings.section.basic')}</h2>
       <QqCard>
-        <QqRow label={t('settings.language')}>
-          <span className="qq-inline">
-            <button
-              type="button"
-              className="qq-outline-btn"
-              disabled={lang === 'zh-CN'}
-              onClick={() => setLang('zh-CN')}
-            >
-              {t('settings.languageZh')}
-            </button>
-            <button
-              type="button"
-              className="qq-outline-btn"
-              disabled={lang === 'en-US'}
-              onClick={() => setLang('en-US')}
-            >
-              {t('settings.languageEn')}
-            </button>
-          </span>
-        </QqRow>
         <QqRow label={t('settings.nickname')}>
           <input
             className="qq-input"
@@ -495,15 +477,41 @@ export default function SettingsView({
     </>
   )
 
-  const translationPage = (
+  const languagePage = (
     <>
-      <h2 className="qq-section-title">{t('settings.nav.translation')}</h2>
+      <h2 className="qq-section-title">{t('settings.section.language')}</h2>
       <QqCard>
-        <QqRow label={t('settings.translationFile')}>
-          <span className="qq-readonly qq-stack">
-            <span>{getI18nPath()}</span>
-            <span className="qq-row-hint">{t('settings.translationPlaceholder')}</span>
+        <QqRow label={t('settings.language')} hint={t('settings.languageHint')}>
+          <span className="qq-inline">
+            <button
+              type="button"
+              className="qq-outline-btn"
+              disabled={lang === 'zh-CN'}
+              onClick={() => setLang('zh-CN')}
+            >
+              {t('settings.languageZh')}
+            </button>
+            <button
+              type="button"
+              className="qq-outline-btn"
+              disabled={lang === 'en-US'}
+              onClick={() => setLang('en-US')}
+            >
+              {t('settings.languageEn')}
+            </button>
           </span>
+        </QqRow>
+      </QqCard>
+
+      <h2 className="qq-section-title">{t('settings.section.translation')}</h2>
+      <QqCard>
+        <QqRow
+          label={t('settings.translationManager')}
+          hint={t('settings.translationManagerHint')}
+        >
+          <button type="button" className="qq-outline-btn" onClick={onOpenTranslations}>
+            {t('common.open')}
+          </button>
         </QqRow>
       </QqCard>
     </>
@@ -562,7 +570,7 @@ export default function SettingsView({
 
               <div className="qq-body">
                 {error && <div className="qq-error">{error}</div>}
-{page === 'about' ? aboutPage : page === 'i18n' ? translationPage : generalPage}
+{page === 'about' ? aboutPage : page === 'language' ? languagePage : generalPage}
               </div>
             </div>
           </section>

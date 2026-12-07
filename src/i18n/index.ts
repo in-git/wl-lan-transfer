@@ -10,7 +10,6 @@ const listeners = new Set<() => void>()
 let lang = readInitialLang()
 let dict = new Map<string, I18nRow>()
 let version = 0
-let filePath = ''
 
 function readInitialLang(): Lang {
   const saved = localStorage.getItem(LANG_KEY)
@@ -32,10 +31,6 @@ export function getLang(): Lang {
   return lang
 }
 
-export function getI18nPath(): string {
-  return filePath
-}
-
 export function setLang(next: Lang) {
   if (next === lang) return
   lang = next
@@ -49,7 +44,6 @@ export async function initI18n() {
   document.documentElement.lang = lang
   try {
     const payload = await api.i18nLoad()
-    filePath = payload.path
     applyRows(payload.rows)
   } catch {
     // 浏览器预览或读取失败时使用代码内兜底文案
@@ -59,7 +53,6 @@ export async function initI18n() {
 
 export async function reloadI18n() {
   const payload = await api.i18nLoad()
-  filePath = payload.path
   applyRows(payload.rows)
   return payload
 }

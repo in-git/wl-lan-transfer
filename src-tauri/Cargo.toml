@@ -1,6 +1,6 @@
 [package]
 name = "lanlink"
-version = "0.1.137"
+version = "0.1.138"
 description = "文龙局域网传输"
 authors = ["wuwenlong"]
 edition = "2021"
@@ -36,6 +36,7 @@ hex = "0.4.3"
 sha2 = "0.11.3"
 calamine = "0.40"
 rust_xlsxwriter = "0.105"
+rusqlite = { version = "0.32", features = ["bundled"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_Memory", "Win32_System_SystemServices", "Win32_System_DataExchange", "Win32_Graphics_Gdi"] }

@@ -8,6 +8,7 @@ import SettingsView from './views/settings'
 import RemoteFilesView from './views/remote-files'
 import SharedAccessView from './views/shared-access'
 import SidebarView from './views/sidebar'
+import TranslationView from './views/translation'
 import TitleBar from './views/title-bar'
 import {
   AlertDialog,
@@ -151,6 +152,7 @@ export default function App() {
   const [remotePeerId, setRemotePeerId] = useState<string | null>(null)
   const [sharedOpen, setSharedOpen] = useState(false)
   const [sharedPeerId, setSharedPeerId] = useState<string | null>(null)
+  const [translationOpen, setTranslationOpen] = useState(false)
   const [openingFile, setOpeningFile] = useState(false)
   const openingTimer = useRef(0)
 
@@ -248,7 +250,9 @@ export default function App() {
       />
       <div
         className={`app-shell${
-          lan.activePeer || importantOpen || remoteOpen || sharedOpen ? ' chat-open' : ''
+          lan.activePeer || importantOpen || remoteOpen || sharedOpen || translationOpen
+            ? ' chat-open'
+            : ''
         }`}
       >
       <SidebarView
@@ -268,12 +272,14 @@ export default function App() {
           setImportantOpen(false)
           setRemoteOpen(false)
           setSharedOpen(false)
+          setTranslationOpen(false)
           lan.openChat(peerId)
         }}
         onOpenImportant={() => {
           lan.closeChat()
           setRemoteOpen(false)
           setSharedOpen(false)
+          setTranslationOpen(false)
           void lan.loadStarredFiles()
           setImportantOpen(true)
         }}
@@ -400,6 +406,13 @@ export default function App() {
               setSharedOpen(false)
             }}
           />
+        ) : translationOpen ? (
+          <TranslationView
+            onBack={() => {
+              setTranslationOpen(false)
+              setSettingsOpen(true)
+            }}
+          />
         ) : (
           <EmptyStateView />
         )}
@@ -461,6 +474,14 @@ export default function App() {
         onOpenDir={() => {
           setSettingsOpen(false)
           lan.openDownloadDir()
+        }}
+        onOpenTranslations={() => {
+          setSettingsOpen(false)
+          setImportantOpen(false)
+          setRemoteOpen(false)
+          setSharedOpen(false)
+          lan.closeChat()
+          setTranslationOpen(true)
         }}
       />
       </div>

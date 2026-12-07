@@ -49,8 +49,8 @@ pub fn run() {
                 .app_data_dir()
                 .expect(&crate::i18n::tr("backend.app.dataDirMissing"));
             std::fs::create_dir_all(&data_dir)?;
-            if let Err(err) = crate::i18n::ensure_i18n_file(&data_dir) {
-                eprintln!("初始化翻译文件失败：{err}");
+            if let Err(err) = crate::i18n::initialize(&data_dir) {
+                eprintln!("初始化翻译数据库失败：{err}");
             }
 
             let mut config = util::load_config(&data_dir);
@@ -169,7 +169,10 @@ pub fn run() {
             commands::save_text_note,
             i18n::i18n_load,
             i18n::i18n_set_lang,
-            i18n::i18n_save,
+            i18n::i18n_upsert_row,
+            i18n::i18n_delete_row,
+            i18n::i18n_import,
+            i18n::i18n_export,
             i18n::i18n_open_dir,
         ])
         .run(tauri::generate_context!())

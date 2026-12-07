@@ -74,6 +74,9 @@ import com.example.ui.chat.shareMessage
 import com.example.ui.components.AlbumPickerDialog
 import com.example.ui.components.AppPickerDialog
 import com.example.ui.components.ImageGalleryPreviewDialog
+import com.example.ui.components.hig.HigButton
+import com.example.ui.components.hig.HigButtonSize
+import com.example.ui.components.hig.HigButtonVariant
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigToolbar
 import com.example.util.ApkInstallResult
@@ -89,6 +92,7 @@ fun ChatScreen(
     viewModel: LanViewModel,
     onBack: () -> Unit,
     onOpenChatSettings: () -> Unit,
+    onOpenRemoteAccess: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -97,6 +101,10 @@ fun ChatScreen(
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
     val messages by viewModel.observeMessages(peerDeviceCode).collectAsStateWithLifecycle(initialValue = emptyList())
+    val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
+    val sharedAccessPeers by viewModel.sharedAccessPeers.collectAsStateWithLifecycle()
+    val trustLevel = trustedPeers.firstOrNull { it.deviceCode == peerDeviceCode }?.level ?: 0
+    val canRemoteAccess = trustLevel >= 2 && peer?.isOnline == true
 
     var inputText by rememberSaveable { mutableStateOf("") }
     var showAttachmentPanel by rememberSaveable { mutableStateOf(false) }
@@ -316,6 +324,18 @@ fun ChatScreen(
                     onBack = onBack,
                     backButtonModifier = Modifier.testTag("chat_back_button"),
                     trailing = {
+                        if (peerDeviceCode in sharedAccessPeers) {
+                            HigButton(
+                                text = "结束访问",
+                                onClick = {
+                                    viewModel.endSharedAccess(peerDeviceCode)
+                                    Toast.makeText(context, "已结束访问", Toast.LENGTH_SHORT).show()
+                                },
+                                variant = HigButtonVariant.Destructive,
+                                size = HigButtonSize.Xs,
+                                modifier = Modifier.testTag("end_shared_access_button"),
+                            )
+                        }
                         HigIconButton(
                             icon = Icons.Outlined.MoreVert,
                             contentDescription = "更多",
@@ -505,6 +525,14 @@ fun ChatScreen(
                     onPickApp = {
                         showAttachmentPanel = false
                         showAppPicker = true
+                    },
+                    onPickRemote = if (canRemoteAccess) {
+                        {
+                            showAttachmentPanel = false
+                            onOpenRemoteAccess()
+                        }
+                    } else {
+                        null
                     },
                     onEmoji = { inputText += it },
                     onDeleteEmoji = {

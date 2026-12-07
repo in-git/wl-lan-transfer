@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   ConfigOut,
   HistoryPage,
+  I18nImportResult,
   I18nPayload,
   I18nRow,
   PcUpdateInfo,
@@ -120,6 +121,9 @@ export const api = {
   installUpdate: (info: PcUpdateInfo) => invoke<void>('install_update', { info }),
   i18nLoad: () => invoke<I18nPayload>('i18n_load'),
   i18nSetLang: (lang: string) => invoke<void>('i18n_set_lang', { lang }),
-  i18nSave: (rows: I18nRow[]) => invoke<void>('i18n_save', { rows }),
+  i18nUpsertRow: (row: I18nRow) => invoke<void>('i18n_upsert_row', { row }),
+  i18nDeleteRow: (key: string) => invoke<void>('i18n_delete_row', { key }),
+  i18nImport: (path: string) => invoke<I18nImportResult>('i18n_import', { path }),
+  i18nExport: (path: string) => invoke<void>('i18n_export', { path }),
   i18nOpenDir: () => invoke<void>('i18n_open_dir'),
 }
