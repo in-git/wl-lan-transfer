@@ -198,7 +198,7 @@ export default function MessageItem({
           </ContextMenuItem>
           <ContextMenuItem onSelect={() => onToggleStar(message.id)}>
             <Star size={14} fill={message.starred ? 'currentColor' : 'none'} />
-            {message.starred ? '取消重要消息' : '标记为重要消息'}
+            {message.starred ? '取消标记' : '标记'}
           </ContextMenuItem>
         </>
       )}
@@ -253,7 +253,7 @@ export default function MessageItem({
             onSelect={() => onToggleStar(message.id)}
           >
             <Star size={14} fill={message.starred ? 'currentColor' : 'none'} />
-            {message.starred ? '取消重要文件' : '标记为重要文件'}
+            {message.starred ? '取消标记' : '标记'}
           </ContextMenuItem>
           {isReceiving && (
             <ContextMenuItem
@@ -346,8 +346,8 @@ export default function MessageItem({
                     {
                       icon: Star,
                       iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-                      label: message.starred ? '取消重要消息' : '标记为重要消息',
-                      tooltip: message.starred ? '取消重要消息' : '标记为重要消息',
+                      label: message.starred ? '取消标记' : '标记',
+                      tooltip: message.starred ? '取消标记' : '标记',
                       iconSize: 15,
                       className: message.starred ? 'starred' : '',
                       onClick: () => onToggleStar(message.id),
@@ -537,13 +537,13 @@ export default function MessageItem({
                       variant="ghost"
                       size="icon-sm"
                       className={`chat-image-action${message.starred ? ' starred' : ''}`}
-                      aria-label={message.starred ? '取消重要文件' : '标记为重要文件'}
+                      aria-label={message.starred ? '取消标记' : '标记'}
                       onClick={() => onToggleStar(message.id)}
                     >
                       <Star size={15} fill={message.starred ? 'currentColor' : 'none'} />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>{message.starred ? '取消重要文件' : '标记为重要文件'}</TooltipContent>
+                  <TooltipContent>{message.starred ? '取消标记' : '标记'}</TooltipContent>
                 </Tooltip>
               </div>
             </div>
@@ -618,8 +618,8 @@ export default function MessageItem({
                         {
                           icon: Star,
                           iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-                          label: message.starred ? '取消重要文件' : '标记为重要',
-                          tooltip: message.starred ? '取消重要文件' : '标记为重要',
+                          label: message.starred ? '取消标记' : '标记',
+                          tooltip: message.starred ? '取消标记' : '标记',
                           onClick: () => onToggleStar(message.id),
                           className: message.starred ? 'starred' : '',
                         },
@@ -688,8 +688,8 @@ export default function MessageItem({
                         {
                           icon: Star,
                           iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-                          label: message.starred ? '取消重要文件' : '标记为重要',
-                          tooltip: message.starred ? '取消重要文件' : '标记为重要',
+                          label: message.starred ? '取消标记' : '标记',
+                          tooltip: message.starred ? '取消标记' : '标记',
                           onClick: () => onToggleStar(message.id),
                           className: message.starred ? 'starred' : '',
                         },

@@ -3,6 +3,7 @@ import {
   AlignLeft,
   ChevronDown,
   ChevronUp,
+  Eye,
   FolderSearch,
   Loader2,
   Search,
@@ -13,7 +14,6 @@ import {
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import Avatar from '../../components/Avatar'
-import { RemoteFilesDialog } from '../../components/RemoteFilesDialog'
 import FileGroupItem from './FileGroupItem'
 import MessageItem from './MessageItem'
 import FileTypeIcon from '../../components/FileTypeIcon'
@@ -46,7 +46,6 @@ import type {
   ConversationTarget,
   DropRequest,
   RemoteAccessSessionState,
-  RemoteListing,
   SelfInfo,
 } from '../../types'
 
@@ -198,10 +197,10 @@ interface ChatViewProps {
   trustLevel: number
   /** 当前设备的远程访问会话 */
   remoteAccess: RemoteAccessSessionState | null
-  onStartRemoteAccess: (peerId: string) => void
-  onStopRemoteAccess: (peerId: string) => void
-  onListRemoteAccess: (peerId: string, path: string) => Promise<RemoteListing>
-  onDownloadRemoteFile: (peerId: string, path: string) => Promise<string | null>
+  onOpenRemoteFiles: (peerId: string) => void
+  /** 对方正在访问本机时的共享状态 */
+  sharedAccess: { peerName: string; roots: string[] } | null
+  onOpenSharedAccess: (peerId: string) => void
 }
 
 export default function ChatView({
@@ -236,10 +235,9 @@ export default function ChatView({
   onShowToast,
   trustLevel,
   remoteAccess,
-  onStartRemoteAccess,
-  onStopRemoteAccess,
-  onListRemoteAccess,
-  onDownloadRemoteFile,
+  onOpenRemoteFiles,
+  sharedAccess,
+  onOpenSharedAccess,
 }: ChatViewProps) {
   const [text, setText] = useState('')
   const [richMode, setRichMode] = useState(false)
@@ -846,21 +844,6 @@ export default function ChatView({
 
   const accessActive = remoteAccess?.status === 'granted'
   const accessPending = remoteAccess?.status === 'pending'
-  const isAndroidPeer =
-    (peer.platform ?? '').toLowerCase() === 'android' ||
-    (!peer.platform && /^\d{6,12}$/.test(peer.id))
-  const [remoteOpen, setRemoteOpen] = useState(false)
-  const previousAccessStatus = useRef<string | null>(null)
-
-  useEffect(() => {
-    const status = remoteAccess?.status ?? null
-    if (status === 'granted' && previousAccessStatus.current !== 'granted') {
-      setRemoteOpen(true)
-    }
-    if (!status) setRemoteOpen(false)
-    previousAccessStatus.current = status
-  }, [remoteAccess?.status])
-
   return (
     <section className={`chat-panel${peer.online ? '' : ' offline'}`}>
       <header className="chat-header">
@@ -887,7 +870,23 @@ export default function ChatView({
           </div>
         </div>
         <div className="chat-actions">
-          {trustLevel >= 2 && !isAndroidPeer && (
+          {sharedAccess && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="共享监控"
+                  className="chat-remote-icon shared-active"
+                  onClick={() => onOpenSharedAccess(peer.id)}
+                >
+                  <Eye size={17} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>查看共享监控</TooltipContent>
+            </Tooltip>
+          )}
+          {trustLevel >= 2 && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -896,11 +895,7 @@ export default function ChatView({
                   aria-label="远程访问"
                   className={`chat-remote-icon${accessActive ? ' active' : ''}`}
                   disabled={!peer.online && !accessActive && !accessPending}
-                  onClick={() => {
-                    if (accessPending) onStopRemoteAccess(peer.id)
-                    else if (accessActive) setRemoteOpen((open) => !open)
-                    else onStartRemoteAccess(peer.id)
-                  }}
+                  onClick={() => onOpenRemoteFiles(peer.id)}
                 >
                   {accessPending ? (
                     <Loader2 size={17} className="spin" />
@@ -911,13 +906,11 @@ export default function ChatView({
               </TooltipTrigger>
               <TooltipContent>
                 {accessPending
-                  ? '取消远程访问申请'
+                  ? '查看访问进度'
                   : accessActive
-                    ? remoteOpen
-                      ? '关闭远程文件窗口'
-                      : '打开远程文件'
+                    ? '打开远程文件'
                     : peer.online
-                      ? '远程访问'
+                      ? '远程文件'
                       : '对方离线'}
               </TooltipContent>
             </Tooltip>
@@ -956,18 +949,6 @@ export default function ChatView({
           </Tooltip>
         </div>
       </header>
-
-      {remoteOpen && remoteAccess?.status === 'granted' && (
-        <RemoteFilesDialog
-          peerId={peer.id}
-          peerName={peer.name}
-          roots={remoteAccess.roots}
-          onList={onListRemoteAccess}
-          onDownload={onDownloadRemoteFile}
-          onClose={() => setRemoteOpen(false)}
-          onStop={() => onStopRemoteAccess(peer.id)}
-        />
-      )}
 
       {searchOpen && (
         <div className="chat-search-bar">

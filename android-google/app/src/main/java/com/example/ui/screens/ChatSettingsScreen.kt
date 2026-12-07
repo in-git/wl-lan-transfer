@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +48,7 @@ fun ChatSettingsScreen(
     peerDeviceCode: String,
     viewModel: LanViewModel,
     onBack: () -> Unit,
+    onOpenRemoteAccess: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val peer by viewModel.observePeer(peerDeviceCode).collectAsStateWithLifecycle(initialValue = null)
@@ -98,6 +100,26 @@ fun ChatSettingsScreen(
                             },
                             showChevron = true,
                         )
+                    }
+                    if (trustLevel >= 2 && peer?.isOnline == true) {
+                        Spacer(Modifier.size(16.dp))
+                        HigSectionLabel("远程访问")
+                        HigListSection {
+                            HigListRow(
+                                title = "远程文件",
+                                subtitle = "浏览并下载对方授权的文件夹，只读访问",
+                                onClick = onOpenRemoteAccess,
+                                leading = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.FolderOpen,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                },
+                                showChevron = true,
+                            )
+                        }
                     }
                     Spacer(Modifier.size(16.dp))
                     HigSectionLabel("消息")

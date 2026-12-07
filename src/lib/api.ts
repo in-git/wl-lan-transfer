@@ -8,6 +8,7 @@ import type {
   Peer,
   RemoteEntry,
   RemoteListing,
+  RemoteSelectionItem,
   SelfInfo,
   ShareRequest,
   TrustPairingInfo,
@@ -51,8 +52,18 @@ export const api = {
     invoke<void>('respond_remote_access', { requestId, approved, roots }),
   listRemoteAccess: (peerId: string, path: string) =>
     invoke<RemoteListing>('list_remote_access', { peerId, path }),
-  downloadRemoteAccessFile: (peerId: string, path: string) =>
-    invoke<string>('download_remote_access_file', { peerId, path }),
+  downloadRemoteAccessFile: (peerId: string, path: string, name?: string) =>
+    invoke<string>('download_remote_access_file', { peerId, path, name: name ?? null }),
+  downloadRemoteAccessSelection: (peerId: string, items: RemoteSelectionItem[]) =>
+    invoke<string>('download_remote_access_selection', { peerId, items }),
+  startRemoteDownload: (peerId: string, path: string, name?: string) =>
+    invoke<string>('start_remote_download', { peerId, path, name: name ?? null }),
+  pauseRemoteDownload: (id: string) => invoke<void>('pause_remote_download', { id }),
+  resumeRemoteDownload: (id: string) => invoke<void>('resume_remote_download', { id }),
+  cancelRemoteDownload: (id: string) => invoke<void>('cancel_remote_download', { id }),
+  pauseSharedDownload: (id: string) => invoke<void>('pause_shared_download', { id }),
+  resumeSharedDownload: (id: string) => invoke<void>('resume_shared_download', { id }),
+  cancelSharedDownload: (id: string) => invoke<void>('cancel_shared_download', { id }),
   listLocalFolders: (path?: string | null) =>
     invoke<RemoteEntry[]>('list_local_folders', { path: path ?? null }),
   cancelReceive: (id: string, peerId: string) =>

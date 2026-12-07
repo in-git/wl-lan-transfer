@@ -19,8 +19,12 @@ import type {
   RemoteAccessIncomingRequest,
   RemoteAccessSessionState,
   RemoteAccessStateEvent,
+  RemoteDownloadEvent,
+  RemoteSelectionItem,
   RemoteSharedAccessState,
   SelfInfo,
+  SharedActivityEntry,
+  SharedDownloadEvent,
   TransferEvent,
   TrustIncomingRequest,
   TrustPairingState,
@@ -58,9 +62,14 @@ export function useLanLink() {
   const [trustIncoming, setTrustIncoming] = useState<TrustIncomingRequest | null>(null)
   const [accessIncoming, setAccessIncoming] = useState<RemoteAccessIncomingRequest | null>(null)
   const [remoteAccess, setRemoteAccess] = useState<Record<string, RemoteAccessSessionState>>({})
+  /** 远程访问被拒绝/撤销/超时时通知界面返回聊天 */
+  const [remoteClosed, setRemoteClosed] = useState<{ peerId: string; status: string } | null>(null)
   const [sharedAccess, setSharedAccess] = useState<
     Record<string, { peerName: string; roots: string[] }>
   >({})
+  const [remoteDownloads, setRemoteDownloads] = useState<Record<string, RemoteDownloadEvent>>({})
+  const [sharedDownloads, setSharedDownloads] = useState<Record<string, SharedDownloadEvent>>({})
+  const [sharedActivity, setSharedActivity] = useState<SharedActivityEntry[]>([])
   const [activePeerId, setActivePeerId] = useState<string | null>(null)
   const [unread, setUnread] = useState<Record<string, number>>({})
   const [prefill, setPrefill] = useState('')
@@ -77,6 +86,8 @@ export function useLanLink() {
   const peersRef = useRef<Peer[]>([])
   const byPeerRef = useRef<Record<string, ChatMessage[]>>({})
   const trustedRef = useRef<TrustedPeer[]>([])
+  const sharedDownloadsRef = useRef<Record<string, SharedDownloadEvent>>({})
+  const lastSharedToastRef = useRef(0)
   const pagePeerRef = useRef<string | null>(null)
   const loadingPageRef = useRef(false)
   const autoStarted = useRef(false)
@@ -313,10 +324,15 @@ export function useLanLink() {
         delete next[event.peerId]
         return next
       })
-      showToast(
-        event.message ||
-          (event.status === 'revoked' ? '对方已结束远程访问' : '对方拒绝了远程访问请求'),
-      )
+      setRemoteClosed({ peerId: event.peerId, status: event.status })
+      if (event.status === 'revoked') {
+        showToast(`与「${event.peerName || '对方设备'}」的远程访问已被对方切断`)
+      } else {
+        showToast(
+          event.message ||
+            (event.status === 'denied' ? '对方拒绝了远程访问请求' : '远程访问已结束'),
+        )
+      }
     },
     [clearAccessTimer, showToast],
   )
@@ -342,6 +358,40 @@ export function useLanLink() {
     [showToast],
   )
 
+  const handleRemoteDownload = useCallback(
+    (event: RemoteDownloadEvent) => {
+      setRemoteDownloads((prev) => ({ ...prev, [event.id]: event }))
+      if (event.status === 'done') {
+        showToast(`下载完成：${event.fileName}`)
+      } else if (event.status === 'failed') {
+        showToast(event.error || `下载失败：${event.fileName}`)
+      }
+    },
+    [showToast],
+  )
+
+  const handleSharedDownload = useCallback(
+    (event: SharedDownloadEvent) => {
+      const first = !sharedDownloadsRef.current[event.id]
+      sharedDownloadsRef.current = { ...sharedDownloadsRef.current, [event.id]: event }
+      setSharedDownloads((prev) => ({ ...prev, [event.id]: event }))
+      const now = Date.now()
+      if (
+        first &&
+        event.status === 'downloading' &&
+        now - lastSharedToastRef.current > 1200
+      ) {
+        lastSharedToastRef.current = now
+        showToast(`「${event.peerName || '对方设备'}」下载了 ${event.fileName}`)
+      }
+    },
+    [showToast],
+  )
+
+  const handleSharedActivity = useCallback((entry: SharedActivityEntry) => {
+    setSharedActivity((prev) => [...prev.slice(-199), entry])
+  }, [])
+
   const respondTrustRequest = useCallback(
     async (requestId: string, code: string, accept: boolean) => {
       try {
@@ -366,6 +416,9 @@ export function useLanLink() {
       setRemoteAccess((prev) => ({ ...prev, [peerId]: { status: 'pending', roots: [] } }))
       try {
         await api.startRemoteAccess(peerId)
+        const name =
+          peersRef.current.find((peer) => peer.id === peerId)?.nickname || '对方设备'
+        showToast(`已向「${name}」发起远程访问申请，等待对方确认`)
         accessTimersRef.current[peerId] = window.setTimeout(() => {
           delete accessTimersRef.current[peerId]
           setRemoteAccess((prev) => {
@@ -374,6 +427,7 @@ export function useLanLink() {
             delete next[peerId]
             return next
           })
+          setRemoteClosed({ peerId, status: 'timeout' })
           showToast('远程访问申请超时，请重试')
         }, 120_000)
       } catch (err) {
@@ -408,6 +462,8 @@ export function useLanLink() {
     [clearAccessTimer, showToast],
   )
 
+  const clearRemoteClosed = useCallback(() => setRemoteClosed(null), [])
+
   const respondAccessRequest = useCallback(
     async (requestId: string, approved: boolean, roots: string[]) => {
       try {
@@ -430,9 +486,9 @@ export function useLanLink() {
   )
 
   const downloadRemoteFile = useCallback(
-    async (peerId: string, path: string) => {
+    async (peerId: string, path: string, name?: string) => {
       try {
-        const saved = await api.downloadRemoteAccessFile(peerId, path)
+        const saved = await api.downloadRemoteAccessFile(peerId, path, name)
         showToast(`已保存到接收目录：${saved.split(/[\\/]/).pop()}`)
         return saved
       } catch (err) {
@@ -442,6 +498,114 @@ export function useLanLink() {
     },
     [showToast],
   )
+
+  const downloadRemoteSelection = useCallback(
+    async (peerId: string, items: RemoteSelectionItem[]) => {
+      if (items.length === 0) return null
+      try {
+        const saved = await api.downloadRemoteAccessSelection(peerId, items)
+        showToast(`已打包下载：${saved.split(/[\\/]/).pop()}`)
+        return saved
+      } catch (err) {
+        showToast(String(err))
+        return null
+      }
+    },
+    [showToast],
+  )
+
+  const startRemoteDownload = useCallback(
+    async (peerId: string, path: string, name?: string) => {
+      try {
+        return await api.startRemoteDownload(peerId, path, name)
+      } catch (err) {
+        showToast(String(err))
+        return null
+      }
+    },
+    [showToast],
+  )
+
+  const pauseRemoteDownload = useCallback(
+    (id: string) => {
+      setRemoteDownloads((prev) =>
+        prev[id] ? { ...prev, [id]: { ...prev[id], status: 'paused' } } : prev,
+      )
+      void api.pauseRemoteDownload(id).catch((err) => showToast(String(err)))
+    },
+    [showToast],
+  )
+
+  const resumeRemoteDownload = useCallback(
+    (id: string) => {
+      setRemoteDownloads((prev) =>
+        prev[id] ? { ...prev, [id]: { ...prev[id], status: 'downloading' } } : prev,
+      )
+      void api.resumeRemoteDownload(id).catch((err) => showToast(String(err)))
+    },
+    [showToast],
+  )
+
+  const cancelRemoteDownload = useCallback(
+    (id: string) => {
+      setRemoteDownloads((prev) =>
+        prev[id] ? { ...prev, [id]: { ...prev[id], status: 'canceled' } } : prev,
+      )
+      void api.cancelRemoteDownload(id).catch((err) => showToast(String(err)))
+    },
+    [showToast],
+  )
+
+  const pauseSharedDownload = useCallback(
+    (id: string) => {
+      setSharedDownloads((prev) =>
+        prev[id] ? { ...prev, [id]: { ...prev[id], status: 'paused' } } : prev,
+      )
+      void api.pauseSharedDownload(id).catch((err) => showToast(String(err)))
+    },
+    [showToast],
+  )
+
+  const resumeSharedDownload = useCallback(
+    (id: string) => {
+      setSharedDownloads((prev) =>
+        prev[id] ? { ...prev, [id]: { ...prev[id], status: 'downloading' } } : prev,
+      )
+      void api.resumeSharedDownload(id).catch((err) => showToast(String(err)))
+    },
+    [showToast],
+  )
+
+  const cancelSharedDownload = useCallback(
+    (id: string) => {
+      setSharedDownloads((prev) =>
+        prev[id] ? { ...prev, [id]: { ...prev[id], status: 'canceled' } } : prev,
+      )
+      void api.cancelSharedDownload(id).catch((err) => showToast(String(err)))
+    },
+    [showToast],
+  )
+
+  const dismissRemoteDownload = useCallback((id: string) => {
+    setRemoteDownloads((prev) => {
+      if (!prev[id]) return prev
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
+  }, [])
+
+  const dismissSharedDownload = useCallback((id: string) => {
+    sharedDownloadsRef.current = Object.fromEntries(
+      Object.entries(sharedDownloadsRef.current).filter(([key]) => key !== id),
+    )
+    setSharedDownloads((prev) => {
+      if (!prev[id]) return prev
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
+  }, [])
 
   const disconnectSharedAccess = useCallback(
     async (peerId: string) => {
@@ -606,6 +770,9 @@ export function useLanLink() {
     onAccessRequest: handleAccessRequest,
     onAccessState: handleAccessState,
     onAccessShared: handleAccessShared,
+    onRemoteDownload: handleRemoteDownload,
+    onSharedDownload: handleSharedDownload,
+    onSharedActivity: handleSharedActivity,
     onDrop: handleDrop,
     onDragOver: handleDragOver,
     onNativeDragEnd: handleNativeDragEnd,
@@ -763,16 +930,7 @@ export function useLanLink() {
           setNoteColor(id, randomNoteColor())
         }
         await loadStarredFiles()
-        const isFileMessage = current?.kind === 'file'
-        showToast(
-          next
-            ? isFileMessage
-              ? '已标记为重要文件'
-              : '已标记为重要消息'
-            : isFileMessage
-              ? '已取消重要文件标记'
-              : '已取消重要消息标记',
-        )
+        showToast(next ? '标记成功' : '取消标记')
       } catch (err) {
         showToast(String(err))
       }
@@ -1100,11 +1258,26 @@ export function useLanLink() {
     trustLevelOf,
     accessIncoming,
     remoteAccess,
+    remoteClosed,
+    clearRemoteClosed,
     startRemoteAccess,
     stopRemoteAccess,
     respondAccessRequest,
     listRemoteAccess,
     downloadRemoteFile,
+    downloadRemoteSelection,
+    startRemoteDownload,
+    pauseRemoteDownload,
+    resumeRemoteDownload,
+    cancelRemoteDownload,
+    dismissRemoteDownload,
+    remoteDownloads,
+    sharedDownloads,
+    sharedActivity,
+    pauseSharedDownload,
+    resumeSharedDownload,
+    cancelSharedDownload,
+    dismissSharedDownload,
     sharedAccess,
     disconnectSharedAccess,
     activePeerId,

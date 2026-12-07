@@ -136,8 +136,8 @@ export default function VideoCard({
             {
               icon: Star,
               iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-              label: message.starred ? '取消重要文件' : '标记为重要',
-              tooltip: message.starred ? '取消重要文件' : '标记为重要',
+              label: message.starred ? '取消标记' : '标记',
+              tooltip: message.starred ? '取消标记' : '标记',
               onClick: () => onToggleStar(message.id),
               className: message.starred ? 'starred' : '',
             },

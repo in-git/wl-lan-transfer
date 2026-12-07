@@ -150,7 +150,7 @@ export default function FileGroupItem({
                     </ContextMenuItem>
                     <ContextMenuItem onSelect={() => onToggleStar(file.id)}>
                       <Star size={14} fill={file.starred ? 'currentColor' : 'none'} />
-                      {file.starred ? '取消重要' : '重要'}
+                      {file.starred ? '取消标记' : '标记'}
                     </ContextMenuItem>
                     <ContextMenuItem
                       disabled={!canUse}
@@ -315,14 +315,14 @@ export default function FileGroupItem({
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
-                                  aria-label={`重要文件 ${file.fileName}`}
+                                  aria-label={`${file.starred ? '取消标记' : '标记'} ${file.fileName}`}
                                   className={file.starred ? 'starred' : undefined}
                                   onClick={() => onToggleStar(file.id)}
                                 >
                                   <Star size={14} fill={file.starred ? 'currentColor' : 'none'} />
                                 </Button>
                               </TooltipTrigger>
-                              <TooltipContent>{file.starred ? '取消重要文件' : '标记为重要文件'}</TooltipContent>
+                              <TooltipContent>{file.starred ? '取消标记' : '标记'}</TooltipContent>
                             </Tooltip>
                           </>
                         )}

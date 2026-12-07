@@ -148,10 +148,17 @@ function Update-PCRelease {
   Write-Host "  version: $ver"
   Write-Host "  sha256: $sha"
   $j = Get-Content -Raw -Encoding UTF8 $JsonPath | ConvertFrom-Json
-  $j.version = $ver
-  $j.exe_url = $exe.Name
-  $j.sha256 = $sha
-  $out = $j | ConvertTo-Json -Depth 5
+  $notes = @()
+  if ($j.PSObject.Properties['releaseNotes']) { $notes = @($j.releaseNotes) }
+  elseif ($j.PSObject.Properties['release_notes']) { $notes = @($j.release_notes) }
+  # Rust 端字段为 camelCase，必须输出 exeUrl / releaseNotes
+  $manifest = [ordered]@{
+    version = $ver
+    exeUrl = $exe.Name
+    sha256 = $sha
+    releaseNotes = $notes
+  }
+  $out = $manifest | ConvertTo-Json -Depth 5
   [System.IO.File]::WriteAllText($JsonPath, $out + "`r`n", $utf8NoBom)
   Write-Host '  [OK] pc\pc-update.json updated'
 }

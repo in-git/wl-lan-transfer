@@ -6,7 +6,10 @@ import type {
   Peer,
   RemoteAccessIncomingRequest,
   RemoteAccessStateEvent,
+  RemoteDownloadEvent,
   RemoteSharedAccessState,
+  SharedActivityEntry,
+  SharedDownloadEvent,
   TransferEvent,
   TrustIncomingRequest,
   TrustResultEvent,
@@ -26,6 +29,9 @@ interface LanEventsOptions {
   onAccessRequest: (request: RemoteAccessIncomingRequest) => void
   onAccessState: (state: RemoteAccessStateEvent) => void
   onAccessShared: (state: RemoteSharedAccessState) => void
+  onRemoteDownload: (event: RemoteDownloadEvent) => void
+  onSharedDownload: (event: SharedDownloadEvent) => void
+  onSharedActivity: (entry: SharedActivityEntry) => void
   onDrop: (paths: string[], screenX: number, screenY: number) => void
   /** 外部文件拖拽移动时上报屏幕坐标（来自主窗口自定义 drop target） */
   onDragOver?: (screenX: number, screenY: number) => void
@@ -47,6 +53,9 @@ export function useLanEvents({
   onAccessRequest,
   onAccessState,
   onAccessShared,
+  onRemoteDownload,
+  onSharedDownload,
+  onSharedActivity,
   onDrop,
   onDragOver,
   onNativeDragEnd,
@@ -94,6 +103,15 @@ export function useLanEvents({
           'access-shared',
           (event) => onAccessShared(event.payload),
         )
+        const offRemoteDownload = await listen<RemoteDownloadEvent>('remote-download', (event) =>
+          onRemoteDownload(event.payload),
+        )
+        const offSharedDownload = await listen<SharedDownloadEvent>('shared-download', (event) =>
+          onSharedDownload(event.payload),
+        )
+        const offSharedActivity = await listen<SharedActivityEntry>('shared-activity', (event) =>
+          onSharedActivity(event.payload),
+        )
 
         const offExternalDrag = await listen<string>('external-drag', (event) => {
           setDragging(event.payload === 'enter')
@@ -134,6 +152,9 @@ export function useLanEvents({
           offAccessRequest()
           offAccessState()
           offAccessShared()
+          offRemoteDownload()
+          offSharedDownload()
+          offSharedActivity()
           offExternalDrag()
           offExternalDragOver()
           offExternalDrop()
@@ -154,6 +175,9 @@ export function useLanEvents({
           offAccessRequest,
           offAccessState,
           offAccessShared,
+          offRemoteDownload,
+          offSharedDownload,
+          offSharedActivity,
           offExternalDrag,
           offExternalDragOver,
           offExternalDrop,
@@ -187,6 +211,9 @@ export function useLanEvents({
     onAccessRequest,
     onAccessState,
     onAccessShared,
+    onRemoteDownload,
+    onSharedDownload,
+    onSharedActivity,
   ])
 
   return dragging

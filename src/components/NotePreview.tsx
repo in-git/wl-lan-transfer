@@ -88,7 +88,7 @@ export default function NotePreview({
               onClick={onToggleStar}
             >
               <Star size={14} fill={starred ? 'currentColor' : 'none'} />
-              {starred ? '取消重要' : '标记重要'}
+              {starred ? '取消标记' : '标记'}
             </button>
           )}
         </div>

@@ -171,8 +171,8 @@ export default function ImportantFilesView({
                 {
                   icon: Star,
                   iconProps: { fill: 'currentColor' },
-                  label: '取消星标',
-                  tooltip: '取消星标',
+                  label: '取消标记',
+                  tooltip: '取消标记',
                   onClick: () => onToggleStar(note.id),
                   className: 'starred',
                 },
@@ -259,7 +259,7 @@ export default function ImportantFilesView({
           <div className="important-empty">
             <Star size={36} />
             <h3>还没有重要消息</h3>
-            <p>在聊天消息或文件列表上点击星标图标即可添加</p>
+            <p>在聊天消息或文件列表上点击标记图标即可添加</p>
           </div>
         ) : (
           <>

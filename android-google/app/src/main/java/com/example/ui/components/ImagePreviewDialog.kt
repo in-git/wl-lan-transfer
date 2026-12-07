@@ -274,6 +274,7 @@ private fun PreviewActionBar(
 }
 
 /** 支持双指缩放与拖动的图片，可选单击回调。 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ZoomableImage(
     model: Any,
@@ -298,7 +299,8 @@ fun ZoomableImage(
                 translationX = offset.x
                 translationY = offset.y
             }
-            .transformable(transformState)
+            // 未放大时不拦截拖动，交给 HorizontalPager 左右翻页
+            .transformable(state = transformState, canPan = { scale > 1f })
             .then(
                 onTap?.let { tap ->
                     Modifier.pointerInput(Unit) {

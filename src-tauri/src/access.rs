@@ -114,6 +114,59 @@ pub struct AccessSharedEvent {
     pub roots: Vec<String>,
 }
 
+/// 控制方下载任务进度
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteDownloadEvent {
+    pub id: String,
+    pub peer_id: String,
+    pub peer_name: String,
+    pub file_name: String,
+    pub total: u64,
+    pub received: u64,
+    /// downloading | paused | done | failed | canceled
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// 共享方看到的入站下载进度
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedDownloadEvent {
+    pub id: String,
+    pub peer_id: String,
+    pub peer_name: String,
+    pub file_name: String,
+    pub total: u64,
+    pub received: u64,
+    /// downloading | paused | done | failed | canceled
+    pub status: String,
+}
+
+/// 共享方操作轨迹
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedActivityEvent {
+    pub id: String,
+    pub peer_id: String,
+    pub peer_name: String,
+    /// request | grant | deny | browse | download | download-done | revoke | ended
+    pub kind: String,
+    pub detail: String,
+    pub ts: i64,
+}
+
+/// 双方取消下载时互相通知
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessDownloadCancelPayload {
+    pub token: String,
+    pub download_id: String,
+}
+
 /// 共享方收到的待处理申请
 #[derive(Clone)]
 pub struct IncomingAccessRequest {

@@ -56,7 +56,7 @@ object SafAccessHelper {
             return RemoteListing(path = "", entries = entries)
         }
 
-        val (treeUri, documentUri) = resolveRoot(roots, path)
+        val (treeUri, documentUri) = resolveRoot(context, roots, path)
             ?: throw AccessPathDeniedException()
         val documentId = runCatching { DocumentsContract.getDocumentId(documentUri) }
             .getOrElse { throw AccessPathDeniedException() }
@@ -115,7 +115,7 @@ object SafAccessHelper {
     }
 
     fun openFile(context: Context, roots: List<Uri>, path: String): SafFile {
-        val (_, documentUri) = resolveRoot(roots, path) ?: throw AccessPathDeniedException()
+        val (_, documentUri) = resolveRoot(context, roots, path) ?: throw AccessPathDeniedException()
         val meta = queryFileMeta(context, documentUri) ?: throw AccessEntryNotFoundException()
         if (meta.isDir) throw AccessEntryNotFoundException()
         val stream = try {
@@ -162,7 +162,7 @@ object SafAccessHelper {
         throw AccessEntryNotFoundException()
     }
 
-    private fun resolveRoot(roots: List<Uri>, path: String): Pair<Uri, Uri>? {
+    private fun resolveRoot(context: Context, roots: List<Uri>, path: String): Pair<Uri, Uri>? {
         val documentUri = runCatching { Uri.parse(path) }.getOrNull() ?: return null
         if (documentUri.authority != LOCAL_PROVIDER) return null
         for (root in roots) {
@@ -171,8 +171,9 @@ object SafAccessHelper {
                 val document = treeToDocumentUri(root) ?: continue
                 return root to document
             }
-            val inside = runCatching { DocumentsContract.isChildDocument(root, documentUri) }
-                .getOrDefault(false)
+            val inside = runCatching {
+                DocumentsContract.isChildDocument(context.contentResolver, root, documentUri)
+            }.getOrDefault(false)
             if (inside) return root to documentUri
         }
         return null
@@ -196,4 +197,33 @@ object SafAccessHelper {
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
     }.getOrNull()
+}
+
+/** 记住用户授权的文件夹，下次进入导出中心无需重新选择 */
+object SafRootStore {
+
+    private const val PREFS_NAME = "saf_roots"
+    private const val KEY_ROOTS = "roots"
+
+    fun load(context: Context): List<Uri> {
+        val stored = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getStringSet(KEY_ROOTS, emptySet())
+            .orEmpty()
+        return stored.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+    }
+
+    fun add(context: Context, uri: Uri) {
+        val roots = load(context).toMutableList()
+        if (roots.none { it.toString() == uri.toString() }) {
+            roots += uri
+            persist(context, roots)
+        }
+    }
+
+    private fun persist(context: Context, roots: List<Uri>) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet(KEY_ROOTS, roots.map { it.toString() }.toSet())
+            .apply()
+    }
 }

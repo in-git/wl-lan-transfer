@@ -20,9 +20,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::access::{
-    self, AccessEndedPayload, AccessRequestEvent, AccessRequestPayload, AccessRespondPayload,
-    AccessRevokePayload, AccessSession, AccessSharedEvent, AccessStateEvent,
-    IncomingAccessRequest, RemoteListing,
+    self, AccessDownloadCancelPayload, AccessEndedPayload, AccessRequestEvent,
+    AccessRequestPayload, AccessRespondPayload, AccessRevokePayload, AccessSession,
+    AccessSharedEvent, AccessStateEvent, IncomingAccessRequest, RemoteListing,
+    SharedActivityEvent, SharedDownloadEvent,
 };
 use crate::discovery;
 use crate::model::{
@@ -31,7 +32,7 @@ use crate::model::{
     TrustResultEvent, UploadMeta, APP_TAG,
 };
 use crate::sender;
-use crate::state::AppState;
+use crate::state::{AppState, SharedDownloadTask};
 use crate::trust::IncomingTrustRequest;
 use crate::util::{app_version, notify_incoming, now_ms, self_info, unique_path};
 
@@ -247,6 +248,7 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/access/ended", post(access_ended))
         .route("/api/access/list", get(access_list))
         .route("/api/access/download", get(access_download))
+        .route("/api/access/download/cancel", post(access_download_cancel))
         .route("/api/share/{name}", get(shared_file))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(cors)
@@ -532,9 +534,12 @@ struct AccessQuery {
     token: String,
     #[serde(default)]
     path: String,
+    /// 控制方生成的下载任务 ID，双方共用以便互相取消
+    #[serde(default)]
+    download_id: String,
 }
 
-fn grant_for_token(ctx: &Ctx, token: &str) -> Option<access::AccessGrant> {
+fn grant_for_token(ctx: &Ctx, token: &str) -> Option<(String, access::AccessGrant)> {
     if token.trim().is_empty() {
         return None;
     }
@@ -542,9 +547,60 @@ fn grant_for_token(ctx: &Ctx, token: &str) -> Option<access::AccessGrant> {
         .access_grants
         .lock()
         .unwrap()
-        .values()
-        .find(|grant| grant.token == token)
-        .cloned()
+        .iter()
+        .find(|(_, grant)| grant.token == token)
+        .map(|(peer_id, grant)| (peer_id.clone(), grant.clone()))
+}
+
+/// 记录共享方操作轨迹并推送给前端
+pub(crate) fn record_shared_activity(
+    app: &AppHandle,
+    state: &AppState,
+    peer_id: &str,
+    peer_name: &str,
+    kind: &str,
+    detail: String,
+) {
+    let entry = SharedActivityEvent {
+        id: uuid::Uuid::new_v4().to_string(),
+        peer_id: peer_id.to_string(),
+        peer_name: peer_name.to_string(),
+        kind: kind.to_string(),
+        detail,
+        ts: now_ms(),
+    };
+    {
+        let mut list = state.shared_activity.lock().unwrap();
+        if let Some(last) = list.back() {
+            if last.peer_id == entry.peer_id
+                && last.kind == entry.kind
+                && last.detail == entry.detail
+                && entry.ts - last.ts < 1500
+            {
+                return;
+            }
+        }
+        list.push_back(entry.clone());
+        while list.len() > 300 {
+            list.pop_front();
+        }
+    }
+    let _ = app.emit("shared-activity", entry);
+}
+
+fn emit_shared_download(app: &AppHandle, task: &SharedDownloadTask, status: &str) {
+    let _ = app.emit(
+        "shared-download",
+        SharedDownloadEvent {
+            id: task.id.clone(),
+            peer_id: task.peer_id.clone(),
+            peer_name: task.peer_name.clone(),
+            file_name: task.file_name.clone(),
+            total: task.total,
+            received: task.received(),
+            status: status.to_string(),
+        },
+    );
 }
 
 /// 收到远程访问申请：暂存并交给本机用户选择共享目录
@@ -613,6 +669,14 @@ async fn access_request(
         );
     }
 
+    record_shared_activity(
+        &ctx.app,
+        &ctx.state,
+        &payload.from,
+        &payload.from_name,
+        "request",
+        "请求访问你的文件".to_string(),
+    );
     let _ = ctx.app.emit(
         "access-request",
         AccessRequestEvent {
@@ -718,6 +782,14 @@ async fn access_revoke(
         }
     };
     if let Some(grant) = removed {
+        record_shared_activity(
+            &ctx.app,
+            &ctx.state,
+            &payload.from,
+            &grant.peer_name,
+            "revoke",
+            "结束了远程访问".to_string(),
+        );
         let roots = grant
             .roots
             .iter()
@@ -770,11 +842,19 @@ async fn access_ended(
 
 /// 控制方浏览授权目录；path 为空时返回授权根目录
 async fn access_list(State(ctx): State<Ctx>, Query(query): Query<AccessQuery>) -> Response {
-    let Some(grant) = grant_for_token(&ctx, &query.token) else {
+    let Some((peer_id, grant)) = grant_for_token(&ctx, &query.token) else {
         return (StatusCode::FORBIDDEN, "授权已失效").into_response();
     };
 
     if query.path.trim().is_empty() {
+        record_shared_activity(
+            &ctx.app,
+            &ctx.state,
+            &peer_id,
+            &grant.peer_name,
+            "browse",
+            "浏览共享目录".to_string(),
+        );
         let entries = grant
             .roots
             .iter()
@@ -793,16 +873,57 @@ async fn access_list(State(ctx): State<Ctx>, Query(query): Query<AccessQuery>) -
     if !target.is_dir() {
         return StatusCode::NOT_FOUND.into_response();
     }
+    let display = access::display_path(&target);
+    record_shared_activity(
+        &ctx.app,
+        &ctx.state,
+        &peer_id,
+        &grant.peer_name,
+        "browse",
+        format!("浏览 {display}"),
+    );
     Json(RemoteListing {
-        path: access::display_path(&target),
+        path: display,
         entries: access::list_dir(&target),
     })
     .into_response()
 }
 
+/// 共享下载任务守卫：客户端中断时清理任务并推送状态
+struct SharedDownloadGuard {
+    app: AppHandle,
+    state: Arc<AppState>,
+    task: Arc<SharedDownloadTask>,
+    finished: bool,
+}
+
+impl SharedDownloadGuard {
+    fn finish(&mut self) {
+        self.finished = true;
+    }
+}
+
+impl Drop for SharedDownloadGuard {
+    fn drop(&mut self) {
+        if self.finished {
+            return;
+        }
+        self.state
+            .shared_downloads
+            .lock()
+            .unwrap()
+            .remove(&self.task.id);
+        if self.task.is_canceled() {
+            emit_shared_download(&self.app, &self.task, "canceled");
+        } else {
+            emit_shared_download(&self.app, &self.task, "failed");
+        }
+    }
+}
+
 /// 控制方下载授权目录内的文件
 async fn access_download(State(ctx): State<Ctx>, Query(query): Query<AccessQuery>) -> Response {
-    let Some(grant) = grant_for_token(&ctx, &query.token) else {
+    let Some((peer_id, grant)) = grant_for_token(&ctx, &query.token) else {
         return (StatusCode::FORBIDDEN, "授权已失效").into_response();
     };
     let Some(target) = access::canonical_inside(&grant.roots, &query.path) else {
@@ -833,13 +954,103 @@ async fn access_download(State(ctx): State<Ctx>, Query(query): Query<AccessQuery
         })
         .collect();
     let size = meta.len();
+    let task_id = if query.download_id.trim().is_empty() {
+        uuid::Uuid::new_v4().to_string()
+    } else {
+        query.download_id.clone()
+    };
+    let task = Arc::new(SharedDownloadTask::new(
+        task_id.clone(),
+        peer_id.clone(),
+        grant.peer_name.clone(),
+        name.clone(),
+        size,
+    ));
+    ctx.state
+        .shared_downloads
+        .lock()
+        .unwrap()
+        .insert(task_id.clone(), task.clone());
+    emit_shared_download(&ctx.app, &task, "downloading");
+    record_shared_activity(
+        &ctx.app,
+        &ctx.state,
+        &peer_id,
+        &grant.peer_name,
+        "download",
+        format!("下载了 {name}"),
+    );
+
+    let stream_ctx = ctx.clone();
+    let mut guard = SharedDownloadGuard {
+        app: stream_ctx.app.clone(),
+        state: stream_ctx.state.clone(),
+        task: task.clone(),
+        finished: false,
+    };
     let stream = async_stream::stream! {
         let mut buffer = vec![0u8; 64 * 1024];
+        let mut last_emit = std::time::Instant::now();
+        let mut paused_emitted = false;
         loop {
+            if task.is_canceled() {
+                guard.finish();
+                guard.state.shared_downloads.lock().unwrap().remove(&task.id);
+                emit_shared_download(&guard.app, &task, "canceled");
+                record_shared_activity(
+                    &guard.app,
+                    &guard.state,
+                    &peer_id,
+                    &grant.peer_name,
+                    "ended",
+                    format!("取消了 {name} 的下载"),
+                );
+                break;
+            }
+            if task.is_paused() {
+                if !paused_emitted {
+                    emit_shared_download(&guard.app, &task, "paused");
+                    paused_emitted = true;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                continue;
+            }
+            paused_emitted = false;
             match file.read(&mut buffer).await {
-                Ok(0) => break,
-                Ok(read) => yield Ok::<Bytes, std::io::Error>(Bytes::copy_from_slice(&buffer[..read])),
+                Ok(0) => {
+                    guard.finish();
+                    guard.state.shared_downloads.lock().unwrap().remove(&task.id);
+                    emit_shared_download(&guard.app, &task, "done");
+                    record_shared_activity(
+                        &guard.app,
+                        &guard.state,
+                        &peer_id,
+                        &grant.peer_name,
+                        "download-done",
+                        format!("下载完成 {name}"),
+                    );
+                    break;
+                }
+                Ok(read) => {
+                    task.add_received(read as u64);
+                    if last_emit.elapsed() >= std::time::Duration::from_millis(120) {
+                        emit_shared_download(&guard.app, &task, "downloading");
+                        last_emit = std::time::Instant::now();
+                    }
+                    yield Ok::<Bytes, std::io::Error>(Bytes::copy_from_slice(&buffer[..read]));
+                }
                 Err(err) => {
+                    guard.finish();
+                    guard.state.shared_downloads.lock().unwrap().remove(&task.id);
+                    emit_shared_download(&guard.app, &task, "failed");
+                    record_shared_activity(
+                        &guard.app,
+                        &guard.state,
+                        &peer_id,
+                        &grant.peer_name,
+                        "download-done",
+                        format!("下载中断 {name}"),
+                    );
                     yield Err(err);
                     break;
                 }
@@ -856,6 +1067,48 @@ async fn access_download(State(ctx): State<Ctx>, Query(query): Query<AccessQuery
         .header("content-length", size)
         .body(Body::from_stream(stream))
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+/// 双方互相通知取消下载：token 可匹配共享授权或控制方会话
+async fn access_download_cancel(
+    State(ctx): State<Ctx>,
+    Json(payload): Json<AccessDownloadCancelPayload>,
+) -> Json<Value> {
+    if payload.download_id.trim().is_empty() {
+        return Json(json!({ "ok": false }));
+    }
+    if grant_for_token(&ctx, &payload.token).is_some() {
+        if let Some(task) = ctx
+            .state
+            .shared_downloads
+            .lock()
+            .unwrap()
+            .get(&payload.download_id)
+            .cloned()
+        {
+            task.cancel();
+        }
+    }
+    let session_matches = ctx
+        .state
+        .access_sessions
+        .lock()
+        .unwrap()
+        .values()
+        .any(|session| session.token == payload.token);
+    if session_matches {
+        if let Some(task) = ctx
+            .state
+            .remote_downloads
+            .lock()
+            .unwrap()
+            .get(&payload.download_id)
+            .cloned()
+        {
+            task.cancel();
+        }
+    }
+    Json(json!({ "ok": true }))
 }
 
 /// 收到对方撤回/删除的消息后，同步删除本地记录

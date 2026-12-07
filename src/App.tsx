@@ -5,6 +5,8 @@ import EmptyStateView from './views/empty-state'
 import ImportantFilesView from './views/important-files'
 import NicknameView from './views/nickname'
 import SettingsView from './views/settings'
+import RemoteFilesView from './views/remote-files'
+import SharedAccessView from './views/shared-access'
 import SidebarView from './views/sidebar'
 import TitleBar from './views/title-bar'
 import {
@@ -21,6 +23,7 @@ import { AbsoluteTrustDialog, TrustRequestDialog } from './components/TrustDialo
 import { RemoteAccessRequestDialog } from './components/RemoteAccessRequestDialog'
 import { SharedAccessBanner } from './components/SharedAccessBanner'
 import { DevicePickerProvider, useDevicePicker } from './components/DevicePicker'
+import { TaskDock } from './components/TaskDock'
 import { deviceCode } from './lib/device'
 import { api } from './lib/api'
 import { useLanLink } from './hooks/useLanLink'
@@ -136,10 +139,31 @@ export default function App() {
   const lan = useLanLink()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [importantOpen, setImportantOpen] = useState(false)
+  const [remoteOpen, setRemoteOpen] = useState(false)
+  const [remotePeerId, setRemotePeerId] = useState<string | null>(null)
+  const [sharedOpen, setSharedOpen] = useState(false)
+  const [sharedPeerId, setSharedPeerId] = useState<string | null>(null)
   const [openingFile, setOpeningFile] = useState(false)
   const openingTimer = useRef(0)
 
   useEffect(() => () => window.clearTimeout(openingTimer.current), [])
+
+  useEffect(() => {
+    if (sharedOpen && sharedPeerId && !lan.sharedAccess[sharedPeerId]) {
+      setSharedOpen(false)
+    }
+  }, [sharedOpen, sharedPeerId, lan.sharedAccess])
+
+  useEffect(() => {
+    const closed = lan.remoteClosed
+    if (!closed) return
+    if (remoteOpen && remotePeerId === closed.peerId) {
+      setRemoteOpen(false)
+      setRemotePeerId(null)
+      lan.openChat(closed.peerId)
+    }
+    lan.clearRemoteClosed()
+  }, [lan.remoteClosed, remoteOpen, remotePeerId, lan.openChat, lan.clearRemoteClosed])
 
   const markFileOpening = () => {
     setOpeningFile(true)
@@ -179,6 +203,7 @@ export default function App() {
   }
 
   const self = lan.self
+  const sharedInfo = sharedPeerId ? lan.sharedAccess[sharedPeerId] ?? null : null
 
   return (
     <TooltipProvider delayDuration={180}>
@@ -189,7 +214,11 @@ export default function App() {
     />
     <div className="app-frame">
       <TitleBar />
-      <div className={`app-shell${lan.activePeer || importantOpen ? ' chat-open' : ''}`}>
+      <div
+        className={`app-shell${
+          lan.activePeer || importantOpen || remoteOpen || sharedOpen ? ' chat-open' : ''
+        }`}
+      >
       <SidebarView
         self={lan.self}
         onlineDevices={lan.peers}
@@ -198,14 +227,19 @@ export default function App() {
         activePeerId={lan.activePeerId}
         externalDragPeerId={lan.dragOverPeerId}
         unread={lan.unread}
+        controlledPeerIds={Object.keys(lan.sharedAccess)}
         importantActive={importantOpen}
         importantCount={lan.starredFiles.length}
         onOpen={(peerId) => {
           setImportantOpen(false)
+          setRemoteOpen(false)
+          setSharedOpen(false)
           lan.openChat(peerId)
         }}
         onOpenImportant={() => {
           lan.closeChat()
+          setRemoteOpen(false)
+          setSharedOpen(false)
           void lan.loadStarredFiles()
           setImportantOpen(true)
         }}
@@ -232,6 +266,8 @@ export default function App() {
             onBack={() => {
               lan.closeChat()
               setImportantOpen(false)
+              setRemoteOpen(false)
+              setSharedOpen(false)
             }}
             onSendText={lan.sendText}
             onPickFiles={lan.pickFiles}
@@ -256,10 +292,22 @@ export default function App() {
             onClear={lan.clearMessages}
             trustLevel={lan.trustLevelOf(lan.activePeer.id)}
             remoteAccess={lan.remoteAccess[lan.activePeer.id] ?? null}
-            onStartRemoteAccess={(peerId) => void lan.startRemoteAccess(peerId)}
-            onStopRemoteAccess={(peerId) => void lan.stopRemoteAccess(peerId)}
-            onListRemoteAccess={lan.listRemoteAccess}
-            onDownloadRemoteFile={lan.downloadRemoteFile}
+            onOpenRemoteFiles={(peerId) => {
+              lan.closeChat()
+              setImportantOpen(false)
+              setSharedOpen(false)
+              setRemotePeerId(peerId)
+              setRemoteOpen(true)
+              if (!lan.remoteAccess[peerId]) void lan.startRemoteAccess(peerId)
+            }}
+            sharedAccess={lan.sharedAccess[lan.activePeer.id] ?? null}
+            onOpenSharedAccess={(peerId) => {
+              lan.closeChat()
+              setImportantOpen(false)
+              setRemoteOpen(false)
+              setSharedPeerId(peerId)
+              setSharedOpen(true)
+            }}
           />
         ) : importantOpen ? (
           <ImportantFilesView
@@ -275,12 +323,57 @@ export default function App() {
             onDownload={lan.downloadFile}
             onNativeDrag={lan.startNativeDrag}
           />
+        ) : remoteOpen ? (
+          <RemoteFilesView
+            peers={lan.peers}
+            trustedPeers={lan.trustedPeers}
+            selectedPeerId={remotePeerId}
+            remoteAccess={lan.remoteAccess}
+            onStartRemoteAccess={(peerId) => void lan.startRemoteAccess(peerId)}
+            onStopRemoteAccess={(peerId) => void lan.stopRemoteAccess(peerId)}
+            onListRemoteAccess={lan.listRemoteAccess}
+            onDownloadRemoteFile={lan.downloadRemoteFile}
+            onStartRemoteDownload={lan.startRemoteDownload}
+            onZipDownload={lan.downloadRemoteSelection}
+            onOpenFile={lan.openFile}
+            onNativeDrag={(path) => lan.startNativeDrag(path, false)}
+          />
+        ) : sharedOpen && sharedPeerId && sharedInfo ? (
+          <SharedAccessView
+            peerId={sharedPeerId}
+            peerName={sharedInfo.peerName}
+            roots={sharedInfo.roots}
+            activity={lan.sharedActivity}
+            downloads={Object.values(lan.sharedDownloads)}
+            onPauseDownload={lan.pauseSharedDownload}
+            onResumeDownload={lan.resumeSharedDownload}
+            onCancelDownload={lan.cancelSharedDownload}
+            onDismissDownload={lan.dismissSharedDownload}
+            onDisconnect={(peerId) => {
+              void lan.disconnectSharedAccess(peerId)
+              setSharedOpen(false)
+            }}
+            onBack={() => setSharedOpen(false)}
+          />
         ) : (
           <EmptyStateView />
         )}
       </main>
 
       {lan.toast && <div className="toast">{lan.toast}</div>}
+
+      <TaskDock
+        remoteTasks={Object.values(lan.remoteDownloads)}
+        sharedTasks={Object.values(lan.sharedDownloads)}
+        onPause={lan.pauseRemoteDownload}
+        onResume={lan.resumeRemoteDownload}
+        onCancel={lan.cancelRemoteDownload}
+        onPauseShared={lan.pauseSharedDownload}
+        onResumeShared={lan.resumeSharedDownload}
+        onCancelShared={lan.cancelSharedDownload}
+        onDismiss={lan.dismissRemoteDownload}
+        onDismissShared={lan.dismissSharedDownload}
+      />
 
       {openingFile && (
         <div className="file-opening-overlay" role="status" aria-live="polite">

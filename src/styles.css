@@ -7879,3 +7879,1130 @@ body.sidebar-resizing .sidebar-resizer::after {
   color: var(--label-3);
   font-size: 11.5px;
 }
+
+/* ---------- 远程文件模块 ---------- */
+
+.remote-module {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  min-height: 0;
+  padding: 18px 22px 20px;
+}
+
+.remote-module-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.remote-module-head h1 {
+  margin: 0;
+  color: var(--label);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.remote-module-head p {
+  margin: 4px 0 0;
+  color: var(--label-3);
+  font-size: 12.5px;
+}
+
+.remote-module-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.remote-module-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.remote-device-list {
+  flex: none;
+  width: 248px;
+  padding: 8px;
+  overflow: auto;
+  border-right: 1px solid var(--separator);
+  background: color-mix(in srgb, var(--fill) 60%, transparent);
+}
+
+.remote-device-title {
+  padding: 8px 10px 10px;
+  color: var(--label-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.remote-device-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 52px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.remote-device-row:hover {
+  background: var(--fill-strong);
+}
+
+.remote-device-row.active {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.remote-device-row.offline {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.remote-device-row.offline:hover {
+  background: transparent;
+}
+
+.remote-device-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--fill-strong);
+  color: var(--label-2);
+}
+
+.remote-device-row.active .remote-device-icon {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.remote-device-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.remote-device-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  color: var(--label);
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-device-shield {
+  flex: none;
+  color: var(--accent);
+}
+
+.remote-device-sub {
+  overflow: hidden;
+  color: var(--label-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-device-badge {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.remote-device-badge.on {
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+  color: var(--green);
+}
+
+.remote-device-spin {
+  flex: none;
+  color: var(--accent);
+}
+
+.remote-device-empty {
+  padding: 18px 10px;
+  color: var(--label-3);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.remote-module-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.remote-empty {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  color: var(--label-3);
+  font-size: 13px;
+}
+
+.remote-connect {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px;
+  color: var(--label-3);
+  text-align: center;
+}
+
+.remote-connect svg {
+  color: var(--accent);
+}
+
+.remote-connect h3 {
+  margin: 2px 0 0;
+  color: var(--label);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.remote-connect p {
+  max-width: 340px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.remote-connect-hint {
+  color: var(--label-3);
+  font-size: 11.5px;
+}
+
+.remote-explorer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.remote-module .explorer-toolbar {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.remote-module .explorer-body {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+}
+
+.remote-module .explorer-footer {
+  padding: 8px 10px;
+  border-top: 1px solid var(--separator);
+}
+
+.access-tree-row {
+  cursor: pointer;
+}
+
+.remote-entry .important-entry-icon {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+/* ---------- 远程文件 · macOS HIG ---------- */
+
+.remote-module {
+  gap: 12px;
+  padding: 16px 20px 18px;
+}
+
+.remote-module-head h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.remote-module-head p {
+  margin-top: 3px;
+  font-size: 12px;
+}
+
+.remote-module-badge {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, transparent);
+  font-size: 11.5px;
+}
+
+.remote-module-body {
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.remote-module .explorer-toolbar {
+  height: 44px;
+  padding: 0 10px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--separator);
+}
+
+.remote-module .explorer-nav {
+  gap: 4px;
+}
+
+.remote-module .explorer-tool {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--label-2);
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.remote-module .explorer-tool:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--label) 6%, transparent);
+  color: var(--label);
+}
+
+.remote-module .explorer-tool:disabled {
+  opacity: 0.35;
+}
+
+.remote-module .explorer-address {
+  gap: 2px;
+}
+
+.remote-module .explorer-address button {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  color: var(--label-2);
+  font-size: 12px;
+}
+
+.remote-module .explorer-address button:hover {
+  background: color-mix(in srgb, var(--label) 5%, transparent);
+}
+
+.remote-module .explorer-address button.current {
+  color: var(--label);
+  font-weight: 500;
+}
+
+.remote-module .remote-explorer {
+  min-width: 0;
+}
+
+.remote-module .explorer-body {
+  background: var(--panel);
+}
+
+.remote-module .explorer-tree {
+  width: 200px;
+  padding: 6px;
+  background: color-mix(in srgb, var(--fill) 55%, transparent);
+  border-right: 1px solid var(--separator);
+}
+
+.remote-module .explorer-tree-row {
+  height: 26px;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-radius: 6px;
+  gap: 5px;
+  color: var(--label);
+  font-size: 13px;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.remote-module .explorer-tree-row:hover {
+  background: color-mix(in srgb, var(--label) 5%, transparent);
+}
+
+.remote-module .explorer-tree-row.selected {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.remote-module .explorer-tree-arrow {
+  width: 14px;
+  height: 14px;
+  opacity: 0.55;
+}
+
+.remote-module .explorer-tree-row.selected .explorer-tree-arrow {
+  color: var(--accent);
+  opacity: 0.9;
+}
+
+.remote-module .explorer-tree-name {
+  font-size: 13px;
+}
+
+.remote-module .explorer-tree-hint {
+  padding: 6px 10px;
+  color: var(--label-3);
+  font-size: 11.5px;
+}
+
+.mac-folder-icon {
+  flex: none;
+}
+
+.mac-folder-icon .folder-back {
+  fill: color-mix(in srgb, var(--accent) 78%, #000 22%);
+}
+
+.mac-folder-icon .folder-front {
+  fill: color-mix(in srgb, var(--accent) 58%, #fff 42%);
+}
+
+.remote-module .explorer-columns {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 28px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--separator);
+  background: color-mix(in srgb, var(--panel) 95%, transparent);
+  backdrop-filter: blur(10px);
+  color: var(--label-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.remote-module .explorer-list {
+  padding: 4px 6px 8px;
+}
+
+.remote-module .explorer-row {
+  height: 32px;
+  padding: 0 6px;
+  border-bottom: 0;
+  border-radius: 6px;
+  color: var(--label);
+  font-size: 12.5px;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.remote-module .explorer-row:hover {
+  background: color-mix(in srgb, var(--label) 5%, transparent);
+}
+
+.remote-module .explorer-row.selected {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.remote-module .explorer-row .col-name {
+  gap: 7px;
+}
+
+.remote-module .explorer-row-name {
+  font-size: 12.5px;
+}
+
+.remote-module .explorer-row .col-date,
+.remote-module .explorer-row .col-type,
+.remote-module .explorer-row .col-size {
+  color: var(--label-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.remote-module .explorer-download {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  opacity: 0;
+  transition: opacity 150ms ease, background 150ms ease;
+}
+
+.remote-module .explorer-row:hover .explorer-download,
+.remote-module .explorer-row.selected .explorer-download {
+  opacity: 1;
+}
+
+.remote-module .explorer-download:hover {
+  background: color-mix(in srgb, var(--label) 8%, transparent);
+}
+
+.remote-module .explorer-empty {
+  color: var(--label-3);
+  font-size: 12.5px;
+}
+
+.remote-module .explorer-footer {
+  height: 32px;
+  padding: 0 12px;
+  border-top: 1px solid var(--separator);
+  background: color-mix(in srgb, var(--fill) 45%, transparent);
+}
+
+.remote-module .explorer-count {
+  font-size: 11px;
+}
+
+.remote-module .col-action {
+  width: 56px;
+}
+
+.explorer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.explorer-row:hover .explorer-actions,
+.explorer-row.selected .explorer-actions,
+.explorer-card:hover .explorer-actions,
+.explorer-card.selected .explorer-actions {
+  opacity: 1;
+}
+
+.explorer-action {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-2);
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.explorer-action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--label) 8%, transparent);
+  color: var(--label);
+}
+
+.explorer-action:disabled {
+  opacity: 0.5;
+}
+
+.explorer-view-toggle {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border: 1px solid var(--separator);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--fill) 70%, transparent);
+}
+
+.explorer-view-toggle button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--label-2);
+}
+
+.explorer-view-toggle button.active {
+  background: var(--panel);
+  color: var(--label);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.explorer-grid {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+}
+
+.explorer-grid > .explorer-empty {
+  grid-column: 1 / -1;
+}
+
+.explorer-marquee {
+  position: absolute;
+  z-index: 6;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  pointer-events: none;
+}
+
+/* 正在被远程控制的设备：背景浅深交替闪烁 */
+@keyframes controlled-pulse {
+  0%,
+  100% {
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
+  50% {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+}
+
+.peer-item.controlled {
+  animation: controlled-pulse 1.6s ease-in-out infinite;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.peer-item.controlled.active {
+  animation: controlled-pulse 1.6s ease-in-out infinite;
+}
+
+.explorer-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: default;
+  user-select: none;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.explorer-card:hover {
+  background: color-mix(in srgb, var(--label) 5%, transparent);
+}
+
+.explorer-card.selected {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.explorer-card-preview {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--label) 5%, transparent);
+}
+
+.explorer-card-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.explorer-card-name {
+  overflow: hidden;
+  color: var(--label);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explorer-card.selected .explorer-card-name {
+  color: var(--accent);
+}
+
+.explorer-card-meta {
+  overflow: hidden;
+  color: var(--label-3);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.explorer-card .explorer-actions {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 1px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.explorer-card:hover .explorer-actions,
+.explorer-card.selected .explorer-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.explorer-card-check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--panel);
+}
+
+.explorer-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- 底部下载任务队列 ---------- */
+
+.task-dock {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  max-height: 340px;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
+  backdrop-filter: saturate(180%) blur(24px);
+  animation: toast-in 260ms var(--spring) both;
+}
+
+.task-dock.collapsed {
+  width: 240px;
+}
+
+.task-dock-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.task-dock-count {
+  margin-left: auto;
+  color: var(--label-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.task-dock-chevron {
+  color: var(--label-3);
+  transition: transform 160ms ease;
+}
+
+.task-dock.collapsed .task-dock-chevron {
+  transform: rotate(-90deg);
+}
+
+.task-dock-list {
+  overflow: auto;
+  padding: 2px 6px 8px;
+  border-top: 1px solid var(--separator);
+}
+
+.task-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 4px;
+}
+
+.task-row + .task-row {
+  border-top: 1px solid color-mix(in srgb, var(--separator) 60%, transparent);
+}
+
+.task-row-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.task-row-icon.error {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+
+.task-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-row-title {
+  overflow: hidden;
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-row-sub {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 1px;
+  color: var(--label-3);
+  font-size: 10.5px;
+}
+
+.task-row-meta {
+  font-variant-numeric: tabular-nums;
+}
+
+.task-progress {
+  overflow: hidden;
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--label) 10%, transparent);
+}
+
+.task-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 180ms ease;
+}
+
+.task-row-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding-top: 2px;
+}
+
+.task-row-actions button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-2);
+  cursor: pointer;
+}
+
+.task-row-actions button:hover {
+  background: color-mix(in srgb, var(--label) 8%, transparent);
+  color: var(--label);
+}
+
+.task-row.finished .task-row-title {
+  color: var(--label-2);
+}
+
+/* ---------- 共享监控 ---------- */
+
+.shared-monitor-badge {
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+  color: var(--red);
+}
+
+.shared-monitor-roots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.shared-monitor-root {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--label-2);
+  font-size: 11.5px;
+}
+
+.shared-monitor-body {
+  display: flex;
+}
+
+.shared-monitor-section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.shared-monitor-section + .shared-monitor-section {
+  border-left: 1px solid var(--separator);
+}
+
+.shared-monitor-section-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--separator);
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.shared-monitor-section-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shared-monitor-section-head em {
+  color: var(--label-3);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.shared-activity-list,
+.shared-download-list {
+  flex: 1;
+  padding: 8px;
+  overflow: auto;
+}
+
+.shared-activity-row {
+  display: flex;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 8px;
+}
+
+.shared-activity-row:hover {
+  background: color-mix(in srgb, var(--label) 4%, transparent);
+}
+
+.shared-activity-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.shared-activity-row.download .shared-activity-icon,
+.shared-activity-row.download-done .shared-activity-icon {
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+  color: var(--green);
+}
+
+.shared-activity-row.revoke .shared-activity-icon,
+.shared-activity-row.ended .shared-activity-icon {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+
+.shared-activity-main {
+  min-width: 0;
+}
+
+.shared-activity-detail {
+  color: var(--label);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.shared-activity-time {
+  margin-top: 1px;
+  color: var(--label-3);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-monitor-empty {
+  padding: 18px 10px;
+  color: var(--label-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+.shared-download-section {
+  flex: none;
+  width: 320px;
+}
+
+.shared-download-row {
+  padding: 8px 9px;
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 60%, transparent);
+}
+
+.shared-download-row + .shared-download-row {
+  margin-top: 6px;
+}
+
+.shared-download-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shared-download-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-download-status {
+  flex: none;
+  color: var(--label-3);
+  font-size: 10.5px;
+}
+
+.shared-download-row.downloading .shared-download-status {
+  color: var(--accent);
+}
+
+.shared-download-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 5px;
+  color: var(--label-3);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-download-buttons {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.shared-download-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-2);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.shared-download-action:hover {
+  background: color-mix(in srgb, var(--label) 8%, transparent);
+  color: var(--label);
+}
+
+.shared-monitor-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.shared-monitor-back,
+.shared-monitor-disconnect {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.shared-monitor-back {
+  border: 1px solid var(--separator);
+  background: transparent;
+  color: var(--label-2);
+}
+
+.shared-monitor-disconnect {
+  border: 1px solid color-mix(in srgb, var(--red) 26%, var(--separator));
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+  color: var(--red);
+  font-weight: 600;
+}
+
+.shared-monitor-disconnect:hover {
+  background: color-mix(in srgb, var(--red) 18%, transparent);
+}
+
+.chat-remote-icon.shared-active {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+}
+
+@media (max-width: 860px) {
+  .task-dock {
+    right: 12px;
+    bottom: 12px;
+    width: min(340px, calc(100vw - 24px));
+  }
+
+  .shared-monitor-body {
+    flex-direction: column;
+  }
+
+  .shared-download-section {
+    width: auto;
+    border-top: 1px solid var(--

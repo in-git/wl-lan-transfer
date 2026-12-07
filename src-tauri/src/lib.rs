@@ -14,6 +14,7 @@ mod tray;
 mod trust;
 mod updater;
 mod util;
+mod zip_store;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -121,6 +122,14 @@ pub fn run() {
             commands::disconnect_remote_access,
             commands::list_remote_access,
             commands::download_remote_access_file,
+            commands::download_remote_access_selection,
+            commands::start_remote_download,
+            commands::pause_remote_download,
+            commands::resume_remote_download,
+            commands::cancel_remote_download,
+            commands::pause_shared_download,
+            commands::resume_shared_download,
+            commands::cancel_shared_download,
             commands::list_local_folders,
             commands::clear_messages,
             commands::cancel_receive,

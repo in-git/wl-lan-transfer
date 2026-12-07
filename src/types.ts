@@ -101,10 +101,50 @@ export interface RemoteListing {
   entries: RemoteEntry[]
 }
 
+export interface RemoteSelectionItem {
+  path: string
+  name: string
+  isDir: boolean
+}
+
 /** 本机发起的远程访问状态 */
 export interface RemoteAccessSessionState {
   status: 'pending' | 'granted'
   roots: string[]
+}
+
+/** 控制方下载任务事件 */
+export interface RemoteDownloadEvent {
+  id: string
+  peerId: string
+  peerName: string
+  fileName: string
+  total: number
+  received: number
+  status: 'downloading' | 'paused' | 'done' | 'failed' | 'canceled'
+  target?: string | null
+  error?: string | null
+}
+
+/** 共享方看到的入站下载事件 */
+export interface SharedDownloadEvent {
+  id: string
+  peerId: string
+  peerName: string
+  fileName: string
+  total: number
+  received: number
+  status: 'downloading' | 'paused' | 'done' | 'failed' | 'canceled'
+}
+
+/** 共享方操作轨迹 */
+export interface SharedActivityEntry {
+  id: string
+  peerId: string
+  peerName: string
+  kind: string
+  detail: string
+  ts: number
 }
 
 export type MessageStatus = 'pending' | 'sending' | 'receiving' | 'paused' | 'done' | 'failed'

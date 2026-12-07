@@ -522,7 +522,16 @@ fun AbsoluteTrustDialog(
     state: AbsoluteTrustState,
     onCancel: () -> Unit,
     onClose: () -> Unit,
+    onRemoveTrust: (() -> Unit)? = null,
 ) {
+    if (state.status == AbsoluteTrustStatus.SUCCESS) {
+        TrustSuccessDialog(
+            peerName = state.peerName,
+            onDone = onClose,
+            onRemoveTrust = onRemoveTrust,
+        )
+        return
+    }
     val waiting = state.status == AbsoluteTrustStatus.WAITING
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
@@ -540,16 +549,13 @@ fun AbsoluteTrustDialog(
         title = { Text("绝对信任配对") },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                TrustSteps(active = if (waiting) 2 else 3)
+                TrustSteps(active = 2)
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = when (state.status) {
-                        AbsoluteTrustStatus.WAITING ->
-                            "请让「${state.peerName}」在设备上输入以下验证码"
-                        AbsoluteTrustStatus.SUCCESS ->
-                            "已与「${state.peerName}」建立绝对信任"
-                        AbsoluteTrustStatus.FAILED ->
-                            "未能与「${state.peerName}」建立绝对信任"
+                    text = if (waiting) {
+                        "请让「${state.peerName}」在设备上输入以下验证码"
+                    } else {
+                        "未能与「${state.peerName}」建立绝对信任"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -586,16 +592,12 @@ fun AbsoluteTrustDialog(
                     Spacer(Modifier.height(8.dp))
                 }
                 Text(
-                    text = when (state.status) {
-                        AbsoluteTrustStatus.WAITING -> "等待对方确认…"
-                        AbsoluteTrustStatus.SUCCESS -> "配对成功"
-                        AbsoluteTrustStatus.FAILED -> state.message ?: "配对失败"
-                    },
+                    text = if (waiting) "等待对方确认…" else state.message ?: "配对失败",
                     style = MaterialTheme.typography.bodySmall,
-                    color = when (state.status) {
-                        AbsoluteTrustStatus.SUCCESS -> MaterialTheme.colorScheme.primary
-                        AbsoluteTrustStatus.FAILED -> MaterialTheme.colorScheme.error
-                        AbsoluteTrustStatus.WAITING -> MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (waiting) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.error
                     },
                     textAlign = TextAlign.Center,
                 )
@@ -610,7 +612,7 @@ fun AbsoluteTrustDialog(
                     },
                 ) { Text(if (copied) "已复制" else "复制验证码") }
             } else {
-                TextButton(onClick = onClose) { Text("完成") }
+                TextButton(onClick = onClose) { Text("关闭") }
             }
         },
         dismissButton = {
@@ -619,6 +621,139 @@ fun AbsoluteTrustDialog(
             }
         },
     )
+}
+
+/** 配对成功的极简结果页 */
+@Composable
+private fun TrustSuccessDialog(
+    peerName: String,
+    onDone: () -> Unit,
+    onRemoveTrust: (() -> Unit)?,
+) {
+    Dialog(
+        onDismissRequest = onDone,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.32f))
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = HigShapes.dialog,
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .widthIn(max = 340.dp)
+                    .fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier.size(96.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(96.dp)
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                    RoundedCornerShape(999.dp),
+                                ),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(74.dp)
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                    RoundedCornerShape(999.dp),
+                                ),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary,
+                                    RoundedCornerShape(999.dp),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = "配对成功",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "已与「$peerName」建立绝对信任",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "现在可访问对方共享的文件",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+
+                    Spacer(Modifier.height(20.dp))
+                    Surface(
+                        onClick = onDone,
+                        shape = HigShapes.small,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "完成",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+
+                    onRemoveTrust?.let { remove ->
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "取消信任",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier
+                                .clickable {
+                                    remove()
+                                    onDone()
+                                }
+                                .padding(vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 fun trustLevelName(level: Int): String = when (level) {

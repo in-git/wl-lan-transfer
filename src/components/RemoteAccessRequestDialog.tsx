@@ -145,12 +145,21 @@ export function RemoteAccessRequestDialog({
     const partial = !checked && hasSelectedDescendant(entry.path)
     return (
       <div key={entry.path}>
-        <div className="access-tree-row" style={{ paddingLeft: 8 + depth * 18 }}>
+        <div
+          className="access-tree-row"
+          style={{ paddingLeft: 8 + depth * 18 }}
+          onClick={() => {
+            if (!submitting) toggleSelect(entry)
+          }}
+        >
           <button
             type="button"
             className={`access-tree-arrow${open ? ' open' : ''}`}
             aria-label={open ? '收起' : '展开'}
-            onClick={() => toggleExpand(entry)}
+            onClick={(event) => {
+              event.stopPropagation()
+              toggleExpand(entry)
+            }}
           >
             <ChevronRight size={14} />
           </button>
@@ -162,6 +171,7 @@ export function RemoteAccessRequestDialog({
             ref={(element) => {
               if (element) element.indeterminate = partial
             }}
+            onClick={(event) => event.stopPropagation()}
             onChange={() => toggleSelect(entry)}
           />
           {depth === 0 ? (

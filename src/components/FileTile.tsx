@@ -109,7 +109,7 @@ export default function FileTile({
       <button
         type="button"
         className={`file-tile-star${starred ? ' is-on' : ''}`}
-        aria-label={starred ? '取消星标' : '标记为重要'}
+        aria-label={starred ? '取消标记' : '标记'}
         onClick={(event) => {
           event.stopPropagation()
           onToggleStar()

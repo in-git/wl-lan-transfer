@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.GppGood
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
@@ -84,6 +85,7 @@ fun DeviceList(
     emptyText: String = "暂无设备",
     trustedPeers: List<TrustedPeerRecord> = emptyList(),
     onSetTrust: ((PeerEntity, Int) -> Unit)? = null,
+    onStartAbsoluteTrust: ((PeerEntity) -> Unit)? = null,
     onOpenRemoteAccess: ((PeerEntity) -> Unit)? = null,
 ) {
     if (peers.isEmpty()) {
@@ -106,6 +108,7 @@ fun DeviceList(
             trustedPeers = trustedPeers,
             onPeerClick = onPeerClick,
             onSetTrust = onSetTrust,
+            onStartAbsoluteTrust = onStartAbsoluteTrust,
             onOpenRemoteAccess = onOpenRemoteAccess,
             modifier = modifier,
         )
@@ -128,6 +131,7 @@ private fun ConversationSections(
     trustedPeers: List<TrustedPeerRecord>,
     onPeerClick: (PeerEntity) -> Unit,
     onSetTrust: ((PeerEntity, Int) -> Unit)?,
+    onStartAbsoluteTrust: ((PeerEntity) -> Unit)?,
     onOpenRemoteAccess: ((PeerEntity) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -167,6 +171,7 @@ private fun ConversationSections(
                         trustLevel = trustLevels[peer.deviceCode] ?: 0,
                         onClick = { onPeerClick(peer) },
                         onSetTrust = onSetTrust,
+                        onStartAbsoluteTrust = onStartAbsoluteTrust,
                         onOpenRemoteAccess = onOpenRemoteAccess,
                     )
                 }
@@ -250,6 +255,7 @@ private fun ConversationRow(
     trustLevel: Int,
     onClick: () -> Unit,
     onSetTrust: ((PeerEntity, Int) -> Unit)?,
+    onStartAbsoluteTrust: ((PeerEntity) -> Unit)?,
     onOpenRemoteAccess: ((PeerEntity) -> Unit)?,
 ) {
     val platform = when {
@@ -283,6 +289,15 @@ private fun ConversationRow(
                     icon = Icons.Outlined.FolderOpen,
                     label = "远程文件",
                     onClick = { onOpenRemoteAccess(peer) },
+                ),
+            )
+        }
+        if (peer.isOnline && trustLevel < 2 && onStartAbsoluteTrust != null) {
+            add(
+                HigContextMenuItem(
+                    icon = Icons.Outlined.GppGood,
+                    label = "设为绝对信任",
+                    onClick = { onStartAbsoluteTrust(peer) },
                 ),
             )
         }

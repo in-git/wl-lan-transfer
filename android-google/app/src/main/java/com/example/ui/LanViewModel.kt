@@ -305,6 +305,10 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         engine.setTrustLevel(peer.deviceCode, peer.nickname, level)
     }
 
+    fun setTrustLevel(deviceCode: String, nickname: String, level: Int) {
+        engine.setTrustLevel(deviceCode, nickname, level)
+    }
+
     fun startAbsoluteTrust(peer: PeerEntity) {
         engine.startAbsoluteTrust(peer)
     }

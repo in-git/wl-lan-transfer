@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -84,6 +85,28 @@ internal fun MyDeviceSection(
             label = "局域网 IP",
             value = localIps.firstOrNull() ?: "无局域网 IP",
             mono = true,
+        )
+    }
+}
+
+@Composable
+internal fun ExportSection(onClick: () -> Unit) {
+    HigSectionLabel("导出")
+    HigListSection {
+        HigListRow(
+            title = "导出中心",
+            subtitle = "媒体库、文件夹与应用数据",
+            onClick = onClick,
+            leading = {
+                Icon(
+                    imageVector = Icons.Outlined.Download,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+            showChevron = true,
+            modifier = Modifier.testTag("export_center_button"),
         )
     }
 }

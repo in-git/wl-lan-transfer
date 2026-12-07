@@ -59,6 +59,7 @@ fun HomeScreen(
                 emptyText = "暂无会话",
                 trustedPeers = trustedPeers,
                 onSetTrust = { peer, level -> viewModel.setTrustLevel(peer, level) },
+                onStartAbsoluteTrust = { peer -> viewModel.startAbsoluteTrust(peer) },
                 onOpenRemoteAccess = onOpenRemoteAccess,
             )
         }

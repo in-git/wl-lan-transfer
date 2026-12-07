@@ -46,6 +46,8 @@ interface SidebarViewProps {
   activePeerId: string | null
   externalDragPeerId?: string | null
   unread: Record<string, number>
+  /** 正在访问本机文件的设备 ID */
+  controlledPeerIds: string[]
   importantActive: boolean
   importantCount: number
   onOpen: (peerId: string) => void
@@ -84,6 +86,7 @@ export default function SidebarView({
   activePeerId,
   externalDragPeerId,
   unread,
+  controlledPeerIds,
   importantActive,
   importantCount,
   onOpen,
@@ -185,6 +188,11 @@ export default function SidebarView({
     [trustedPeers],
   )
 
+  const controlledIds = useMemo(
+    () => new Set(controlledPeerIds),
+    [controlledPeerIds],
+  )
+
   const filteredOnlineDevices = useMemo(() => {
     const available = onlineDevices.filter((peer) => !trustedIds.has(peer.id))
     const key = keyword.trim().toLowerCase()
@@ -218,6 +226,32 @@ export default function SidebarView({
         deviceCode(peer.id).toLowerCase().includes(key),
     )
   }, [trustedPeers, keyword])
+
+  /** 信任设备中当前在线的部分 */
+  const onlineTrusted = useMemo(
+    () => filteredTrusted.filter((item) => onlineDevices.some((peer) => peer.id === item.id)),
+    [filteredTrusted, onlineDevices],
+  )
+
+  /** 在线设备是否已全部归入信任设备 */
+  const allOnlineTrusted = useMemo(
+    () => onlineDevices.length > 0 && onlineDevices.every((peer) => trustedIds.has(peer.id)),
+    [onlineDevices, trustedIds],
+  )
+
+  /** 离线列表需要并入当前离线的信任设备 */
+  const offlineDevices = useMemo(() => {
+    const known = new Set(filteredOffline.map((item) => item.id))
+    const trustedOffline = filteredTrusted
+      .filter(
+        (item) => !onlineDevices.some((peer) => peer.id === item.id) && !known.has(item.id),
+      )
+      .map((item) => ({ id: item.id, name: item.nickname, trusted: true }))
+    return [
+      ...filteredOffline.map((item) => ({ ...item, trusted: false })),
+      ...trustedOffline,
+    ]
+  }, [filteredOffline, filteredTrusted, onlineDevices])
 
   const trustLevelOf = (peerId: string) =>
     trustedPeers.find((peer) => peer.id === peerId)?.level ?? 0
@@ -330,19 +364,19 @@ export default function SidebarView({
               onClick={() => setOpenSection((current) => (current === 'trusted' ? null : 'trusted'))}
             >
               <ChevronDown size={14} className={openSection === 'trusted' ? 'open' : ''} />
-              <span>信任设备 ({trustedPeers.length})</span>
+              <span>信任设备 ({onlineTrusted.length})</span>
             </button>
           </div>
           {openSection === 'trusted' && (
             <div className="peer-list device-list trusted-list">
-              {filteredTrusted.map((item) => {
+              {onlineTrusted.map((item) => {
                 const online = onlineDevices.find((peer) => peer.id === item.id)
                 const count = unread[item.id] ?? 0
                 return (
                   <ContextMenu key={item.id}>
                     <ContextMenuTrigger asChild>
                       <div
-                        className={`peer-item ${online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${online && (dropTargetId === item.id || externalDragPeerId === item.id) ? 'drop-target' : ''}`}
+                        className={`peer-item ${online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${controlledIds.has(item.id) ? 'controlled' : ''} ${online && (dropTargetId === item.id || externalDragPeerId === item.id) ? 'drop-target' : ''}`}
                         data-drop-peer-id={online ? item.id : undefined}
                         role="button"
                         tabIndex={0}
@@ -404,11 +438,17 @@ export default function SidebarView({
                   </ContextMenu>
                 )
               })}
-              {filteredTrusted.length === 0 && (
+              {onlineTrusted.length === 0 && (
                 <div className="list-hint">
-                  暂无信任设备
-                  <br />
-                  右键任意设备可设为普通信任
+                  {trustedPeers.length === 0 ? (
+                    <>
+                      暂无信任设备
+                      <br />
+                      右键任意设备可设为普通信任
+                    </>
+                  ) : (
+                    '信任设备均已离线'
+                  )}
                 </div>
               )}
             </div>
@@ -424,7 +464,7 @@ export default function SidebarView({
               onClick={() => setOpenSection((current) => (current === 'online' ? null : 'online'))}
             >
               <ChevronDown size={14} className={openSection === 'online' ? 'open' : ''} />
-              <span>在线设备 ({onlineDevices.length})</span>
+              <span>在线设备 ({filteredOnlineDevices.length})</span>
             </button>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -450,7 +490,7 @@ export default function SidebarView({
                   <ContextMenu key={peer.id}>
                     <ContextMenuTrigger asChild>
                       <div
-                        className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${dropTargetId === peer.id || externalDragPeerId === peer.id ? 'drop-target' : ''}`}
+                        className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${controlledIds.has(peer.id) ? 'controlled' : ''} ${dropTargetId === peer.id || externalDragPeerId === peer.id ? 'drop-target' : ''}`}
                         data-drop-peer-id={peer.id}
                         role="button"
                         tabIndex={0}
@@ -491,14 +531,21 @@ export default function SidebarView({
               {filteredOnlineDevices.length === 0 && onlineDevices.length === 0 && (
                 <div className="list-hint">暂无设备</div>
               )}
-              {filteredOnlineDevices.length === 0 && onlineDevices.length > 0 && (
-                <div className="list-hint">没有匹配的在线设备</div>
-              )}
+              {filteredOnlineDevices.length === 0 &&
+                onlineDevices.length > 0 &&
+                allOnlineTrusted && (
+                  <div className="list-hint">暂无在线设备</div>
+                )}
+              {filteredOnlineDevices.length === 0 &&
+                onlineDevices.length > 0 &&
+                !allOnlineTrusted && (
+                  <div className="list-hint">没有匹配的在线设备</div>
+                )}
             </div>
           )}
         </section>
 
-        {filteredOffline.length > 0 && (
+        {offlineDevices.length > 0 && (
           <section className={`device-section ${openSection === 'offline' ? 'open' : ''}`}>
             <div className="section-head section-head-toggle">
               <button
@@ -508,19 +555,19 @@ export default function SidebarView({
                 onClick={() => setOpenSection((current) => (current === 'offline' ? null : 'offline'))}
               >
                 <ChevronDown size={14} className={openSection === 'offline' ? 'open' : ''} />
-                <span>离线设备 ({filteredOffline.length})</span>
+                <span>离线设备 ({offlineDevices.length})</span>
               </button>
             </div>
             {openSection === 'offline' && (
               <div className="peer-list device-list offline-list">
-                {filteredOffline.map((item) => {
+                {offlineDevices.map((item) => {
                   const count = unread[item.id] ?? 0
                   const level = trustLevelOf(item.id)
                   return (
                     <ContextMenu key={item.id}>
                       <ContextMenuTrigger asChild>
                         <div
-                          className={`peer-item offline ${activePeerId === item.id ? 'active' : ''}`}
+                          className={`peer-item offline ${activePeerId === item.id ? 'active' : ''} ${controlledIds.has(item.id) ? 'controlled' : ''}`}
                           role="button"
                           tabIndex={0}
                           aria-current={activePeerId === item.id}
@@ -542,31 +589,35 @@ export default function SidebarView({
                             </div>
                             <div className="peer-sub">
                               <span className="offline-dot" />
-                              <span className="peer-sub-text">离线会话</span>
+                              <span className="peer-sub-text">
+                                {item.trusted ? '信任设备 · 离线' : '离线会话'}
+                              </span>
                             </div>
                             <div className="peer-code">
                               设备码 <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
                             </div>
                           </div>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                className="offline-delete-btn"
-                                aria-label={`删除与 ${item.name} 的离线会话`}
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  setDeleteTarget(item)
-                                }}
-                                onDoubleClick={(event) => event.stopPropagation()}
-                                onKeyDown={(event) => event.stopPropagation()}
-                              >
-                                <Trash2 size={15} />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>删除会话</TooltipContent>
-                          </Tooltip>
+                          {!item.trusted && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  className="offline-delete-btn"
+                                  aria-label={`删除与 ${item.name} 的离线会话`}
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    setDeleteTarget(item)
+                                  }}
+                                  onDoubleClick={(event) => event.stopPropagation()}
+                                  onKeyDown={(event) => event.stopPropagation()}
+                                >
+                                  <Trash2 size={15} />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>删除会话</TooltipContent>
+                            </Tooltip>
+                          )}
                         </div>
                       </ContextMenuTrigger>
                       {renderTrustMenu(item.id, item.name, level, false)}

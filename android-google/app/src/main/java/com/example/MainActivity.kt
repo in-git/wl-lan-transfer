@@ -49,10 +49,14 @@ import com.example.ui.components.AbsoluteTrustDialog
 import com.example.ui.components.IncomingTrustDialog
 import com.example.ui.components.MainBottomBar
 import com.example.ui.components.MainTab
+import com.example.ui.screens.AppDataScreen
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.ChatSettingsScreen
+import com.example.ui.screens.ExportCenterScreen
+import com.example.ui.screens.FolderBrowserScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImportantScreen
+import com.example.ui.screens.MediaLibraryScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.RecentFilesScreen
 import com.example.ui.screens.RemoteAccessScreen
@@ -62,6 +66,7 @@ import com.example.ui.screens.SharedContent
 import com.example.ui.screens.SharedFileItem
 import com.example.ui.theme.LanDropTheme
 import com.example.util.FileHelper
+import com.example.util.MediaCategory
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,6 +87,18 @@ data class ChatSettingsRoute(val deviceCode: String)
 
 @Serializable
 data class RemoteAccessRoute(val deviceCode: String)
+
+@Serializable
+data object ExportCenterRoute
+
+@Serializable
+data class MediaLibraryRoute(val category: String? = null)
+
+@Serializable
+data class FolderBrowserRoute(val pickDownloads: Boolean = false)
+
+@Serializable
+data object AppDataRoute
 
 class MainActivity : ComponentActivity() {
 
@@ -189,12 +206,22 @@ class MainActivity : ComponentActivity() {
                                             launchSingleTop = true
                                         }
                                     },
+                                    onOpenExportCenter = {
+                                        navController.navigate(ExportCenterRoute) {
+                                            launchSingleTop = true
+                                        }
+                                    },
                                 )
                             }
                             composable<SettingsRoute> {
                                 SettingsScreen(
                                     viewModel = viewModel,
                                     onBack = { navController.popBackStack() },
+                                    onOpenExportCenter = {
+                                        navController.navigate(ExportCenterRoute) {
+                                            launchSingleTop = true
+                                        }
+                                    },
                                 )
                             }
                             composable<ChatRoute> { backStackEntry ->
@@ -216,12 +243,61 @@ class MainActivity : ComponentActivity() {
                                     peerDeviceCode = route.deviceCode,
                                     viewModel = viewModel,
                                     onBack = { navController.popBackStack() },
+                                    onOpenRemoteAccess = {
+                                        navController.navigate(RemoteAccessRoute(route.deviceCode)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
                                 )
                             }
                             composable<RemoteAccessRoute> { backStackEntry ->
                                 val route = backStackEntry.toRoute<RemoteAccessRoute>()
                                 RemoteAccessScreen(
                                     peerDeviceCode = route.deviceCode,
+                                    viewModel = viewModel,
+                                    onBack = { navController.popBackStack() },
+                                )
+                            }
+                            composable<ExportCenterRoute> {
+                                ExportCenterScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onOpenMedia = { category ->
+                                        navController.navigate(MediaLibraryRoute(category?.name)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onOpenFolder = { pickDownloads ->
+                                        navController.navigate(FolderBrowserRoute(pickDownloads)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onOpenAppData = {
+                                        navController.navigate(AppDataRoute) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                )
+                            }
+                            composable<MediaLibraryRoute> { backStackEntry ->
+                                val route = backStackEntry.toRoute<MediaLibraryRoute>()
+                                MediaLibraryScreen(
+                                    viewModel = viewModel,
+                                    initialCategory = route.category?.let { name ->
+                                        runCatching { MediaCategory.valueOf(name) }.getOrNull()
+                                    },
+                                    onBack = { navController.popBackStack() },
+                                )
+                            }
+                            composable<FolderBrowserRoute> { backStackEntry ->
+                                val route = backStackEntry.toRoute<FolderBrowserRoute>()
+                                FolderBrowserScreen(
+                                    viewModel = viewModel,
+                                    pickDownloads = route.pickDownloads,
+                                    onBack = { navController.popBackStack() },
+                                )
+                            }
+                            composable<AppDataRoute> {
+                                AppDataScreen(
                                     viewModel = viewModel,
                                     onBack = { navController.popBackStack() },
                                 )
@@ -246,6 +322,9 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         onCancel = { viewModel.cancelAbsoluteTrust() },
                         onClose = { viewModel.dismissAbsoluteTrust() },
+                        onRemoveTrust = {
+                            viewModel.setTrustLevel(state.peerDeviceCode, state.peerName, 0)
+                        },
                     )
                 }
 
@@ -369,6 +448,7 @@ private fun MainShell(
     viewModel: LanViewModel,
     onPeerClick: (PeerEntity) -> Unit,
     onOpenRemoteAccess: (PeerEntity) -> Unit,
+    onOpenExportCenter: () -> Unit,
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.MESSAGES) }
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
@@ -399,6 +479,7 @@ private fun MainShell(
                     viewModel = viewModel,
                     onBack = { selectedTab = MainTab.MESSAGES },
                     embedded = true,
+                    onOpenExportCenter = onOpenExportCenter,
                 )
             }
         }

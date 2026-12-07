@@ -38,6 +38,7 @@ import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.components.hig.HigToolbar
 import com.example.ui.settings.AppSection
 import com.example.ui.settings.EditNicknameDialog
+import com.example.ui.settings.ExportSection
 import com.example.ui.settings.FilingSection
 import com.example.ui.settings.MessageSection
 import com.example.ui.settings.MyDeviceSection
@@ -48,6 +49,7 @@ fun SettingsScreen(
     viewModel: LanViewModel,
     onBack: () -> Unit,
     embedded: Boolean = false,
+    onOpenExportCenter: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val profile by viewModel.profile.collectAsStateWithLifecycle()
@@ -128,6 +130,9 @@ fun SettingsScreen(
                         localIps = localIps,
                         onEditNickname = { showEditNicknameDialog = true },
                     )
+
+                    Spacer(Modifier.size(12.dp))
+                    ExportSection(onClick = onOpenExportCenter)
 
                     Spacer(Modifier.size(12.dp))
                     MessageSection(

@@ -1,12 +1,12 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use tokio::sync::Notify;
 
 use crate::access::{
-    AccessGrant, AccessSession, IncomingAccessRequest, OutgoingAccessRequest,
+    AccessGrant, AccessSession, IncomingAccessRequest, OutgoingAccessRequest, SharedActivityEvent,
 };
 use crate::history::History;
 use crate::model::Peer;
@@ -72,6 +72,132 @@ impl SendControl {
     }
 }
 
+/// 控制方发起的远程下载任务
+pub struct RemoteDownloadTask {
+    pub id: String,
+    pub peer_id: String,
+    pub peer_name: String,
+    pub file_name: String,
+    pub target: PathBuf,
+    total: AtomicU64,
+    received: AtomicU64,
+    paused: AtomicBool,
+    canceled: AtomicBool,
+}
+
+impl RemoteDownloadTask {
+    pub fn new(
+        id: String,
+        peer_id: String,
+        peer_name: String,
+        file_name: String,
+        target: PathBuf,
+    ) -> Self {
+        Self {
+            id,
+            peer_id,
+            peer_name,
+            file_name,
+            target,
+            total: AtomicU64::new(0),
+            received: AtomicU64::new(0),
+            paused: AtomicBool::new(false),
+            canceled: AtomicBool::new(false),
+        }
+    }
+
+    pub fn total(&self) -> u64 {
+        self.total.load(Ordering::SeqCst)
+    }
+
+    pub fn set_total(&self, total: u64) {
+        self.total.store(total, Ordering::SeqCst);
+    }
+
+    pub fn received(&self) -> u64 {
+        self.received.load(Ordering::SeqCst)
+    }
+
+    pub fn add_received(&self, bytes: u64) {
+        self.received.fetch_add(bytes, Ordering::SeqCst);
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst)
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::SeqCst);
+    }
+
+    pub fn is_canceled(&self) -> bool {
+        self.canceled.load(Ordering::SeqCst)
+    }
+
+    pub fn cancel(&self) {
+        self.canceled.store(true, Ordering::SeqCst);
+        self.paused.store(false, Ordering::SeqCst);
+    }
+}
+
+/// 共享方看到的入站下载任务
+pub struct SharedDownloadTask {
+    pub id: String,
+    pub peer_id: String,
+    pub peer_name: String,
+    pub file_name: String,
+    pub total: u64,
+    received: AtomicU64,
+    paused: AtomicBool,
+    canceled: AtomicBool,
+}
+
+impl SharedDownloadTask {
+    pub fn new(
+        id: String,
+        peer_id: String,
+        peer_name: String,
+        file_name: String,
+        total: u64,
+    ) -> Self {
+        Self {
+            id,
+            peer_id,
+            peer_name,
+            file_name,
+            total,
+            received: AtomicU64::new(0),
+            paused: AtomicBool::new(false),
+            canceled: AtomicBool::new(false),
+        }
+    }
+
+    pub fn received(&self) -> u64 {
+        self.received.load(Ordering::SeqCst)
+    }
+
+    pub fn add_received(&self, bytes: u64) {
+        self.received.fetch_add(bytes, Ordering::SeqCst);
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst)
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::SeqCst);
+    }
+
+    pub fn is_canceled(&self) -> bool {
+        self.canceled.load(Ordering::SeqCst)
+    }
+
+    pub fn cancel(&self) {
+        self.canceled.store(true, Ordering::SeqCst);
+        self.paused.store(false, Ordering::SeqCst);
+    }
+}
+
 pub struct AppState {
     pub self_id: String,
     pub nickname: RwLock<String>,
@@ -96,6 +222,12 @@ pub struct AppState {
     pub access_grants: Mutex<HashMap<String, AccessGrant>>,
     /// 远程访问：本机作为控制方保存的会话，按对方设备 ID
     pub access_sessions: Mutex<HashMap<String, AccessSession>>,
+    /// 远程访问：本机发起的下载任务，按任务 ID
+    pub remote_downloads: Mutex<HashMap<String, Arc<RemoteDownloadTask>>>,
+    /// 远程访问：本机共享出去的下载任务，按任务 ID
+    pub shared_downloads: Mutex<HashMap<String, Arc<SharedDownloadTask>>>,
+    /// 远程访问：共享方操作轨迹，最新条目在尾部
+    pub shared_activity: Mutex<VecDeque<SharedActivityEvent>>,
     pub upload_cancels: Mutex<HashSet<String>>,
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
     /// 正在补发待发消息的设备，避免重复并发补发
@@ -135,6 +267,9 @@ impl AppState {
             access_outgoing: Mutex::new(HashMap::new()),
             access_grants: Mutex::new(HashMap::new()),
             access_sessions: Mutex::new(HashMap::new()),
+            remote_downloads: Mutex::new(HashMap::new()),
+            shared_downloads: Mutex::new(HashMap::new()),
+            shared_activity: Mutex::new(VecDeque::new()),
             upload_cancels: Mutex::new(HashSet::new()),
             send_controls: Mutex::new(HashMap::new()),
             flushing: Mutex::new(HashSet::new()),
