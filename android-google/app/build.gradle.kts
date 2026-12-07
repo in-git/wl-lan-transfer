@@ -10,8 +10,8 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
-val appVersionName = "1.2.89"
-val appVersionCode = 89
+val appVersionName = "1.2.90"
+val appVersionCode = 90
 
 base {
   archivesName.set("lan-transfer-$appVersionName-$appVersionCode")

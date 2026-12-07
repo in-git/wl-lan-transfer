@@ -953,5 +953,6 @@ class LanEngine(context: Context) {
     private fun isAllowedAccessRoot(root: String): Boolean =
         AccessRootsHelper.isMediaRoot(root) ||
             AccessRootsHelper.isAppRoot(root) ||
+            AccessRootsHelper.isAllFilesRoot(root) ||
             runCatching { SafAccessHelper.isLocalTree(Uri.parse(root)) }.getOrDefault(false)
 }

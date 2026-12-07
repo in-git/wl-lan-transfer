@@ -5,15 +5,20 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Environment
 import android.provider.MediaStore
 import com.example.data.model.RemoteEntry
 import com.example.data.model.RemoteListing
+import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileNotFoundException
 import java.io.InputStream
+import java.util.Locale
 import org.json.JSONObject
 
-/** 远程访问同时支持 SAF 文件夹、系统媒体分类与已安装应用 */
+/** 远程访问同时支持 SAF 文件夹、全部文件、系统媒体分类与已安装应用 */
 object AccessRootsHelper {
 
     const val MEDIA_IMAGES = "media://images"
@@ -22,6 +27,7 @@ object AccessRootsHelper {
     const val MEDIA_ARCHIVES = "media://archives"
     const val MEDIA_APK = "media://apk"
     const val APPS = "app://installed"
+    const val ALL_FILES = "storage://all"
 
     data class MediaRoot(
         val label: String,
@@ -47,6 +53,8 @@ object AccessRootsHelper {
 
     fun isAppRoot(path: String): Boolean = path == APPS
 
+    fun isAllFilesRoot(path: String): Boolean = path == ALL_FILES
+
     suspend fun list(context: Context, roots: List<String>, path: String): RemoteListing {
         if (path.isBlank()) {
             val entries = roots.mapNotNull { root ->
@@ -62,6 +70,13 @@ object AccessRootsHelper {
                     root == APPS -> RemoteEntry(
                         name = "应用信息",
                         path = APPS,
+                        isDir = true,
+                        size = 0L,
+                    )
+
+                    root == ALL_FILES -> RemoteEntry(
+                        name = "全部文件",
+                        path = ALL_FILES,
                         isDir = true,
                         size = 0L,
                     )
@@ -109,7 +124,12 @@ object AccessRootsHelper {
             return RemoteListing(path = APPS, entries = installedAppEntries(context))
         }
 
-        if (path.startsWith(MEDIA_SCHEME) || path.startsWith(APPS_SCHEME)) {
+        if (path == ALL_FILES || path.startsWith("$ALL_FILES/")) {
+            if (ALL_FILES !in roots) throw AccessPathDeniedException()
+            return listAllFiles(path)
+        }
+
+        if (path.startsWith(MEDIA_SCHEME) || path.startsWith(APPS_SCHEME) || path.startsWith(ALL_FILES_SCHEME)) {
             throw AccessEntryNotFoundException()
         }
         return SafAccessHelper.list(context, safRoots(roots), path)
@@ -142,11 +162,79 @@ object AccessRootsHelper {
             return appInfoFile(context, path.removePrefix("$APPS/"))
         }
 
-        if (path.startsWith(MEDIA_SCHEME) || path.startsWith(APPS_SCHEME)) {
+        if (path == ALL_FILES || path.startsWith("$ALL_FILES/")) {
+            if (ALL_FILES !in roots) throw AccessPathDeniedException()
+            return openAllFiles(path)
+        }
+
+        if (path.startsWith(MEDIA_SCHEME) || path.startsWith(APPS_SCHEME) || path.startsWith(ALL_FILES_SCHEME)) {
             throw AccessEntryNotFoundException()
         }
         val file = SafAccessHelper.openFile(context, safRoots(roots), path)
         return AccessFile(file.name, file.length, file.stream)
+    }
+
+    private fun listAllFiles(path: String): RemoteListing {
+        val dir = allFilesTarget(path) ?: throw AccessPathDeniedException()
+        if (!dir.isDirectory) throw AccessEntryNotFoundException()
+        val base = runCatching { Environment.getExternalStorageDirectory().canonicalFile }.getOrNull()
+            ?: throw AccessPathDeniedException()
+        val children = try {
+            dir.listFiles()
+        } catch (_: SecurityException) {
+            throw AccessPathDeniedException()
+        } ?: throw AccessPathDeniedException()
+        val entries = children.mapNotNull { child ->
+            val name = child.name ?: return@mapNotNull null
+            if (name.isBlank()) return@mapNotNull null
+            val relative = runCatching { child.relativeTo(base).path }.getOrNull()
+                ?: return@mapNotNull null
+            if (relative.isBlank()) return@mapNotNull null
+            RemoteEntry(
+                name = name,
+                path = "$ALL_FILES/${relative.replace(File.separatorChar, '/')}",
+                isDir = child.isDirectory,
+                size = if (child.isFile) child.length() else 0L,
+            )
+        }.sortedWith(
+            compareByDescending<RemoteEntry> { it.isDir }
+                .thenBy { it.name.lowercase(Locale.ROOT) },
+        )
+        return RemoteListing(path = path, entries = entries)
+    }
+
+    private fun openAllFiles(path: String): AccessFile {
+        val file = allFilesTarget(path) ?: throw AccessPathDeniedException()
+        if (file.isDirectory) throw AccessEntryNotFoundException()
+        val stream = try {
+            BufferedInputStream(FileInputStream(file))
+        } catch (_: SecurityException) {
+            throw AccessPathDeniedException()
+        } catch (_: FileNotFoundException) {
+            throw AccessEntryNotFoundException()
+        }
+        return AccessFile(file.name, file.length(), stream)
+    }
+
+    /** 把 storage://all/... 解析为共享存储下的真实文件，并阻止路径穿越 */
+    private fun allFilesTarget(path: String): File? {
+        val base = runCatching { Environment.getExternalStorageDirectory().canonicalFile }.getOrNull()
+            ?: return null
+        val relative = when {
+            path == ALL_FILES -> ""
+            path.startsWith("$ALL_FILES/") -> path.removePrefix("$ALL_FILES/")
+            else -> return null
+        }
+        val target = if (relative.isBlank()) base else File(base, relative)
+        val canonical = runCatching { target.canonicalFile }.getOrNull() ?: return null
+        return if (
+            canonical.path == base.path ||
+            canonical.path.startsWith(base.path + File.separator)
+        ) {
+            canonical
+        } else {
+            null
+        }
     }
 
     private fun installedAppEntries(context: Context): List<RemoteEntry> =
@@ -238,4 +326,5 @@ object AccessRootsHelper {
 
     private const val MEDIA_SCHEME = "media://"
     private const val APPS_SCHEME = "app://"
+    private const val ALL_FILES_SCHEME = "storage://"
 }

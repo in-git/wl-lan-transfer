@@ -8093,6 +8093,70 @@ body.sidebar-resizing .sidebar-resizer::after {
   color: var(--accent);
 }
 
+.share-files-art {
+  width: 148px;
+  height: 88px;
+  overflow: visible;
+}
+
+.share-files-path {
+  animation: share-files-dash 1.1s linear infinite;
+}
+
+.share-files-folder {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: share-files-breathe 2.8s ease-in-out infinite;
+}
+
+.share-files-folder.right {
+  animation-delay: 1.4s;
+}
+
+.share-files-card {
+  animation: share-files-fly 2.8s cubic-bezier(0.5, 0, 0.2, 1) infinite both;
+}
+
+.share-files-card.delayed {
+  animation-delay: 1.4s;
+}
+
+@keyframes share-files-dash {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@keyframes share-files-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+
+@keyframes share-files-fly {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  12% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(46px, -20px);
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(92px, -5px);
+  }
+}
+
 .remote-connect h3 {
   margin: 2px 0 0;
   color: var(--label);

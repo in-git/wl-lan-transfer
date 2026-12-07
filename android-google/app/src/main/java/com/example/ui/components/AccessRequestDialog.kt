@@ -1,6 +1,12 @@
 package com.example.ui.components
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +35,7 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Warning
@@ -50,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.network.IncomingAccessRequest
 import com.example.ui.components.hig.HigAvatar
 import com.example.ui.theme.HigShapes
@@ -107,8 +115,74 @@ fun AccessRequestDialog(
         }
     }
 
+    fun hasAllFilesAccess(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+
+    val allFilesSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        if (hasAllFilesAccess()) {
+            selectedMedia = selectedMedia + AccessRootsHelper.ALL_FILES
+            error = null
+        } else {
+            error = "未获得全部文件访问权限"
+        }
+    }
+
+    val legacyStorageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            selectedMedia = selectedMedia + AccessRootsHelper.ALL_FILES
+            error = null
+        } else {
+            error = "未获得存储访问权限"
+        }
+    }
+
+    fun toggleAllFiles() {
+        if (submitting) return
+        if (AccessRootsHelper.ALL_FILES in selectedMedia) {
+            selectedMedia = selectedMedia - AccessRootsHelper.ALL_FILES
+            return
+        }
+        if (hasAllFilesAccess()) {
+            selectedMedia = selectedMedia + AccessRootsHelper.ALL_FILES
+            error = null
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val appIntent = Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}"),
+            )
+            val launched = runCatching { allFilesSettingsLauncher.launch(appIntent) }.isSuccess
+            if (!launched) {
+                val fallback = runCatching {
+                    allFilesSettingsLauncher.launch(
+                        Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+                    )
+                }.isSuccess
+                if (!fallback) error = "无法打开全部文件访问设置"
+            }
+        } else {
+            legacyStorageLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+    }
+
     fun toggleMedia(option: MediaShareOption) {
         if (submitting) return
+        if (option.root == AccessRootsHelper.ALL_FILES) {
+            toggleAllFiles()
+            return
+        }
         if (option.root in selectedMedia) {
             selectedMedia = selectedMedia - option.root
             return
@@ -143,6 +217,14 @@ fun AccessRequestDialog(
     BackHandler(enabled = !submitting) { submit(false) }
 
     val hasSelection = roots.isNotEmpty() || selectedMedia.isNotEmpty()
+    // Android 10 的分区存储无法通过「全部文件」访问共享目录，仅保留 SAF 方式
+    val shareOptions = remember {
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            mediaShareOptions.filter { it.root != AccessRootsHelper.ALL_FILES }
+        } else {
+            mediaShareOptions
+        }
+    }
     val summary = buildString {
         if (selectedMedia.isNotEmpty()) append("${selectedMedia.size} 项")
         if (roots.isNotEmpty()) {
@@ -265,7 +347,7 @@ fun AccessRequestDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    mediaShareOptions.chunked(4).forEach { row ->
+                    shareOptions.chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { option ->
                                 MediaShareTile(
@@ -276,7 +358,7 @@ fun AccessRequestDialog(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            repeat(4 - row.size) {
+                            repeat(3 - row.size) {
                                 Spacer(Modifier.weight(1f))
                             }
                         }
@@ -466,6 +548,7 @@ private data class MediaShareOption(
 )
 
 private val mediaShareOptions = listOf(
+    MediaShareOption("全部文件", AccessRootsHelper.ALL_FILES, null, Icons.Outlined.FolderOpen),
     MediaShareOption("图片", AccessRootsHelper.MEDIA_IMAGES, MediaCategory.IMAGE, Icons.Outlined.Image),
     MediaShareOption("视频", AccessRootsHelper.MEDIA_VIDEOS, MediaCategory.VIDEO, Icons.Outlined.Videocam),
     MediaShareOption("文档", AccessRootsHelper.MEDIA_DOCUMENTS, MediaCategory.DOCUMENT, Icons.Outlined.Description),
