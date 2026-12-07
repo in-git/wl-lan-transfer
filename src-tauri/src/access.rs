@@ -43,6 +43,9 @@ pub struct AccessRequestPayload {
     pub from_port: u16,
     #[serde(default)]
     pub ts: i64,
+    /// 控制方请求重新选择共享目录
+    #[serde(default)]
+    pub reselect: bool,
 }
 
 /// 远程访问授权结果：共享方 → 控制方
@@ -89,6 +92,8 @@ pub struct AccessRequestEvent {
     pub from: String,
     pub from_name: String,
     pub from_ip: String,
+    #[serde(default)]
+    pub reselect: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -175,6 +180,8 @@ pub struct IncomingAccessRequest {
     pub from_ip: String,
     pub from_port: u16,
     pub received_at: i64,
+    /// 控制方请求重新选择共享目录
+    pub reselect: bool,
 }
 
 /// 控制方等待中的申请

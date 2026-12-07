@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { ChevronDown, ShieldCheck } from 'lucide-react'
 import Avatar from './Avatar'
 import {
   Dialog,
@@ -15,9 +16,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from './ui/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { deviceCode } from '../lib/device'
 import { useT } from '../i18n'
-import type { Peer } from '../types'
+import type { Peer, TrustedPeer } from '../types'
 
 export interface DevicePickerOptions {
   title?: string
@@ -45,14 +47,56 @@ export function useDevicePicker(): DevicePickerContextValue {
 
 interface DevicePickerProviderProps {
   peers: Peer[]
+  trustedPeers: TrustedPeer[]
+  offline: { id: string; name: string }[]
   children: ReactNode
 }
 
+type SectionKey = 'trusted' | 'online' | 'offline'
+
+function TrustShield({ level }: { level: number }) {
+  const t = useT()
+  const absolute = level >= 2
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className={`trust-shield level-${absolute ? 2 : 1}`}
+          aria-label={absolute ? t('sidebar.trustAbsolute') : t('sidebar.trustNormal')}
+        >
+          <ShieldCheck size={13} strokeWidth={2.2} />
+          {absolute && <ShieldCheck size={13} strokeWidth={2.2} className="trust-shield-extra" />}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{absolute ? t('sidebar.trustAbsolute') : t('sidebar.trustNormal')}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+interface PickerItem {
+  id: string
+  name: string
+  online: boolean
+  platform?: string
+  address?: string
+  level: number
+  /** 信任但已离线 */
+  trustedOffline?: boolean
+}
+
 /** 全局设备选择器：任意位置通过 useDevicePicker 唤起，返回所选设备 id */
-export function DevicePickerProvider({ peers, children }: DevicePickerProviderProps) {
+export function DevicePickerProvider({
+  peers,
+  trustedPeers,
+  offline,
+  children,
+}: DevicePickerProviderProps) {
   const t = useT()
   const [request, setRequest] = useState<DevicePickerRequest | null>(null)
   const requestRef = useRef<DevicePickerRequest | null>(null)
+  const [openSections, setOpenSections] = useState<Set<SectionKey>>(
+    () => new Set<SectionKey>(['trusted', 'online', 'offline']),
+  )
 
   const pickDevice = useCallback((options: DevicePickerOptions = {}) => {
     return new Promise<string | null>((resolve) => {
@@ -73,7 +117,144 @@ export function DevicePickerProvider({ peers, children }: DevicePickerProviderPr
 
   const value = useMemo(() => ({ pickDevice }), [pickDevice])
 
-  const targets = request ? peers : []
+  const toggleSection = (key: SectionKey) =>
+    setOpenSections((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+
+  const onlineById = useMemo(() => new Map(peers.map((peer) => [peer.id, peer])), [peers])
+  const trustedIds = useMemo(() => new Set(trustedPeers.map((peer) => peer.id)), [trustedPeers])
+
+  const trustedOnline = useMemo<PickerItem[]>(
+    () =>
+      trustedPeers
+        .filter((peer) => onlineById.has(peer.id))
+        .sort((a, b) => b.level - a.level)
+        .map((peer) => {
+          const online = onlineById.get(peer.id)
+          return {
+            id: peer.id,
+            name: online?.nickname ?? peer.nickname,
+            online: true,
+            platform: online?.platform,
+            address: online ? `${online.ip}:${online.port}` : undefined,
+            level: peer.level,
+          }
+        }),
+    [trustedPeers, onlineById],
+  )
+
+  const onlineUntrusted = useMemo<PickerItem[]>(
+    () =>
+      peers
+        .filter((peer) => !trustedIds.has(peer.id))
+        .map((peer) => ({
+          id: peer.id,
+          name: peer.nickname,
+          online: true,
+          platform: peer.platform,
+          address: `${peer.ip}:${peer.port}`,
+          level: 0,
+        })),
+    [peers, trustedIds],
+  )
+
+  const offlineList = useMemo<PickerItem[]>(() => {
+    const known = new Set(offline.map((item) => item.id))
+    const trusted = trustedPeers
+      .filter((peer) => !onlineById.has(peer.id) && !known.has(peer.id))
+      .sort((a, b) => b.level - a.level)
+      .map<PickerItem>((peer) => ({
+        id: peer.id,
+        name: peer.nickname,
+        online: false,
+        level: peer.level,
+        trustedOffline: true,
+      }))
+    const others = offline.map<PickerItem>((item) => ({
+      id: item.id,
+      name: item.name,
+      online: false,
+      level: 0,
+    }))
+    return [...others, ...trusted]
+  }, [offline, trustedPeers, onlineById])
+
+  const renderItem = (item: PickerItem) => {
+    const isCurrent = request?.options.currentPeerId === item.id
+    return (
+      <div
+        key={item.id}
+        className={`peer-item device-picker-item${item.online ? '' : ' offline'}`}
+        role="button"
+        tabIndex={0}
+        onClick={() => settle(item.id)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return
+          event.preventDefault()
+          settle(item.id)
+        }}
+      >
+        <Avatar
+          name={item.name}
+          size={40}
+          status={item.online ? 'online' : 'offline'}
+          platform={item.platform ?? (/^\d{6,12}$/.test(item.id) ? 'android' : 'windows')}
+        />
+        <div className="peer-info">
+          <div className="peer-name-row">
+            <span className="peer-name">{item.name}</span>
+            {item.level > 0 && <TrustShield level={item.level} />}
+            {isCurrent && <span className="device-picker-tag">{t('devicePicker.current')}</span>}
+          </div>
+          <div className="peer-sub">
+            <span className="peer-sub-text">
+              {item.address ??
+                (item.trustedOffline
+                  ? t('sidebar.trustedOfflineItem')
+                  : t('sidebar.offline'))}
+            </span>
+          </div>
+          <div className="peer-code">
+            {t('sidebar.deviceCode')}{' '}
+            <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const renderSection = (
+    key: SectionKey,
+    label: string,
+    items: PickerItem[],
+    emptyHint: string,
+  ) => (
+    <section className={`device-section device-picker-section${openSections.has(key) ? ' open' : ''}`}>
+      <div className="section-head section-head-toggle">
+        <button
+          type="button"
+          className="section-head-button"
+          aria-expanded={openSections.has(key)}
+          onClick={() => toggleSection(key)}
+        >
+          <ChevronDown size={14} className={openSections.has(key) ? 'open' : ''} />
+          <span>{label}</span>
+        </button>
+      </div>
+      {openSections.has(key) && (
+        <div className="peer-list device-list">
+          {items.map(renderItem)}
+          {items.length === 0 && <div className="list-hint">{emptyHint}</div>}
+        </div>
+      )}
+    </section>
+  )
+
+  const total = trustedOnline.length + onlineUntrusted.length + offlineList.length
 
   return (
     <DevicePickerContext.Provider value={value}>
@@ -91,38 +272,8 @@ export function DevicePickerProvider({ peers, children }: DevicePickerProviderPr
               <DialogDescription>{request.options.description}</DialogDescription>
             )}
           </DialogHeader>
-          <div className="peer-list device-picker-list">
-            {targets.map((peer) => (
-              <div
-                key={peer.id}
-                className="peer-item"
-                role="button"
-                tabIndex={0}
-                onClick={() => settle(peer.id)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter' && event.key !== ' ') return
-                  event.preventDefault()
-                  settle(peer.id)
-                }}
-              >
-                <Avatar name={peer.nickname} size={40} status="online" platform={peer.platform} />
-                <div className="peer-info">
-                  <div className="peer-name-row">
-                    <span className="peer-name">{peer.nickname}</span>
-                    {request?.options.currentPeerId === peer.id && (
-                      <span className="device-picker-tag">{t('devicePicker.current')}</span>
-                    )}
-                  </div>
-                  <div className="peer-sub">
-                    <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
-                  </div>
-                  <div className="peer-code">
-                    {t('sidebar.deviceCode')} <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
-                  </div>
-                </div>
-              </div>
-            ))}
-            {targets.length === 0 && (
+          <div className="device-picker-list">
+            {total === 0 && (
               <div className="device-picker-empty">
                 <svg viewBox="0 0 120 120" fill="none" aria-hidden="true">
                   <circle
@@ -173,6 +324,28 @@ export function DevicePickerProvider({ peers, children }: DevicePickerProviderPr
                 </svg>
                 <span className="list-hint">{t('devicePicker.empty')}</span>
               </div>
+            )}
+            {total > 0 && (
+              <>
+                {renderSection(
+                  'trusted',
+                  t('sidebar.trustedDevices', { count: trustedOnline.length }),
+                  trustedOnline,
+                  trustedPeers.length === 0 ? t('sidebar.noTrusted') : t('sidebar.trustedAllOffline'),
+                )}
+                {renderSection(
+                  'online',
+                  t('sidebar.onlineDevices', { count: onlineUntrusted.length }),
+                  onlineUntrusted,
+                  t('sidebar.noOnlineDevices'),
+                )}
+                {renderSection(
+                  'offline',
+                  t('sidebar.offlineDevices', { count: offlineList.length }),
+                  offlineList,
+                  t('sidebar.noOfflineDevices'),
+                )}
+              </>
             )}
           </div>
         </DialogContent>

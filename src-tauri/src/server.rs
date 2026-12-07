@@ -805,6 +805,7 @@ async fn access_request(
                 from_ip: from_ip.clone(),
                 from_port,
                 received_at: now,
+                reselect: payload.reselect,
             },
         );
     }
@@ -824,6 +825,7 @@ async fn access_request(
             from: payload.from,
             from_name: payload.from_name,
             from_ip,
+            reselect: payload.reselect,
         },
     );
     notify_incoming(&ctx.app);
@@ -891,6 +893,12 @@ async fn access_respond(
             },
         );
     } else {
+        // 重新选择目录被拒绝时，清理原有的远程会话
+        ctx.state
+            .access_sessions
+            .lock()
+            .unwrap()
+            .remove(&pending.peer_id);
         let _ = ctx.app.emit(
             "access-state",
             AccessStateEvent {

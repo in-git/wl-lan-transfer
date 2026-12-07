@@ -13,12 +13,15 @@ import MaterialFileIcon from './MaterialFileIcon'
 interface ExplorerCardProps {
   entry: RemoteEntry
   selected: boolean
+  preparing: boolean
   mediaUrl?: string
   mediaFailed: boolean
   contextMenu: ReactNode
   onSelect: (event: MouseEvent) => void
   onDoubleClick: () => void
   onContextMenu: () => void
+  onPointerEnter: () => void
+  onPointerLeave: () => void
   onPointerDown: (event: PointerEvent<HTMLDivElement>) => void
   onDragStart: (event: DragEvent) => void
   onMediaError: () => void
@@ -27,12 +30,15 @@ interface ExplorerCardProps {
 export default function ExplorerCard({
   entry,
   selected,
+  preparing,
   mediaUrl,
   mediaFailed,
   contextMenu,
   onSelect,
   onDoubleClick,
   onContextMenu,
+  onPointerEnter,
+  onPointerLeave,
   onPointerDown,
   onDragStart,
   onMediaError,
@@ -79,6 +85,8 @@ export default function ExplorerCard({
           onClick={onSelect}
           onDoubleClick={onDoubleClick}
           onContextMenu={onContextMenu}
+          onPointerEnter={onPointerEnter}
+          onPointerLeave={onPointerLeave}
           onPointerDown={onPointerDown}
           draggable
           onDragStart={onDragStart}
@@ -89,6 +97,7 @@ export default function ExplorerCard({
             }`}
           >
             {renderPreview()}
+            {preparing && <span className="explorer-card-preparing" aria-hidden="true" />}
           </div>
           {selected && (
             <span className="explorer-card-check">

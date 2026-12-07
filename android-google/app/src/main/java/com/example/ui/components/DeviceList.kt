@@ -101,7 +101,7 @@ fun DeviceList(
     // 信任设备 / 在线设备 / 离线设备三个分组必须始终显示，此逻辑禁止改动。
     if (peers.isEmpty() && style != DeviceListStyle.Conversation) {
         Box(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
             HigEmptyState(
@@ -570,7 +570,7 @@ private fun formatConversationTime(timestamp: Long): String {
                 yesterday.get(Calendar.DAY_OF_YEAR) == value.get(Calendar.DAY_OF_YEAR)
         } -> AppStrings.get(R.string.label_yesterday)
         now.get(Calendar.YEAR) == value.get(Calendar.YEAR) -> {
-            SimpleDateFormat("M月d日", Locale.getDefault()).format(Date(timestamp))
+            SimpleDateFormat(AppStrings.get(R.string.date_pattern), Locale.getDefault()).format(Date(timestamp))
         }
         else -> SimpleDateFormat("yyyy/M/d", Locale.getDefault()).format(Date(timestamp))
     }

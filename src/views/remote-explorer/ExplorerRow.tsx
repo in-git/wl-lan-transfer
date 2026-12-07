@@ -20,6 +20,8 @@ interface ExplorerRowProps {
   onSelect: (event: MouseEvent) => void
   onDoubleClick: () => void
   onContextMenu: () => void
+  onPointerEnter: () => void
+  onPointerLeave: () => void
   onPointerDown: (event: PointerEvent<HTMLDivElement>) => void
   onDragStart: (event: DragEvent) => void
   onDownload: () => void
@@ -35,6 +37,8 @@ export default function ExplorerRow({
   onSelect,
   onDoubleClick,
   onContextMenu,
+  onPointerEnter,
+  onPointerLeave,
   onPointerDown,
   onDragStart,
   onDownload,
@@ -49,6 +53,8 @@ export default function ExplorerRow({
           onClick={onSelect}
           onDoubleClick={onDoubleClick}
           onContextMenu={onContextMenu}
+          onPointerEnter={onPointerEnter}
+          onPointerLeave={onPointerLeave}
           onPointerDown={onPointerDown}
           draggable
           onDragStart={onDragStart}

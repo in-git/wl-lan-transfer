@@ -115,6 +115,10 @@ export default function RemoteExplorer({
   treeLoadingRef.current = treeLoading
   /** 正在准备的拖拽载荷，避免重复下载 */
   const dragPreparing = useRef<Record<string, Promise<string | null> | undefined>>({})
+  /** 正在准备本地副本的文件，用于显示准备状态 */
+  const [preparingPaths, setPreparingPaths] = useState<Set<string>>(new Set())
+  /** 悬停预取定时器：拖拽手势开始前先把文件准备好 */
+  const hoverPrefetchTimer = useRef(0)
   const anchorPath = useRef('')
   const gridRef = useRef<HTMLDivElement>(null)
   const marqueeStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -559,6 +563,7 @@ export default function RemoteExplorer({
     if (cached) return Promise.resolve(cached)
     const pending = dragPreparing.current[entry.path]
     if (pending) return pending
+    setPreparingPaths((prev) => new Set(prev).add(entry.path))
     const promise = onPrepareDrag(peerId, [toSelection(entry)])
       .then((local) => {
         if (local) dragCache.current[entry.path] = local
@@ -566,6 +571,11 @@ export default function RemoteExplorer({
       })
       .finally(() => {
         delete dragPreparing.current[entry.path]
+        setPreparingPaths((prev) => {
+          const next = new Set(prev)
+          next.delete(entry.path)
+          return next
+        })
       })
     dragPreparing.current[entry.path] = promise
     return promise
@@ -577,6 +587,21 @@ export default function RemoteExplorer({
     if (!selected && (entry.isDir || entry.size > DRAG_PREFETCH_LIMIT)) return
     void ensureDragPath(entry)
   }
+
+  /** 悬停片刻即预取，保证 dragstart 时本地副本已就绪 */
+  const queueHoverPrefetch = (entry: RemoteEntry) => {
+    window.clearTimeout(hoverPrefetchTimer.current)
+    if (marqueeStartRef.current || dragCache.current[entry.path]) return
+    hoverPrefetchTimer.current = window.setTimeout(() => {
+      prefetchDrag(entry, false)
+    }, 150)
+  }
+
+  const cancelHoverPrefetch = () => {
+    window.clearTimeout(hoverPrefetchTimer.current)
+  }
+
+  useEffect(() => () => window.clearTimeout(hoverPrefetchTimer.current), [])
 
   const startDrag = (entry: RemoteEntry) => (event: DragEvent) => {
     event.preventDefault()
@@ -692,6 +717,8 @@ export default function RemoteExplorer({
                     onSelect={(event) => selectEntry(entry, event)}
                     onDoubleClick={() => handleDoubleClick(entry)}
                     onContextMenu={() => prepareContext(entry)}
+                    onPointerEnter={() => queueHoverPrefetch(entry)}
+                    onPointerLeave={cancelHoverPrefetch}
                     onPointerDown={(event) => {
                       if (event.button !== 0 || event.detail > 1) return
                       prefetchDrag(entry, selectedPaths.has(entry.path))
@@ -742,12 +769,15 @@ export default function RemoteExplorer({
                   key={entry.path}
                   entry={entry}
                   selected={cardSelected(entry.path)}
+                  preparing={preparingPaths.has(entry.path)}
                   mediaUrl={mediaUrls[entry.path]}
                   mediaFailed={Boolean(mediaFailed[entry.path])}
                   contextMenu={contextItems(entry)}
                   onSelect={(event) => selectEntry(entry, event)}
                   onDoubleClick={() => handleDoubleClick(entry)}
                   onContextMenu={() => prepareContext(entry)}
+                  onPointerEnter={() => queueHoverPrefetch(entry)}
+                  onPointerLeave={cancelHoverPrefetch}
                   onPointerDown={(event) => {
                     if (event.button !== 0 || event.detail > 1) return
                     prefetchDrag(entry, selectedPaths.has(entry.path))

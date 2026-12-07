@@ -257,6 +257,8 @@
     <string name="share_files_summary_more">%1$s files: %2$s etc.</string>
     <string name="list_separator">,\u0020</string>
     <string name="nickname_separator">\u0020</string>
+    <string name="date_time_pattern">MMM d, HH:mm</string>
+    <string name="date_pattern">MMM d</string>
     <string name="preview_image">[Image] %1$s</string>
     <string name="preview_video">[Video] %1$s</string>
     <string name="preview_file">[File] %1$s</string>
@@ -368,4 +370,7 @@
         <item>Mushroom</item>
         <item>Adventurer</item>
     </string-array>
+
+    <string name="action_ignore_battery_optimization">Battery optimization</string>
+    <string name="status_battery_optimization_ignored">Battery optimization ignored, background stays connected</string>
 </resources>

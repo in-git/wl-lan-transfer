@@ -7010,6 +7010,21 @@ body.sidebar-resizing .sidebar-resizer::after {
   height: 64px;
 }
 
+.device-picker-list .section-head {
+  padding: 8px 8px 2px;
+  font-size: 11.5px;
+}
+
+.device-picker-list .peer-list {
+  padding: 2px 0 4px;
+  overflow: visible;
+}
+
+.device-picker-list .list-hint {
+  padding: 10px 8px;
+  font-size: 11.5px;
+}
+
 .device-picker-tag {
   flex: none;
   margin-left: 2px;
@@ -8760,19 +8775,33 @@ body.sidebar-resizing .sidebar-resizer::after {
   height: 62px;
   overflow: hidden;
   border-radius: 7px;
+  pointer-events: none;
 }
 
 .explorer-card-preview.is-media {
   background: color-mix(in srgb, var(--label) 6%, transparent);
 }
 
-.explorer-card-preview img,
-.explorer-card-preview video {
+.explorer-card-preview.is-media img,
+.explorer-card-preview.is-media video {
   width: 100%;
   height: 100%;
   border-radius: 8px;
   background: var(--fill, color-mix(in srgb, var(--label) 6%, transparent));
   object-fit: cover;
+}
+
+.explorer-card-preparing {
+  position: absolute;
+  inset: 0;
+  width: 16px;
+  height: 16px;
+  margin: auto;
+  border: 2px solid color-mix(in srgb, var(--label) 22%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: lanlink-spin 0.9s linear infinite;
 }
 
 .explorer-card-info {
@@ -9117,8 +9146,8 @@ body.sidebar-resizing .sidebar-resizer::after {
   background: color-mix(in srgb, var(--label) 6%, transparent);
 }
 
-.remote-module .explorer-card-preview img,
-.remote-module .explorer-card-preview video {
+.remote-module .explorer-card-preview.is-media img,
+.remote-module .explorer-card-preview.is-media video {
   border-radius: 13px;
 }
 
@@ -9128,8 +9157,6 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 .remote-module .explorer-card-preview .material-file-icon {
-  width: auto;
-  height: auto;
   border-radius: 0;
   background: transparent;
   object-fit: contain;
@@ -9282,6 +9309,7 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 .remote-module-back,
+.remote-module-head .remote-module-action,
 .remote-module-head .shared-access-close,
 .remote-module-head .remote-module-stop {
   display: grid;
@@ -9292,13 +9320,15 @@ body.sidebar-resizing .sidebar-resizer::after {
   cursor: pointer;
 }
 
-.remote-module-back {
+.remote-module-back,
+.remote-module-head .remote-module-action {
   border: 1px solid var(--separator);
   background: transparent;
   color: var(--label-2);
 }
 
-.remote-module-back:hover {
+.remote-module-back:hover,
+.remote-module-head .remote-module-action:hover {
   background: color-mix(in srgb, var(--label) 7%, transparent);
   color: var(--label);
 }

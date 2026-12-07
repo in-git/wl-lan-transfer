@@ -305,6 +305,18 @@ export function useLanLink() {
         trustedRef.current = next
         return next
       })
+      const timer = accessTimersRef.current[event.peerId]
+      if (timer) {
+        window.clearTimeout(timer)
+        delete accessTimersRef.current[event.peerId]
+      }
+      setRemoteAccess((prev) => {
+        if (!prev[event.peerId]) return prev
+        const next = { ...prev }
+        delete next[event.peerId]
+        return next
+      })
+      setRemoteClosed({ peerId: event.peerId, status: 'revoked' })
       showToast(
         t('status.trustRevokedToast', { name: event.peerName || t('app.peerDevice') }),
       )
@@ -361,7 +373,10 @@ export function useLanLink() {
       setAccessIncoming(request)
       alertIncomingAccess()
       showToast(
-        t('status.accessRequestToast', { name: request.fromName || t('status.aDevice') }),
+        t(
+          request.reselect ? 'status.reselectRequestToast' : 'status.accessRequestToast',
+          { name: request.fromName || t('status.aDevice') },
+        ),
       )
     },
     [alertIncomingAccess, showToast],
@@ -486,6 +501,25 @@ export function useLanLink() {
     [showToast],
   )
 
+  /** 等待对方授权超时后清理会话并返回聊天 */
+  const armAccessTimeout = useCallback(
+    (peerId: string, deadline: number) => {
+      accessTimersRef.current[peerId] = window.setTimeout(() => {
+        delete accessTimersRef.current[peerId]
+        setRemoteAccess((prev) => {
+          if (prev[peerId]?.status !== 'pending') return prev
+          const next = { ...prev }
+          delete next[peerId]
+          return next
+        })
+        void api.stopRemoteAccess(peerId).catch(() => {})
+        setRemoteClosed({ peerId, status: 'timeout' })
+        showToast(t('status.remoteAccessTimeout'))
+      }, Math.max(0, deadline - Date.now()))
+    },
+    [showToast],
+  )
+
   const startRemoteAccess = useCallback(
     async (peerId: string) => {
       clearAccessTimer(peerId)
@@ -496,18 +530,7 @@ export function useLanLink() {
         const name =
           peersRef.current.find((peer) => peer.id === peerId)?.nickname || t('app.peerDevice')
         showToast(t('status.remoteAccessRequested', { name }))
-        accessTimersRef.current[peerId] = window.setTimeout(() => {
-          delete accessTimersRef.current[peerId]
-          setRemoteAccess((prev) => {
-            if (prev[peerId]?.status !== 'pending') return prev
-            const next = { ...prev }
-            delete next[peerId]
-            return next
-          })
-          void api.stopRemoteAccess(peerId).catch(() => {})
-          setRemoteClosed({ peerId, status: 'timeout' })
-          showToast(t('status.remoteAccessTimeout'))
-        }, Math.max(0, deadline - Date.now()))
+        armAccessTimeout(peerId, deadline)
       } catch (err) {
         setRemoteAccess((prev) => {
           if (!prev[peerId]) return prev
@@ -518,7 +541,30 @@ export function useLanLink() {
         showToast(String(err))
       }
     },
-    [clearAccessTimer, showToast],
+    [armAccessTimeout, clearAccessTimer, showToast],
+  )
+
+  /** 访问者请求对方重新选择共享目录，回到等待界面 */
+  const requestRemoteReselect = useCallback(
+    async (peerId: string) => {
+      clearAccessTimer(peerId)
+      try {
+        await api.requestRemoteReselect(peerId)
+      } catch (err) {
+        showToast(String(err))
+        return
+      }
+      const name =
+        peersRef.current.find((peer) => peer.id === peerId)?.nickname || t('app.peerDevice')
+      const deadline = Date.now() + ACCESS_REQUEST_TIMEOUT
+      setRemoteAccess((prev) => ({
+        ...prev,
+        [peerId]: { status: 'pending', roots: prev[peerId]?.roots ?? [], deadline },
+      }))
+      showToast(t('status.reselectRequested', { name }))
+      armAccessTimeout(peerId, deadline)
+    },
+    [armAccessTimeout, clearAccessTimer, showToast],
   )
 
   const stopRemoteAccess = useCallback(
@@ -1382,6 +1428,7 @@ export function useLanLink() {
     remoteClosed,
     clearRemoteClosed,
     startRemoteAccess,
+    requestRemoteReselect,
     stopRemoteAccess,
     checkRemoteAccess,
     respondAccessRequest,

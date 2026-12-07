@@ -4,6 +4,11 @@ import com.example.R
 
 import com.example.AppStrings
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -144,6 +149,7 @@ fun SettingsScreen(
                         profile = profile,
                         onCheckUpdate = { viewModel.checkForUpdates() },
                         onBackgroundServiceChange = viewModel::setBackgroundServiceEnabled,
+                        onIgnoreBatteryOptimization = { requestIgnoreBatteryOptimizations(context) },
                     )
 
                 }
@@ -190,5 +196,26 @@ fun SettingsScreen(
         onCancelDownload = viewModel::cancelDownload,
         onInstall = launchInstaller,
     )
+}
+
+/** 引导用户在系统中忽略电池优化，避免后台被冻结导致连接中断 */
+private fun requestIgnoreBatteryOptimizations(context: Context) {
+    val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+    if (power.isIgnoringBatteryOptimizations(context.packageName)) {
+        Toast.makeText(
+            context,
+            AppStrings.get(R.string.status_battery_optimization_ignored),
+            Toast.LENGTH_SHORT,
+        ).show()
+        return
+    }
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:${context.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
+    }
 }
 

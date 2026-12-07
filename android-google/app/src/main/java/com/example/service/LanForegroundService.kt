@@ -11,8 +11,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -35,6 +37,8 @@ class LanForegroundService : Service() {
     private lateinit var engine: LanEngine
     private val messageNotificationIds = mutableSetOf<Int>()
     private var notificationsMode: Boolean? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -61,9 +65,44 @@ class LanForegroundService : Service() {
         }
         notificationsMode = engine.profileFlow.value.notificationsEnabled
 
+        acquireKeepAliveLocks()
         engine.startNetworking()
         startObservingState()
         return START_STICKY
+    }
+
+    /** 后台常驻期间保持 CPU 与 Wi-Fi 活跃，避免锁屏/切后台后广播与 HTTP 服务被挂起 */
+    private fun acquireKeepAliveLocks() {
+        if (wakeLock == null) {
+            runCatching {
+                val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+                wakeLock = power
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LanLink:keepalive")
+                    .apply {
+                        setReferenceCounted(false)
+                        acquire()
+                    }
+            }
+        }
+        if (wifiLock == null) {
+            runCatching {
+                val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                @Suppress("DEPRECATION")
+                wifiLock = wifi
+                    .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "LanLink:wifi")
+                    .apply {
+                        setReferenceCounted(false)
+                        acquire()
+                    }
+            }
+        }
+    }
+
+    private fun releaseKeepAliveLocks() {
+        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+        wakeLock = null
+        runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
+        wifiLock = null
     }
 
     private fun startObservingState() {
@@ -206,6 +245,7 @@ class LanForegroundService : Service() {
         observersJob?.cancel()
         serviceScope.cancel()
         engine.stopNetworking()
+        releaseKeepAliveLocks()
         super.onDestroy()
     }
 

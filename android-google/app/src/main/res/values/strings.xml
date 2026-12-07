@@ -257,6 +257,8 @@
     <string name="share_files_summary_more">%1$s 个文件：%2$s 等</string>
     <string name="list_separator">、</string>
     <string name="nickname_separator"></string>
+    <string name="date_time_pattern">M月d日 HH:mm</string>
+    <string name="date_pattern">M月d日</string>
     <string name="preview_image">[图片] %1$s</string>
     <string name="preview_video">[视频] %1$s</string>
     <string name="preview_file">[文件] %1$s</string>
@@ -368,4 +370,7 @@
         <item>小蘑菇</item>
         <item>小冒险家</item>
     </string-array>
+
+    <string name="action_ignore_battery_optimization">忽略电池优化</string>
+    <string name="status_battery_optimization_ignored">已忽略电池优化，后台连接更稳定</string>
 </resources>

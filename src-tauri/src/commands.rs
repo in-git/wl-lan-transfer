@@ -484,8 +484,68 @@ pub async fn start_remote_access(
         from_ip: util::primary_ip(),
         from_port: inner.http_port.load(Ordering::SeqCst),
         ts: util::now_ms(),
+        reselect: false,
     };
     let url = format!("http://{}:{}/api/access/request", peer.ip, peer.port);
+    let response = inner.client.post(url).json(&payload).send().await;
+    let response = match response {
+        Ok(response) => response,
+        Err(err) => {
+            inner.access_outgoing.lock().unwrap().remove(&request_id);
+            return Err(t!("backend.commands.peerUnreachableDetail", err = err));
+        }
+    };
+    let status = response.status();
+    if !status.is_success() {
+        inner.access_outgoing.lock().unwrap().remove(&request_id);
+        return Err(match status.as_u16() {
+            404 => t!("common.peerUnreachable"),
+            403 => t!("backend.commands.remoteRejected"),
+            code => t!("backend.commands.peerHttpError", code = code),
+        });
+    }
+    Ok(())
+}
+
+/// 控制方请求对方重新选择共享目录：保留当前会话，等待对方重新授权
+#[tauri::command]
+pub async fn request_remote_reselect(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let session = inner
+        .access_sessions
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .cloned()
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
+
+    let request_id = uuid::Uuid::new_v4().to_string();
+    inner.access_outgoing.lock().unwrap().insert(
+        request_id.clone(),
+        OutgoingAccessRequest {
+            peer_id: peer_id.clone(),
+            peer_name: session.peer_name.clone(),
+            peer_ip: session.peer_ip.clone(),
+            peer_port: session.peer_port,
+        },
+    );
+
+    let payload = AccessRequestPayload {
+        request_id: request_id.clone(),
+        from: inner.self_id.clone(),
+        from_name: inner.nickname(),
+        from_ip: util::primary_ip(),
+        from_port: inner.http_port.load(Ordering::SeqCst),
+        ts: util::now_ms(),
+        reselect: true,
+    };
+    let url = format!(
+        "http://{}:{}/api/access/request",
+        session.peer_ip, session.peer_port
+    );
     let response = inner.client.post(url).json(&payload).send().await;
     let response = match response {
         Ok(response) => response,
@@ -615,6 +675,25 @@ pub async fn respond_remote_access(
             },
         );
     } else {
+        // 重新选择目录被拒绝时，同步撤销此前的共享授权
+        if pending.reselect {
+            if let Some(grant) = inner.access_grants.lock().unwrap().remove(&pending.from) {
+                let roots: Vec<String> = grant
+                    .roots
+                    .iter()
+                    .map(|path| crate::access::display_path(path))
+                    .collect();
+                let _ = app.emit(
+                    "access-shared",
+                    AccessSharedEvent {
+                        peer_id: pending.from.clone(),
+                        peer_name: grant.peer_name,
+                        status: "ended".to_string(),
+                        roots,
+                    },
+                );
+            }
+        }
         server::record_shared_activity(
             &app,
             &inner,
@@ -693,13 +772,12 @@ pub async fn stop_remote_access(
             session.peer_ip, session.peer_port
         );
         let _ = inner.client.post(url).json(&payload).send().await;
-    } else {
-        inner
-            .access_outgoing
-            .lock()
-            .unwrap()
-            .retain(|_, item| item.peer_id != peer_id);
     }
+    inner
+        .access_outgoing
+        .lock()
+        .unwrap()
+        .retain(|_, item| item.peer_id != peer_id);
     Ok(())
 }
 

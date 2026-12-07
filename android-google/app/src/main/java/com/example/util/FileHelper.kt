@@ -286,7 +286,7 @@ object FileHelper {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(
                     MediaStore.Images.Media.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_PICTURES}/文龙局域网传输",
+                    "${Environment.DIRECTORY_PICTURES}/${context.getString(R.string.app_name)}",
                 )
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }

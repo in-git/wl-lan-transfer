@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, CircleStop, Loader2 } from 'lucide-react'
+import { ArrowLeft, CircleStop, FolderSync, Loader2 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { useT } from '../../i18n'
 import {
@@ -23,6 +23,7 @@ interface RemoteFilesViewProps {
   selectedPeerId: string | null
   remoteAccess: Record<string, RemoteAccessSessionState>
   onStartRemoteAccess: (peerId: string) => void
+  onRequestReselect: (peerId: string) => void
   onStopRemoteAccess: (peerId: string) => void
   onListRemoteAccess: (peerId: string, path: string) => Promise<RemoteListing>
   onPreviewUrl: (peerId: string, path: string) => Promise<string>
@@ -144,6 +145,7 @@ export default function RemoteFilesView({
   selectedPeerId,
   remoteAccess,
   onStartRemoteAccess,
+  onRequestReselect,
   onStopRemoteAccess,
   onListRemoteAccess,
   onPreviewUrl,
@@ -215,6 +217,21 @@ export default function RemoteFilesView({
           </div>
         </div>
         <div className="remote-module-head-actions">
+          {selected && session?.status === 'granted' && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="remote-module-action"
+                  aria-label={t('remote.reselectFolders')}
+                  onClick={() => onRequestReselect(selected.id)}
+                >
+                  <FolderSync size={16} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{t('remote.reselectFolders')}</TooltipContent>
+            </Tooltip>
+          )}
           {selected && session && (session.status === 'granted' || session.status === 'pending') && (
             <Tooltip>
               <TooltipTrigger asChild>

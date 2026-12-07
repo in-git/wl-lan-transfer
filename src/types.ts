@@ -73,6 +73,8 @@ export interface RemoteAccessIncomingRequest {
   from: string
   fromName: string
   fromIp: string
+  /** 对方请求重新选择共享目录 */
+  reselect?: boolean
 }
 
 /** 远程访问会话状态事件 */

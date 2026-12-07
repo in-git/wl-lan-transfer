@@ -48,6 +48,8 @@ export const api = {
   respondTrustRequest: (requestId: string, code: string, accept: boolean) =>
     invoke<TrustedPeer[]>('respond_trust_request', { requestId, code, accept }),
   startRemoteAccess: (peerId: string) => invoke<void>('start_remote_access', { peerId }),
+  requestRemoteReselect: (peerId: string) =>
+    invoke<void>('request_remote_reselect', { peerId }),
   stopRemoteAccess: (peerId: string) => invoke<void>('stop_remote_access', { peerId }),
   disconnectRemoteAccess: (peerId: string) =>
     invoke<void>('disconnect_remote_access', { peerId }),

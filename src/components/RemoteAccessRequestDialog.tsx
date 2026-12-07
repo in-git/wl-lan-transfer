@@ -204,10 +204,12 @@ export function RemoteAccessRequestDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldCheck size={16} />
-            {t('remoteAccess.title')}
+            {request.reselect ? t('remoteAccess.reselectTitle') : t('remoteAccess.title')}
           </DialogTitle>
           <DialogDescription>
-            {t('remoteAccess.desc', { name: request.fromName || t('app.peerDevice') })}
+            {t(request.reselect ? 'remoteAccess.reselectDesc' : 'remoteAccess.desc', {
+              name: request.fromName || t('app.peerDevice'),
+            })}
           </DialogDescription>
         </DialogHeader>
 

@@ -200,6 +200,34 @@ fn insert_missing(conn: &Connection, row: &I18nRow) -> Result<(), String> {
     Ok(())
 }
 
+/// 远程文件请求相关文案精简：仅当翻译库仍是旧默认值时替换，保留用户自定义翻译
+const CONCISE_TEXT_MIGRATIONS: &[(&str, &str)] = &[
+    ("remoteAccess.desc", "「{name}」请求访问文件"),
+    ("remote.waitingConfirm", "等待「{name}」确认"),
+    ("remote.accessTitle", "访问「{name}」的文件"),
+    ("status.accessRequestToast", "{name} 请求访问你的文件"),
+    ("status.accessGrantedToast", "已获得「{name}」的访问权限"),
+    ("status.remoteAccessRequested", "已向「{name}」发起访问申请"),
+    ("status.remoteAccessCut", "「{name}」已切断远程访问"),
+    ("status.peerAccessDisconnected", "已断开「{name}」的访问"),
+    ("sharedAccess.controlling", "{name} 正在访问文件"),
+    ("backend.commands.remoteTrustRequired", "仅互信设备可远程访问"),
+];
+
+fn migrate_concise_text(conn: &Connection, template: &[I18nRow]) -> Result<(), String> {
+    for (key, previous) in CONCISE_TEXT_MIGRATIONS {
+        let Some(row) = template.iter().find(|row| row.key == *key) else {
+            continue;
+        };
+        conn.execute(
+            "UPDATE messages SET zh = ?1 WHERE key = ?2 AND zh = ?3",
+            params![row.zh, key, previous],
+        )
+        .map_err(|err| format!("更新翻译条目失败：{err}"))?;
+    }
+    Ok(())
+}
+
 /// 初始化翻译数据库：首次运行时从旧版 Excel（若存在）或内置模板导入，
 /// 之后每次启动补齐内置模板新增的 key，保留用户已有翻译。
 pub fn initialize(data_dir: &Path) -> Result<(), String> {
@@ -226,6 +254,7 @@ pub fn initialize(data_dir: &Path) -> Result<(), String> {
                 insert_missing(&conn, row)?;
             }
         }
+        migrate_concise_text(&conn, &template)?;
     }
     install_rows(read_all(&conn)?);
     Ok(())

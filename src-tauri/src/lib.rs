@@ -124,6 +124,7 @@ pub fn run() {
             commands::cancel_trust_pairing,
             commands::respond_trust_request,
             commands::start_remote_access,
+            commands::request_remote_reselect,
             commands::respond_remote_access,
             commands::stop_remote_access,
             commands::disconnect_remote_access,

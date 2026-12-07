@@ -24,7 +24,6 @@ import { AbsoluteTrustDialog, TrustRequestDialog } from './components/TrustDialo
 import { RemoteAccessRequestDialog } from './components/RemoteAccessRequestDialog'
 import { SharedAccessBanner } from './components/SharedAccessBanner'
 import { DevicePickerProvider, useDevicePicker } from './components/DevicePicker'
-import TaskDock from './views/task-dock'
 import { deviceCode } from './lib/device'
 import { api } from './lib/api'
 import { useT } from './i18n'
@@ -226,28 +225,17 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={180}>
-    <DevicePickerProvider peers={lan.peers}>
+    <DevicePickerProvider
+      peers={lan.peers}
+      trustedPeers={lan.trustedPeers}
+      offline={lan.offline}
+    >
     <ContextShareBridge
       onSend={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}
       onSent={(peerId) => lan.openChat(peerId)}
     />
     <div className="app-frame">
-      <TitleBar
-        extraActions={
-          <TaskDock
-            remoteTasks={Object.values(lan.remoteDownloads)}
-            sharedTasks={Object.values(lan.sharedDownloads)}
-            onPause={lan.pauseRemoteDownload}
-            onResume={lan.resumeRemoteDownload}
-            onCancel={lan.cancelRemoteDownload}
-            onPauseShared={lan.pauseSharedDownload}
-            onResumeShared={lan.resumeSharedDownload}
-            onCancelShared={lan.cancelSharedDownload}
-            onDismiss={lan.dismissRemoteDownload}
-            onDismissShared={lan.dismissSharedDownload}
-          />
-        }
-      />
+      <TitleBar />
       <div
         className={`app-shell${
           lan.activePeer || importantOpen || remoteOpen || sharedOpen || translationOpen
@@ -371,6 +359,7 @@ export default function App() {
             selectedPeerId={remotePeerId}
             remoteAccess={lan.remoteAccess}
             onStartRemoteAccess={(peerId) => void lan.startRemoteAccess(peerId)}
+            onRequestReselect={(peerId) => void lan.requestRemoteReselect(peerId)}
             onStopRemoteAccess={(peerId) => void lan.stopRemoteAccess(peerId)}
             onListRemoteAccess={lan.listRemoteAccess}
             onPreviewUrl={lan.remoteAccessPreviewUrl}

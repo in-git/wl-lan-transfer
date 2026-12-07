@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
@@ -148,6 +149,7 @@ internal fun AppSection(
     profile: UserProfile,
     onCheckUpdate: () -> Unit,
     onBackgroundServiceChange: (Boolean) -> Unit,
+    onIgnoreBatteryOptimization: () -> Unit,
 ) {
     HigSectionLabel(AppStrings.get(R.string.label_apps))
     HigListSection {
@@ -156,6 +158,20 @@ internal fun AppSection(
             checked = profile.backgroundServiceEnabled,
             onCheckedChange = onBackgroundServiceChange,
             testTag = "background_service_switch",
+        )
+        HigInsetDivider()
+        HigListRow(
+            title = AppStrings.get(R.string.action_ignore_battery_optimization),
+            onClick = onIgnoreBatteryOptimization,
+            leading = {
+                Icon(
+                    imageVector = Icons.Outlined.BatterySaver,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+            showChevron = true,
         )
         HigInsetDivider()
         HigListRow(

@@ -88,7 +88,7 @@ internal fun ChatTimeHeader(timestamp: Long) {
             yesterday.get(Calendar.YEAR) == value.get(Calendar.YEAR) &&
                 yesterday.get(Calendar.DAY_OF_YEAR) == value.get(Calendar.DAY_OF_YEAR)
         } -> AppStrings.get(R.string.label_yesterday_time, time)
-        else -> SimpleDateFormat("M月d日 HH:mm", Locale.getDefault()).format(Date(timestamp))
+        else -> SimpleDateFormat(AppStrings.get(R.string.date_time_pattern), Locale.getDefault()).format(Date(timestamp))
     }
     Text(
         text = text,
