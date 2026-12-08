@@ -330,8 +330,8 @@ export default function ChatView({
   }, [peer.id])
 
   const sendToDevice = async (items: ChatMessage[]) => {
-    const targetId = await pickDevice({ currentPeerId: peer.id })
-    if (targetId) onSendMessages(targetId, items)
+    const targetIds = await pickDevice({ currentPeerId: peer.id })
+    targetIds?.forEach((targetId) => onSendMessages(targetId, items))
   }
 
   const toggleSearch = () => {

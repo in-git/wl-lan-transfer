@@ -1,4 +1,4 @@
-import { IconRadar } from '../../components/Icons'
+import LanDevicesAnimation from '../../components/animations/LanDevicesAnimation'
 import { useLang, useT } from '../../i18n'
 
 export default function EmptyStateView() {
@@ -24,14 +24,7 @@ export default function EmptyStateView() {
           English
         </button>
       </div>
-      <div className="radar-visual">
-        <span className="radar-ring ring-1" />
-        <span className="radar-ring ring-2" />
-        <span className="radar-ring ring-3" />
-        <span className="radar-core">
-          <IconRadar size={44} />
-        </span>
-      </div>
+      <LanDevicesAnimation />
       <h2>{t('app.name')}</h2>
       <div className="empty-tips">
         <span>{t('empty.tip.discovery')}</span>

@@ -19,6 +19,7 @@ interface NotePreviewProps {
   onDownload?: () => void
   onSend?: () => void
   onOpenExternal?: () => void
+  onOpenUrl?: (url: string) => void
   onToggleFavorite?: () => void
 }
 
@@ -30,6 +31,7 @@ export default function NotePreview({
   onDownload,
   onSend,
   onOpenExternal,
+  onOpenUrl,
   onToggleFavorite,
 }: NotePreviewProps) {
   const t = useT()
@@ -52,7 +54,17 @@ export default function NotePreview({
 
         <div className="note-preview-stage">
           {rich ? (
-            <div className="rich-text-content" dangerouslySetInnerHTML={{ __html: html }} />
+            <div
+              className="rich-text-content"
+              onClick={(event) => {
+                if (!onOpenUrl) return
+                const link = (event.target as HTMLElement).closest('a[href]')
+                if (!link) return
+                event.preventDefault()
+                onOpenUrl(link.getAttribute('href') ?? '')
+              }}
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
           ) : (
             <pre className="note-preview-text">{note.text ?? ''}</pre>
           )}

@@ -16,6 +16,7 @@ import {
 import Avatar from '../../components/Avatar'
 import FileActions from '../../components/file/FileActions'
 import FileCard from '../../components/file/FileCard'
+import RichNoteCard from '../../components/file/RichNoteCard'
 import { FilePreviewTile } from '../../components/file/FilePreview'
 import QrCodeModal from '../../components/QrCodeModal'
 import { Button } from '../../components/ui/button'
@@ -33,6 +34,7 @@ import { fileExt, fileKind, formatSize, formatTime, isLargeFileMessage } from '.
 import { parseLinkText } from '../../lib/linkPreview'
 import {
   isRichHtmlMessage,
+  isRichTextFileName,
   plainTextFromRichHtml,
   richMarkupForClipboard,
   sanitizeRichHtml,
@@ -427,6 +429,63 @@ export default function MessageItem({
   // 图片（加载失败回退）/ 音频统一走 FilePreviewTile 主体 + overlay
   const previewCard = usePreviewTile
   const isImage = kind === 'image'
+  // 富文本以 HTML 文件发送，使用独立的正文预览卡
+  const isRichNote = message.kind === 'file' && isRichTextFileName(message.fileName)
+  const fileMeta = (
+    <>
+      {formatSize(size)}
+      {showStatusText ? ` · ${statusText}` : ''}
+    </>
+  )
+  const fileProgress = showProgress ? (
+    <div className="progress">
+      <span style={{ width: `${percent}%` }} />
+    </div>
+  ) : null
+  const fileActions = (
+    <>
+      {inProgress && !isOut && (
+        <FileActions
+          actions={[
+            {
+              icon: Ban,
+              label: t('chat.cancelReceive'),
+              tooltip: t('chat.cancelReceive'),
+              onClick: () => onCancelReceive(message.id, message.peerId),
+              className: 'destructive',
+            },
+          ]}
+        />
+      )}
+      {!inProgress && message.filePath && !missing && (
+        <FileActions
+          className={isRichNote ? 'rich-note-actions' : undefined}
+          actions={[
+            {
+              icon: ExternalLink,
+              label: t('common.open'),
+              tooltip: t('chat.openFile'),
+              onClick: () => onOpen(message.filePath as string),
+            },
+            {
+              icon: FolderOpen,
+              label: t('chat.showInFolder'),
+              tooltip: t('chat.showInFolder'),
+              onClick: () => onReveal(message.filePath as string),
+            },
+            {
+              icon: Star,
+              iconProps: { fill: message.favorited ? 'currentColor' : 'none' },
+              label: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+              tooltip: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+              onClick: () => onToggleFavorite(message.id),
+              className: message.favorited ? 'starred' : '',
+            },
+          ]}
+        />
+      )}
+    </>
+  )
 
   return (
     <>
@@ -631,15 +690,31 @@ export default function MessageItem({
                 </div>
                 <div className="file-ext">{fileExt(message.fileName)}</div>
             </div>
+          ) : isRichNote ? (
+            <RichNoteCard
+              message={message}
+              missing={missing}
+              meta={fileMeta}
+              statusClassName={message.status}
+              actions={fileActions}
+              draggable={Boolean(message.filePath && !missing)}
+              onDragStart={(event) => {
+                if (!message.filePath || missing) return
+                event.preventDefault()
+                onNativeDrag(message.filePath, false)
+              }}
+              onOpen={onOpen}
+              onOpenUrl={onOpenUrl}
+              onDownload={onDownload}
+              onSend={onSend}
+              onToggleFavorite={onToggleFavorite}
+            >
+              {fileProgress}
+            </RichNoteCard>
           ) : (
             <FileCard
               fileName={message.fileName}
-              meta={
-                <>
-                  {formatSize(size)}
-                  {showStatusText ? ` · ${statusText}` : ''}
-                </>
-              }
+              meta={fileMeta}
               statusClassName={message.status}
               path={isOut && message.status === 'done' ? message.filePath : null}
               onClick={
@@ -654,50 +729,8 @@ export default function MessageItem({
                 onNativeDrag(message.filePath, false)
               }}
             >
-                  {showProgress && (
-                    <div className="progress">
-                      <span style={{ width: `${percent}%` }} />
-                    </div>
-                  )}
-                  {inProgress && !isOut && (
-                    <FileActions
-                      actions={[
-                        {
-                          icon: Ban,
-                          label: t('chat.cancelReceive'),
-                          tooltip: t('chat.cancelReceive'),
-                          onClick: () => onCancelReceive(message.id, message.peerId),
-                          className: 'destructive',
-                        },
-                      ]}
-                    />
-                  )}
-                  {!inProgress && message.filePath && !missing && (
-                    <FileActions
-                      actions={[
-                        {
-                          icon: ExternalLink,
-                          label: t('common.open'),
-                          tooltip: t('chat.openFile'),
-                          onClick: () => onOpen(message.filePath as string),
-                        },
-                        {
-                          icon: FolderOpen,
-                          label: t('chat.showInFolder'),
-                          tooltip: t('chat.showInFolder'),
-                          onClick: () => onReveal(message.filePath as string),
-                        },
-                        {
-                          icon: Star,
-                          iconProps: { fill: message.favorited ? 'currentColor' : 'none' },
-                          label: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
-                          tooltip: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
-                          onClick: () => onToggleFavorite(message.id),
-                          className: message.favorited ? 'starred' : '',
-                        },
-                      ]}
-                    />
-                  )}
+              {fileProgress}
+              {fileActions}
             </FileCard>
           )}
         </div>

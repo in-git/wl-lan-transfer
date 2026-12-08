@@ -116,11 +116,11 @@ function ContextShareBridge({
         sendRef.current(request.peerId, request.paths)
         return
       }
-      const peerId = await pickDevice({
+      const peerIds = await pickDevice({
         title: t('contextShare.title'),
         description: t('contextShare.desc'),
       })
-      if (alive && peerId) sendRef.current(peerId, request.paths)
+      if (alive && peerIds) peerIds.forEach((peerId) => sendRef.current(peerId, request.paths))
     }
 
     const take = () => {

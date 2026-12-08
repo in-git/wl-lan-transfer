@@ -7,12 +7,14 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { ChevronDown, ShieldCheck } from 'lucide-react'
+import { Check, ChevronDown, ShieldCheck } from 'lucide-react'
 import Avatar from './Avatar'
+import { Button } from './ui/button'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from './ui/dialog'
@@ -31,11 +33,11 @@ export interface DevicePickerOptions {
 
 interface DevicePickerRequest {
   options: DevicePickerOptions
-  resolve: (peerId: string | null) => void
+  resolve: (peerIds: string[] | null) => void
 }
 
 interface DevicePickerContextValue {
-  pickDevice: (options?: DevicePickerOptions) => Promise<string | null>
+  pickDevice: (options?: DevicePickerOptions) => Promise<string[] | null>
 }
 
 const DevicePickerContext = createContext<DevicePickerContextValue | null>(null)
@@ -94,7 +96,7 @@ interface PickerItem {
   trustedOffline?: boolean
 }
 
-/** 全局设备选择器：任意位置通过 useDevicePicker 唤起，返回所选设备 id */
+/** 全局设备选择器：任意位置通过 useDevicePicker 唤起，返回所选设备 id 列表 */
 export function DevicePickerProvider({
   peers,
   trustedPeers,
@@ -104,26 +106,37 @@ export function DevicePickerProvider({
   const t = useT()
   const [request, setRequest] = useState<DevicePickerRequest | null>(null)
   const requestRef = useRef<DevicePickerRequest | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [openSections, setOpenSections] = useState<Set<SectionKey>>(
     () => new Set<SectionKey>(['trusted', 'online', 'offline']),
   )
 
   const pickDevice = useCallback((options: DevicePickerOptions = {}) => {
-    return new Promise<string | null>((resolve) => {
+    return new Promise<string[] | null>((resolve) => {
       // 同一时间只保留一个选择请求，旧请求直接取消
       requestRef.current?.resolve(null)
       const next = { options, resolve }
       requestRef.current = next
+      setSelectedIds(new Set())
       setRequest(next)
     })
   }, [])
 
-  const settle = useCallback((peerId: string | null) => {
+  const settle = useCallback((peerIds: string[] | null) => {
     const current = requestRef.current
     requestRef.current = null
     setRequest(null)
-    current?.resolve(peerId)
+    setSelectedIds(new Set())
+    current?.resolve(peerIds)
   }, [])
+
+  const toggleSelect = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
 
   const value = useMemo(() => ({ pickDevice }), [pickDevice])
 
@@ -195,17 +208,20 @@ export function DevicePickerProvider({
 
   const renderItem = (item: PickerItem) => {
     const isCurrent = request?.options.currentPeerId === item.id
+    const selected = selectedIds.has(item.id)
     return (
       <div
         key={item.id}
-        className={`peer-item device-picker-item${item.online ? '' : ' offline'}`}
+        className={`peer-item device-picker-item${item.online ? '' : ' offline'}${selected ? ' is-selected' : ''}`}
         role="button"
+        aria-pressed={selected}
         tabIndex={0}
-        onClick={() => settle(item.id)}
+        onClick={() => toggleSelect(item.id)}
+        onDoubleClick={() => settle([item.id])}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' && event.key !== ' ') return
           event.preventDefault()
-          settle(item.id)
+          toggleSelect(item.id)
         }}
       >
         <Avatar
@@ -233,16 +249,14 @@ export function DevicePickerProvider({
             <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
           </div>
         </div>
+        <span className={`device-picker-check${selected ? ' checked' : ''}`} aria-hidden="true">
+          {selected && <Check size={12} strokeWidth={3} />}
+        </span>
       </div>
     )
   }
 
-  const renderSection = (
-    key: SectionKey,
-    label: string,
-    items: PickerItem[],
-    emptyHint: string,
-  ) => (
+  const renderSection = (key: SectionKey, label: string, items: PickerItem[]) => (
     <section className={`device-section device-picker-section${openSections.has(key) ? ' open' : ''}`}>
       <div className="section-head section-head-toggle">
         <button
@@ -258,7 +272,7 @@ export function DevicePickerProvider({
       {openSections.has(key) && (
         <div className="peer-list device-list">
           {items.map(renderItem)}
-          {items.length === 0 && <div className="list-hint">{emptyHint}</div>}
+          {items.length === 0 && <div className="list-hint">{t('devicePicker.empty')}</div>}
         </div>
       )}
     </section>
@@ -341,23 +355,34 @@ export function DevicePickerProvider({
                   'trusted',
                   t('sidebar.trustedDevices', { count: trustedOnline.length }),
                   trustedOnline,
-                  trustedPeers.length === 0 ? t('sidebar.noTrusted') : t('sidebar.trustedAllOffline'),
                 )}
                 {renderSection(
                   'online',
                   t('sidebar.onlineDevices', { count: onlineUntrusted.length }),
                   onlineUntrusted,
-                  t('sidebar.noOnlineDevices'),
                 )}
                 {renderSection(
                   'offline',
                   t('sidebar.offlineDevices', { count: offlineList.length }),
                   offlineList,
-                  t('sidebar.noOfflineDevices'),
                 )}
               </>
             )}
           </div>
+          {total > 0 && (
+            <DialogFooter className="device-picker-footer">
+              <Button variant="ghost" onClick={() => settle(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                className="device-picker-send-btn"
+                disabled={selectedIds.size === 0}
+                onClick={() => settle([...selectedIds])}
+              >
+                {t('devicePicker.send')}
+              </Button>
+            </DialogFooter>
+          )}
         </DialogContent>
       </Dialog>
     </DevicePickerContext.Provider>

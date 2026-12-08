@@ -152,18 +152,6 @@ export function IconClose({ size = 16, className }: IconProps) {
   )
 }
 
-export function IconRadar({ size = 64, className }: IconProps) {
-  return (
-    <svg {...base(size, className)}>
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="12" r="5" />
-      <path d="M12 12 18.5 5.5" />
-      <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
-      <circle cx="17" cy="8" r="1.2" fill="currentColor" stroke="none" />
-    </svg>
-  )
-}
-
 export function IconSettings({ size = 18, className }: IconProps) {
   return (
     <svg {...base(size, className)}>

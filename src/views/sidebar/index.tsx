@@ -544,7 +544,7 @@ export default function SidebarView({
         {keyword.trim() && (
           <div className="search-results" role="listbox">
             {searchResults.length === 0 ? (
-              <div className="search-results-empty">{t('sidebar.noMatchingDevices')}</div>
+              <div className="search-results-empty">{t('devicePicker.empty')}</div>
             ) : (
               searchResults.map((result) => (
                 <button
@@ -866,17 +866,7 @@ export default function SidebarView({
                 )
               })}
               {onlineTrusted.length === 0 && (
-                <div className="list-hint">
-                  {trustedPeers.length === 0 ? (
-                    <>
-                      {t('sidebar.noTrusted')}
-                      <br />
-                      {t('sidebar.noTrustedHint')}
-                    </>
-                  ) : (
-                    t('sidebar.trustedAllOffline')
-                  )}
-                </div>
+                <div className="list-hint">{t('devicePicker.empty')}</div>
               )}
             </Reorder.Group>
           )}
@@ -979,17 +969,17 @@ export default function SidebarView({
               })}
 
               {filteredOnlineDevices.length === 0 && onlineDevices.length === 0 && (
-                <div className="list-hint">{t('sidebar.noDevices')}</div>
+                <div className="list-hint">{t('devicePicker.empty')}</div>
               )}
               {filteredOnlineDevices.length === 0 &&
                 onlineDevices.length > 0 &&
                 allOnlineTrusted && (
-                  <div className="list-hint">{t('sidebar.noOnlineDevices')}</div>
+                  <div className="list-hint">{t('devicePicker.empty')}</div>
                 )}
               {filteredOnlineDevices.length === 0 &&
                 onlineDevices.length > 0 &&
                 !allOnlineTrusted && (
-                  <div className="list-hint">{t('sidebar.noMatchingDevices')}</div>
+                  <div className="list-hint">{t('devicePicker.empty')}</div>
                 )}
             </Reorder.Group>
           )}
@@ -1090,7 +1080,7 @@ export default function SidebarView({
                   )
                 })}
                 {offlineDevices.length === 0 && (
-                  <div className="list-hint">{t('sidebar.noOfflineDevices')}</div>
+                  <div className="list-hint">{t('devicePicker.empty')}</div>
                 )}
               </Reorder.Group>
             )}

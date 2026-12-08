@@ -11,13 +11,6 @@ import {
   ContextMenuContent,
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '../../components/ui/dialog'
 import { fileKind, formatTime } from '../../lib/format'
 import {
   NOTE_COLORS,
@@ -59,12 +52,9 @@ export default function FavoriteFilesView({
   const t = useT()
   const [qrPath, setQrPath] = useState<string | null>(null)
   const [previewNote, setPreviewNote] = useState<ChatMessage | null>(null)
-  const [notesModalOpen, setNotesModalOpen] = useState(false)
   const [colorMenuId, setColorMenuId] = useState<string | null>(null)
   const [noteColors, setNoteColors] = useState<Record<string, NoteColorId>>({})
   const notes = mode === 'messages' ? files : files.filter((file) => file.kind === 'text')
-  const visibleNotes = notes.slice(0, 6)
-  const extraNotes = notes.length - visibleNotes.length
   const fileMessages = files.filter((file) => file.kind !== 'text')
   const paths = fileMessages
     .map((file) => file.filePath)
@@ -105,8 +95,8 @@ export default function FavoriteFilesView({
   }
 
   const shareFile = async (file: ChatMessage) => {
-    const targetId = await pickDevice({ title: t('favorite.shareFile') })
-    if (targetId) onSendMessages(targetId, [file])
+    const targetIds = await pickDevice({ title: t('favorite.shareFile') })
+    targetIds?.forEach((targetId) => onSendMessages(targetId, [file]))
   }
 
   const copyNote = async (note: ChatMessage) => {
@@ -136,23 +126,18 @@ export default function FavoriteFilesView({
   }
 
   const sendNote = async (note: ChatMessage) => {
-    const targetId = await pickDevice({ title: t('favorite.sendNote') })
-    if (targetId) onSendMessages(targetId, [note])
+    const targetIds = await pickDevice({ title: t('favorite.sendNote') })
+    targetIds?.forEach((targetId) => onSendMessages(targetId, [note]))
   }
 
-  const renderNote = (note: ChatMessage, hasMore = false) => {
+  const renderNote = (note: ChatMessage) => {
     const rich = isRichHtmlMessage(note.text)
     const richFile = note.kind !== 'text'
     const open = () => {
-      if (hasMore) {
-        setNotesModalOpen(true)
-        return
-      }
       if (richFile) {
         void openNote(note)
         return
       }
-      setNotesModalOpen(false)
       setPreviewNote(note)
     }
     const color = noteColors[note.id] ?? getNoteColor(note.id)
@@ -163,21 +148,11 @@ export default function FavoriteFilesView({
         onOpenChange={(open) => setColorMenuId(open ? note.id : null)}
       >
         <ContextMenuTrigger asChild>
-      <div className={`important-note note-color-${color}${hasMore ? ' has-more' : ''}`}>
+      <div className={`important-note note-color-${color}`}>
         <div className="important-note-head">
           <span className="important-note-meta">
             {formatTime(note.senderTs || note.ts)} · {note.peerName}
           </span>
-          {hasMore && (
-            <button
-              type="button"
-              className="important-note-more"
-              aria-label={t('favorite.viewAllNotes', { count: notes.length })}
-              onClick={() => setNotesModalOpen(true)}
-            >
-              +{extraNotes}
-            </button>
-          )}
           <span className="important-note-star" onClick={(event) => event.stopPropagation()}>
             <FileActions
               actions={[
@@ -294,9 +269,7 @@ export default function FavoriteFilesView({
                   {t('favorite.notes')}<em>({notes.length})</em>
                 </div>
                 <div className="important-notes">
-                  {visibleNotes.map((note, index) =>
-                    renderNote(note, extraNotes > 0 && index === visibleNotes.length - 1),
-                  )}
+                  {notes.map((note) => renderNote(note))}
                 </div>
               </section>
             )}
@@ -365,18 +338,6 @@ export default function FavoriteFilesView({
             : undefined
         }
       />
-
-      <Dialog open={notesModalOpen} onOpenChange={setNotesModalOpen}>
-        <DialogContent className="notes-modal">
-          <DialogHeader>
-            <DialogTitle>{t('favorite.allNotes', { count: notes.length })}</DialogTitle>
-            <DialogDescription>{t('favorite.allNotesHint')}</DialogDescription>
-          </DialogHeader>
-          <div className="notes-modal-grid">
-            {notes.map((note) => renderNote(note))}
-          </div>
-        </DialogContent>
-      </Dialog>
     </section>
   )
 }
