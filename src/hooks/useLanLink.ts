@@ -373,7 +373,14 @@ export function useLanLink() {
         return false
       }
     },
-    [requestFileSendConfirm, showToast, trustLevelOf, upsertSnapshot, shadowName, appendShadowMessage],
+    [
+      requestFileSendConfirm,
+      showToast,
+      trustLevelOf,
+      upsertSnapshot,
+      shadowName,
+      appendShadowMessage,
+    ],
   )
 
   const stopTrustTimeout = useCallback(() => {
@@ -1569,14 +1576,7 @@ export function useLanLink() {
         const paths = messages
           .filter((message) => message.kind !== 'text' && message.filePath)
           .map((message) => message.filePath as string)
-        if (paths.length) {
-          const checks = await Promise.all(
-            paths.map(async (path) => [path, await api.fileExists(path).catch(() => false)] as const),
-          )
-          const valid = checks.filter(([, exists]) => exists).map(([path]) => path)
-          if (valid.length < paths.length) showToast(t('status.someFilesInvalid'))
-          if (valid.length && (await sendFilesTo(peerId, valid))) didSend = true
-        }
+        if (paths.length && (await sendFilesTo(peerId, paths))) didSend = true
         if (didSend) showToast(t('status.sent'))
       } catch (err) {
         showToast(String(err))
@@ -1880,6 +1880,28 @@ export function useLanLink() {
     [showToast],
   )
 
+  const confirmSend = useCallback(
+    async (id: string) => {
+      try {
+        await api.confirmSend(id)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  const cancelSend = useCallback(
+    async (id: string) => {
+      try {
+        await api.cancelSend(id)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
   const openUrl = useCallback((url: string) => {
     api.openUrl(url).catch(() => window.open(url, '_blank', 'noopener,noreferrer'))
   }, [])
@@ -1975,6 +1997,8 @@ export function useLanLink() {
     setTrustLevel,
     fileSendConfirm,
     resolveFileSendConfirm,
+    confirmSend,
+    cancelSend,
     executableOpen,
     resolveExecutableOpen,
     trustPairing,

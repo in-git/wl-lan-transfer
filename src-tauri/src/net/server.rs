@@ -30,13 +30,14 @@ use crate::net::discovery;
 use crate::core::model::{
     ChatMessage, IncomingText, MessageAction, Peer, SelfInfo, SendRequest, TransferEvent,
     TrustCancelPayload, TrustRequestEvent, TrustRequestPayload, TrustRespondPayload,
-    TrustResultEvent, TrustRevokePayload, TrustRevokedEvent, UploadMeta, APP_TAG,
+    TrustResultEvent, TrustRevokePayload, TrustRevokedEvent, UploadCheckRequest, UploadMeta,
+    APP_TAG,
 };
 use crate::net::sender;
 use crate::core::state::{AppState, SharedDownloadTask};
 use crate::t;
 use crate::core::trust::IncomingTrustRequest;
-use crate::common::util::{app_version, notify_incoming, now_ms, self_info, unique_path};
+use crate::common::util::{app_version, notify_incoming, now_ms, sanitize_file_name, self_info, unique_path};
 
 #[derive(Clone)]
 struct Ctx {
@@ -290,6 +291,7 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/message", post(receive_text))
         .route("/api/message/remove", post(remove_message))
         .route("/api/upload", post(receive_file))
+        .route("/api/upload/check", post(upload_check))
         .route("/api/upload/init", post(upload_init))
         .route("/api/upload/chunk", post(upload_chunk))
         .route("/api/upload/complete", post(upload_complete))
@@ -1697,6 +1699,7 @@ async fn begin_upload(
 
     if let Some(existing) = ctx.uploads.lock().await.get(&id).cloned() {
         if existing.temp_path.exists() && existing.received < existing.size {
+            truncate_temp(&existing.temp_path, existing.received).await;
             return Ok(id);
         }
     }
@@ -1704,6 +1707,7 @@ async fn begin_upload(
         if let Ok(session) = serde_json::from_str::<UploadSession>(&raw) {
             if session.temp_path.exists() && session.received < session.size {
                 let mut session = session;
+                truncate_temp(&session.temp_path, session.received).await;
                 session.message.status = "paused".to_string();
                 session.message.error_message = Some(t!("common.transferInterrupted"));
                 session.interrupted = true;
@@ -1762,29 +1766,42 @@ async fn begin_upload(
         },
     );
 
-    let mut uploads = ctx.uploads.lock().await;
-    if let Some(old) = uploads.remove(&id) {
-        let _ = tokio::fs::remove_file(&old.temp_path).await;
+    let session = UploadSession {
+        temp_path,
+        final_path,
+        size: meta.size,
+        received: 0,
+        expected_index: 0,
+        message,
+        auto_complete,
+        last_chunk_ts: now_ms(),
+        interrupted: false,
+    };
+    {
+        let mut uploads = ctx.uploads.lock().await;
+        if let Some(old) = uploads.remove(&id) {
+            let _ = tokio::fs::remove_file(&old.temp_path).await;
+        }
+        uploads.insert(id.clone(), session.clone());
     }
-    uploads.insert(
-        id.clone(),
-        UploadSession {
-            temp_path,
-            final_path,
-            size: meta.size,
-            received: 0,
-            expected_index: 0,
-            message,
-            auto_complete,
-            last_chunk_ts: now_ms(),
-            interrupted: false,
-        },
-    );
-    if let Some(session) = ctx.uploads.lock().await.get(&id).cloned() {
-        save_upload_meta(ctx, &id, &session).await;
-    }
+    save_upload_meta(ctx, &id, &session).await;
 
     Ok(id)
+}
+
+/// 发送前检测：接收目录是否已存在同名文件
+async fn upload_check(
+    State(ctx): State<Ctx>,
+    Json(payload): Json<UploadCheckRequest>,
+) -> Json<Value> {
+    let name = payload.file_name.trim();
+    let exists = if name.is_empty() {
+        false
+    } else {
+        let dir = ctx.state.download_dir.read().unwrap().clone();
+        dir.join(sanitize_file_name(name)).exists()
+    };
+    Json(json!({ "ok": true, "exists": exists }))
 }
 
 /// 大文件分片上传：初始化会话（PC 端协议）
@@ -1930,11 +1947,32 @@ async fn upload_chunk(
 
 /// 分片会话落盘为正式文件并完成历史记录
 async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, String)> {
-    let session = ctx.uploads.lock().await.remove(id);
-    let session = session.ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
+    let session = ctx
+        .uploads
+        .lock()
+        .await
+        .get(id)
+        .cloned()
+        .ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
+    // 未收满的会话不允许落盘，避免把截断文件标记为完成
+    if session.received < session.size {
+        return Err((StatusCode::CONFLICT, t!("common.transferInterrupted")));
+    }
+    ctx.uploads.lock().await.remove(id);
     remove_upload_meta(ctx, id).await;
 
-    tokio::fs::rename(&session.temp_path, &session.final_path)
+    // Windows 下 rename 不会覆盖同名文件；落盘前重新生成不重名路径，保留对方已有文件。
+    let file_name = session.message.file_name.clone().unwrap_or_default();
+    let final_path = if session.final_path.exists() {
+        unique_path(
+            ctx.state.download_dir.read().unwrap().as_path(),
+            &file_name,
+        )
+    } else {
+        session.final_path.clone()
+    };
+
+    tokio::fs::rename(&session.temp_path, &final_path)
         .await
         .map_err(|err| {
             (
@@ -1945,7 +1983,7 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
 
     let mut message = session.message.clone();
     message.status = "done".to_string();
-    message.file_path = Some(session.final_path.to_string_lossy().to_string());
+    message.file_path = Some(final_path.to_string_lossy().to_string());
     message.file_size = Some(session.received);
     let stored = ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &stored);
@@ -2058,6 +2096,13 @@ fn part_path(final_path: &PathBuf) -> PathBuf {
     let mut name = final_path.clone().into_os_string();
     name.push(".part");
     PathBuf::from(name)
+}
+
+/// 续传前把临时文件截断到已确认接收的字节数，丢弃上次半写分片留下的多余数据
+async fn truncate_temp(path: &PathBuf, len: u64) {
+    if let Ok(file) = tokio::fs::OpenOptions::new().write(true).open(path).await {
+        let _ = file.set_len(len).await;
+    }
 }
 
 fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {

@@ -43,6 +43,8 @@ interface ChatMessageListProps {
   onToggleFavorite: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
+  onConfirmSend: (id: string) => void
+  onCancelSend: (id: string) => void
   onSendToDevice: (items: ChatMessage[]) => void
 }
 
@@ -78,6 +80,8 @@ export default function ChatMessageList({
   onToggleFavorite,
   onCancelReceive,
   onSetSendPaused,
+  onConfirmSend,
+  onCancelSend,
   onSendToDevice,
 }: ChatMessageListProps) {
   const t = useT()
@@ -167,6 +171,8 @@ export default function ChatMessageList({
                 onToggleFavorite={onToggleFavorite}
                 onCancelReceive={onCancelReceive}
                 onSetSendPaused={onSetSendPaused}
+                onConfirmSend={onConfirmSend}
+                onCancelSend={onCancelSend}
                 onSend={(message) => onSendToDevice([message])}
               />
             ),

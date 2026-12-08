@@ -282,6 +282,13 @@ pub struct UploadMeta {
     pub ts: i64,
 }
 
+/// 对方接收目录同名文件检测请求
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadCheckRequest {
+    pub file_name: String,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SendRequest {

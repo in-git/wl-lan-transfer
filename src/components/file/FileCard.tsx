@@ -52,12 +52,6 @@ export default function FileCard({
   const showProgress = (active || paused) && size > 0 && percent < 100
   const speed = useTransferSpeed(transferred, active)
   const speedText = active && percent < 100 ? formatSpeed(speed) : ''
-  const chip =
-    tier === 'large'
-      ? t('chat.fileTierLarge')
-      : tier === 'medium'
-        ? t('chat.fileTierMedium')
-        : t('chat.fileTierSmall')
 
   return (
     <div
@@ -99,7 +93,6 @@ export default function FileCard({
             {fileExt(fileName)} · {formatSize(size)}
           </div>
         </div>
-        <span className="paper-chip">{chip}</span>
       </div>
       <div className="paper-dash" />
       <div className="paper-foot">

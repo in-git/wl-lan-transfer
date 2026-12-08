@@ -62,6 +62,8 @@ interface MessageItemProps {
   onToggleFavorite: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
+  onConfirmSend: (id: string) => void
+  onCancelSend: (id: string) => void
   onSend: (message: ChatMessage) => void
 }
 
@@ -80,6 +82,8 @@ export default function MessageItem({
   onToggleFavorite,
   onCancelReceive,
   onSetSendPaused,
+  onConfirmSend,
+  onCancelSend,
   onSend,
 }: MessageItemProps) {
   const t = useT()
@@ -129,12 +133,14 @@ export default function MessageItem({
         : (message.text ?? '')
       : ''
   const textLength = plainText.length
-  const textFooter =
+  const textFooterMeta =
     moreButton || textLength > 200 ? (
-      <div className="msg-text-footer">
+      <>
         {moreButton}
-        {textLength > 200 && <span className="msg-text-count">{t('chat.charCount', { count: textLength })}</span>}
-      </div>
+        {textLength > 200 && (
+          <span className="msg-text-count">{t('chat.charCount', { count: textLength })}</span>
+        )}
+      </>
     ) : null
 
   const isFile = message.kind !== 'text'
@@ -360,43 +366,47 @@ export default function MessageItem({
                 {renderedParts}
               </div>
             )}
-            {textFooter}
-            {!message.rich && textLength > 100 && (
-              <IconActionBar
-                className="msg-text-actions"
-                actions={[
-                  {
-                    icon: Copy,
-                    label: t('chat.copyText'),
-                    tooltip: t('chat.copyText'),
-                    onClick: () => void copy(),
-                  },
-                  {
-                    icon: Send,
-                    label: t('common.send'),
-                    tooltip: t('common.send'),
-                    onClick: () => onSend(message),
-                  },
-                  {
-                    icon: Star,
-                    iconProps: { fill: message.favorited ? 'currentColor' : 'none' },
-                    label: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
-                    tooltip: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
-                    onClick: () => onToggleFavorite(message.id),
-                    className: message.favorited ? 'starred' : undefined,
-                  },
-                  ...(isOut && !message.favorited
-                    ? [
-                        {
-                          icon: Undo2,
-                          label: t('chat.recall'),
-                          tooltip: t('chat.recall'),
-                          onClick: () => onDelete(message.id, message.peerId, true),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
+            {(textFooterMeta || (!message.rich && textLength > 100)) && (
+              <div className="msg-text-footer">
+                <span className="msg-text-footer-meta">{textFooterMeta}</span>
+                {!message.rich && textLength > 100 && (
+                  <IconActionBar
+                    className="msg-text-actions"
+                    actions={[
+                      {
+                        icon: Copy,
+                        label: t('chat.copyText'),
+                        tooltip: t('chat.copyText'),
+                        onClick: () => void copy(),
+                      },
+                      {
+                        icon: Send,
+                        label: t('common.send'),
+                        tooltip: t('common.send'),
+                        onClick: () => onSend(message),
+                      },
+                      {
+                        icon: Star,
+                        iconProps: { fill: message.favorited ? 'currentColor' : 'none' },
+                        label: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                        tooltip: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                        onClick: () => onToggleFavorite(message.id),
+                        className: message.favorited ? 'starred' : undefined,
+                      },
+                      ...(isOut && !message.favorited
+                        ? [
+                            {
+                              icon: Undo2,
+                              label: t('chat.recall'),
+                              tooltip: t('chat.recall'),
+                              onClick: () => onDelete(message.id, message.peerId, true),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -438,9 +448,11 @@ export default function MessageItem({
           : t('chat.receiveFailed')
         : message.status === 'paused'
           ? `${message.errorMessage || t('chat.paused')} · ${percent}%`
-          : message.status === 'sending'
-            ? t('chat.sendingProgress', { percent })
-            : t('chat.receivingProgress', { percent })
+          : message.status === 'confirm'
+            ? ''
+            : message.status === 'sending'
+              ? t('chat.sendingProgress', { percent })
+              : t('chat.receivingProgress', { percent })
   const kind = fileKind(message.fileName)
   // CSS 锚点：image / video / audio 各自独立，其余 archive / file / doc 统一走 kind-archive 样式
   const visualKind =
@@ -491,7 +503,7 @@ export default function MessageItem({
           ]}
         />
       )}
-      {!inProgress && message.filePath && !missing && (
+      {!inProgress && message.status !== 'confirm' && message.filePath && !missing && (
         <FileActions
           className={isRichNote ? 'rich-note-actions' : undefined}
           actions={[
@@ -678,7 +690,7 @@ export default function MessageItem({
                       ]}
                     />
                   )}
-                  {!inProgress && message.filePath && !missing && !isImage && (
+                  {!inProgress && message.status !== 'confirm' && message.filePath && !missing && !isImage && (
                     <FileActions
                       as="span"
                       className="preview-actions"
@@ -773,6 +785,25 @@ export default function MessageItem({
             />
           )}
         </div>
+        {isFile && message.status === 'confirm' && (
+          <div className={`file-conflict-footer${isOut ? ' out' : ''}`}>
+            <span className="file-conflict-label">{t('sendConfirm.fileExistsTitle')}</span>
+            <button
+              type="button"
+              className="file-conflict-action"
+              onClick={() => onConfirmSend(message.id)}
+            >
+              {t('sendConfirm.retry')}
+            </button>
+            <button
+              type="button"
+              className="file-conflict-action destructive"
+              onClick={() => onCancelSend(message.id)}
+            >
+              {t('common.cancel')}
+            </button>
+          </div>
+        )}
       </div>
     </div>
       </ContextMenuTrigger>

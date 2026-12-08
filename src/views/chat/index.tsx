@@ -67,6 +67,8 @@ interface ChatViewProps {
   onToggleFavorite: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
+  onConfirmSend: (id: string) => void
+  onCancelSend: (id: string) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onClear: (peerId: string) => void
   onShowToast?: (msg: string) => void
@@ -110,6 +112,8 @@ export default function ChatView({
   onToggleFavorite,
   onCancelReceive,
   onSetSendPaused,
+  onConfirmSend,
+  onCancelSend,
   onSendMessages,
   onClear,
   onShowToast,
@@ -417,6 +421,8 @@ export default function ChatView({
         onToggleFavorite={onToggleFavorite}
         onCancelReceive={onCancelReceive}
         onSetSendPaused={onSetSendPaused}
+        onConfirmSend={onConfirmSend}
+        onCancelSend={onCancelSend}
         onSendToDevice={(items) => void sendToDevice(items)}
       />
 

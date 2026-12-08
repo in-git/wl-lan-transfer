@@ -118,8 +118,10 @@ export const api = {
   saveTextNote: (text: string) =>
     invoke<string>('save_text_note', { text }),
   fileExists: (path: string) =>
-    isAndroid ? Promise.resolve(true) : invoke<boolean>('file_exists', { path }),
+    invoke<boolean>('file_exists', { path }).catch(() => false),
   fileSize: (path: string) => invoke<number | null>('file_size', { path }),
+  confirmSend: (id: string) => invoke<void>('confirm_send', { id }),
+  cancelSend: (id: string) => invoke<void>('cancel_send', { id }),
   prepareFileShare: (path: string) => invoke<string>('prepare_file_share', { path }),
   openUrl: (url: string) =>
     isAndroid

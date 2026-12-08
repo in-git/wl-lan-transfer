@@ -41,7 +41,11 @@ export function groupFileMessages(messages: ChatMessage[]): Array<ChatMessage | 
   while (index < messages.length) {
     const message = messages[index]
     // 大文件使用独立的传输卡片，不参与多文件合并
-    if (message.kind !== 'file' || isLargeFileMessage(message)) {
+    if (
+      message.kind !== 'file' ||
+      isLargeFileMessage(message) ||
+      message.status === 'confirm'
+    ) {
       groups.push(message)
       index += 1
       continue

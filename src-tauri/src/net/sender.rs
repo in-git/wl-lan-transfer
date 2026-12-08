@@ -157,6 +157,26 @@ pub fn start_send_file(
     peer: &Peer,
     path: PathBuf,
 ) -> Result<ChatMessage, String> {
+    start_send_file_inner(app, state, peer, path, false)
+}
+
+/// 创建一条「文件已存在」待确认的文件消息，上传暂停，等待用户选择重传或取消
+pub fn start_send_file_held(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    path: PathBuf,
+) -> Result<ChatMessage, String> {
+    start_send_file_inner(app, state, peer, path, true)
+}
+
+fn start_send_file_inner(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    path: PathBuf,
+    hold: bool,
+) -> Result<ChatMessage, String> {
     if peer.port == 0 {
         return Err(t!("common.peerPortPending"));
     }
@@ -171,6 +191,7 @@ pub fn start_send_file(
         .and_then(|name| name.to_str())
         .unwrap_or(&t!("common.unnamedFile"))
         .to_string();
+    let status = if hold { "confirm" } else { "sending" };
 
     let ts = now_ms();
     let message = ChatMessage {
@@ -183,7 +204,7 @@ pub fn start_send_file(
         file_name: Some(file_name),
         file_size: Some(size),
         file_path: Some(path.to_string_lossy().to_string()),
-        status: "sending".to_string(),
+        status: status.to_string(),
         ts,
         seq: 0,
         sender_ts: ts,
@@ -195,9 +216,12 @@ pub fn start_send_file(
     state.clear_upload_cancel(&message.id);
     let stored = state.history.upsert(message.clone());
     let _ = app.emit("chat-message", &stored);
-    emit_transfer(app, &stored, size, 0, "sending");
+    emit_transfer(app, &stored, size, 0, status);
 
     let control = state.register_send_control(&stored.id);
+    if hold {
+        let _ = control.set_paused(true);
+    }
 
     let app = app.clone();
     let state = state.clone();
@@ -208,6 +232,58 @@ pub fn start_send_file(
     });
 
     Ok(stored)
+}
+
+/// 重新发起一条处于 confirm 状态的文件上传。
+/// 用于应用重启等场景：内存中的上传任务已丢失，但历史里仍保留待确认消息，
+/// 用户点击「重传」时需要从磁盘重新开始上传。
+pub fn resume_send_file(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    path: PathBuf,
+    message: ChatMessage,
+    size: u64,
+) -> Result<(), String> {
+    if peer.port == 0 {
+        return Err(t!("common.peerPortPending"));
+    }
+    state.clear_upload_cancel(&message.id);
+    let control = state.register_send_control(&message.id);
+    let app = app.clone();
+    let state = state.clone();
+    let peer = peer.clone();
+    tauri::async_runtime::spawn(async move {
+        run_upload(app, state, peer, path, message, size, control).await;
+    });
+    Ok(())
+}
+
+/// 检测对方接收目录是否已存在同名文件；接口不支持或请求失败时视为不存在
+pub async fn peer_has_file(state: &Arc<AppState>, peer: &Peer, file_name: &str) -> bool {
+    if peer.port == 0 || file_name.is_empty() {
+        return false;
+    }
+    let url = format!("http://{}:{}/api/upload/check", peer.ip, peer.port);
+    let response = state
+        .client
+        .post(url)
+        .timeout(std::time::Duration::from_secs(3))
+        .json(&crate::core::model::UploadCheckRequest {
+            file_name: file_name.to_string(),
+        })
+        .send()
+        .await;
+    let Ok(response) = response else {
+        return false;
+    };
+    if !response.status().is_success() {
+        return false;
+    }
+    match response.json::<serde_json::Value>().await {
+        Ok(body) => body.get("exists").and_then(|value| value.as_bool()).unwrap_or(false),
+        Err(_) => false,
+    }
 }
 
 async fn run_upload(
@@ -239,10 +315,15 @@ async fn run_upload(
             emit_transfer(&app, &stored, size, size, "done");
         }
         Err(err) => {
+            // 用户主动取消：卡片已删除，不再写回状态
+            if state.is_upload_cancelled(&message.id) {
+                state.clear_upload_cancel(&message.id);
+                return;
+            }
             message.status = "failed".to_string();
             let stored = state.history.upsert(message.clone());
             let _ = app.emit("chat-message", &stored);
-            emit_transfer(&app, &stored, size, 0, "failed");
+            // 失败时保留已传进度，不用 0 覆盖；状态由 chat-message 切到失败态
             let _ = app.emit(
                 "notice",
                 t!("backend.sender.sendFailedNamed", name = stored.file_name.clone().unwrap_or_default(), err = err),
@@ -282,7 +363,7 @@ async fn upload(
     if state.is_upload_cancelled(&message.id) {
         return Err(t!("common.receiverCancelled"));
     }
-    if size > SINGLE_UPLOAD_LIMIT {
+    if size >= SINGLE_UPLOAD_LIMIT {
         chunked_upload(app, state, peer, path, message, size, control).await
     } else {
         single_upload(app, state, peer, path, message, size, control).await
@@ -423,7 +504,7 @@ async fn chunked_upload(
         .json::<serde_json::Value>()
         .await
         .map_err(|err| t!("backend.sender.parseResumeFailed", err = err))?;
-    let mut received = init_body
+    let received = init_body
         .get("received")
         .and_then(|value| value.as_u64())
         .unwrap_or(0)
@@ -463,16 +544,6 @@ async fn chunked_upload(
         let mut reader = file;
         let mut buf = vec![0u8; CHUNK_SIZE];
         let mut sent: u64 = received;
-        // 上次会话可能只保留到某个分片边界；按总字节重新校准，避免目录偏移造成坏片。
-        if received % CHUNK_SIZE as u64 != 0 && received < size {
-            index = (received / CHUNK_SIZE as u64) as u32;
-            received = index as u64 * CHUNK_SIZE as u64;
-            reader
-                .seek(std::io::SeekFrom::Start(received))
-                .await
-                .map_err(|err| t!("backend.sender.seekResumeFailed", err = err))?;
-            sent = received;
-        }
 
         loop {
             control.wait_if_paused().await;

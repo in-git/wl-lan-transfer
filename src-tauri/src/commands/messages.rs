@@ -200,7 +200,7 @@ pub async fn send_text(
 }
 
 #[tauri::command]
-pub fn send_files(
+pub async fn send_files(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     peer_id: String,
@@ -213,16 +213,104 @@ pub fn send_files(
     }
     .ok_or_else(|| t!("backend.commands.targetOffline"))?;
 
+    let history = inner.history.all();
     let mut messages = Vec::new();
     for path in paths {
-        messages.push(sender::start_send_file(
-            &app,
-            &inner,
-            &peer,
-            PathBuf::from(path),
-        )?);
+        let source = PathBuf::from(path);
+        let file_name = source
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let size = source.metadata().ok().map(|meta| meta.len());
+        let local_duplicate = size.is_some_and(|size| {
+            history.iter().any(|message| {
+                message.peer_id == peer_id
+                    && message.direction == "out"
+                    && message.kind == "file"
+                    && message.status != "failed"
+                    && message.file_name.as_deref() == Some(file_name.as_str())
+                    && message.file_size == Some(size)
+            })
+        });
+        let remote_exists = sender::peer_has_file(&inner, &peer, &file_name).await;
+        messages.push(if local_duplicate || remote_exists {
+            sender::start_send_file_held(&app, &inner, &peer, source)?
+        } else {
+            sender::start_send_file(&app, &inner, &peer, source)?
+        });
     }
     Ok(messages)
+}
+
+/// 文件已存在时用户选择重传：解除等待并开始上传（对方同名文件会自动改名保存）
+#[tauri::command]
+pub fn confirm_send(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let mut message = inner
+        .history
+        .all()
+        .into_iter()
+        .find(|message| message.id == id)
+        .ok_or_else(|| t!("backend.commands.sendTaskMissing"))?;
+
+    // 上传任务仍在内存中：更新状态并解除暂停即可
+    if let Some(control) = inner.send_control(&id) {
+        if message.status == "confirm" {
+            message.status = "sending".to_string();
+            let stored = inner.history.upsert(message.clone());
+            let _ = app.emit("chat-message", &stored);
+        }
+        inner.clear_upload_cancel(&id);
+        return control.set_paused(false);
+    }
+
+    // 任务已不存在（如应用重启后历史里仍保留 confirm 消息）：从磁盘重新发起上传
+    if message.status != "confirm" {
+        return Ok(());
+    }
+    let path = message
+        .file_path
+        .clone()
+        .ok_or_else(|| t!("backend.commands.fileGone"))?;
+    let source = PathBuf::from(&path);
+    let size = std::fs::metadata(&source)
+        .map_err(|_| t!("backend.commands.fileGone"))?
+        .len();
+    let peer = {
+        let peers = inner.peers.lock().unwrap();
+        peers.get(&message.peer_id).cloned()
+    }
+    .ok_or_else(|| t!("backend.commands.targetOffline"))?;
+    if peer.port == 0 {
+        return Err(t!("common.peerPortPending"));
+    }
+
+    message.file_size = Some(size);
+    message.status = "sending".to_string();
+    let stored = inner.history.upsert(message.clone());
+    let _ = app.emit("chat-message", &stored);
+    sender::resume_send_file(&app, &inner, &peer, source, stored, size)
+}
+
+/// 文件已存在时用户选择取消：删除卡片并终止等待中的上传
+#[tauri::command]
+pub fn cancel_send(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    inner.mark_upload_cancelled(&id);
+    if let Some(control) = inner.send_control(&id) {
+        let _ = control.set_paused(false);
+    }
+    inner.history.remove(&id);
+    let _ = app.emit("message-removed", &id);
+    Ok(())
 }
 
 #[tauri::command]

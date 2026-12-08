@@ -2105,7 +2105,7 @@ a:focus-visible {
 }
 
 .msg-text-actions {
-  padding-top: 4px;
+  padding-top: 0;
 }
 
 .file-grid-cell {
@@ -3259,7 +3259,7 @@ a:focus-visible {
   padding: 12px 16px;
   border-radius: 12px;
   background: var(--file-item-bg);
-  border: 1px solid var(--separator);
+  border: 1px solid var(--tier-border, var(--separator));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
@@ -3267,18 +3267,22 @@ a:focus-visible {
   --tier: var(--file-tier-small);
   --tier-text: var(--file-tier-small-text);
   --tier-soft: var(--file-tier-small-soft);
+  --tier-border: rgba(52, 199, 89, 0.55);
+  background: #f5f5f7;
 }
 
 .paper-file-card.tier-medium {
   --tier: var(--file-tier-medium);
   --tier-text: var(--file-tier-medium-text);
   --tier-soft: var(--file-tier-medium-soft);
+  --tier-border: rgba(255, 204, 0, 0.6);
 }
 
 .paper-file-card.tier-large {
   --tier: var(--file-tier-large);
   --tier-text: var(--file-tier-large-text);
   --tier-soft: var(--file-tier-large-soft);
+  --tier-border: rgba(255, 59, 48, 0.5);
 }
 
 .paper-top {
@@ -3305,17 +3309,6 @@ a:focus-visible {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.paper-chip {
-  flex: none;
-  padding: 1px 8px;
-  border-radius: 99px;
-  background: var(--tier-soft);
-  color: var(--tier-text);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 16px;
 }
 
 .paper-dash {
@@ -3379,7 +3372,6 @@ a:focus-visible {
   bottom: 1px;
   height: 2px;
   border-radius: 99px;
-  background: var(--fill-strong);
   overflow: hidden;
 }
 
@@ -5473,8 +5465,17 @@ body.composer-resizing .composer {
 .msg-text-footer {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  align-self: stretch;
   margin-top: 4px;
+}
+
+.msg-text-footer-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .msg-text-count {
@@ -8155,6 +8156,41 @@ body.sidebar-resizing .sidebar-resizer::after {
   color: var(--label-2);
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+
+/* 文件已存在：卡片底部操作条 */
+.file-conflict-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--fill-2);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--label-2);
+}
+
+.file-conflict-footer .file-conflict-label {
+  color: var(--label-2);
+}
+
+.file-conflict-footer .file-conflict-action {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--system-blue);
+  cursor: pointer;
+}
+
+.file-conflict-footer .file-conflict-action:hover {
+  text-decoration: underline;
+}
+
+.file-conflict-footer .file-conflict-action.destructive {
+  color: var(--system-red);
 }
 
 .send-confirm-files li {

@@ -382,6 +382,8 @@ export default function App() {
             onToggleFavorite={lan.toggleFavorite}
             onCancelReceive={lan.cancelReceive}
             onSetSendPaused={lan.setSendPaused}
+            onConfirmSend={lan.confirmSend}
+            onCancelSend={lan.cancelSend}
             onSendMessages={lan.sendMessagesTo}
             onClear={lan.clearMessages}
             trustLevel={lan.trustLevelOf(lan.activePeer.id)}

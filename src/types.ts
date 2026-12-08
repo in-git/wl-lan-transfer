@@ -172,7 +172,7 @@ export interface SharedActivityEntry {
   ts: number
 }
 
-export type MessageStatus = 'pending' | 'sending' | 'receiving' | 'paused' | 'done' | 'failed'
+export type MessageStatus = 'pending' | 'sending' | 'receiving' | 'paused' | 'done' | 'failed' | 'confirm'
 
 export interface ChatMessage {
   id: string

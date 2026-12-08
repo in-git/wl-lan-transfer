@@ -136,8 +136,8 @@ pub fn broadcast_addrs() -> Vec<std::net::IpAddr> {
     out
 }
 
-/// 在目录中生成不重名的文件路径
-pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {
+/// 清理文件名中的非法字符
+pub fn sanitize_file_name(file_name: &str) -> String {
     let sanitized: String = file_name
         .chars()
         .map(|c| match c {
@@ -146,7 +146,12 @@ pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {
         })
         .collect();
     let name = sanitized.trim().trim_matches('.').to_string();
-    let name = if name.is_empty() { crate::common::i18n::tr("common.unnamedFile") } else { name };
+    if name.is_empty() { crate::common::i18n::tr("common.unnamedFile") } else { name }
+}
+
+/// 在目录中生成不重名的文件路径
+pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {
+    let name = sanitize_file_name(file_name);
 
     let p = Path::new(&name);
     let stem_fallback = crate::common::i18n::tr("common.file");
