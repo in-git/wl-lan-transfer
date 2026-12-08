@@ -417,16 +417,22 @@ export default function SidebarView({
 
       <div className="sidebar-mid">
         <section className={`device-section ${openSection === 'shadow' ? 'open' : ''}`}>
-          <div className="section-head section-head-toggle">
-            <button
-              type="button"
-              className="section-head-button"
-              aria-expanded={openSection === 'shadow'}
-              onClick={() => setOpenSection((current) => (current === 'shadow' ? null : 'shadow'))}
-            >
+          <div
+            className="section-head section-head-toggle"
+            role="button"
+            tabIndex={0}
+            aria-expanded={openSection === 'shadow'}
+            onClick={() => setOpenSection((current) => (current === 'shadow' ? null : 'shadow'))}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              setOpenSection((current) => (current === 'shadow' ? null : 'shadow'))
+            }}
+          >
+            <span className="section-head-button">
               <ChevronDown size={14} className={openSection === 'shadow' ? 'open' : ''} />
               <span>{t('sidebar.shadowDevices')}</span>
-            </button>
+            </span>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -434,7 +440,11 @@ export default function SidebarView({
                   size="icon-sm"
                   className="section-head-action"
                   aria-label={t('sidebar.shadowCreate')}
-                  onClick={onCreateShadow}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onCreateShadow()
+                  }}
+                  onKeyDown={(event) => event.stopPropagation()}
                 >
                   <Plus size={15} />
                 </Button>
@@ -557,16 +567,22 @@ export default function SidebarView({
         </section>
 
         <section className={`device-section ${openSection === 'trusted' ? 'open' : ''}`}>
-          <div className="section-head section-head-toggle">
-            <button
-              type="button"
-              className="section-head-button"
-              aria-expanded={openSection === 'trusted'}
-              onClick={() => setOpenSection((current) => (current === 'trusted' ? null : 'trusted'))}
-            >
+          <div
+            className="section-head section-head-toggle"
+            role="button"
+            tabIndex={0}
+            aria-expanded={openSection === 'trusted'}
+            onClick={() => setOpenSection((current) => (current === 'trusted' ? null : 'trusted'))}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              setOpenSection((current) => (current === 'trusted' ? null : 'trusted'))
+            }}
+          >
+            <span className="section-head-button">
               <ChevronDown size={14} className={openSection === 'trusted' ? 'open' : ''} />
               <span>{t('sidebar.trustedDevices', { count: onlineTrusted.length })}</span>
-            </button>
+            </span>
           </div>
           {openSection === 'trusted' && (
             <div className="peer-list device-list trusted-list">
@@ -660,16 +676,22 @@ export default function SidebarView({
         </section>
 
         <section className={`device-section ${openSection === 'online' ? 'open' : ''}`}>
-          <div className="section-head section-head-toggle">
-            <button
-              type="button"
-              className="section-head-button"
-              aria-expanded={openSection === 'online'}
-              onClick={() => setOpenSection((current) => (current === 'online' ? null : 'online'))}
-            >
+          <div
+            className="section-head section-head-toggle"
+            role="button"
+            tabIndex={0}
+            aria-expanded={openSection === 'online'}
+            onClick={() => setOpenSection((current) => (current === 'online' ? null : 'online'))}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              setOpenSection((current) => (current === 'online' ? null : 'online'))
+            }}
+          >
+            <span className="section-head-button">
               <ChevronDown size={14} className={openSection === 'online' ? 'open' : ''} />
               <span>{t('sidebar.onlineDevices', { count: filteredOnlineDevices.length })}</span>
-            </button>
+            </span>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -677,7 +699,11 @@ export default function SidebarView({
                   size="icon-sm"
                   className="mini-btn"
                   aria-label={t('sidebar.rescan')}
-                  onClick={onRefresh}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onRefresh()
+                  }}
+                  onKeyDown={(event) => event.stopPropagation()}
                 >
                   <IconRefresh size={14} />
                 </Button>
@@ -751,16 +777,22 @@ export default function SidebarView({
         </section>
 
         <section className={`device-section ${openSection === 'offline' ? 'open' : ''}`}>
-            <div className="section-head section-head-toggle">
-              <button
-                type="button"
-                className="section-head-button"
-                aria-expanded={openSection === 'offline'}
-                onClick={() => setOpenSection((current) => (current === 'offline' ? null : 'offline'))}
-              >
+            <div
+              className="section-head section-head-toggle"
+              role="button"
+              tabIndex={0}
+              aria-expanded={openSection === 'offline'}
+              onClick={() => setOpenSection((current) => (current === 'offline' ? null : 'offline'))}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                setOpenSection((current) => (current === 'offline' ? null : 'offline'))
+              }}
+            >
+              <span className="section-head-button">
                 <ChevronDown size={14} className={openSection === 'offline' ? 'open' : ''} />
                 <span>{t('sidebar.offlineDevices', { count: offlineDevices.length })}</span>
-              </button>
+              </span>
             </div>
             {openSection === 'offline' && (
               <div className="peer-list device-list offline-list">

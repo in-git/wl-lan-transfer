@@ -1,0 +1,193 @@
+import type { RefObject } from 'react'
+import { Loader2 } from 'lucide-react'
+import FileGroupItem from './FileGroupItem'
+import MessageItem from './MessageItem'
+import { EmptyChatAnimation } from '../../components/animations'
+import { IconPaperclip } from '../../components/Icons'
+import { useT } from '../../i18n'
+import type { ChatMessage, ConversationTarget, SystemNotice } from '../../types'
+
+export type ChatStreamEntry =
+  | { key: string; ts: number; group: ChatMessage[] | ChatMessage }
+  | { key: string; ts: number; notice: SystemNotice }
+
+interface ChatMessageListProps {
+  peer: ConversationTarget
+  selfName: string
+  messagesCount: number
+  noticesCount: number
+  hasMore: boolean
+  loadingMore: boolean
+  searchActive: boolean
+  visibleGroups: Array<ChatMessage | ChatMessage[]>
+  streamEntries: ChatStreamEntry[]
+  unreadMessage: { id: string; count: number } | null
+  dragging: boolean
+  dropOverComposer: boolean
+  accessPending: boolean
+  accessLeft: number
+  scrollRef: RefObject<HTMLDivElement>
+  onScroll: () => void
+  onLoadClick: () => void
+  onJumpToNewMessage: () => void
+  onStopRemoteAccess: (peerId: string) => void
+  onOpen: (path: string) => void
+  onOpenImage: (path: string) => void
+  onReveal: (path: string) => void
+  onOpenUrl: (url: string) => void
+  onDelete: (id: string, peerId: string, recall: boolean) => void
+  onDownload: (path: string) => void
+  onSaveAs: (path: string, fileName?: string) => void
+  onCopyImage: (path: string) => void
+  onNativeDrag: (path: string, shiftKey: boolean) => void
+  onToggleStar: (id: string) => void
+  onCancelReceive: (id: string, peerId: string) => void
+  onSetSendPaused: (id: string, paused: boolean) => void
+  onSendToDevice: (items: ChatMessage[]) => void
+}
+
+export default function ChatMessageList({
+  peer,
+  selfName,
+  messagesCount,
+  noticesCount,
+  hasMore,
+  loadingMore,
+  searchActive,
+  visibleGroups,
+  streamEntries,
+  unreadMessage,
+  dragging,
+  dropOverComposer,
+  accessPending,
+  accessLeft,
+  scrollRef,
+  onScroll,
+  onLoadClick,
+  onJumpToNewMessage,
+  onStopRemoteAccess,
+  onOpen,
+  onOpenImage,
+  onReveal,
+  onOpenUrl,
+  onDelete,
+  onDownload,
+  onSaveAs,
+  onCopyImage,
+  onNativeDrag,
+  onToggleStar,
+  onCancelReceive,
+  onSetSendPaused,
+  onSendToDevice,
+}: ChatMessageListProps) {
+  const t = useT()
+
+  return (
+    <div className="messages-wrap">
+      {accessPending && (
+        <div className="chat-access-countdown" role="status" aria-live="polite">
+          <Loader2 size={15} className="spin" />
+          <span className="chat-access-countdown-text">
+            {t('remote.waitingConfirm', { name: peer.name })}
+          </span>
+          <span className="chat-access-countdown-time">
+            {t('format.seconds', { n: accessLeft })}
+          </span>
+          <button
+            type="button"
+            className="chat-access-countdown-cancel"
+            onClick={() => onStopRemoteAccess(peer.id)}
+          >
+            {t('remote.cancelRequest')}
+          </button>
+        </div>
+      )}
+      <div
+        className="messages"
+        ref={scrollRef}
+        role="log"
+        aria-label={t('chat.chatWith', { name: peer.name })}
+        onScroll={onScroll}
+      >
+        {(hasMore || loadingMore) && (
+          <div className="chat-load-more">
+            <button
+              type="button"
+              className="qq-outline-btn"
+              disabled={loadingMore}
+              onClick={onLoadClick}
+            >
+              {loadingMore ? t('chat.loading') : t('chat.loadEarlier')}
+            </button>
+          </div>
+        )}
+        {messagesCount === 0 && noticesCount === 0 ? (
+          <div className="chat-empty">
+            <EmptyChatAnimation />
+          </div>
+        ) : visibleGroups.length === 0 && (searchActive || noticesCount === 0) ? (
+          <div className="chat-empty">
+            <p>{t('chat.noMatches')}</p>
+            <span>{t('chat.tryAnotherKeyword')}</span>
+          </div>
+        ) : (
+          streamEntries.map((entry) =>
+            'notice' in entry ? (
+              <div key={entry.key} className="chat-system-notice" role="status">
+                <span>{entry.notice.text}</span>
+              </div>
+            ) : Array.isArray(entry.group) ? (
+              <FileGroupItem
+                key={entry.key}
+                files={entry.group}
+                selfName={selfName}
+                onOpen={onOpen}
+                onOpenImage={onOpenImage}
+                onDownload={onDownload}
+                onShareFile={(file) => onSendToDevice([file])}
+                onDelete={onDelete}
+                onToggleStar={onToggleStar}
+                onNativeDrag={onNativeDrag}
+                onSend={() => onSendToDevice(entry.group as ChatMessage[])}
+              />
+            ) : (
+              <MessageItem
+                key={entry.key}
+                message={entry.group}
+                selfName={selfName}
+                onOpen={onOpen}
+                onOpenImage={onOpenImage}
+                onReveal={onReveal}
+                onOpenUrl={onOpenUrl}
+                onDelete={onDelete}
+                onDownload={onDownload}
+                onSaveAs={onSaveAs}
+                onCopyImage={onCopyImage}
+                onNativeDrag={onNativeDrag}
+                onToggleStar={onToggleStar}
+                onCancelReceive={onCancelReceive}
+                onSetSendPaused={onSetSendPaused}
+                onSend={(message) => onSendToDevice([message])}
+              />
+            ),
+          )
+        )}
+      </div>
+      {unreadMessage && (
+        <button type="button" className="new-message-pill" onClick={onJumpToNewMessage}>
+          {unreadMessage.count > 1
+            ? t('chat.newMessagesCount', { count: unreadMessage.count })
+            : t('chat.newMessages')}
+        </button>
+      )}
+      {dragging && !dropOverComposer && (
+        <div className="drop-overlay">
+          <div>
+            <IconPaperclip size={28} />
+            <span>{t('chat.dropToPending')}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
