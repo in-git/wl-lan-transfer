@@ -1,0 +1,774 @@
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+use axum::body::Bytes;
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use base64::Engine;
+use futures_util::StreamExt;
+use serde_json::{json, Value};
+use tauri::Emitter;
+use tokio::io::AsyncWriteExt;
+
+use crate::common::util::{notify_incoming, now_ms, sanitize_file_name, unique_path};
+use crate::core::model::{
+    ChatMessage, MessageAction, TransferEvent, UploadCheckRequest, UploadMeta,
+};
+use crate::t;
+
+use super::ctx::{Ctx, UploadSession};
+use super::peer::ensure_peer;
+
+fn upload_meta_path(ctx: &Ctx, id: &str) -> PathBuf {
+    ctx.state
+        .data_dir
+        .join("uploads")
+        .join(format!("{}.json", sanitize_file_id(id)))
+}
+
+fn sanitize_file_id(id: &str) -> String {
+    id.chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+async fn save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSession) {
+    let path = upload_meta_path(ctx, id);
+    if let Some(parent) = path.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
+    if let Ok(raw) = serde_json::to_vec_pretty(session) {
+        let _ = tokio::fs::write(path, raw).await;
+    }
+}
+
+async fn remove_upload_meta(ctx: &Ctx, id: &str) {
+    let _ = tokio::fs::remove_file(upload_meta_path(ctx, id)).await;
+}
+
+pub(super) async fn restore_uploads(ctx: &Ctx) {
+    let dir = ctx.state.data_dir.join("uploads");
+    let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
+        return;
+    };
+    let mut uploads = ctx.uploads.lock().await;
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(raw) = tokio::fs::read_to_string(&path).await else {
+            continue;
+        };
+        let Ok(mut session) = serde_json::from_str::<UploadSession>(&raw) else {
+            continue;
+        };
+        if !session.temp_path.exists() || session.received >= session.size {
+            let _ = tokio::fs::remove_file(&path).await;
+            continue;
+        }
+        session.interrupted = true;
+        session.message.status = "paused".to_string();
+        session.message.error_message = Some(t!("common.transferInterrupted"));
+        let stored = ctx.state.history.upsert(session.message.clone());
+        session.message = stored.clone();
+        let _ = ctx.app.emit("chat-message", &stored);
+        let _ = ctx.app.emit(
+            "transfer",
+            TransferEvent {
+                id: stored.id.clone(),
+                peer_id: stored.peer_id.clone(),
+                direction: "in".to_string(),
+                file_name: stored.file_name.clone().unwrap_or_default(),
+                size: session.size,
+                transferred: session.received,
+                status: "paused".to_string(),
+            },
+        );
+        uploads.insert(session.message.id.clone(), session);
+    }
+}
+
+pub(super) fn spawn_upload_watchdog(ctx: Ctx) {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(std::time::Duration::from_secs(5));
+        loop {
+            ticker.tick().await;
+            let now = now_ms();
+            let mut interrupted = Vec::new();
+            {
+                let mut uploads = ctx.uploads.lock().await;
+                for (id, session) in uploads.iter_mut() {
+                    if session.interrupted || session.received >= session.size {
+                        continue;
+                    }
+                    if now - session.last_chunk_ts > 15_000 {
+                        session.interrupted = true;
+                        session.message.status = "paused".to_string();
+                        session.message.error_message = Some(t!("common.transferInterrupted"));
+                        interrupted.push((id.clone(), session.clone()));
+                    }
+                }
+            }
+            for (id, session) in interrupted {
+                let stored = ctx.state.history.upsert(session.message.clone());
+                let _ = ctx.app.emit("chat-message", &stored);
+                let _ = ctx.app.emit(
+                    "transfer",
+                    TransferEvent {
+                        id: stored.id.clone(),
+                        peer_id: stored.peer_id.clone(),
+                        direction: "in".to_string(),
+                        file_name: stored.file_name.clone().unwrap_or_default(),
+                        size: session.size,
+                        transferred: session.received,
+                        status: "paused".to_string(),
+                    },
+                );
+                let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
+                save_upload_meta(&ctx, &id, &session).await;
+            }
+        }
+    });
+}
+
+/// 接收来自其他设备的文件流
+pub(super) async fn receive_file(
+    State(ctx): State<Ctx>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    req: Request,
+) -> Response {
+    let meta = parse_meta(req.headers(), &addr.ip().to_string());
+    ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
+
+    let file_name = meta.file_name.clone();
+    let target = unique_path(ctx.state.download_dir.read().unwrap().as_path(), &file_name);
+    let ts = now_ms();
+    let sender_ts = if meta.ts > 0 { meta.ts } else { ts };
+
+    let mut message = ChatMessage {
+        id: if meta.id.is_empty() {
+            uuid::Uuid::new_v4().to_string()
+        } else {
+            meta.id.clone()
+        },
+        peer_id: meta.from.clone(),
+        peer_name: meta.from_name.clone(),
+        direction: "in".to_string(),
+        kind: "file".to_string(),
+        text: None,
+        file_name: Some(file_name.clone()),
+        file_size: Some(meta.size),
+        file_path: None,
+        status: "receiving".to_string(),
+        ts,
+        seq: 0,
+        sender_ts,
+        error_message: None,
+        favorited: false,
+        rich: false,
+    };
+
+    let stored = ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &stored);
+    notify_incoming(&ctx.app);
+    let _ = ctx.app.emit(
+        "transfer",
+        TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: "in".to_string(),
+            file_name: file_name.clone(),
+            size: meta.size,
+            transferred: 0,
+            status: "receiving".to_string(),
+        },
+    );
+
+    let body = req.into_body();
+    let mut stream = body.into_data_stream();
+    let mut written: u64 = 0;
+    let mut last_emit: u64 = 0;
+
+    let result: Result<(), String> = async {
+        let mut file = tokio::fs::File::create(&target)
+            .await
+            .map_err(|err| t!("backend.server.createFileFailed", err = err))?;
+        while let Some(chunk) = stream.next().await {
+            let bytes = chunk.map_err(|err| t!("backend.server.receiveDataFailed", err = err))?;
+            file.write_all(&bytes)
+                .await
+                .map_err(|err| t!("backend.server.writeFileFailed", err = err))?;
+            written += bytes.len() as u64;
+            if written - last_emit >= 1024 * 1024 || (meta.size > 0 && written >= meta.size) {
+                last_emit = written;
+                let _ = ctx.app.emit(
+                    "transfer",
+                    TransferEvent {
+                        id: message.id.clone(),
+                        peer_id: message.peer_id.clone(),
+                        direction: "in".to_string(),
+                        file_name: file_name.clone(),
+                        size: meta.size.max(written),
+                        transferred: written,
+                        status: "receiving".to_string(),
+                    },
+                );
+            }
+        }
+        file.flush()
+            .await
+            .map_err(|err| t!("backend.server.writeFileFailed", err = err))?;
+        Ok(())
+    }
+    .await;
+
+    if let Err(err) = result {
+        // 传输中断时保留已写字节，消息置为暂停并提示，绝不把进度清零。
+        message.status = "paused".to_string();
+        message.error_message = Some(t!("common.transferInterrupted"));
+        message.file_size = Some(written.max(message.file_size.unwrap_or_default()));
+        let stored = ctx.state.history.upsert(message.clone());
+        let _ = ctx.app.emit("chat-message", &stored);
+        let _ = ctx.app.emit(
+            "transfer",
+            TransferEvent {
+                id: message.id.clone(),
+                peer_id: message.peer_id.clone(),
+                direction: "in".to_string(),
+                file_name: file_name.clone(),
+                size: meta.size.max(written),
+                transferred: written,
+                status: "paused".to_string(),
+            },
+        );
+        let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
+        eprintln!("[lanlink] 接收中断，已保留进度：{err}");
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": err })),
+        )
+            .into_response();
+    }
+
+    message.status = "done".to_string();
+    message.file_path = Some(target.to_string_lossy().to_string());
+    message.file_size = Some(written);
+    let stored = ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &stored);
+    let _ = ctx.app.emit(
+        "transfer",
+        TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: "in".to_string(),
+            file_name: file_name.clone(),
+            size: written.max(meta.size),
+            transferred: written,
+            status: "done".to_string(),
+        },
+    );
+    let _ = ctx.app.emit(
+        "notice",
+        t!(
+            "backend.server.fileReceivedFrom",
+            name = message.peer_name,
+            file = file_name
+        ),
+    );
+
+    (
+        StatusCode::OK,
+        Json(json!({ "ok": true, "path": target.to_string_lossy() })),
+    )
+        .into_response()
+}
+
+/// 创建分片上传会话；安卓端不调用 /init，收到首片时按明文头自动创建
+async fn begin_upload(
+    ctx: &Ctx,
+    meta: &UploadMeta,
+    auto_complete: bool,
+) -> Result<String, (StatusCode, String)> {
+    if meta.size == 0 {
+        return Err((StatusCode::BAD_REQUEST, t!("backend.server.invalidFileSize")));
+    }
+    ensure_peer(ctx, &meta.from, &meta.from_name, &meta.from_ip);
+
+    let file_name = if meta.file_name.trim().is_empty() {
+        t!("common.unnamedFile")
+    } else {
+        meta.file_name.clone()
+    };
+    let id = if meta.id.is_empty() {
+        uuid::Uuid::new_v4().to_string()
+    } else {
+        meta.id.clone()
+    };
+
+    if let Some(existing) = ctx.uploads.lock().await.get(&id).cloned() {
+        if existing.temp_path.exists() && existing.received < existing.size {
+            truncate_temp(&existing.temp_path, existing.received).await;
+            return Ok(id);
+        }
+    }
+    if let Ok(raw) = tokio::fs::read_to_string(upload_meta_path(ctx, &id)).await {
+        if let Ok(session) = serde_json::from_str::<UploadSession>(&raw) {
+            if session.temp_path.exists() && session.received < session.size {
+                let mut session = session;
+                truncate_temp(&session.temp_path, session.received).await;
+                session.message.status = "paused".to_string();
+                session.message.error_message = Some(t!("common.transferInterrupted"));
+                session.interrupted = true;
+                let stored = ctx.state.history.upsert(session.message.clone());
+                session.message = stored;
+                ctx.uploads.lock().await.insert(id.clone(), session);
+                return Ok(id);
+            }
+        }
+    }
+
+    let final_path = unique_path(ctx.state.download_dir.read().unwrap().as_path(), &file_name);
+    let temp_path = part_path(&final_path);
+    tokio::fs::File::create(&temp_path)
+        .await
+        .map_err(|err| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                t!("backend.server.createTempFileFailed", err = err),
+            )
+        })?;
+    let ts = now_ms();
+    let sender_ts = if meta.ts > 0 { meta.ts } else { ts };
+    let message = ChatMessage {
+        id: id.clone(),
+        peer_id: meta.from.clone(),
+        peer_name: meta.from_name.clone(),
+        direction: "in".to_string(),
+        kind: "file".to_string(),
+        text: None,
+        file_name: Some(file_name.clone()),
+        file_size: Some(meta.size),
+        file_path: None,
+        status: "receiving".to_string(),
+        ts,
+        seq: 0,
+        sender_ts,
+        error_message: None,
+        favorited: false,
+        rich: false,
+    };
+
+    let stored = ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &stored);
+    notify_incoming(&ctx.app);
+    let _ = ctx.app.emit(
+        "transfer",
+        TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: "in".to_string(),
+            file_name: file_name.clone(),
+            size: meta.size,
+            transferred: 0,
+            status: "receiving".to_string(),
+        },
+    );
+
+    let session = UploadSession {
+        temp_path,
+        final_path,
+        size: meta.size,
+        received: 0,
+        expected_index: 0,
+        message,
+        auto_complete,
+        last_chunk_ts: now_ms(),
+        interrupted: false,
+    };
+    {
+        let mut uploads = ctx.uploads.lock().await;
+        if let Some(old) = uploads.remove(&id) {
+            let _ = tokio::fs::remove_file(&old.temp_path).await;
+        }
+        uploads.insert(id.clone(), session.clone());
+    }
+    save_upload_meta(ctx, &id, &session).await;
+
+    Ok(id)
+}
+
+/// 发送前检测：接收目录是否已存在同名文件
+pub(super) async fn upload_check(
+    State(ctx): State<Ctx>,
+    Json(payload): Json<UploadCheckRequest>,
+) -> Json<Value> {
+    let name = payload.file_name.trim();
+    let exists = if name.is_empty() {
+        false
+    } else {
+        let dir = ctx.state.download_dir.read().unwrap().clone();
+        dir.join(sanitize_file_name(name)).exists()
+    };
+    Json(json!({ "ok": true, "exists": exists }))
+}
+
+/// 大文件分片上传：初始化会话（PC 端协议）
+pub(super) async fn upload_init(
+    State(ctx): State<Ctx>,
+    Json(meta): Json<UploadMeta>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let id = begin_upload(&ctx, &meta, false).await?;
+    let (received, expected_index) = {
+        let uploads = ctx.uploads.lock().await;
+        match uploads.get(&id) {
+            Some(session) => (session.received, session.expected_index),
+            None => (0, 0),
+        }
+    };
+    Ok(Json(json!({
+        "ok": true,
+        "uploadId": id,
+        "received": received,
+        "expectedIndex": expected_index,
+    })))
+}
+
+/// 大文件分片上传：接收单个分片
+pub(super) async fn upload_chunk(
+    State(ctx): State<Ctx>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let id = header_str(&headers, "x-lan-upload-id")
+        .or_else(|| header_str(&headers, "x-file-id"))
+        .ok_or((StatusCode::BAD_REQUEST, t!("backend.server.missingUploadId")))?
+        .to_string();
+    let index: u32 = header_str(&headers, "x-lan-chunk-index")
+        .or_else(|| header_str(&headers, "x-chunk-index"))
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    if body.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, t!("backend.server.chunkEmpty")));
+    }
+    if ctx.state.is_upload_cancelled(&id) {
+        return Err((StatusCode::CONFLICT, t!("common.receiverCancelled")));
+    }
+
+    let mut uploads = ctx.uploads.lock().await;
+    if !uploads.contains_key(&id) {
+        // 安卓端直接发送分片，不调用 /init；按明文头补建会话。
+        let meta = parse_meta(&headers, &addr.ip().to_string());
+        drop(uploads);
+        begin_upload(&ctx, &meta, true).await?;
+        uploads = ctx.uploads.lock().await;
+    }
+    let session = uploads
+        .get_mut(&id)
+        .ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
+
+    if index < session.expected_index {
+        let transferred = session.received;
+        let size = session.size;
+        return Ok(Json(json!({
+            "ok": true,
+            "duplicate": true,
+            "received": transferred,
+            "size": size,
+        })));
+    }
+    if index > session.expected_index {
+        return Err((
+            StatusCode::CONFLICT,
+            t!(
+                "backend.server.chunkOrderError",
+                expected = session.expected_index,
+                actual = index
+            ),
+        ));
+    }
+    if session.received + body.len() as u64 > session.size {
+        return Err((StatusCode::BAD_REQUEST, t!("backend.server.chunkExceedsFile")));
+    }
+
+    let mut file = tokio::fs::OpenOptions::new()
+        .append(true)
+        .open(&session.temp_path)
+        .await
+        .map_err(|err| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                t!("backend.server.writeTempFileFailed", err = err),
+            )
+        })?;
+    file.write_all(&body).await.map_err(|err| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            t!("backend.server.writeTempFileFailed", err = err),
+        )
+    })?;
+    file.flush().await.map_err(|err| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            t!("backend.server.writeTempFileFailed", err = err),
+        )
+    })?;
+
+    session.received += body.len() as u64;
+    session.expected_index += 1;
+    session.last_chunk_ts = now_ms();
+    if session.interrupted {
+        session.interrupted = false;
+        session.message.status = "receiving".to_string();
+        session.message.error_message = None;
+        let resumed = ctx.state.history.upsert(session.message.clone());
+        session.message = resumed.clone();
+        let _ = ctx.app.emit("chat-message", &resumed);
+    }
+    let transferred = session.received;
+    let size = session.size;
+    let message = session.message.clone();
+    let auto_complete = session.auto_complete;
+    let session_for_meta = session.clone();
+    drop(uploads);
+    save_upload_meta(&ctx, &id, &session_for_meta).await;
+
+    let _ = ctx.app.emit(
+        "transfer",
+        TransferEvent {
+            id: message.id,
+            peer_id: message.peer_id,
+            direction: "in".to_string(),
+            file_name: message.file_name.unwrap_or_default(),
+            size,
+            transferred,
+            status: "receiving".to_string(),
+        },
+    );
+
+    if auto_complete && transferred >= size {
+        finalize_upload(&ctx, &id).await?;
+    }
+
+    Ok(Json(json!({ "ok": true, "received": transferred, "size": size })))
+}
+
+/// 分片会话落盘为正式文件并完成历史记录
+async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, String)> {
+    let session = ctx
+        .uploads
+        .lock()
+        .await
+        .get(id)
+        .cloned()
+        .ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
+    // 未收满的会话不允许落盘，避免把截断文件标记为完成
+    if session.received < session.size {
+        return Err((StatusCode::CONFLICT, t!("common.transferInterrupted")));
+    }
+    ctx.uploads.lock().await.remove(id);
+    remove_upload_meta(ctx, id).await;
+
+    // Windows 下 rename 不会覆盖同名文件；落盘前重新生成不重名路径，保留对方已有文件。
+    let file_name = session.message.file_name.clone().unwrap_or_default();
+    let final_path = if session.final_path.exists() {
+        unique_path(
+            ctx.state.download_dir.read().unwrap().as_path(),
+            &file_name,
+        )
+    } else {
+        session.final_path.clone()
+    };
+
+    tokio::fs::rename(&session.temp_path, &final_path)
+        .await
+        .map_err(|err| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                t!("backend.commands.saveFileFailed", err = err),
+            )
+        })?;
+
+    let mut message = session.message.clone();
+    message.status = "done".to_string();
+    message.file_path = Some(final_path.to_string_lossy().to_string());
+    message.file_size = Some(session.received);
+    let stored = ctx.state.history.upsert(message.clone());
+    let _ = ctx.app.emit("chat-message", &stored);
+
+    let _ = ctx.app.emit(
+        "transfer",
+        TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: "in".to_string(),
+            file_name: message.file_name.clone().unwrap_or_default(),
+            size: session.size,
+            transferred: session.received,
+            status: "done".to_string(),
+        },
+    );
+    let _ = ctx.app.emit(
+        "notice",
+        t!(
+            "backend.server.fileReceivedFrom",
+            name = message.peer_name,
+            file = message.file_name.clone().unwrap_or_default()
+        ),
+    );
+
+    Ok(message.file_path.unwrap_or_default())
+}
+
+/// 大文件分片上传：全部完成，落盘为正式文件（PC 端协议）
+pub(super) async fn upload_complete(
+    State(ctx): State<Ctx>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let id = header_str(&headers, "x-lan-upload-id")
+        .ok_or((StatusCode::BAD_REQUEST, t!("backend.server.missingUploadId")))?
+        .to_string();
+    if ctx.state.is_upload_cancelled(&id) {
+        return Err((StatusCode::CONFLICT, t!("common.receiverCancelled")));
+    }
+    match finalize_upload(&ctx, &id).await {
+        Ok(path) => Ok(Json(json!({ "ok": true, "path": path }))),
+        // 安卓端没有 complete 步骤，重复收到 complete 时视为已成功
+        Err((StatusCode::NOT_FOUND, _)) => Ok(Json(json!({ "ok": true }))),
+        Err(err) => Err(err),
+    }
+}
+
+/// 大文件分片上传：中止并清理临时文件
+pub(super) async fn upload_abort(State(ctx): State<Ctx>, headers: HeaderMap) -> Json<Value> {
+    if let Some(id) = header_str(&headers, "x-lan-upload-id") {
+        let interrupted = header_str(&headers, "x-lan-reason") == Some("interrupted");
+        let session = if interrupted {
+            ctx.uploads.lock().await.get(id).cloned()
+        } else {
+            ctx.uploads.lock().await.remove(id)
+        };
+        if let Some(session) = session {
+            let mut message = session.message.clone();
+            if interrupted {
+                message.status = "paused".to_string();
+                message.error_message = Some(t!("common.transferInterrupted"));
+                let stored = ctx.state.history.upsert(message.clone());
+                let _ = ctx.app.emit("chat-message", &stored);
+                let _ = ctx.app.emit(
+                    "transfer",
+                    TransferEvent {
+                        id: message.id.clone(),
+                        peer_id: message.peer_id.clone(),
+                        direction: "in".to_string(),
+                        file_name: message.file_name.clone().unwrap_or_default(),
+                        size: session.size,
+                        transferred: session.received,
+                        status: "paused".to_string(),
+                    },
+                );
+                let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
+                save_upload_meta(&ctx, id, &session).await;
+            } else {
+                remove_upload_meta(&ctx, id).await;
+                let _ = tokio::fs::remove_file(&session.temp_path).await;
+                message.status = "failed".to_string();
+                let stored = ctx.state.history.upsert(message.clone());
+                let _ = ctx.app.emit("chat-message", &stored);
+                let notice_id = notice_id(&message.id);
+                ctx.state.history.remove(&notice_id);
+                let _ = ctx.app.emit("message-removed", &notice_id);
+            }
+        }
+    }
+    Json(json!({ "ok": true }))
+}
+
+/// 发送方通知：接收方主动取消了本次传输
+pub(super) async fn cancel_upload(
+    State(ctx): State<Ctx>,
+    Json(action): Json<MessageAction>,
+) -> Json<Value> {
+    ctx.state.mark_upload_cancelled(&action.id);
+    if let Some(control) = ctx.state.send_control(&action.id) {
+        control.wake();
+    }
+    Json(json!({ "ok": true }))
+}
+
+fn notice_id(id: &str) -> String {
+    format!("{id}-notice")
+}
+
+fn part_path(final_path: &PathBuf) -> PathBuf {
+    let mut name = final_path.clone().into_os_string();
+    name.push(".part");
+    PathBuf::from(name)
+}
+
+/// 续传前把临时文件截断到已确认接收的字节数，丢弃上次半写分片留下的多余数据
+async fn truncate_temp(path: &PathBuf, len: u64) {
+    if let Ok(file) = tokio::fs::OpenOptions::new().write(true).open(path).await {
+        let _ = file.set_len(len).await;
+    }
+}
+
+fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+}
+
+fn decode_header_value(value: &str) -> String {
+    urlencoding::decode(value)
+        .map(|decoded| decoded.into_owned())
+        .unwrap_or_else(|_| value.to_string())
+}
+
+/// 解析上传元数据：PC 端使用 x-lan-meta（JSON base64），安卓端只发送明文头。
+fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
+    let from_meta = headers
+        .get("x-lan-meta")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|encoded| base64::engine::general_purpose::STANDARD.decode(encoded).ok())
+        .and_then(|bytes| serde_json::from_slice::<UploadMeta>(&bytes).ok());
+    let mut meta = from_meta.unwrap_or_else(|| UploadMeta {
+        id: header_str(headers, "x-message-id")
+            .or_else(|| header_str(headers, "x-file-id"))
+            .unwrap_or("")
+            .to_string(),
+        file_name: header_str(headers, "x-file-name")
+            .map(decode_header_value)
+            .unwrap_or_else(|| t!("common.unnamedFile")),
+        size: header_str(headers, "x-file-size")
+            .or_else(|| header_str(headers, "x-total-size"))
+            .or_else(|| header_str(headers, "content-length"))
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0),
+        from: header_str(headers, "x-sender-code")
+            .map(decode_header_value)
+            .unwrap_or_default(),
+        from_name: header_str(headers, "x-sender-name")
+            .map(decode_header_value)
+            .unwrap_or_else(|| t!("common.unknownDevice")),
+        from_ip: header_str(headers, "x-from-ip")
+            .unwrap_or(remote_ip)
+            .to_string(),
+        ts: header_str(headers, "x-timestamp")
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0),
+    });
+    if meta.from_ip.trim().is_empty() {
+        meta.from_ip = remote_ip.to_string();
+    }
+    meta
+}

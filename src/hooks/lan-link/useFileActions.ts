@@ -1,0 +1,221 @@
+import { useCallback, useRef, useState, type MutableRefObject } from 'react'
+import { convertFileSrc } from '@tauri-apps/api/core'
+import { save } from '@tauri-apps/plugin-dialog'
+
+import { t } from '../../i18n'
+import { api } from '../../lib/api'
+import { isExecutableFile } from '../../lib/format'
+
+interface FileActionsDeps {
+  showToast: (text: string) => void
+  handleRemoved: (id: string) => void
+  /** 应用内原生拖拽标记，避免落下时误发送 */
+  selfDragRef: MutableRefObject<boolean>
+}
+
+/** 本地文件打开/另存/复制、接收与发送控制等文件操作 */
+export function useFileActions({ showToast, handleRemoved, selfDragRef }: FileActionsDeps) {
+  /** 打开可执行文件前的安全确认 */
+  const [executableOpen, setExecutableOpen] = useState<{ path: string; name: string } | null>(null)
+  const executableRef = useRef<{ path: string; name: string } | null>(null)
+
+  const openFile = useCallback(
+    (path: string) => {
+      void api.fileExists(path)
+        .then((exists) => {
+          if (!exists) {
+            showToast(t('status.fileInvalid'))
+            return
+          }
+          const name = path.split(/[\\/]/).pop() || path
+          if (isExecutableFile(name)) {
+            executableRef.current = { path, name }
+            setExecutableOpen({ path, name })
+            return
+          }
+          return api.openPath(path).catch(() => showToast(t('status.fileInvalid')))
+        })
+        .catch(() => showToast(t('status.fileInvalid')))
+    },
+    [setExecutableOpen, showToast],
+  )
+
+  /** 用户确认是否运行可执行文件 */
+  const resolveExecutableOpen = useCallback(
+    (approved: boolean) => {
+      const current = executableRef.current
+      executableRef.current = null
+      setExecutableOpen(null)
+      if (current && approved) {
+        void api.openPath(current.path).catch(() => showToast(t('status.fileInvalid')))
+      }
+    },
+    [setExecutableOpen, showToast],
+  )
+
+  const revealFile = useCallback(
+    (path: string) => {
+      void api.fileExists(path)
+        .then((exists) => {
+          if (!exists) {
+            showToast(t('status.fileInvalid'))
+            return
+          }
+          return api.revealInFolder(path).catch(() => showToast(t('status.fileInvalid')))
+        })
+        .catch(() => showToast(t('status.fileInvalid')))
+    },
+    [showToast],
+  )
+
+  const downloadFile = useCallback(
+    async (path: string) => {
+      try {
+        if (!(await api.fileExists(path))) {
+          showToast(t('status.fileInvalid'))
+          return
+        }
+        const saved = await api.downloadFile(path)
+        showToast(t('status.savedToReceiveDir', { name: saved.split(/[\\/]/).pop() ?? '' }))
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  const saveAs = useCallback(
+    async (path: string, fileName?: string) => {
+      try {
+        if (!(await api.fileExists(path))) {
+          showToast(t('status.fileInvalid'))
+          return
+        }
+        const name = fileName?.split(/[\\/]/).pop() || 'image.png'
+        const ext = name.includes('.') ? name.split('.').pop() : ''
+        const target = await save({
+          title: t('status.saveAsTitle'),
+          defaultPath: name,
+          filters: ext ? [{ name: t('status.imageFileFilter'), extensions: [ext] }] : [],
+        })
+        if (!target) return
+        await api.saveFileAs(path, target)
+        showToast(t('status.savedToPath'))
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  const startNativeDrag = useCallback(
+    (paths: string[] | string, shiftKey: boolean) => {
+      if (shiftKey) return
+      selfDragRef.current = true
+      api
+        .startNativeDrag(paths, () => {
+          selfDragRef.current = false
+        })
+        .catch((err) => {
+          selfDragRef.current = false
+          showToast(t('status.nativeDragFailed', { error: String(err) }))
+        })
+    },
+    [selfDragRef, showToast],
+  )
+
+  const copyImage = useCallback(
+    async (path: string) => {
+      try {
+        const response = await fetch(convertFileSrc(path))
+        const blob = await response.blob()
+        const bitmap = await createImageBitmap(blob)
+        const canvas = document.createElement('canvas')
+        canvas.width = bitmap.width
+        canvas.height = bitmap.height
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error(t('status.canvasUnavailable'))
+        context.drawImage(bitmap, 0, 0)
+        bitmap.close()
+        const pngBlob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((result) => {
+            if (result) resolve(result)
+            else reject(new Error(t('status.imageConvertFailed')))
+          }, 'image/png')
+        })
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
+        showToast(t('status.imageCopied'))
+      } catch (err) {
+        showToast(t('status.copyImageFailed', { error: String(err) }))
+      }
+    },
+    [showToast],
+  )
+
+  const cancelReceive = useCallback(
+    async (id: string, peerId: string) => {
+      try {
+        await api.cancelReceive(id, peerId)
+        handleRemoved(id)
+        handleRemoved(`${id}-notice`)
+        showToast(t('status.receiveCanceled'))
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [handleRemoved, showToast],
+  )
+
+  const setSendPaused = useCallback(
+    async (id: string, paused: boolean) => {
+      try {
+        await api.setSendPaused(id, paused)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  const confirmSend = useCallback(
+    async (id: string) => {
+      try {
+        await api.confirmSend(id)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  const cancelSend = useCallback(
+    async (id: string) => {
+      try {
+        await api.cancelSend(id)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  const openUrl = useCallback((url: string) => {
+    api.openUrl(url).catch(() => window.open(url, '_blank', 'noopener,noreferrer'))
+  }, [])
+
+  return {
+    executableOpen,
+    resolveExecutableOpen,
+    openFile,
+    revealFile,
+    downloadFile,
+    saveAs,
+    startNativeDrag,
+    copyImage,
+    cancelReceive,
+    setSendPaused,
+    confirmSend,
+    cancelSend,
+    openUrl,
+  }
+}

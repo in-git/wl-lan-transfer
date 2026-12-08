@@ -1,0 +1,267 @@
+import { useCallback, useState } from 'react'
+import { convertFileSrc } from '@tauri-apps/api/core'
+
+import { t } from '../../i18n'
+import { api } from '../../lib/api'
+import { mergeMessage } from '../../lib/conversations'
+import { randomNoteColor } from '../../lib/noteColors'
+import { isRichTextFileName } from '../../lib/richHtml'
+import {
+  isShadowPeer,
+  loadShadowMessages,
+  loadShadowPeers,
+  saveShadowMessages,
+} from '../../lib/shadowPeers'
+import type { ChatMessage, Note } from '../../types'
+
+interface NotesDeps {
+  showToast: (text: string) => void
+  chatMessages: ChatMessage[]
+  byPeer: Record<string, ChatMessage[]>
+  favoriteFiles: ChatMessage[]
+  setFavoriteFiles: (updater: (prev: ChatMessage[]) => ChatMessage[]) => void
+  upsertMessage: (message: ChatMessage) => void
+  loadFavoriteFiles: () => Promise<void>
+}
+
+/** 便签与收藏：便签 CRUD、收藏切换及与消息便签的联动 */
+export function useNotes({
+  showToast,
+  chatMessages,
+  byPeer,
+  favoriteFiles,
+  setFavoriteFiles,
+  upsertMessage,
+  loadFavoriteFiles,
+}: NotesDeps) {
+  const [notes, setNotes] = useState<Note[]>([])
+
+  /** 把已收藏的文本消息（含富文本）迁移为 source=message 的便签，保证升级后列表不丢 */
+  const migrateFavoriteNotes = useCallback(
+    async (favorites: ChatMessage[], existing: Note[]): Promise<Note[]> => {
+      const covered = new Set(
+        existing.map((note) => note.sourceMessageId).filter(Boolean) as string[],
+      )
+      let list = existing
+      for (const message of favorites) {
+        if (covered.has(message.id)) continue
+        let content = message.kind === 'text' ? message.text ?? '' : ''
+        if (!content.trim() && message.filePath && isRichTextFileName(message.fileName)) {
+          try {
+            const res = await fetch(convertFileSrc(message.filePath))
+            if (res.ok) content = await res.text()
+          } catch {
+            /* 文件不可读时跳过 */
+          }
+        }
+        if (!content.trim()) continue
+        try {
+          const note = await api.createNote({
+            title: '',
+            content,
+            color: randomNoteColor(),
+            source: 'message',
+            sourceMessageId: message.id,
+          })
+          if (note) {
+            list = [...list, note]
+            covered.add(message.id)
+          }
+        } catch {
+          /* 单条迁移失败不影响其他便签 */
+        }
+      }
+      return list
+    },
+    [],
+  )
+
+  /** 收藏消息时生成对应便签；富文本文件先读取 HTML 内容 */
+  const ensureMessageNote = useCallback(async (message: ChatMessage) => {
+    let content = message.kind === 'text' ? message.text ?? '' : ''
+    if (!content.trim() && message.filePath && isRichTextFileName(message.fileName)) {
+      try {
+        const res = await fetch(convertFileSrc(message.filePath))
+        if (res.ok) content = await res.text()
+      } catch {
+        /* 文件不可读时跳过 */
+      }
+    }
+    if (!content.trim()) return
+    try {
+      const note = await api.createNote({
+        title: '',
+        content,
+        color: randomNoteColor(),
+        source: 'message',
+        sourceMessageId: message.id,
+      })
+      if (note) {
+        setNotes((prev) => (prev.some((item) => item.id === note.id) ? prev : [...prev, note]))
+      }
+    } catch {
+      /* 便签创建失败不影响收藏本身 */
+    }
+  }, [])
+
+  /** 取消收藏时同步移除由该消息生成的便签 */
+  const removeMessageNote = useCallback(async (messageId: string) => {
+    try {
+      await api.deleteNoteByMessage(messageId)
+    } catch {
+      /* 忽略 */
+    }
+    setNotes((prev) => prev.filter((note) => note.sourceMessageId !== messageId))
+  }, [])
+
+  /** 本机新增便签 */
+  const createNote = useCallback(
+    async (title: string, content: string, color: string) => {
+      if (!content.trim()) return
+      try {
+        const note = await api.createNote({
+          title: title.trim(),
+          content,
+          color: color || randomNoteColor(),
+          source: 'manual',
+        })
+        if (note) setNotes((prev) => [...prev, note])
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  /** 编辑便签标题、正文与颜色 */
+  const updateNote = useCallback(
+    async (id: string, title: string, content: string, color: string) => {
+      if (!content.trim()) return
+      try {
+        const note = await api.updateNote({ id, title: title.trim(), content, color })
+        if (note) setNotes((prev) => prev.map((item) => (item.id === note.id ? note : item)))
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  /** 删除便签；来源为消息时同时取消该消息收藏 */
+  const deleteNote = useCallback(
+    async (note: Note) => {
+      try {
+        await api.deleteNote(note.id)
+        setNotes((prev) => prev.filter((item) => item.id !== note.id))
+        const messageId = note.source === 'message' ? note.sourceMessageId : null
+        if (!messageId) return
+        const found =
+          chatMessages.find((message) => message.id === messageId) ??
+          Object.values(byPeer).flat().find((message) => message.id === messageId) ??
+          favoriteFiles.find((message) => message.id === messageId) ??
+          loadShadowPeers()
+            .flatMap((peer) => loadShadowMessages(peer.id))
+            .find((message) => message.id === messageId)
+        if (found && isShadowPeer(found.peerId)) {
+          saveShadowMessages(
+            found.peerId,
+            loadShadowMessages(found.peerId).map((message) =>
+              message.id === messageId ? { ...message, favorited: false } : message,
+            ),
+          )
+          upsertMessage({ ...found, favorited: false })
+          setFavoriteFiles((prev) => prev.filter((message) => message.id !== messageId))
+          return
+        }
+        const updated = await api.setMessageFavorite(messageId, false)
+        if (updated) upsertMessage(updated)
+        setFavoriteFiles((prev) => prev.filter((message) => message.id !== messageId))
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [byPeer, chatMessages, favoriteFiles, showToast, upsertMessage],
+  )
+
+  const changeNoteColor = useCallback(async (id: string, color: string) => {
+    setNotes((prev) => prev.map((note) => (note.id === id ? { ...note, color } : note)))
+    try {
+      await api.setNoteColor(id, color)
+    } catch {
+      /* 忽略 */
+    }
+  }, [])
+
+  const reorderNotes = useCallback((ids: string[]) => {
+    setNotes((prev) => {
+      const map = new Map(prev.map((note) => [note.id, note]))
+      return ids.map((id) => map.get(id)).filter((note): note is Note => Boolean(note))
+    })
+    void api.reorderNotes(ids).catch(() => {})
+  }, [])
+
+  const toggleFavorite = useCallback(
+    async (id: string) => {
+      const current =
+        chatMessages.find((message) => message.id === id) ??
+        Object.values(byPeer).flat().find((message) => message.id === id) ??
+        // 收藏文件面板中的消息可能不在当前会话缓存里，需要从收藏列表兜底
+        favoriteFiles.find((message) => message.id === id)
+      const next = !current?.favorited
+      if (current && isShadowPeer(current.peerId)) {
+        const updated = { ...current, favorited: next }
+        saveShadowMessages(
+          current.peerId,
+          loadShadowMessages(current.peerId).map((message) =>
+            message.id === id ? updated : message,
+          ),
+        )
+        upsertMessage(updated)
+        setFavoriteFiles((prev) =>
+          next ? mergeMessage(prev, updated) : prev.filter((message) => message.id !== id),
+        )
+        if (next) void ensureMessageNote(updated)
+        else void removeMessageNote(id)
+        showToast(next ? t('status.favorited') : t('status.unfavorited'))
+        return
+      }
+      try {
+        const updated = await api.setMessageFavorite(id, next)
+        if (updated) {
+          upsertMessage(updated)
+          setFavoriteFiles((prev) =>
+            next ? mergeMessage(prev, updated) : prev.filter((message) => message.id !== id),
+          )
+          if (next) void ensureMessageNote(updated)
+          else void removeMessageNote(id)
+        }
+        await loadFavoriteFiles()
+        showToast(next ? t('status.favorited') : t('status.unfavorited'))
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [
+      byPeer,
+      chatMessages,
+      ensureMessageNote,
+      favoriteFiles,
+      loadFavoriteFiles,
+      removeMessageNote,
+      showToast,
+      upsertMessage,
+    ],
+  )
+
+  return {
+    notes,
+    setNotes,
+    migrateFavoriteNotes,
+    createNote,
+    updateNote,
+    deleteNote,
+    changeNoteColor,
+    reorderNotes,
+    toggleFavorite,
+  }
+}
