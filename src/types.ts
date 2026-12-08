@@ -67,6 +67,21 @@ export interface TrustPairingState {
   message?: string
 }
 
+/** 本地影分身：虚拟设备，消息与文件仅保存在本机 */
+export interface ShadowPeer {
+  id: string
+  name: string
+  /** 置顶显示，支持拖拽排序 */
+  pinned?: boolean
+}
+
+/** 远程共享流程的系统提示，居中展示在聊天流中 */
+export interface SystemNotice {
+  id: string
+  text: string
+  ts: number
+}
+
 /** 收到的远程访问申请 */
 export interface RemoteAccessIncomingRequest {
   requestId: string

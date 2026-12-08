@@ -35,6 +35,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/too
 import { t as translate, useT } from '../../i18n'
 import { api } from '../../lib/api'
 import { groupFileMessages } from '../../lib/conversations'
+import { isShadowPeer } from '../../lib/shadowPeers'
 import { fileExt, fileKind, formatSize } from '../../lib/format'
 import {
   buildRichHtmlFile,
@@ -49,6 +50,7 @@ import type {
   DropRequest,
   RemoteAccessSessionState,
   SelfInfo,
+  SystemNotice,
 } from '../../types'
 
 const HEIGHT_KEY = 'lanlink.composerHeight'
@@ -204,6 +206,8 @@ interface ChatViewProps {
   /** 对方正在访问本机时的共享状态 */
   sharedAccess: { peerName: string; roots: string[] } | null
   onOpenSharedAccess: (peerId: string) => void
+  /** 共享流程系统提示，居中插入到消息流 */
+  notices?: SystemNotice[]
 }
 
 export default function ChatView({
@@ -242,6 +246,7 @@ export default function ChatView({
   onStopRemoteAccess,
   sharedAccess,
   onOpenSharedAccess,
+  notices = [],
 }: ChatViewProps) {
   const t = useT()
   const [text, setText] = useState('')
@@ -473,6 +478,24 @@ export default function ChatView({
     () => visibleGroups.reduce((sum, group) => sum + (Array.isArray(group) ? group.length : 1), 0),
     [visibleGroups],
   )
+  /** 消息分组与系统提示按时间归并，提示居中展示 */
+  const streamEntries = useMemo(() => {
+    const entries: Array<
+      | { key: string; ts: number; group: ChatMessage[] | ChatMessage }
+      | { key: string; ts: number; notice: SystemNotice }
+    > = []
+    for (const group of visibleGroups) {
+      const first = Array.isArray(group) ? group[0] : group
+      entries.push({ key: first?.id ?? String(entries.length), ts: first?.ts ?? 0, group })
+    }
+    if (!searchActive) {
+      for (const notice of notices) {
+        entries.push({ key: notice.id, ts: notice.ts, notice })
+      }
+    }
+    entries.sort((a, b) => a.ts - b.ts)
+    return entries
+  }, [visibleGroups, notices, searchActive])
   // 当前页所有图片，点击任意图片时交给系统查看器统一翻看
   const pageImages = useMemo(() => {
     const seen = new Set<string>()
@@ -880,12 +903,20 @@ export default function ChatView({
             name={peer.name}
             size={42}
             status={peer.online ? 'online' : 'offline'}
-            platform={peer.platform ?? (/^\d{6,12}$/.test(peer.id) ? 'android' : 'windows')}
+            platform={
+              isShadowPeer(peer.id)
+                ? undefined
+                : (peer.platform ?? (/^\d{6,12}$/.test(peer.id) ? 'android' : 'windows'))
+            }
           />
           <div>
             <div className="chat-peer-name">{peer.name}</div>
             <div className="chat-peer-sub">
-              {peer.online ? t('chat.onlineIp', { address: `${peer.ip}:${peer.port}` }) : t('chat.offlineAutoSend')}
+              {isShadowPeer(peer.id)
+                ? t('sidebar.shadowHint')
+                : peer.online
+                  ? t('chat.onlineIp', { address: `${peer.ip}:${peer.port}` })
+                  : t('chat.offlineAutoSend')}
             </div>
           </div>
         </div>
@@ -1055,22 +1086,26 @@ export default function ChatView({
             </button>
           </div>
         )}
-        {messages.length === 0 ? (
+        {messages.length === 0 && notices.length === 0 ? (
           <div className="chat-empty">
             <p>{t('chat.noMessages')}</p>
             <span>{t('chat.noMessagesHint')}</span>
           </div>
-        ) : visibleGroups.length === 0 ? (
+        ) : visibleGroups.length === 0 && (searchActive || notices.length === 0) ? (
           <div className="chat-empty">
             <p>{t('chat.noMatches')}</p>
             <span>{t('chat.tryAnotherKeyword')}</span>
           </div>
         ) : (
-          visibleGroups.map((group, index) =>
-            Array.isArray(group) ? (
+          streamEntries.map((entry) =>
+            'notice' in entry ? (
+              <div key={entry.key} className="chat-system-notice" role="status">
+                <span>{entry.notice.text}</span>
+              </div>
+            ) : Array.isArray(entry.group) ? (
               <FileGroupItem
-                key={group[0].id}
-                files={group}
+                key={entry.key}
+                files={entry.group}
                 selfName={self.nickname}
                 onOpen={onOpen}
                 onOpenImage={openImage}
@@ -1079,12 +1114,12 @@ export default function ChatView({
                 onDelete={onDelete}
                 onToggleStar={onToggleStar}
                 onNativeDrag={onNativeDrag}
-                onSend={() => void sendToDevice(group)}
+                onSend={() => void sendToDevice(entry.group as ChatMessage[])}
               />
             ) : (
               <MessageItem
-                key={group.id ?? index}
-                message={group}
+                key={entry.key}
+                message={entry.group}
                 selfName={self.nickname}
                 onOpen={onOpen}
                 onOpenImage={openImage}

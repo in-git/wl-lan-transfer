@@ -214,6 +214,8 @@
     <string name="status_chunk_send_failed">Chunk sending failed</string>
     <string name="status_access_ended">Access ended</string>
     <string name="status_remote_unavailable">Remote access unavailable</string>
+    <string name="status_remote_access_peer_offline">The other device went offline; remote access ended</string>
+    <string name="status_shared_access_peer_offline">\"%1$s\" went offline; sharing ended</string>
     <string name="status_waiting_authorization">Waiting for authorization</string>
     <string name="status_waiting_authorization_ellipsis">Waiting for authorization…</string>
     <string name="status_waiting_peer_confirm">Waiting for the other device…</string>

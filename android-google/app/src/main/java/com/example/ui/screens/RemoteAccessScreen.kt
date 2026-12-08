@@ -114,6 +114,32 @@ fun RemoteAccessScreen(
     }
     val currentPath = pathStack.last().path
 
+    // 会话建立后出现断线、拒绝、撤销等异常，统一提示并返回聊天
+    var hadSession by remember(peerDeviceCode) { mutableStateOf(false) }
+    LaunchedEffect(status) {
+        when (status) {
+            null -> if (hadSession) {
+                Toast.makeText(
+                    context,
+                    AppStrings.get(R.string.status_remote_access_peer_offline),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                onBack()
+            }
+            RemoteAccessStatus.DENIED,
+            RemoteAccessStatus.FAILED,
+            RemoteAccessStatus.REVOKED -> {
+                Toast.makeText(
+                    context,
+                    access.message ?: AppStrings.get(R.string.status_remote_unavailable),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                onBack()
+            }
+            else -> hadSession = true
+        }
+    }
+
     LaunchedEffect(peer?.deviceCode) {
         peer?.let { viewModel.startRemoteAccess(it) }
     }

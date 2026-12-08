@@ -11,6 +11,7 @@ import com.example.data.local.MessageEntity
 import com.example.data.local.PeerDao
 import com.example.data.local.PeerEntity
 import com.example.data.model.ApiAckResponse
+import com.example.data.model.AccessEndedPayload
 import com.example.data.model.AccessRequestPayload
 import com.example.data.model.AccessRespondPayload
 import com.example.data.model.AccessRevokePayload
@@ -71,6 +72,7 @@ class LanHttpServer(
     private val onAccessRespond: suspend (AccessRespondPayload) -> Unit = {},
     private val onAccessRequest: suspend (AccessRequestPayload, String) -> Unit = { _, _ -> },
     private val onAccessRevoke: suspend (AccessRevokePayload) -> Unit = {},
+    private val onAccessEnded: suspend (AccessEndedPayload) -> Unit = {},
     private val accessGrantProvider: (String) -> List<String>? = { null },
 ) {
     private val json = Json {
@@ -346,6 +348,20 @@ class LanHttpServer(
                         sendJson(output, 400, ApiAckResponse(false, "Invalid access revoke"))
                     } else {
                         onAccessRevoke(payload)
+                        sendJson(output, 200, ApiAckResponse(true, "ok"))
+                    }
+                }
+
+                method == "POST" && path == "/api/access/ended" -> {
+                    val payload = readTrustJsonBody(input, headers)?.let { raw ->
+                        runCatching {
+                            json.decodeFromString(AccessEndedPayload.serializer(), raw)
+                        }.getOrNull()
+                    }
+                    if (payload == null || payload.from.isBlank()) {
+                        sendJson(output, 400, ApiAckResponse(false, "Invalid access ended"))
+                    } else {
+                        onAccessEnded(payload)
                         sendJson(output, 200, ApiAckResponse(true, "ok"))
                     }
                 }

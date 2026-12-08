@@ -139,6 +139,14 @@ export function RemoteAccessRequestDialog({
     }
   }
 
+  // 发起方等待 30 秒后会撤销申请，这里同步超时按拒绝处理，避免弹窗长期悬挂
+  useEffect(() => {
+    if (!request) return
+    const timer = window.setTimeout(() => void submit(false), 30_000)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request?.requestId])
+
   const renderNode = (entry: RemoteEntry, depth: number): ReactNode => {
     const open = expanded.has(entry.path)
     const loading = loadingPaths.has(entry.path)

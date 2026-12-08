@@ -49,7 +49,8 @@ object InstalledAppsRepository {
                     dir,
                     "$safeName-${app.versionName.ifBlank { "app" }}.apk",
                 )
-                source.copyTo(target, overwrite = false)
+                // allocateUniqueFile 已创建占位文件，此处必须覆盖写入
+                source.copyTo(target, overwrite = true)
                 target
             }
         }

@@ -328,6 +328,15 @@ private fun ConversationRow(
     val density = LocalDensity.current
 
     val menuItems = buildList {
+        if (peer.isOnline && trustLevel < 2 && onStartAbsoluteTrust != null) {
+            add(
+                HigContextMenuItem(
+                    icon = Icons.Outlined.GppGood,
+                    label = AppStrings.get(R.string.label_full_trust),
+                    onClick = { onStartAbsoluteTrust(peer) },
+                ),
+            )
+        }
         if (trustLevel >= 2 && peer.isOnline && onOpenRemoteAccess != null) {
             add(
                 HigContextMenuItem(
@@ -337,16 +346,16 @@ private fun ConversationRow(
                 ),
             )
         }
-        if (peer.isOnline && trustLevel < 2 && onStartAbsoluteTrust != null) {
-            add(
-                HigContextMenuItem(
-                    icon = Icons.Outlined.GppGood,
-                    label = AppStrings.get(R.string.action_trust_device),
-                    onClick = { onStartAbsoluteTrust(peer) },
-                ),
-            )
-        }
         onSetTrust?.let { setTrust ->
+            if (trustLevel != 1) {
+                add(
+                    HigContextMenuItem(
+                        icon = Icons.Outlined.VerifiedUser,
+                        label = AppStrings.get(R.string.action_set_normal_trust),
+                        onClick = { setTrust(peer, 1) },
+                    ),
+                )
+            }
             if (trustLevel > 0) {
                 add(
                     HigContextMenuItem(
@@ -354,14 +363,6 @@ private fun ConversationRow(
                         label = AppStrings.get(R.string.action_remove_trust),
                         destructive = true,
                         onClick = { setTrust(peer, 0) },
-                    ),
-                )
-            } else {
-                add(
-                    HigContextMenuItem(
-                        icon = Icons.Outlined.VerifiedUser,
-                        label = AppStrings.get(R.string.action_set_normal_trust),
-                        onClick = { setTrust(peer, 1) },
                     ),
                 )
             }

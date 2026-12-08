@@ -175,6 +175,9 @@ class LanEngine(context: Context) {
     private val _sharedAccessPeers = MutableStateFlow<Set<String>>(emptySet())
     val sharedAccessPeers: StateFlow<Set<String>> = _sharedAccessPeers.asStateFlow()
 
+    private val _sharedAccessAlerts = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val sharedAccessAlerts: SharedFlow<String> = _sharedAccessAlerts.asSharedFlow()
+
     private val pendingAccessRequests = ConcurrentHashMap<String, PendingAccessRequest>()
     private val incomingAccessRequests = ConcurrentHashMap<String, IncomingAccessRequest>()
     private val accessGrants = ConcurrentHashMap<String, AccessGrant>()
@@ -201,6 +204,7 @@ class LanEngine(context: Context) {
         onAccessRespond = { payload -> handleAccessRespondPayload(payload) },
         onAccessRequest = { payload, remoteIp -> handleAccessRequestPayload(payload, remoteIp) },
         onAccessRevoke = { payload -> handleAccessRevokePayload(payload) },
+        onAccessEnded = { payload -> handleAccessEndedPayload(payload) },
         accessGrantProvider = { token -> accessGrantRoots(token) },
     )
 
@@ -254,6 +258,16 @@ class LanEngine(context: Context) {
                 if (staleShared.isNotEmpty()) {
                     staleShared.forEach { accessGrants.remove(it) }
                     publishSharedAccessPeers()
+                    staleShared.forEach { code ->
+                        val name = peers.firstOrNull { it.deviceCode == code }?.nickname
+                        _sharedAccessAlerts.tryEmit(
+                            AppStrings.get(
+                                R.string.status_shared_access_peer_offline,
+                                name?.takeIf { it.isNotBlank() }
+                                    ?: AppStrings.get(R.string.label_other_device),
+                            ),
+                        )
+                    }
                 }
                 if (offlineCodes.isNotEmpty()) {
                     val staleRequestIds = incomingAccessRequests
@@ -734,7 +748,7 @@ class LanEngine(context: Context) {
                 )
                 return@launch
             }
-            delay(300_000L)
+            delay(30_000L)
             if (pendingAccessRequests.remove(requestId) != null) {
                 updateRemoteAccessState(
                     peer.deviceCode,
@@ -935,6 +949,19 @@ class LanEngine(context: Context) {
             accessGrants.remove(payload.from)
             publishSharedAccessPeers()
         }
+    }
+
+    /** 共享方主动停止共享：控制方立即结束会话 */
+    private fun handleAccessEndedPayload(payload: AccessEndedPayload) {
+        if (!_remoteAccess.value.containsKey(payload.from)) return
+        val session = transferClient.remoteSession(payload.from) ?: return
+        if (payload.token.isNotBlank() && session.token != payload.token) return
+        transferClient.clearRemoteSession(payload.from)
+        updateRemoteAccessState(
+            payload.from,
+            RemoteAccessStatus.REVOKED,
+            message = AppStrings.get(R.string.error_access_revoked),
+        )
     }
 
     /** 共享方主动断开控制方的远程访问 */

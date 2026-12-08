@@ -1428,20 +1428,40 @@ fn spawn_session_keepalive(ctx: Ctx, peer_id: String) {
                 .timeout(Duration::from_secs(5))
                 .send()
                 .await;
-            if let Ok(response) = request {
-                if response.status().as_u16() == 403 {
-                    ctx.state.access_sessions.lock().unwrap().remove(&peer_id);
-                    let _ = ctx.app.emit(
-                        "access-state",
-                        AccessStateEvent {
-                            peer_id: peer_id.clone(),
-                            peer_name: session.peer_name.clone(),
-                            status: "revoked".to_string(),
-                            roots: Vec::new(),
-                            message: Some(t!("backend.server.peerRevokedAccess")),
-                        },
-                    );
-                    break;
+            match request {
+                Ok(response) => {
+                    if response.status().as_u16() == 403 {
+                        ctx.state.access_sessions.lock().unwrap().remove(&peer_id);
+                        let _ = ctx.app.emit(
+                            "access-state",
+                            AccessStateEvent {
+                                peer_id: peer_id.clone(),
+                                peer_name: session.peer_name.clone(),
+                                status: "revoked".to_string(),
+                                roots: Vec::new(),
+                                message: Some(t!("backend.server.peerRevokedAccess")),
+                            },
+                        );
+                        break;
+                    }
+                }
+                Err(_) => {
+                    // 请求失败且对方已从局域网发现中消失时，判定共享方掉线并结束会话
+                    let online = ctx.state.peers.lock().unwrap().contains_key(&peer_id);
+                    if !online {
+                        ctx.state.access_sessions.lock().unwrap().remove(&peer_id);
+                        let _ = ctx.app.emit(
+                            "access-state",
+                            AccessStateEvent {
+                                peer_id: peer_id.clone(),
+                                peer_name: session.peer_name.clone(),
+                                status: "revoked".to_string(),
+                                roots: Vec::new(),
+                                message: Some(t!("backend.server.peerWentOffline")),
+                            },
+                        );
+                        break;
+                    }
                 }
             }
         }

@@ -160,8 +160,10 @@ export default function App() {
   useEffect(() => {
     if (sharedOpen && sharedPeerId && !lan.sharedAccess[sharedPeerId]) {
       setSharedOpen(false)
+      setSharedPeerId(null)
+      lan.openChat(sharedPeerId)
     }
-  }, [sharedOpen, sharedPeerId, lan.sharedAccess])
+  }, [sharedOpen, sharedPeerId, lan.sharedAccess, lan.openChat])
 
   useEffect(() => {
     const closed = lan.remoteClosed
@@ -276,6 +278,11 @@ export default function App() {
         aliases={lan.aliases}
         onSetAlias={lan.setDeviceAlias}
         onStartAbsoluteTrust={(peerId, nickname) => void lan.startAbsoluteTrust(peerId, nickname)}
+        shadowPeers={lan.shadowPeers}
+        onCreateShadow={lan.createShadowDevice}
+        onDeleteShadow={lan.deleteShadowDevice}
+        onReorderShadow={lan.reorderShadowDevice}
+        onToggleShadowPin={lan.toggleShadowPin}
         onDeleteOffline={lan.deleteOfflineConversation}
         onRefresh={lan.refreshPeers}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -332,6 +339,7 @@ export default function App() {
             }}
             onStopRemoteAccess={(peerId) => void lan.stopRemoteAccess(peerId)}
             sharedAccess={lan.sharedAccess[lan.activePeer.id] ?? null}
+            notices={lan.systemNotices[lan.activePeer.id] ?? []}
             onOpenSharedAccess={(peerId) => {
               lan.closeChat()
               setImportantOpen(false)
@@ -396,6 +404,8 @@ export default function App() {
             onDisconnect={(peerId) => {
               void lan.disconnectSharedAccess(peerId)
               setSharedOpen(false)
+              setSharedPeerId(null)
+              lan.openChat(peerId)
             }}
             onBack={() => {
               if (sharedPeerId) lan.openChat(sharedPeerId)

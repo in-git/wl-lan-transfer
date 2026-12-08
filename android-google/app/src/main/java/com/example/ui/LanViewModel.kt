@@ -30,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -75,6 +76,7 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
     val remoteAccess: StateFlow<Map<String, RemoteAccessState>> = engine.remoteAccess
     val incomingAccessRequest: StateFlow<IncomingAccessRequest?> = engine.incomingAccessRequest
     val sharedAccessPeers: StateFlow<Set<String>> = engine.sharedAccessPeers
+    val sharedAccessAlerts: SharedFlow<String> = engine.sharedAccessAlerts
 
     private val _peerFilter = MutableStateFlow(PeerFilter.ALL)
     val peerFilter: StateFlow<PeerFilter> = _peerFilter.asStateFlow()

@@ -7,7 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { ChevronDown, PencilLine, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
+import { ChevronDown, Copy, PencilLine, Pin, PinOff, Plus, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import {
   AlertDialog,
@@ -40,9 +40,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { deviceCode } from '../../lib/device'
 import { useT } from '../../i18n'
-import type { Peer, SelfInfo, TrustedPeer } from '../../types'
+import type { Peer, SelfInfo, ShadowPeer, TrustedPeer } from '../../types'
 
 const WIDTH_KEY = 'lanlink.sidebarWidth'
+/** 影分身内部拖拽排序的标识，用于与文件拖拽区分 */
+const SHADOW_SORT_MIME = 'application/x-lanlink-shadow'
 
 function inferPlatform(id: string): string {
   return /^\d{6,12}$/.test(id) ? 'android' : 'windows'
@@ -52,6 +54,12 @@ interface SidebarViewProps {
   self: SelfInfo
   onlineDevices: Peer[]
   trustedPeers: TrustedPeer[]
+  /** 影分身：虚拟设备，消息仅存本地 */
+  shadowPeers: ShadowPeer[]
+  onCreateShadow: () => void
+  onDeleteShadow: (peerId: string) => void
+  onReorderShadow: (fromId: string, toId: string) => void
+  onToggleShadowPin: (peerId: string) => void
   offline: { id: string; name: string }[]
   activePeerId: string | null
   externalDragPeerId?: string | null
@@ -96,6 +104,11 @@ export default function SidebarView({
   self,
   onlineDevices,
   trustedPeers,
+  shadowPeers,
+  onCreateShadow,
+  onDeleteShadow,
+  onReorderShadow,
+  onToggleShadowPin,
   offline,
   activePeerId,
   externalDragPeerId,
@@ -119,8 +132,11 @@ export default function SidebarView({
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
   const [aliasTarget, setAliasTarget] = useState<{ id: string; name: string } | null>(null)
   const [aliasValue, setAliasValue] = useState('')
+  const [shadowDragId, setShadowDragId] = useState<string | null>(null)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
-  const [openSection, setOpenSection] = useState<'trusted' | 'online' | 'offline' | null>('online')
+  const [openSection, setOpenSection] = useState<'trusted' | 'shadow' | 'online' | 'offline' | null>(
+    'online',
+  )
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem(WIDTH_KEY))
     return Number.isFinite(saved) && saved >= 240 ? Math.min(saved, 480) : 304
@@ -288,6 +304,15 @@ export default function SidebarView({
     ].sort((a, b) => trustLevelOf(b.id) - trustLevelOf(a.id))
   }, [filteredOffline, filteredTrusted, onlineDevices])
 
+  /** 置顶的分身排在最前，其余保持手动顺序 */
+  const orderedShadowPeers = useMemo(
+    () => [
+      ...shadowPeers.filter((item) => item.pinned),
+      ...shadowPeers.filter((item) => !item.pinned),
+    ],
+    [shadowPeers],
+  )
+
   const renderTrustMenu = (
     peerId: string,
     nickname: string,
@@ -391,6 +416,146 @@ export default function SidebarView({
       </div>
 
       <div className="sidebar-mid">
+        <section className={`device-section ${openSection === 'shadow' ? 'open' : ''}`}>
+          <div className="section-head section-head-toggle">
+            <button
+              type="button"
+              className="section-head-button"
+              aria-expanded={openSection === 'shadow'}
+              onClick={() => setOpenSection((current) => (current === 'shadow' ? null : 'shadow'))}
+            >
+              <ChevronDown size={14} className={openSection === 'shadow' ? 'open' : ''} />
+              <span>{t('sidebar.shadowDevices')}</span>
+            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="section-head-action"
+                  aria-label={t('sidebar.shadowCreate')}
+                  onClick={onCreateShadow}
+                >
+                  <Plus size={15} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t('sidebar.shadowCreate')}</TooltipContent>
+            </Tooltip>
+          </div>
+          {openSection === 'shadow' && (
+            <div className="peer-list device-list shadow-list">
+            {orderedShadowPeers.map((item, index) => {
+              const name =
+                aliases[item.id] || item.name || t('sidebar.shadowName', { n: index + 1 })
+              const count = unread[item.id] ?? 0
+              return (
+                <ContextMenu key={item.id}>
+                  <ContextMenuTrigger asChild>
+                    <div
+                      className={`peer-item shadow-item ${activePeerId === item.id ? 'active' : ''} ${shadowDragId === item.id ? 'dragging' : ''} ${dropTargetId === item.id || externalDragPeerId === item.id ? 'drop-target' : ''}`}
+                      data-drop-peer-id={item.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-current={activePeerId === item.id}
+                      draggable
+                      onClick={() => onOpen(item.id)}
+                      onDoubleClick={() => onOpen(item.id)}
+                      onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
+                      onDragStart={(event) => {
+                        setShadowDragId(item.id)
+                        event.dataTransfer.effectAllowed = 'move'
+                        event.dataTransfer.setData(SHADOW_SORT_MIME, item.id)
+                      }}
+                      onDragEnd={() => setShadowDragId(null)}
+                      onDragOver={(event) => {
+                        if (event.dataTransfer.types.includes(SHADOW_SORT_MIME)) {
+                          event.preventDefault()
+                          return
+                        }
+                        handleDragOver(event, item.id)
+                      }}
+                      onDragLeave={(event) => handleDragLeave(event, item.id)}
+                      onDrop={(event) => {
+                        if (event.dataTransfer.types.includes(SHADOW_SORT_MIME)) {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          const fromId = event.dataTransfer.getData(SHADOW_SORT_MIME)
+                          if (fromId) onReorderShadow(fromId, item.id)
+                          setShadowDragId(null)
+                          return
+                        }
+                        handleDrop(event, item.id)
+                      }}
+                    >
+                      <span className="shadow-avatar">
+                        <Copy size={20} />
+                      </span>
+                      <div className="peer-info">
+                        <div className="peer-name-row">
+                          <span className="peer-name">{name}</span>
+                          {item.pinned && <Pin size={12} className="shadow-pin" />}
+                          {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
+                        </div>
+                        <div className="peer-sub">
+                          <span className="peer-sub-text">{t('sidebar.shadowHint')}</span>
+                        </div>
+                      </div>
+                      {shadowPeers.length > 1 && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="offline-delete-btn"
+                              aria-label={t('sidebar.shadowDelete')}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                onDeleteShadow(item.id)
+                              }}
+                              onDoubleClick={(event) => event.stopPropagation()}
+                              onKeyDown={(event) => event.stopPropagation()}
+                            >
+                              <Trash2 size={15} />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{t('sidebar.shadowDelete')}</TooltipContent>
+                        </Tooltip>
+                      )}
+                    </div>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent>
+                    <ContextMenuItem
+                      startContent={item.pinned ? <PinOff size={14} /> : <Pin size={14} />}
+                      onSelect={() => onToggleShadowPin(item.id)}
+                    >
+                      {item.pinned ? t('sidebar.shadowUnpin') : t('sidebar.shadowPin')}
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      startContent={<PencilLine size={14} />}
+                      onSelect={() => openAliasEditor(item.id, name)}
+                    >
+                      {t('sidebar.setAlias')}
+                    </ContextMenuItem>
+                    {shadowPeers.length > 1 && (
+                      <>
+                        <ContextMenuSeparator />
+                        <ContextMenuItem
+                          destructive
+                          startContent={<Trash2 size={14} />}
+                          onSelect={() => onDeleteShadow(item.id)}
+                        >
+                          {t('sidebar.shadowDelete')}
+                        </ContextMenuItem>
+                      </>
+                    )}
+                  </ContextMenuContent>
+                </ContextMenu>
+              )
+            })}
+            </div>
+          )}
+        </section>
+
         <section className={`device-section ${openSection === 'trusted' ? 'open' : ''}`}>
           <div className="section-head section-head-toggle">
             <button

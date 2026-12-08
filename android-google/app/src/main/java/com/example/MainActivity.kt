@@ -123,6 +123,16 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.RequestPermission(),
                 ) { _ -> }
 
+                LaunchedEffect(Unit) {
+                    viewModel.sharedAccessAlerts.collect { message ->
+                        Toast.makeText(
+                            this@MainActivity,
+                            message,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+
                 LaunchedEffect(profile.isOnboarded, profile.backgroundServiceEnabled) {
                     if (profile.isOnboarded) {
                         viewModel.ensureServiceRunningIfOnboarded()

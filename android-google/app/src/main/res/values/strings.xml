@@ -214,6 +214,8 @@
     <string name="status_chunk_send_failed">分片发送失败</string>
     <string name="status_access_ended">已结束访问</string>
     <string name="status_remote_unavailable">远程访问不可用</string>
+    <string name="status_remote_access_peer_offline">对方已离线，远程访问已结束</string>
+    <string name="status_shared_access_peer_offline">「%1$s」已离线，共享已结束</string>
     <string name="status_waiting_authorization">等待对方授权</string>
     <string name="status_waiting_authorization_ellipsis">等待对方授权…</string>
     <string name="status_waiting_peer_confirm">等待对方确认…</string>

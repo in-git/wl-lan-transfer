@@ -9,6 +9,16 @@ import { api } from '../lib/api'
 import { isAccessAlertEnabled } from '../lib/accessAlert'
 import { loadDeviceAliases, saveDeviceAliases } from '../lib/deviceAliases'
 import { randomNoteColor, setNoteColor } from '../lib/noteColors'
+import {
+  createShadowPeer,
+  isShadowPeer,
+  loadShadowMessages,
+  loadShadowPeers,
+  removeShadowPeer,
+  saveShadowMessages,
+  saveShadowPeers,
+  shadowMessage,
+} from '../lib/shadowPeers'
 import { playIncomingSound } from '../lib/sound'
 import {
   buildOfflineConversations,
@@ -29,8 +39,10 @@ import type {
   RemoteSelectionItem,
   RemoteSharedAccessState,
   SelfInfo,
+  ShadowPeer,
   SharedActivityEntry,
   SharedDownloadEvent,
+  SystemNotice,
   TransferEvent,
   TrustIncomingRequest,
   TrustPairingState,
@@ -67,6 +79,8 @@ export function useLanLink() {
   const [starredFiles, setStarredFiles] = useState<ChatMessage[]>([])
   const [trustedPeers, setTrustedPeers] = useState<TrustedPeer[]>([])
   const [aliases, setAliases] = useState<Record<string, string>>(loadDeviceAliases)
+  /** 影分身：虚拟设备，数据仅保存在本机 */
+  const [shadowPeers, setShadowPeers] = useState<ShadowPeer[]>(loadShadowPeers)
   const [fileSendConfirm, setFileSendConfirm] = useState<FileSendConfirm | null>(null)
   const [trustPairing, setTrustPairing] = useState<TrustPairingState | null>(null)
   const [trustIncoming, setTrustIncoming] = useState<TrustIncomingRequest | null>(null)
@@ -74,6 +88,8 @@ export function useLanLink() {
   const [remoteAccess, setRemoteAccess] = useState<Record<string, RemoteAccessSessionState>>({})
   /** 远程访问被拒绝/撤销/超时时通知界面返回聊天 */
   const [remoteClosed, setRemoteClosed] = useState<{ peerId: string; status: string } | null>(null)
+  /** 远程共享请求/授权/结束等系统提示，按设备归集后居中展示在聊天流中 */
+  const [systemNotices, setSystemNotices] = useState<Record<string, SystemNotice[]>>({})
   const [sharedAccess, setSharedAccess] = useState<
     Record<string, { peerName: string; roots: string[] }>
   >({})
@@ -95,6 +111,7 @@ export function useLanLink() {
   /** 供稳定回调读取最新设备/信任数据，避免频繁重建事件订阅 */
   const peersRef = useRef<Peer[]>([])
   const byPeerRef = useRef<Record<string, ChatMessage[]>>({})
+  const remoteAccessRef = useRef<Record<string, RemoteAccessSessionState>>({})
   const trustedRef = useRef<TrustedPeer[]>([])
   const sharedDownloadsRef = useRef<Record<string, SharedDownloadEvent>>({})
   const lastSharedToastRef = useRef(0)
@@ -128,6 +145,10 @@ export function useLanLink() {
   }, [byPeer])
 
   useEffect(() => {
+    remoteAccessRef.current = remoteAccess
+  }, [remoteAccess])
+
+  useEffect(() => {
     trustedRef.current = trustedPeers
   }, [trustedPeers])
 
@@ -146,9 +167,110 @@ export function useLanLink() {
     }
   }, [])
 
+  /** 合并创建时的消息快照：本地已是终态（done/failed）时忽略，避免回退成"发送中" */
+  const upsertSnapshot = useCallback((message: ChatMessage) => {
+    const apply = (list?: ChatMessage[]) => {
+      const current = list?.find((item) => item.id === message.id)
+      if (current && (current.status === 'done' || current.status === 'failed')) return list
+      return mergeMessage(list, message)
+    }
+    setByPeer((prev) => ({
+      ...prev,
+      [message.peerId]: apply(prev[message.peerId]) ?? [],
+    }))
+    if (message.peerId === activeRef.current) {
+      setChatMessages((prev) => apply(prev) ?? prev)
+    }
+  }, [])
+
+  /** 向聊天流追加一条居中的共享流程提示 */
+  const pushSystemNotice = useCallback((peerId: string, text: string) => {
+    const notice: SystemNotice = {
+      id: `notice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      text,
+      ts: Date.now(),
+    }
+    setSystemNotices((prev) => ({
+      ...prev,
+      [peerId]: [...(prev[peerId] ?? []), notice].slice(-50),
+    }))
+  }, [])
+
   const trustLevelOf = useCallback(
     (peerId: string) => trustedRef.current.find((peer) => peer.id === peerId)?.level ?? 0,
     [],
+  )
+
+  const shadowName = useCallback(
+    (peerId: string) => {
+      const list = shadowPeers
+      const index = list.findIndex((peer) => peer.id === peerId)
+      const item = index >= 0 ? list[index] : null
+      return (
+        aliases[peerId] ||
+        item?.name ||
+        (index >= 0 ? t('sidebar.shadowName', { n: index + 1 }) : t('status.unknownDevice'))
+      )
+    },
+    [aliases, shadowPeers],
+  )
+
+  /** 影分身消息只写本地，直接置为已完成 */
+  const appendShadowMessage = useCallback(
+    (message: ChatMessage) => {
+      saveShadowMessages(
+        message.peerId,
+        [...loadShadowMessages(message.peerId), message].slice(-500),
+      )
+      upsertMessage(message)
+    },
+    [upsertMessage],
+  )
+
+  const createShadowDevice = useCallback(() => {
+    setShadowPeers((prev) => createShadowPeer(prev))
+  }, [])
+
+  /** 同一分组（置顶/未置顶）内拖拽排序 */
+  const reorderShadowDevice = useCallback((fromId: string, toId: string) => {
+    if (fromId === toId) return
+    setShadowPeers((prev) => {
+      const from = prev.findIndex((item) => item.id === fromId)
+      const to = prev.findIndex((item) => item.id === toId)
+      if (from < 0 || to < 0) return prev
+      if (Boolean(prev[from].pinned) !== Boolean(prev[to].pinned)) return prev
+      const next = [...prev]
+      const [moved] = next.splice(from, 1)
+      next.splice(to, 0, moved)
+      saveShadowPeers(next)
+      return next
+    })
+  }, [])
+
+  const toggleShadowPin = useCallback((peerId: string) => {
+    setShadowPeers((prev) => {
+      const next = prev.map((item) =>
+        item.id === peerId ? { ...item, pinned: !item.pinned } : item,
+      )
+      saveShadowPeers(next)
+      return next
+    })
+  }, [])
+
+  const deleteShadowDevice = useCallback(
+    (peerId: string) => {
+      if (shadowPeers.length <= 1) return
+      if (activeRef.current === peerId) {
+        activeRef.current = null
+        pagePeerRef.current = null
+        setActivePeerId(null)
+        setChatMessages([])
+        setHasMore(false)
+        setDropRequest(null)
+      }
+      setShadowPeers((prev) => removeShadowPeer(prev, peerId))
+    },
+    [shadowPeers.length],
   )
 
   const requestFileSendConfirm = useCallback(
@@ -184,6 +306,30 @@ export function useLanLink() {
   const sendFilesTo = useCallback(
     async (peerId: string, paths: string[]) => {
       if (paths.length === 0) return false
+      if (isShadowPeer(peerId)) {
+        const name = shadowName(peerId)
+        const checks = await Promise.all(
+          paths.map(async (path) => {
+            const exists = await api.fileExists(path).catch(() => false)
+            const size = exists ? await api.fileSize(path).catch(() => null) : null
+            return { path, exists, size }
+          }),
+        )
+        const valid = checks.filter((item) => item.exists)
+        if (valid.length < paths.length) showToast(t('status.fileInvalid'))
+        if (valid.length === 0) return false
+        for (const item of valid) {
+          appendShadowMessage(
+            shadowMessage(peerId, name, {
+              kind: 'file',
+              fileName: item.path.split(/[\\/]/).pop() ?? item.path,
+              fileSize: item.size ?? 0,
+              filePath: item.path,
+            }),
+          )
+        }
+        return true
+      }
       if (trustLevelOf(peerId) === 0) {
         const peer = peersRef.current.find((item) => item.id === peerId)
         const history = byPeerRef.current[peerId] ?? []
@@ -200,14 +346,16 @@ export function useLanLink() {
         if (valid.length < paths.length) showToast(t('status.fileInvalid'))
         if (valid.length === 0) return false
         const messages = await api.sendFiles(peerId, valid)
-        messages.forEach(upsertMessage)
+        // 返回的是创建时快照（状态固定为 sending）；小文件可能在 invoke 返回前就已传完，
+        // 用快照合并时不能把本地 done/failed 覆盖回 sending。
+        messages.forEach(upsertSnapshot)
         return messages.length > 0
       } catch (err) {
         showToast(String(err))
         return false
       }
     },
-    [requestFileSendConfirm, showToast, trustLevelOf, upsertMessage],
+    [requestFileSendConfirm, showToast, trustLevelOf, upsertSnapshot, shadowName, appendShadowMessage],
   )
 
   const stopTrustTimeout = useCallback(() => {
@@ -374,6 +522,12 @@ export function useLanLink() {
     (request: RemoteAccessIncomingRequest) => {
       setAccessIncoming(request)
       alertIncomingAccess()
+      if (!request.reselect) {
+        pushSystemNotice(
+          request.from,
+          t('status.shareRequestNotice', { name: request.fromName || t('status.aDevice') }),
+        )
+      }
       showToast(
         t(
           request.reselect ? 'status.reselectRequestToast' : 'status.accessRequestToast',
@@ -381,7 +535,7 @@ export function useLanLink() {
         ),
       )
     },
-    [alertIncomingAccess, showToast],
+    [alertIncomingAccess, showToast, pushSystemNotice],
   )
 
   const handleAccessState = useCallback(
@@ -392,6 +546,10 @@ export function useLanLink() {
           ...prev,
           [event.peerId]: { status: 'granted', roots: event.roots },
         }))
+        pushSystemNotice(
+          event.peerId,
+          t('status.shareStartedNotice', { name: event.peerName || t('app.peerDevice') }),
+        )
         showToast(
           t('status.accessGrantedToast', { name: event.peerName || t('app.peerDevice') }),
         )
@@ -404,6 +562,12 @@ export function useLanLink() {
         return next
       })
       setRemoteClosed({ peerId: event.peerId, status: event.status })
+      pushSystemNotice(
+        event.peerId,
+        event.status === 'denied'
+          ? t('status.shareDeniedNotice', { name: event.peerName || t('app.peerDevice') })
+          : t('status.shareEndedNotice', { name: event.peerName || t('app.peerDevice') }),
+      )
       if (event.status === 'revoked') {
         showToast(
           event.message ||
@@ -418,7 +582,7 @@ export function useLanLink() {
         )
       }
     },
-    [clearAccessTimer, showToast],
+    [clearAccessTimer, showToast, pushSystemNotice],
   )
 
   const handleAccessShared = useCallback(
@@ -428,6 +592,10 @@ export function useLanLink() {
           ...prev,
           [event.peerId]: { peerName: event.peerName, roots: event.roots },
         }))
+        pushSystemNotice(
+          event.peerId,
+          t('status.shareStartedNotice', { name: event.peerName || t('app.peerDevice') }),
+        )
         showToast(
           t('status.peerControllingFiles', { name: event.peerName || t('app.peerDevice') }),
         )
@@ -439,11 +607,15 @@ export function useLanLink() {
         delete next[event.peerId]
         return next
       })
+      pushSystemNotice(
+        event.peerId,
+        t('status.shareEndedNotice', { name: event.peerName || t('app.peerDevice') }),
+      )
       showToast(
         t('status.peerAccessDisconnected', { name: event.peerName || t('app.peerDevice') }),
       )
     },
-    [showToast],
+    [showToast, pushSystemNotice],
   )
 
   const handleRemoteDownload = useCallback(
@@ -516,10 +688,11 @@ export function useLanLink() {
         })
         void api.stopRemoteAccess(peerId).catch(() => {})
         setRemoteClosed({ peerId, status: 'timeout' })
+        pushSystemNotice(peerId, t('status.shareTimeoutNotice'))
         showToast(t('status.remoteAccessTimeout'))
       }, Math.max(0, deadline - Date.now()))
     },
-    [showToast],
+    [showToast, pushSystemNotice],
   )
 
   const startRemoteAccess = useCallback(
@@ -531,6 +704,7 @@ export function useLanLink() {
         await api.startRemoteAccess(peerId)
         const name =
           peersRef.current.find((peer) => peer.id === peerId)?.nickname || t('app.peerDevice')
+        pushSystemNotice(peerId, t('status.shareRequestSelfNotice', { name }))
         showToast(t('status.remoteAccessRequested', { name }))
         armAccessTimeout(peerId, deadline)
       } catch (err) {
@@ -543,7 +717,7 @@ export function useLanLink() {
         showToast(String(err))
       }
     },
-    [armAccessTimeout, clearAccessTimer, showToast],
+    [armAccessTimeout, clearAccessTimer, showToast, pushSystemNotice],
   )
 
   /** 访问者请求对方重新选择共享目录，回到等待界面 */
@@ -572,6 +746,7 @@ export function useLanLink() {
   const stopRemoteAccess = useCallback(
     async (peerId: string) => {
       clearAccessTimer(peerId)
+      const wasGranted = remoteAccessRef.current[peerId]?.status === 'granted'
       setRemoteAccess((prev) => {
         if (!prev[peerId]) return prev
         const next = { ...prev }
@@ -583,9 +758,10 @@ export function useLanLink() {
       } catch {
         /* 网络断开时本地会话已结束 */
       }
+      if (wasGranted) pushSystemNotice(peerId, t('status.shareSelfEndedNotice'))
       showToast(t('status.remoteAccessDisconnected'))
     },
-    [clearAccessTimer, showToast],
+    [clearAccessTimer, showToast, pushSystemNotice],
   )
 
   /** 定时探测远程会话；对方停止共享后立即关闭远程文件页 */
@@ -601,12 +777,19 @@ export function useLanLink() {
           return next
         })
         setRemoteClosed({ peerId, status: 'revoked' })
+        pushSystemNotice(
+          peerId,
+          t('status.shareEndedNotice', {
+            name:
+              peersRef.current.find((peer) => peer.id === peerId)?.nickname || t('app.peerDevice'),
+          }),
+        )
         showToast(t('status.peerEndedRemoteAccess'))
       } catch {
         /* 网络波动时不主动结束，等待下次检查 */
       }
     },
-    [showToast],
+    [showToast, pushSystemNotice],
   )
 
   const clearRemoteClosed = useCallback(() => setRemoteClosed(null), [])
@@ -614,9 +797,19 @@ export function useLanLink() {
   const respondAccessRequest = useCallback(
     async (requestId: string, approved: boolean, roots: string[]) => {
       clearAccessAlert()
+      const pending = accessIncoming?.requestId === requestId ? accessIncoming : null
       try {
         await api.respondRemoteAccess(requestId, approved, roots)
         setAccessIncoming(null)
+        if (pending) {
+          const name = pending.fromName || t('status.aDevice')
+          pushSystemNotice(
+            pending.from,
+            approved
+              ? t('status.shareStartedNotice', { name })
+              : t('status.shareDeniedSelfNotice', { name }),
+          )
+        }
         showToast(
           approved ? t('status.foldersShared', { n: roots.length }) : t('status.accessDeclined'),
         )
@@ -627,7 +820,7 @@ export function useLanLink() {
         return message
       }
     },
-    [clearAccessAlert, showToast],
+    [clearAccessAlert, showToast, accessIncoming, pushSystemNotice],
   )
 
   const listRemoteAccess = useCallback(
@@ -779,11 +972,12 @@ export function useLanLink() {
     async (peerId: string) => {
       try {
         await api.disconnectRemoteAccess(peerId)
+        pushSystemNotice(peerId, t('status.shareSelfEndedNotice'))
       } catch (err) {
         showToast(String(err))
       }
     },
-    [showToast],
+    [showToast, pushSystemNotice],
   )
 
   const handleIncoming = useCallback(
@@ -861,6 +1055,12 @@ export function useLanLink() {
       return { ...prev, [peerId]: messages }
     })
     setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
+    setSystemNotices((prev) => {
+      if (!(peerId in prev)) return prev
+      const next = { ...prev }
+      delete next[peerId]
+      return next
+    })
     if (activeRef.current === peerId) {
       setChatMessages(messages)
       setHasMore(false)
@@ -1009,6 +1209,7 @@ export function useLanLink() {
 
   const loadPage = useCallback(
     async (peerId: string, beforeId: string | null, more: boolean) => {
+      if (isShadowPeer(peerId)) return
       if (loadingPageRef.current || pagePeerRef.current !== peerId) return
       loadingPageRef.current = true
       setLoadingMore(true)
@@ -1050,9 +1251,14 @@ export function useLanLink() {
       setActivePeerId(peerId)
       setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
       pagePeerRef.current = peerId
+      setDropRequest(null)
+      if (isShadowPeer(peerId)) {
+        setChatMessages(loadShadowMessages(peerId))
+        setHasMore(false)
+        return
+      }
       setChatMessages([])
       setHasMore(false)
-      setDropRequest(null)
       void loadPage(peerId, null, false)
     },
     [loadPage],
@@ -1092,6 +1298,18 @@ export function useLanLink() {
         // 重要文件面板中的消息可能不在当前会话缓存里，需要从星标列表兜底
         starredFiles.find((message) => message.id === id)
       const next = !current?.starred
+      if (current && isShadowPeer(current.peerId)) {
+        const updated = { ...current, starred: next }
+        saveShadowMessages(
+          current.peerId,
+          loadShadowMessages(current.peerId).map((message) =>
+            message.id === id ? updated : message,
+          ),
+        )
+        upsertMessage(updated)
+        showToast(next ? t('status.starred') : t('status.unstarred'))
+        return
+      }
       try {
         const updated = await api.setMessageStarred(id, next)
         if (updated) upsertMessage(updated)
@@ -1111,6 +1329,12 @@ export function useLanLink() {
     async (text: string, rich = false) => {
       const peerId = activeRef.current
       if (!peerId) return
+      if (isShadowPeer(peerId)) {
+        appendShadowMessage(
+          shadowMessage(peerId, shadowName(peerId), { kind: 'text', text, rich }),
+        )
+        return
+      }
       try {
         const message = await api.sendText(peerId, text, rich)
         upsertMessage(message)
@@ -1120,12 +1344,31 @@ export function useLanLink() {
         showToast(String(err))
       }
     },
-    [showToast, upsertMessage],
+    [showToast, upsertMessage, appendShadowMessage, shadowName],
   )
 
   const sendMessagesTo = useCallback(
     async (peerId: string, messages: ChatMessage[]) => {
       if (!messages.length) return
+      if (isShadowPeer(peerId)) {
+        const name = shadowName(peerId)
+        for (const message of messages) {
+          if (message.kind === 'text') {
+            appendShadowMessage(
+              shadowMessage(peerId, name, {
+                kind: 'text',
+                text: message.text ?? '',
+                rich: message.rich,
+              }),
+            )
+          }
+        }
+        const paths = messages
+          .filter((message) => message.kind !== 'text' && message.filePath)
+          .map((message) => message.filePath as string)
+        if (paths.length) await sendFilesTo(peerId, paths)
+        return
+      }
       try {
         let didSend = false
         const texts = messages.filter((message) => message.kind === 'text')
@@ -1150,7 +1393,7 @@ export function useLanLink() {
         showToast(String(err))
       }
     },
-    [sendFilesTo, showToast, upsertMessage],
+    [sendFilesTo, showToast, upsertMessage, appendShadowMessage, shadowName],
   )
 
   const pickFiles = useCallback(async () => {
@@ -1232,6 +1475,14 @@ export function useLanLink() {
 
   const deleteMessage = useCallback(
     async (id: string, peerId: string, recall: boolean) => {
+      if (isShadowPeer(peerId)) {
+        saveShadowMessages(
+          peerId,
+          loadShadowMessages(peerId).filter((message) => message.id !== id),
+        )
+        handleRemoved(id)
+        return
+      }
       try {
         await api.deleteMessage(id, peerId, recall)
         handleRemoved(id)
@@ -1244,6 +1495,12 @@ export function useLanLink() {
 
   const clearMessages = useCallback(
     async (peerId: string) => {
+      if (isShadowPeer(peerId)) {
+        saveShadowMessages(peerId, [])
+        handleCleared({ peerId, messages: [] })
+        showToast(t('status.chatCleared'))
+        return
+      }
       try {
         const remaining = await api.clearMessages(peerId, true)
         handleCleared({ peerId, messages: remaining })
@@ -1466,10 +1723,21 @@ export function useLanLink() {
   )
 
   const activePeer = useMemo(() => {
+    if (activePeerId && isShadowPeer(activePeerId)) {
+      const shadow = shadowPeers.find((item) => item.id === activePeerId)
+      if (!shadow) return null
+      return {
+        id: shadow.id,
+        name: aliases[shadow.id] ?? shadow.name,
+        ip: '',
+        port: 0,
+        online: true,
+      }
+    }
     const resolved = resolveActivePeer(activePeerId, peers, byPeer, trustedPeers)
     if (!resolved) return null
     return aliases[resolved.id] ? { ...resolved, name: aliases[resolved.id] } : resolved
-  }, [activePeerId, peers, byPeer, trustedPeers, aliases])
+  }, [activePeerId, peers, byPeer, trustedPeers, aliases, shadowPeers])
 
   return {
     self,
@@ -1485,6 +1753,11 @@ export function useLanLink() {
     trustedPeers: displayTrustedPeers,
     aliases,
     setDeviceAlias,
+    shadowPeers,
+    createShadowDevice,
+    deleteShadowDevice,
+    reorderShadowDevice,
+    toggleShadowPin,
     setTrustLevel,
     fileSendConfirm,
     resolveFileSendConfirm,
@@ -1499,6 +1772,7 @@ export function useLanLink() {
     remoteAccess,
     remoteClosed,
     clearRemoteClosed,
+    systemNotices,
     startRemoteAccess,
     requestRemoteReselect,
     stopRemoteAccess,
