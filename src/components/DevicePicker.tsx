@@ -19,6 +19,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { deviceCode } from '../lib/device'
 import { useT } from '../i18n'
+import trustShield2 from '../assets/trust-shield-2.svg'
 import type { Peer, TrustedPeer } from '../types'
 
 export interface DevicePickerOptions {
@@ -54,6 +55,12 @@ interface DevicePickerProviderProps {
 
 type SectionKey = 'trusted' | 'online' | 'offline'
 
+/**
+ * 信任徽标分三个层级：
+ * - 绝对信任（level 2）：双盾
+ * - 普通信任（level 1）：单盾
+ * - 陌生设备（level 0）：无盾
+ */
 function TrustShield({ level }: { level: number }) {
   const t = useT()
   const absolute = level >= 2
@@ -64,8 +71,11 @@ function TrustShield({ level }: { level: number }) {
           className={`trust-shield level-${absolute ? 2 : 1}`}
           aria-label={absolute ? t('sidebar.trustAbsolute') : t('sidebar.trustNormal')}
         >
-          <ShieldCheck size={13} strokeWidth={2.2} />
-          {absolute && <ShieldCheck size={13} strokeWidth={2.2} className="trust-shield-extra" />}
+          {absolute ? (
+            <img className="trust-shield-art" src={trustShield2} alt="" draggable={false} />
+          ) : (
+            <ShieldCheck size={13} strokeWidth={2.2} />
+          )}
         </span>
       </TooltipTrigger>
       <TooltipContent>{absolute ? t('sidebar.trustAbsolute') : t('sidebar.trustNormal')}</TooltipContent>

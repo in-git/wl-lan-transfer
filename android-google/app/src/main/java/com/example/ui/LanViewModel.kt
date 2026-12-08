@@ -71,6 +71,7 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
     val isServiceRunning: StateFlow<Boolean> = engine.isRunning
     val localIps: StateFlow<List<String>> = engine.localIps
     val trustedPeers: StateFlow<List<TrustedPeerRecord>> = engine.trustedPeers
+    val peerAliases: StateFlow<Map<String, String>> = engine.peerAliases
     val incomingTrustRequest: StateFlow<IncomingTrustRequest?> = engine.incomingTrustRequest
     val absoluteTrustState: StateFlow<AbsoluteTrustState?> = engine.absoluteTrustState
     val remoteAccess: StateFlow<Map<String, RemoteAccessState>> = engine.remoteAccess
@@ -311,6 +312,10 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTrustLevel(peer: PeerEntity, level: Int) {
         engine.setTrustLevel(peer.deviceCode, peer.nickname, level)
+    }
+
+    fun setPeerAlias(deviceCode: String, alias: String) {
+        engine.setPeerAlias(deviceCode, alias)
     }
 
     fun setTrustLevel(deviceCode: String, nickname: String, level: Int) {

@@ -30,16 +30,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GppGood
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +102,8 @@ fun DeviceList(
     onOpenRemoteAccess: ((PeerEntity) -> Unit)? = null,
     controlledPeerCodes: Set<String> = emptySet(),
     onEndSharedAccess: ((PeerEntity) -> Unit)? = null,
+    peerAliases: Map<String, String> = emptyMap(),
+    onSetAlias: ((PeerEntity, String) -> Unit)? = null,
 ) {
     // 注意：会话列表（Conversation）不能在 peers 为空时提前返回空状态，
     // 信任设备 / 在线设备 / 离线设备三个分组必须始终显示，此逻辑禁止改动。
@@ -125,6 +131,8 @@ fun DeviceList(
             onOpenRemoteAccess = onOpenRemoteAccess,
             controlledPeerCodes = controlledPeerCodes,
             onEndSharedAccess = onEndSharedAccess,
+            peerAliases = peerAliases,
+            onSetAlias = onSetAlias,
             modifier = modifier,
         )
 
@@ -150,6 +158,8 @@ private fun ConversationSections(
     onOpenRemoteAccess: ((PeerEntity) -> Unit)?,
     controlledPeerCodes: Set<String>,
     onEndSharedAccess: ((PeerEntity) -> Unit)?,
+    peerAliases: Map<String, String>,
+    onSetAlias: ((PeerEntity, String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val trustLevels = remember(trustedPeers) {
@@ -210,6 +220,8 @@ private fun ConversationSections(
                             onEndSharedAccess = onEndSharedAccess?.let { callback ->
                                 { callback(peer) }
                             },
+                            alias = peerAliases[peer.deviceCode],
+                            onSetAlias = onSetAlias,
                         )
                     }
                 }
@@ -297,6 +309,8 @@ private fun ConversationRow(
     onStartAbsoluteTrust: ((PeerEntity) -> Unit)?,
     onOpenRemoteAccess: ((PeerEntity) -> Unit)?,
     onEndSharedAccess: (() -> Unit)?,
+    alias: String?,
+    onSetAlias: ((PeerEntity, String) -> Unit)?,
 ) {
     val platform = when {
         peer.platform.contains("win", true) || peer.platform.contains("desktop", true) -> "Windows"
@@ -323,11 +337,22 @@ private fun ConversationRow(
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
     }
     var menuExpanded by remember { mutableStateOf(false) }
+    var aliasDialogVisible by remember { mutableStateOf(false) }
+    val displayName = alias?.takeIf { it.isNotBlank() } ?: peer.nickname
     // 菜单位置必须跟随用户长按的坐标，禁止修改此逻辑
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     val density = LocalDensity.current
 
     val menuItems = buildList {
+        if (onSetAlias != null) {
+            add(
+                HigContextMenuItem(
+                    icon = Icons.Outlined.Edit,
+                    label = AppStrings.get(R.string.action_set_alias),
+                    onClick = { aliasDialogVisible = true },
+                ),
+            )
+        }
         if (peer.isOnline && trustLevel < 2 && onStartAbsoluteTrust != null) {
             add(
                 HigContextMenuItem(
@@ -395,7 +420,7 @@ private fun ConversationRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = peer.nickname.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
+                            text = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
                             color = nameColor,
@@ -480,6 +505,47 @@ private fun ConversationRow(
             }
         }
     }
+
+    if (aliasDialogVisible && onSetAlias != null) {
+        AliasDialog(
+            currentAlias = alias.orEmpty(),
+            onDismiss = { aliasDialogVisible = false },
+            onConfirm = { aliasDialogVisible = false; onSetAlias(peer, it) },
+        )
+    }
+}
+
+@Composable
+private fun AliasDialog(
+    currentAlias: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var text by remember(currentAlias) { mutableStateOf(currentAlias) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(AppStrings.get(R.string.action_set_alias)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                placeholder = { Text(AppStrings.get(R.string.hint_input_alias)) },
+                singleLine = true,
+                shape = HigShapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(text) }) {
+                Text(AppStrings.get(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(AppStrings.get(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @Composable

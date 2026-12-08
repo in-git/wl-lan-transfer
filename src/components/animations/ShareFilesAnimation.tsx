@@ -30,44 +30,76 @@ export default function ShareFilesAnimation() {
       <g className="share-files-folder">
         <rect
           x="12"
-          y="42"
+          y="30"
           width="40"
           height="30"
-          rx="9"
+          rx="5"
           fill="url(#share-files-folder)"
           stroke="var(--accent)"
           strokeOpacity="0.32"
         />
-        <circle cx="32" cy="57" r="3" fill="var(--accent)" fillOpacity="0.5" />
+        <rect
+          x="16"
+          y="34"
+          width="32"
+          height="21"
+          rx="3"
+          fill="var(--panel)"
+          stroke="var(--accent)"
+          strokeOpacity="0.24"
+        />
+        <path
+          d="M32 60v8M22 70h20"
+          stroke="var(--accent)"
+          strokeOpacity="0.32"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
       </g>
 
       <g className="share-files-folder right">
         <rect
           x="108"
-          y="42"
+          y="30"
           width="40"
           height="30"
-          rx="9"
+          rx="5"
           fill="url(#share-files-folder)"
           stroke="var(--accent)"
           strokeOpacity="0.32"
         />
-        <circle cx="128" cy="57" r="3" fill="var(--accent)" fillOpacity="0.5" />
+        <rect
+          x="112"
+          y="34"
+          width="32"
+          height="21"
+          rx="3"
+          fill="var(--panel)"
+          stroke="var(--accent)"
+          strokeOpacity="0.24"
+        />
+        <path
+          d="M128 60v8M118 70h20"
+          stroke="var(--accent)"
+          strokeOpacity="0.32"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
       </g>
 
       <g className="share-files-card">
         <rect
           x="24"
-          y="49"
+          y="43"
           width="16"
-          height="20"
+          height="18"
           rx="4"
           fill="var(--panel)"
           stroke="var(--accent)"
           strokeOpacity="0.48"
         />
         <path
-          d="M29 55h6M29 59h6M29 63h4"
+          d="M29 49h6M29 53h6M29 57h4"
           stroke="var(--accent)"
           strokeOpacity="0.48"
           strokeWidth="1.2"
@@ -77,16 +109,16 @@ export default function ShareFilesAnimation() {
       <g className="share-files-card delayed">
         <rect
           x="24"
-          y="49"
+          y="43"
           width="16"
-          height="20"
+          height="18"
           rx="4"
           fill="var(--panel)"
           stroke="var(--accent)"
           strokeOpacity="0.48"
         />
         <path
-          d="M29 55h6M29 59h6M29 63h4"
+          d="M29 49h6M29 53h6M29 57h4"
           stroke="var(--accent)"
           strokeOpacity="0.48"
           strokeWidth="1.2"

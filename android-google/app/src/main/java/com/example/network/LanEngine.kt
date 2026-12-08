@@ -160,6 +160,9 @@ class LanEngine(context: Context) {
     private val _trustedPeers = MutableStateFlow<List<TrustedPeerRecord>>(emptyList())
     val trustedPeers: StateFlow<List<TrustedPeerRecord>> = _trustedPeers.asStateFlow()
 
+    private val _peerAliases = MutableStateFlow<Map<String, String>>(emptyMap())
+    val peerAliases: StateFlow<Map<String, String>> = _peerAliases.asStateFlow()
+
     private val _incomingTrustRequest = MutableStateFlow<IncomingTrustRequest?>(null)
     val incomingTrustRequest: StateFlow<IncomingTrustRequest?> = _incomingTrustRequest.asStateFlow()
 
@@ -234,6 +237,9 @@ class LanEngine(context: Context) {
         }
         engineScope.launch {
             prefs.trustedPeersFlow.collect { list -> _trustedPeers.value = list }
+        }
+        engineScope.launch {
+            prefs.peerAliasesFlow.collect { aliases -> _peerAliases.value = aliases }
         }
         engineScope.launch {
             val onlineCodes = mutableSetOf<String>()
@@ -465,6 +471,10 @@ class LanEngine(context: Context) {
 
     suspend fun updateNotificationsEnabled(enabled: Boolean) {
         prefs.updateNotificationsEnabled(enabled)
+    }
+
+    fun setPeerAlias(deviceCode: String, alias: String) {
+        engineScope.launch { prefs.setPeerAlias(deviceCode, alias) }
     }
 
     fun setTrustLevel(deviceCode: String, nickname: String, level: Int) {

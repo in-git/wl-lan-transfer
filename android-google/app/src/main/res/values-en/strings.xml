@@ -32,6 +32,7 @@
     <string name="action_more">More</string>
     <string name="action_back">Back</string>
     <string name="action_decline">Decline</string>
+    <string name="action_decline_with_countdown">Decline (%1$d s)</string>
     <string name="action_allow_access">Allow access</string>
     <string name="action_grant_permission">Grant permission</string>
     <string name="action_view_all">View all</string>
@@ -46,6 +47,7 @@
     <string name="action_stop_control">Stop control</string>
     <string name="action_remove_trust">Remove trust</string>
     <string name="action_set_normal_trust">Set as normal trust</string>
+    <string name="action_set_alias">Set alias</string>
     <string name="action_confirm_trust">Confirm trust</string>
     <string name="action_trust_device">Trust device</string>
     <string name="action_unmark_important">Remove from important</string>
@@ -164,6 +166,7 @@
     <string name="hint_tap_preview_size">Tap to preview · %1$s</string>
     <string name="hint_long_press_important">Long-press a message to mark it important</string>
     <string name="hint_enter_nickname">Enter a nickname</string>
+    <string name="hint_input_alias">Enter an alias</string>
     <string name="hint_device_nickname">Device nickname</string>
     <string name="hint_ask_peer_enter_code">Ask the other device to enter the code</string>
     <string name="hint_ask_reauthorize">Ask the other device to authorize again</string>

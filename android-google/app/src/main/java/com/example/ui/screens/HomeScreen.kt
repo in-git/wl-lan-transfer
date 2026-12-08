@@ -32,6 +32,7 @@ fun HomeScreen(
 ) {
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
     val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
+    val peerAliases by viewModel.peerAliases.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val sharedAccessPeers by viewModel.sharedAccessPeers.collectAsStateWithLifecycle()
 
@@ -68,6 +69,8 @@ fun HomeScreen(
                 onOpenRemoteAccess = onOpenRemoteAccess,
                 controlledPeerCodes = sharedAccessPeers,
                 onEndSharedAccess = { peer -> viewModel.endSharedAccess(peer.deviceCode) },
+                peerAliases = peerAliases,
+                onSetAlias = { peer, alias -> viewModel.setPeerAlias(peer.deviceCode, alias) },
             )
         }
     }

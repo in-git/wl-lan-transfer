@@ -32,6 +32,7 @@
     <string name="action_more">更多</string>
     <string name="action_back">返回</string>
     <string name="action_decline">拒绝</string>
+    <string name="action_decline_with_countdown">拒绝（%1$d 秒）</string>
     <string name="action_allow_access">允许访问</string>
     <string name="action_grant_permission">开启权限</string>
     <string name="action_view_all">查看全部</string>
@@ -46,6 +47,7 @@
     <string name="action_stop_control">终止控制</string>
     <string name="action_remove_trust">取消信任</string>
     <string name="action_set_normal_trust">设为普通信任</string>
+    <string name="action_set_alias">设置别名</string>
     <string name="action_confirm_trust">确认信任</string>
     <string name="action_trust_device">信任设备</string>
     <string name="action_unmark_important">取消重要</string>
@@ -164,6 +166,7 @@
     <string name="hint_tap_preview_size">点击预览 · %1$s</string>
     <string name="hint_long_press_important">长按消息标记为重要</string>
     <string name="hint_enter_nickname">请输入昵称</string>
+    <string name="hint_input_alias">请输入别名</string>
     <string name="hint_device_nickname">设备昵称</string>
     <string name="hint_ask_peer_enter_code">请让对方输入验证码</string>
     <string name="hint_ask_reauthorize">请对方重新授权</string>

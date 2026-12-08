@@ -6,8 +6,10 @@ import {
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react'
 import { ChevronDown, Copy, PencilLine, Pin, PinOff, Plus, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
+import { Reorder } from 'framer-motion'
 import Avatar from '../../components/Avatar'
 import {
   AlertDialog,
@@ -22,7 +24,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -40,11 +41,21 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { deviceCode } from '../../lib/device'
 import { useT } from '../../i18n'
+import trustShield2 from '../../assets/trust-shield-2.svg'
 import type { Peer, SelfInfo, ShadowPeer, TrustedPeer } from '../../types'
 
 const WIDTH_KEY = 'lanlink.sidebarWidth'
-/** 影分身内部拖拽排序的标识，用于与文件拖拽区分 */
-const SHADOW_SORT_MIME = 'application/x-lanlink-shadow'
+const DEVICE_ORDER_KEY = 'lanlink.deviceOrder'
+
+/** 读取本机保存的设备排序 */
+function loadDeviceOrder(): string[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DEVICE_ORDER_KEY) ?? '[]')
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
 
 function inferPlatform(id: string): string {
   return /^\d{6,12}$/.test(id) ? 'android' : 'windows'
@@ -81,6 +92,12 @@ interface SidebarViewProps {
   onOpenSettings: () => void
 }
 
+/**
+ * 信任徽标分三个层级：
+ * - 绝对信任（level 2）：双盾
+ * - 普通信任（level 1）：单盾
+ * - 陌生设备（level 0）：无盾
+ */
 function TrustBadge({ level }: { level: number }) {
   const t = useT()
   const absolute = level >= 2
@@ -91,12 +108,24 @@ function TrustBadge({ level }: { level: number }) {
           className={`trust-shield level-${absolute ? 2 : 1}`}
           aria-label={absolute ? t('sidebar.trustAbsolute') : t('sidebar.trustNormal')}
         >
-          <ShieldCheck size={13} strokeWidth={2.2} />
-          {absolute && <ShieldCheck size={13} strokeWidth={2.2} className="trust-shield-extra" />}
+          {absolute ? (
+            <img className="trust-shield-art" src={trustShield2} alt="" draggable={false} />
+          ) : (
+            <ShieldCheck size={13} strokeWidth={2.2} />
+          )}
         </span>
       </TooltipTrigger>
       <TooltipContent>{absolute ? t('sidebar.trustAbsolute') : t('sidebar.trustNormal')}</TooltipContent>
     </Tooltip>
+  )
+}
+
+/** 侧边栏入口图标容器：重要消息与影分身共用 */
+function EntryIcon({ tone, children }: { tone: 'important' | 'shadow'; children: ReactNode }) {
+  return (
+    <span className={tone === 'important' ? 'important-entry-icon' : 'shadow-avatar'}>
+      {children}
+    </span>
   )
 }
 
@@ -132,7 +161,7 @@ export default function SidebarView({
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
   const [aliasTarget, setAliasTarget] = useState<{ id: string; name: string } | null>(null)
   const [aliasValue, setAliasValue] = useState('')
-  const [shadowDragId, setShadowDragId] = useState<string | null>(null)
+  const [deviceOrder, setDeviceOrder] = useState<string[]>(loadDeviceOrder)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const [openSection, setOpenSection] = useState<'trusted' | 'shadow' | 'online' | 'offline' | null>(
     'online',
@@ -313,6 +342,54 @@ export default function SidebarView({
     [shadowPeers],
   )
 
+  /** 按本机保存的顺序排序设备，未记录顺序的设备保持原有相对顺序 */
+  const sortByDeviceOrder = <T extends { id: string }>(items: T[]): T[] => {
+    if (deviceOrder.length === 0) return items
+    const rank = new Map(deviceOrder.map((id, index) => [id, index]))
+    return [...items].sort(
+      (a, b) =>
+        (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+    )
+  }
+
+  const orderedOnlineTrusted = sortByDeviceOrder(onlineTrusted)
+  const orderedOnlineDevices = sortByDeviceOrder(filteredOnlineDevices)
+  const orderedOfflineDevices = sortByDeviceOrder(offlineDevices)
+
+  /** 拖拽排序过程中屏蔽行的点击跳转 */
+  const reorderDragging = useRef(false)
+  const beginReorder = () => {
+    reorderDragging.current = true
+  }
+  const endReorder = () => {
+    window.setTimeout(() => {
+      reorderDragging.current = false
+    }, 0)
+  }
+  const openPeer = (id: string) => {
+    if (!reorderDragging.current) onOpen(id)
+  }
+
+  /** 设备列表拖拽排序：保存当前列表顺序，其余设备保持原有相对顺序 */
+  const handleDeviceReorder = (ids: string[]) => {
+    setDeviceOrder((prev) => {
+      const next = [...ids, ...prev.filter((id) => !ids.includes(id))]
+      localStorage.setItem(DEVICE_ORDER_KEY, JSON.stringify(next))
+      return next
+    })
+  }
+
+  /** 影分身拖拽排序：换算成相邻目标项交给原有排序逻辑 */
+  const handleShadowReorder = (ids: string[]) => {
+    const prevIds = orderedShadowPeers.map((item) => item.id)
+    const from = prevIds.findIndex((id, index) => id !== ids[index])
+    if (from < 0) return
+    const movedId = prevIds[from]
+    const to = ids.indexOf(movedId)
+    const targetId = to < from ? ids[to + 1] : ids[to - 1]
+    if (targetId) onReorderShadow(movedId, targetId)
+  }
+
   const renderTrustMenu = (
     peerId: string,
     nickname: string,
@@ -403,9 +480,9 @@ export default function SidebarView({
             onOpenImportant()
           }}
         >
-          <span className="important-entry-icon">
+          <EntryIcon tone="important">
             <Star size={22} fill={importantCount > 0 ? 'currentColor' : 'none'} />
-          </span>
+          </EntryIcon>
           <div className="peer-info">
             <div className="peer-name-row">
               <span className="peer-name">{t('sidebar.starred')}</span>
@@ -453,7 +530,14 @@ export default function SidebarView({
             </Tooltip>
           </div>
           {openSection === 'shadow' && (
-            <div className="peer-list device-list shadow-list">
+            <Reorder.Group
+              as="div"
+              axis="y"
+              layoutScroll
+              className="peer-list device-list shadow-list"
+              values={orderedShadowPeers.map((item) => item.id)}
+              onReorder={handleShadowReorder}
+            >
             {orderedShadowPeers.map((item, index) => {
               const name =
                 aliases[item.id] || item.name || t('sidebar.shadowName', { n: index + 1 })
@@ -461,53 +545,32 @@ export default function SidebarView({
               return (
                 <ContextMenu key={item.id}>
                   <ContextMenuTrigger asChild>
-                    <div
-                      className={`peer-item shadow-item ${activePeerId === item.id ? 'active' : ''} ${shadowDragId === item.id ? 'dragging' : ''} ${dropTargetId === item.id || externalDragPeerId === item.id ? 'drop-target' : ''}`}
+                    <Reorder.Item
+                      value={item.id}
+                      as="div"
+                      whileDrag={{ opacity: 0.45 }}
+                      className={`peer-item shadow-item ${activePeerId === item.id ? 'active' : ''} ${dropTargetId === item.id || externalDragPeerId === item.id ? 'drop-target' : ''}`}
                       data-drop-peer-id={item.id}
                       role="button"
                       tabIndex={0}
                       aria-current={activePeerId === item.id}
-                      draggable
-                      onClick={() => onOpen(item.id)}
-                      onDoubleClick={() => onOpen(item.id)}
+                      onClick={() => openPeer(item.id)}
+                      onDoubleClick={() => openPeer(item.id)}
                       onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
-                      onDragStart={(event) => {
-                        setShadowDragId(item.id)
-                        event.dataTransfer.effectAllowed = 'move'
-                        event.dataTransfer.setData(SHADOW_SORT_MIME, item.id)
-                      }}
-                      onDragEnd={() => setShadowDragId(null)}
-                      onDragOver={(event) => {
-                        if (event.dataTransfer.types.includes(SHADOW_SORT_MIME)) {
-                          event.preventDefault()
-                          return
-                        }
-                        handleDragOver(event, item.id)
-                      }}
+                      onDragStart={beginReorder}
+                      onDragEnd={endReorder}
+                      onDragOver={(event) => handleDragOver(event, item.id)}
                       onDragLeave={(event) => handleDragLeave(event, item.id)}
-                      onDrop={(event) => {
-                        if (event.dataTransfer.types.includes(SHADOW_SORT_MIME)) {
-                          event.preventDefault()
-                          event.stopPropagation()
-                          const fromId = event.dataTransfer.getData(SHADOW_SORT_MIME)
-                          if (fromId) onReorderShadow(fromId, item.id)
-                          setShadowDragId(null)
-                          return
-                        }
-                        handleDrop(event, item.id)
-                      }}
+                      onDrop={(event) => handleDrop(event, item.id)}
                     >
-                      <span className="shadow-avatar">
-                        <Copy size={20} />
-                      </span>
+                      <EntryIcon tone="shadow">
+                        <Copy size={18} />
+                      </EntryIcon>
                       <div className="peer-info">
                         <div className="peer-name-row">
                           <span className="peer-name">{name}</span>
                           {item.pinned && <Pin size={12} className="shadow-pin" />}
                           {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
-                        </div>
-                        <div className="peer-sub">
-                          <span className="peer-sub-text">{t('sidebar.shadowHint')}</span>
                         </div>
                       </div>
                       {shadowPeers.length > 1 && (
@@ -531,7 +594,7 @@ export default function SidebarView({
                           <TooltipContent>{t('sidebar.shadowDelete')}</TooltipContent>
                         </Tooltip>
                       )}
-                    </div>
+                    </Reorder.Item>
                   </ContextMenuTrigger>
                   <ContextMenuContent>
                     <ContextMenuItem
@@ -562,7 +625,7 @@ export default function SidebarView({
                 </ContextMenu>
               )
             })}
-            </div>
+            </Reorder.Group>
           )}
         </section>
 
@@ -585,22 +648,34 @@ export default function SidebarView({
             </span>
           </div>
           {openSection === 'trusted' && (
-            <div className="peer-list device-list trusted-list">
-              {onlineTrusted.map((item) => {
+            <Reorder.Group
+              as="div"
+              axis="y"
+              layoutScroll
+              className="peer-list device-list trusted-list"
+              values={orderedOnlineTrusted.map((item) => item.id)}
+              onReorder={handleDeviceReorder}
+            >
+              {orderedOnlineTrusted.map((item) => {
                 const online = onlineDevices.find((peer) => peer.id === item.id)
                 const count = unread[item.id] ?? 0
                 return (
                   <ContextMenu key={item.id}>
                     <ContextMenuTrigger asChild>
-                      <div
+                      <Reorder.Item
+                        value={item.id}
+                        as="div"
+                        whileDrag={{ opacity: 0.45 }}
                         className={`peer-item ${online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${controlledIds.has(item.id) ? 'controlled' : ''} ${online && (dropTargetId === item.id || externalDragPeerId === item.id) ? 'drop-target' : ''}`}
                         data-drop-peer-id={online ? item.id : undefined}
                         role="button"
                         tabIndex={0}
                         aria-current={activePeerId === item.id}
-                        onClick={() => onOpen(item.id)}
-                        onDoubleClick={() => onOpen(item.id)}
+                        onClick={() => openPeer(item.id)}
+                        onDoubleClick={() => openPeer(item.id)}
                         onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
+                        onDragStart={beginReorder}
+                        onDragEnd={endReorder}
                         onDragOver={
                           online ? (event) => handleDragOver(event, item.id) : undefined
                         }
@@ -652,7 +727,7 @@ export default function SidebarView({
                           </TooltipTrigger>
                           <TooltipContent>{t('sidebar.trustCancel')}</TooltipContent>
                         </Tooltip>
-                      </div>
+                      </Reorder.Item>
                     </ContextMenuTrigger>
                     {renderTrustMenu(item.id, item.nickname, item.level, Boolean(online))}
                   </ContextMenu>
@@ -671,7 +746,7 @@ export default function SidebarView({
                   )}
                 </div>
               )}
-            </div>
+            </Reorder.Group>
           )}
         </section>
 
@@ -712,22 +787,34 @@ export default function SidebarView({
             </Tooltip>
           </div>
           {openSection === 'online' && (
-            <div className="peer-list device-list online-list">
-              {filteredOnlineDevices.map((peer) => {
+            <Reorder.Group
+              as="div"
+              axis="y"
+              layoutScroll
+              className="peer-list device-list online-list"
+              values={orderedOnlineDevices.map((peer) => peer.id)}
+              onReorder={handleDeviceReorder}
+            >
+              {orderedOnlineDevices.map((peer) => {
                 const count = unread[peer.id] ?? 0
                 const level = trustLevelOf(peer.id)
                 return (
                   <ContextMenu key={peer.id}>
                     <ContextMenuTrigger asChild>
-                      <div
+                      <Reorder.Item
+                        value={peer.id}
+                        as="div"
+                        whileDrag={{ opacity: 0.45 }}
                         className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${controlledIds.has(peer.id) ? 'controlled' : ''} ${dropTargetId === peer.id || externalDragPeerId === peer.id ? 'drop-target' : ''}`}
                         data-drop-peer-id={peer.id}
                         role="button"
                         tabIndex={0}
                         aria-current={activePeerId === peer.id}
-                        onClick={() => onOpen(peer.id)}
-                        onDoubleClick={() => onOpen(peer.id)}
+                        onClick={() => openPeer(peer.id)}
+                        onDoubleClick={() => openPeer(peer.id)}
                         onKeyDown={(event) => openPeerOnKeyDown(event, peer.id)}
+                        onDragStart={beginReorder}
+                        onDragEnd={endReorder}
                         onDragOver={(event) => handleDragOver(event, peer.id)}
                         onDragLeave={(event) => handleDragLeave(event, peer.id)}
                         onDrop={(event) => handleDrop(event, peer.id)}
@@ -752,7 +839,7 @@ export default function SidebarView({
                             <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
                           </div>
                         </div>
-                      </div>
+                      </Reorder.Item>
                     </ContextMenuTrigger>
                     {renderTrustMenu(peer.id, peer.nickname, level, true)}
                   </ContextMenu>
@@ -772,7 +859,7 @@ export default function SidebarView({
                 !allOnlineTrusted && (
                   <div className="list-hint">{t('sidebar.noMatchingDevices')}</div>
                 )}
-            </div>
+            </Reorder.Group>
           )}
         </section>
 
@@ -795,21 +882,33 @@ export default function SidebarView({
               </span>
             </div>
             {openSection === 'offline' && (
-              <div className="peer-list device-list offline-list">
-                {offlineDevices.map((item) => {
+              <Reorder.Group
+                as="div"
+                axis="y"
+                layoutScroll
+                className="peer-list device-list offline-list"
+                values={orderedOfflineDevices.map((item) => item.id)}
+                onReorder={handleDeviceReorder}
+              >
+                {orderedOfflineDevices.map((item) => {
                   const count = unread[item.id] ?? 0
                   const level = trustLevelOf(item.id)
                   return (
                     <ContextMenu key={item.id}>
                       <ContextMenuTrigger asChild>
-                        <div
+                        <Reorder.Item
+                          value={item.id}
+                          as="div"
+                          whileDrag={{ opacity: 0.45 }}
                           className={`peer-item offline ${activePeerId === item.id ? 'active' : ''} ${controlledIds.has(item.id) ? 'controlled' : ''}`}
                           role="button"
                           tabIndex={0}
                           aria-current={activePeerId === item.id}
-                          onClick={() => onOpen(item.id)}
-                          onDoubleClick={() => onOpen(item.id)}
+                          onClick={() => openPeer(item.id)}
+                          onDoubleClick={() => openPeer(item.id)}
                           onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
+                          onDragStart={beginReorder}
+                          onDragEnd={endReorder}
                         >
                           <Avatar
                             name={item.name}
@@ -824,12 +923,7 @@ export default function SidebarView({
                               {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
                             </div>
                             <div className="peer-sub">
-                              <span className="offline-dot" />
-                              <span className="peer-sub-text">
-                                {item.trusted
-                                  ? t('sidebar.trustedOfflineItem')
-                                  : t('sidebar.offlineChat')}
-                              </span>
+                              <span className="peer-sub-text">{item.trusted ? t('sidebar.trustedOfflineItem') : null}</span>
                             </div>
                             <div className="peer-code">
                               {t('sidebar.deviceCode')}{' '}
@@ -857,7 +951,7 @@ export default function SidebarView({
                               <TooltipContent>{t('sidebar.deleteChat')}</TooltipContent>
                             </Tooltip>
                           )}
-                        </div>
+                        </Reorder.Item>
                       </ContextMenuTrigger>
                       {renderTrustMenu(item.id, item.name, level, false)}
                     </ContextMenu>
@@ -866,7 +960,7 @@ export default function SidebarView({
                 {offlineDevices.length === 0 && (
                   <div className="list-hint">{t('sidebar.noOfflineDevices')}</div>
                 )}
-              </div>
+              </Reorder.Group>
             )}
           </section>
       </div>
@@ -925,14 +1019,11 @@ export default function SidebarView({
           <DialogContent className="max-w-sm">
             <DialogHeader>
               <DialogTitle>{t('sidebar.aliasTitle')}</DialogTitle>
-              <DialogDescription>
-                {t('sidebar.aliasDesc', { name: aliasTarget.name })}
-              </DialogDescription>
             </DialogHeader>
             <Input
               autoFocus
               value={aliasValue}
-              placeholder={t('sidebar.aliasPlaceholder')}
+              placeholder={aliasTarget.name}
               maxLength={32}
               onChange={(event) => setAliasValue(event.target.value)}
               onKeyDown={(event) => {
@@ -946,7 +1037,7 @@ export default function SidebarView({
               <Button variant="ghost" onClick={() => setAliasTarget(null)}>
                 {t('common.cancel')}
               </Button>
-              <Button onClick={submitAlias}>{t('common.save')}</Button>
+              <Button className="alias-save-btn" onClick={submitAlias}>{t('common.save')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

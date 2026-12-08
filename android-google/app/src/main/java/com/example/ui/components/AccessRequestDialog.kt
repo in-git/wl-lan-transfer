@@ -48,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,10 @@ import com.example.ui.theme.HigShapes
 import com.example.util.AccessRootsHelper
 import com.example.util.MediaCategory
 import com.example.util.MediaLibraryRepository
+import kotlinx.coroutines.delay
+
+/** 访问请求未处理时的自动拒绝倒计时（秒） */
+private const val REQUEST_TIMEOUT_SECONDS = 30
 
 /** 共享方处理桌面端的远程文件访问申请 */
 @Composable
@@ -86,6 +91,7 @@ fun AccessRequestDialog(
     var pendingMediaRoot by remember(request.requestId) { mutableStateOf<String?>(null) }
     var error by remember(request.requestId) { mutableStateOf<String?>(null) }
     var submitting by remember(request.requestId) { mutableStateOf(false) }
+    var remaining by remember(request.requestId) { mutableStateOf(REQUEST_TIMEOUT_SECONDS) }
     val name = request.fromName.ifBlank { AppStrings.get(R.string.label_other_device) }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
@@ -205,6 +211,17 @@ fun AccessRequestDialog(
     }
 
     BackHandler(enabled = !submitting) { submit(false) }
+
+    // 未处理的请求 30 秒后自动拒绝
+    LaunchedEffect(request.requestId) {
+        remaining = REQUEST_TIMEOUT_SECONDS
+        while (remaining > 0 && !submitting) {
+            delay(1_000L)
+            if (submitting) break
+            remaining -= 1
+        }
+        if (!submitting) submit(false)
+    }
 
     val hasSelection = roots.isNotEmpty() || selectedMedia.isNotEmpty()
     // Android 10 的分区存储无法通过「全部文件」访问共享目录，仅保留 SAF 方式
@@ -405,7 +422,13 @@ fun AccessRequestDialog(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(AppStrings.get(R.string.action_decline), style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = AppStrings.get(
+                                    R.string.action_decline_with_countdown,
+                                    remaining,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
                         }
                     }
                     val confirmEnabled = hasSelection && !submitting

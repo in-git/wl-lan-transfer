@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.security.SecureRandom
 
@@ -44,6 +46,7 @@ class UserPreferencesRepository(private val context: Context) {
         val BACKGROUND_SERVICE_ENABLED = booleanPreferencesKey("background_service_enabled")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val TRUSTED_PEERS = stringPreferencesKey("trusted_peers")
+        val PEER_ALIASES = stringPreferencesKey("peer_aliases")
     }
 
     val userProfileFlow: Flow<UserProfile> = context.dataStore.data.map { prefs ->
@@ -119,6 +122,34 @@ class UserPreferencesRepository(private val context: Context) {
 
     val trustedPeersFlow: Flow<List<TrustedPeerRecord>> = context.dataStore.data.map { prefs ->
         parseTrustedPeers(prefs[Keys.TRUSTED_PEERS])
+    }
+
+    val peerAliasesFlow: Flow<Map<String, String>> = context.dataStore.data.map { prefs ->
+        parsePeerAliases(prefs[Keys.PEER_ALIASES])
+    }
+
+    /** 设置设备别名，传空字符串表示清除 */
+    suspend fun setPeerAlias(deviceCode: String, alias: String) {
+        if (deviceCode.isBlank()) return
+        val trimmed = alias.trim()
+        context.dataStore.edit { prefs ->
+            val aliases = parsePeerAliases(prefs[Keys.PEER_ALIASES]).toMutableMap()
+            if (trimmed.isEmpty()) aliases.remove(deviceCode) else aliases[deviceCode] = trimmed
+            prefs[Keys.PEER_ALIASES] = trustJson.encodeToString(
+                MapSerializer(String.serializer(), String.serializer()),
+                aliases,
+            )
+        }
+    }
+
+    private fun parsePeerAliases(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            trustJson.decodeFromString(
+                MapSerializer(String.serializer(), String.serializer()),
+                raw,
+            )
+        }.getOrDefault(emptyMap())
     }
 
     suspend fun setTrustLevel(

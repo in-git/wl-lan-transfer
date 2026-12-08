@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, CircleStop, FolderSync, Loader2 } from 'lucide-react'
+import { ArrowLeft, CircleStop, FolderSync } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { ShareFilesAnimation } from '../../components/animations'
 import { useT } from '../../i18n'
@@ -188,14 +188,12 @@ export default function RemoteFilesView({
 
         {selected && session?.status === 'pending' && (
           <div className="remote-connect">
-            <Loader2 size={24} className="spin" />
-            <h3>{t('remote.waitingConfirm', { name: selected.name })}</h3>
-            <p>{t('remote.waitingDesc')}</p>
+            <ShareFilesAnimation />
             <p className="remote-connect-countdown">
               {t('format.seconds', { n: countdown })}
             </p>
             <Button
-              variant="outline"
+              variant="destructive"
               className="settings-footer-btn"
               onClick={() => onStopRemoteAccess(selected.id)}
             >

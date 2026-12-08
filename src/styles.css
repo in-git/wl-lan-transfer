@@ -796,6 +796,7 @@ a:focus-visible {
   box-sizing: border-box;
   padding: 8px;
   border-radius: 8px;
+  position: relative;
   cursor: pointer;
   transition: background 160ms var(--spring), transform 200ms var(--spring);
 }
@@ -1023,8 +1024,8 @@ a:focus-visible {
 }
 
 .shadow-avatar {
-  width: 42px;
-  height: 42px;
+  width: 34px;
+  height: 34px;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -3580,14 +3581,11 @@ a:focus-visible {
 
 .composer-image-item {
   position: relative;
-  display: inline-flex;
+  display: inline-block;
   max-width: 100%;
-  margin: 4px 6px 4px 0;
-  padding: 2px;
+  padding: 8px;
   vertical-align: bottom;
-  border: 1px solid var(--separator);
   border-radius: 8px;
-  background: var(--panel);
   line-height: 0;
 }
 
@@ -3599,12 +3597,6 @@ a:focus-visible {
   height: auto;
   border-radius: 5px;
   object-fit: contain;
-}
-
-/* 富文本输入框内粘贴的图片：左右留白，避免紧贴输入框边缘 */
-.composer-rich-input .composer-image-item {
-  margin-left: 8px;
-  margin-right: 8px;
 }
 
 .composer-image-remove {
@@ -5412,6 +5404,20 @@ body.sidebar-resizing .sidebar-resizer::after {
   border-radius: 8px;
 }
 
+/* 设备别名弹窗：保存按钮高亮 */
+.alias-save-btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 500;
+}
+
+.alias-save-btn:hover {
+  opacity: 0.88;
+}
+
 .settings-apply-btn {
   background: var(--accent);
   color: #fff;
@@ -6454,7 +6460,6 @@ body.sidebar-resizing .sidebar-resizer::after {
 
 .peer-item.active {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-strong-soft);
 }
 
 .peer-item.drop-target {
@@ -6504,7 +6509,14 @@ body.sidebar-resizing .sidebar-resizer::after {
 
 .important-entry.active {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-strong-soft);
+}
+
+.peer-item.important-entry {
+  height: 48px;
+}
+
+.peer-item.shadow-item {
+  height: 48px;
 }
 
 .important-entry-list {
@@ -7278,6 +7290,7 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 /* ---------- 信任设备 ---------- */
+/* 信任分三个层级：绝对信任双盾，普通信任单盾，陌生设备无盾 */
 
 .trust-shield {
   display: inline-flex;
@@ -7293,17 +7306,31 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 .trust-shield.level-2 {
-  width: auto;
-  padding: 0 2px 0 1px;
+  position: absolute;
+  /* 锚定 peer-item 这个 div 自身的右上角顶点 */
+  top: 0;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
 }
 
-.trust-shield-extra {
-  margin-left: 2px;
+.trust-shield-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .peer-item.offline .trust-shield {
   background: var(--fill-strong);
   color: var(--avatar-offline-fg);
+}
+
+.peer-item.offline .trust-shield.level-2 {
+  background: none;
 }
 
 /* ---------- 陌生设备发文件确认 ---------- */
