@@ -1,6 +1,7 @@
 import type { ChatMessage, ConversationTarget, Peer, TrustedPeer } from '../types'
 import { t } from '../i18n'
 import { isLargeFileMessage } from './format'
+import { isShadowPeer } from './shadowPeers'
 
 /** 合并一条消息（同 ID 覆盖），保持时间顺序 */
 export function mergeMessage(
@@ -72,7 +73,7 @@ export function buildOfflineConversations(
   const onlineIds = new Set(peers.map((peer) => peer.id))
   const map = new Map<string, string>()
   Object.entries(byPeer).forEach(([id, list]) => {
-    if (onlineIds.has(id) || list.length === 0) return
+    if (isShadowPeer(id) || onlineIds.has(id) || list.length === 0) return
     map.set(id, list[list.length - 1].peerName)
   })
   return Array.from(map, ([id, name]) => ({ id, name }))

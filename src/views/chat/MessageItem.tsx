@@ -404,7 +404,7 @@ export default function MessageItem({
   const statusText = missing
     ? t('chat.fileExpired')
     : message.status === 'done'
-      ? t('chat.transferDone')
+      ? ''
       : message.status === 'failed'
         ? isOut
           ? t('chat.sendFailed')
@@ -434,7 +434,7 @@ export default function MessageItem({
   const fileMeta = (
     <>
       {formatSize(size)}
-      {showStatusText ? ` · ${statusText}` : ''}
+      {showStatusText && statusText ? ` · ${statusText}` : ''}
     </>
   )
   const fileProgress = showProgress ? (

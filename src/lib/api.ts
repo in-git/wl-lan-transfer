@@ -7,6 +7,7 @@ import type {
   I18nImportResult,
   I18nPayload,
   I18nRow,
+  Note,
   PcUpdateInfo,
   Peer,
   RemoteEntry,
@@ -38,6 +39,34 @@ export const api = {
   setMessageFavorite: (id: string, favorited: boolean) =>
     invoke<ChatMessage | null>('set_message_favorite', { id, favorited }),
   getFavoriteFiles: () => invoke<ChatMessage[]>('get_favorite_files'),
+  getNotes: () => invoke<Note[]>('get_notes'),
+  createNote: (input: {
+    title: string
+    content: string
+    color: string
+    source: 'message' | 'manual'
+    sourceMessageId?: string | null
+  }) =>
+    invoke<Note | null>('create_note', {
+      title: input.title,
+      content: input.content,
+      color: input.color,
+      source: input.source,
+      sourceMessageId: input.sourceMessageId ?? null,
+    }),
+  deleteNote: (id: string) => invoke<Note | null>('delete_note', { id }),
+  deleteNoteByMessage: (messageId: string) =>
+    invoke<Note | null>('delete_note_by_message', { messageId }),
+  setNoteColor: (id: string, color: string) =>
+    invoke<Note | null>('set_note_color', { id, color }),
+  updateNote: (input: { id: string; title: string; content: string; color?: string | null }) =>
+    invoke<Note | null>('update_note', {
+      id: input.id,
+      title: input.title,
+      content: input.content,
+      color: input.color ?? null,
+    }),
+  reorderNotes: (ids: string[]) => invoke<void>('reorder_notes', { ids }),
   getTrustedPeers: () => invoke<TrustedPeer[]>('get_trusted_peers'),
   setTrustLevel: (peerId: string, nickname: string, level: number) =>
     invoke<TrustedPeer[]>('set_trust_level', { peerId, nickname, level }),

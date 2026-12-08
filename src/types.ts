@@ -201,6 +201,20 @@ export interface ChatMessage {
   transferred?: number
 }
 
+/** 收藏便签：独立于聊天消息收藏状态的便签 */
+export interface Note {
+  id: string
+  title: string
+  /** 纯文本，或带 data-lanlink-rich 标记的富文本 HTML */
+  content: string
+  color: string
+  sortIndex: number
+  /** message：从聊天消息收藏而来；manual：本机新增 */
+  source: 'message' | 'manual'
+  sourceMessageId?: string | null
+  createdAt: number
+}
+
 export interface TransferEvent {
   id: string
   peerId: string

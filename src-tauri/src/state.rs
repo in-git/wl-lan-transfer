@@ -10,6 +10,7 @@ use crate::access::{
 };
 use crate::history::History;
 use crate::model::Peer;
+use crate::notes::Notes;
 use crate::shell_menu::PendingShare;
 use crate::trust::{IncomingTrustRequest, OutgoingTrustRequest, TrustStore};
 use crate::util::Config;
@@ -211,6 +212,7 @@ pub struct AppState {
     pub context_menu: AtomicBool,
     pub pending_share: Mutex<Option<PendingShare>>,
     pub history: History,
+    pub notes: Notes,
     pub trust: TrustStore,
     pub trust_incoming: Mutex<HashMap<String, IncomingTrustRequest>>,
     pub trust_outgoing: Mutex<Option<OutgoingTrustRequest>>,
@@ -243,6 +245,7 @@ impl AppState {
         data_dir: PathBuf,
         download_dir: PathBuf,
         history: History,
+        notes: Notes,
         trust: TrustStore,
     ) -> Self {
         let client = reqwest::Client::builder()
@@ -270,6 +273,7 @@ impl AppState {
             context_menu: AtomicBool::new(config.context_menu),
             pending_share: Mutex::new(None),
             history,
+            notes,
             trust,
             trust_incoming: Mutex::new(HashMap::new()),
             trust_outgoing: Mutex::new(None),

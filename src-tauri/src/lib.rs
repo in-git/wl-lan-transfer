@@ -7,6 +7,7 @@ mod history;
 mod i18n;
 mod model;
 mod native_drag;
+mod notes;
 mod sender;
 mod server;
 mod shell_menu;
@@ -72,12 +73,14 @@ pub fn run() {
             config.download_dir = Some(download_dir.to_string_lossy().to_string());
 
             let history = History::load(data_dir.join("history.json"));
+            let notes = crate::notes::Notes::load(data_dir.join("notes.json"));
             let trust = crate::trust::TrustStore::load(data_dir.join("trust.json"));
             let state = Arc::new(AppState::new(
                 config,
                 data_dir.clone(),
                 download_dir,
                 history,
+                notes,
                 trust,
             ));
             app.manage(state.clone());
@@ -118,6 +121,13 @@ pub fn run() {
             commands::delete_message,
             commands::set_message_favorite,
             commands::get_favorite_files,
+            commands::get_notes,
+            commands::create_note,
+            commands::delete_note,
+            commands::delete_note_by_message,
+            commands::set_note_color,
+            commands::update_note,
+            commands::reorder_notes,
             commands::get_trusted_peers,
             commands::set_trust_level,
             commands::start_trust_pairing,

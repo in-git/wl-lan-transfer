@@ -87,7 +87,7 @@ export default function LargeFileCard({
   const statusText = missing
     ? t('chat.fileExpired')
     : message.status === 'done'
-      ? t('chat.transferDone')
+      ? ''
       : message.status === 'failed'
         ? isOut
           ? t('chat.sendFailed')
@@ -115,7 +115,7 @@ export default function LargeFileCard({
       meta={
         <>
           {formatSize(size)}
-          {speedText ? ` · ${speedText}` : showStatusText ? ` · ${statusText}` : ''}
+          {speedText ? ` · ${speedText}` : showStatusText && statusText ? ` · ${statusText}` : ''}
         </>
       }
       statusClassName={message.status}

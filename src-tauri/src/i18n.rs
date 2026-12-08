@@ -213,6 +213,7 @@ const CONCISE_TEXT_MIGRATIONS: &[(&str, &str)] = &[
     ("sharedAccess.controlling", "{name} 正在访问文件"),
     ("backend.commands.remoteTrustRequired", "仅互信设备可远程访问"),
     ("chat.copyText", "复制文本"),
+    ("file.richNote", "富文本便签"),
 ];
 
 fn migrate_concise_text(conn: &Connection, template: &[I18nRow]) -> Result<(), String> {

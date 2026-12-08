@@ -263,11 +263,7 @@ export default function App() {
             (message) => message.kind !== 'text' && !isRichTextFileName(message.fileName),
           ).length
         }
-        favoriteMessageCount={
-          lan.favoriteFiles.filter(
-            (message) => message.kind === 'text' || isRichTextFileName(message.fileName),
-          ).length
-        }
+        favoriteMessageCount={lan.notes.length}
         onOpen={(peerId) => {
           setFavoriteMode(null)
           setRemoteOpen(false)
@@ -369,15 +365,10 @@ export default function App() {
         ) : favoriteMode ? (
           <FavoriteFilesView
             mode={favoriteMode}
-            files={
-              favoriteMode === 'files'
-                ? lan.favoriteFiles.filter(
-                    (message) => message.kind !== 'text' && !isRichTextFileName(message.fileName),
-                  )
-                : lan.favoriteFiles.filter(
-                    (message) => message.kind === 'text' || isRichTextFileName(message.fileName),
-                  )
-            }
+            files={lan.favoriteFiles.filter(
+              (message) => message.kind !== 'text' && !isRichTextFileName(message.fileName),
+            )}
+            notes={lan.notes}
             onOpen={(path) => {
               markFileOpening()
               lan.openFile(path)
@@ -386,6 +377,13 @@ export default function App() {
             onReveal={lan.revealFile}
             onToggleFavorite={(id) => void lan.toggleFavorite(id)}
             onSendMessages={lan.sendMessagesTo}
+            onCreateNote={(title, content, color) => void lan.createNote(title, content, color)}
+            onUpdateNote={(id, title, content, color) =>
+              void lan.updateNote(id, title, content, color)
+            }
+            onDeleteNote={(note) => void lan.deleteNote(note)}
+            onChangeNoteColor={(id, color) => void lan.changeNoteColor(id, color)}
+            onReorderNotes={lan.reorderNotes}
             onDownload={lan.downloadFile}
             onNativeDrag={lan.startNativeDrag}
           />

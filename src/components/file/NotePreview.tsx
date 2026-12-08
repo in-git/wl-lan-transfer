@@ -6,7 +6,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../ui/dialog'
+import FileActions, { type FileAction } from './FileActions'
 import { formatTime } from '../../lib/format'
+import { parseLinkText } from '../../lib/linkPreview'
 import { isRichHtmlMessage, sanitizeRichHtml } from '../../lib/richHtml'
 import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
@@ -15,6 +17,10 @@ interface NotePreviewProps {
   note: ChatMessage | null
   open: boolean
   onClose: () => void
+  /** 便签标题，优先于默认文案显示 */
+  title?: string
+  /** 便签副标题，默认显示时间与设备名 */
+  subtitle?: string
   onCopy?: () => void
   onDownload?: () => void
   onSend?: () => void
@@ -27,6 +33,8 @@ export default function NotePreview({
   note,
   open,
   onClose,
+  title,
+  subtitle,
   onCopy,
   onDownload,
   onSend,
@@ -41,14 +49,45 @@ export default function NotePreview({
   const html = rich ? sanitizeRichHtml(note.text ?? '') : ''
   const favorited = Boolean(note.favorited)
 
+  const actions: FileAction[] = []
+  if (onCopy) {
+    actions.push({
+      icon: Copy,
+      label: t('common.copy'),
+      tooltip: t('common.copy'),
+      onClick: (event) => {
+        event.currentTarget.blur()
+        onCopy()
+      },
+    })
+  }
+  if (onDownload) {
+    actions.push({ icon: Download, label: t('file.download'), tooltip: t('file.download'), onClick: onDownload })
+  }
+  if (onSend) {
+    actions.push({ icon: Send, label: t('common.send'), tooltip: t('common.send'), onClick: onSend })
+  }
+  if (onOpenExternal) {
+    actions.push({
+      icon: ExternalLink,
+      label: t('file.openWithSystem'),
+      tooltip: t('file.openWithSystem'),
+      onClick: onOpenExternal,
+    })
+  }
+
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
       <DialogContent className="note-preview-dialog">
         <DialogHeader>
-          <DialogTitle>{rich ? t('file.richNote') : t('file.textNote')}</DialogTitle>
+          <DialogTitle>{title || (rich ? t('file.richNote') : t('file.textNote'))}</DialogTitle>
           <DialogDescription>
-            {formatTime(note.senderTs || note.ts)}
-            {note.peerName ? ` · ${note.peerName}` : ''}
+            {subtitle ?? (
+              <>
+                {formatTime(note.senderTs || note.ts)}
+                {note.peerName ? ` · ${note.peerName}` : ''}
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -66,44 +105,46 @@ export default function NotePreview({
               dangerouslySetInnerHTML={{ __html: html }}
             />
           ) : (
-            <pre className="note-preview-text">{note.text ?? ''}</pre>
+            <pre className="note-preview-text">
+              {parseLinkText(note.text ?? '').map((part, index) =>
+                part.url ? (
+                  <a
+                    key={index}
+                    className="bubble-link"
+                    href={part.url}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      onOpenUrl?.(part.url as string)
+                    }}
+                  >
+                    {part.text}
+                  </a>
+                ) : (
+                  <span key={index}>{part.text}</span>
+                ),
+              )}
+            </pre>
           )}
         </div>
 
         <div className="note-preview-actions">
-          {onCopy && (
-            <button type="button" className="note-preview-action" onClick={onCopy}>
-              <Copy size={14} />
-              {t('common.copy')}
-            </button>
-          )}
-          {onDownload && (
-            <button type="button" className="note-preview-action" onClick={onDownload}>
-              <Download size={14} />
-              {t('file.download')}
-            </button>
-          )}
-          {onSend && (
-            <button type="button" className="note-preview-action" onClick={onSend}>
-              <Send size={14} />
-              {t('common.send')}
-            </button>
-          )}
-          {onOpenExternal && (
-            <button type="button" className="note-preview-action" onClick={onOpenExternal}>
-              <ExternalLink size={14} />
-              {t('file.openWithSystem')}
-            </button>
+          {actions.length > 0 && (
+            <FileActions className="note-preview-actions-group" actions={actions} />
           )}
           {onToggleFavorite && (
-            <button
-              type="button"
-              className={`note-preview-action note-preview-star${favorited ? ' is-starred' : ''}`}
-              onClick={onToggleFavorite}
-            >
-              <Star size={14} fill={favorited ? 'currentColor' : 'none'} />
-              {favorited ? t('file.unfavorite') : t('file.favorite')}
-            </button>
+            <FileActions
+              className="note-preview-actions-group note-preview-star"
+              actions={[
+                {
+                  icon: Star,
+                  iconProps: { fill: favorited ? 'currentColor' : 'none' },
+                  label: favorited ? t('file.unfavorite') : t('file.favorite'),
+                  tooltip: favorited ? t('file.unfavorite') : t('file.favorite'),
+                  onClick: onToggleFavorite,
+                  className: favorited ? 'starred' : '',
+                },
+              ]}
+            />
           )}
         </div>
       </DialogContent>

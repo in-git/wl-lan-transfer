@@ -1,10 +1,12 @@
-import { useState } from 'react'
-import { Copy, Download, MessageSquare, Send, Star } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Copy, Download, GripVertical, MessageSquare, PencilLine, Plus, Send, Star, Trash2 } from 'lucide-react'
+import { MotionConfig, Reorder } from 'framer-motion'
 import FileActions from '../../components/file/FileActions'
 import FileTile from '../../components/file/FileTile'
 import NotePreview from '../../components/file/NotePreview'
 import { FavoriteFilesAnimation } from '../../components/animations'
 import QrCodeModal from '../../components/QrCodeModal'
+import { Button } from '../../components/ui/button'
 import { useDevicePicker } from '../../components/DevicePicker'
 import {
   ContextMenu,
@@ -12,38 +14,77 @@ import {
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
 import { fileKind, formatTime } from '../../lib/format'
+import { NOTE_COLORS, type NoteColorId } from '../../lib/noteColors'
 import {
-  NOTE_COLORS,
-  getNoteColor,
-  setNoteColor,
-  type NoteColorId,
-} from '../../lib/noteColors'
-import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
+  buildRichHtmlFile,
+  isRichHtmlMessage,
+  plainTextFromRichHtml,
+  richMarkupForClipboard,
+} from '../../lib/richHtml'
 import { api } from '../../lib/api'
 import { useT } from '../../i18n'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
-import type { ChatMessage } from '../../types'
+import NoteEditorDialog from './NoteEditorDialog'
+import type { ChatMessage, Note } from '../../types'
 
 interface FavoriteFilesViewProps {
-  /** files：只显示收藏文件；messages：只显示收藏消息 */
+  /** files：只显示收藏文件；messages：只显示收藏便签 */
   mode: 'files' | 'messages'
   files: ChatMessage[]
+  notes: Note[]
   onOpen: (path: string) => void
   onReveal: (path: string) => void
   onToggleFavorite: (id: string) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
+  onCreateNote: (title: string, content: string, color: string) => void
+  onUpdateNote: (id: string, title: string, content: string, color: string) => void
+  onDeleteNote: (note: Note) => void
+  onChangeNoteColor: (id: string, color: string) => void
+  onReorderNotes: (ids: string[]) => void
   onDownload?: (path: string) => void
   onNativeDrag?: (path: string, shiftKey: boolean) => void
   onFileOpening?: () => void
 }
 
+const NOTE_IDS = new Set<string>(NOTE_COLORS.map((color) => color.id))
+
+const noteColor = (note: Note): NoteColorId =>
+  NOTE_IDS.has(note.color) ? (note.color as NoteColorId) : 'yellow'
+
+const noteText = (note: Note) =>
+  isRichHtmlMessage(note.content) ? plainTextFromRichHtml(note.content) : note.content
+
+const firstLine = (value: string) =>
+  value.split('\n').map((line) => line.trim()).find(Boolean) ?? ''
+
+const noteAsMessage = (note: Note): ChatMessage => ({
+  id: note.id,
+  peerId: '',
+  peerName: '',
+  direction: 'in',
+  kind: 'text',
+  text: note.content,
+  status: 'done',
+  ts: note.createdAt,
+  seq: 0,
+  senderTs: note.createdAt,
+  favorited: note.source === 'message',
+  rich: isRichHtmlMessage(note.content),
+})
+
 export default function FavoriteFilesView({
   mode,
   files,
+  notes,
   onOpen,
   onReveal,
   onToggleFavorite,
   onSendMessages,
+  onCreateNote,
+  onUpdateNote,
+  onDeleteNote,
+  onChangeNoteColor,
+  onReorderNotes,
   onDownload,
   onNativeDrag,
   onFileOpening,
@@ -51,10 +92,20 @@ export default function FavoriteFilesView({
   const { pickDevice } = useDevicePicker()
   const t = useT()
   const [qrPath, setQrPath] = useState<string | null>(null)
-  const [previewNote, setPreviewNote] = useState<ChatMessage | null>(null)
+  const [previewNote, setPreviewNote] = useState<Note | null>(null)
   const [colorMenuId, setColorMenuId] = useState<string | null>(null)
-  const [noteColors, setNoteColors] = useState<Record<string, NoteColorId>>({})
-  const notes = mode === 'messages' ? files : files.filter((file) => file.kind === 'text')
+  const [editorOpen, setEditorOpen] = useState(false)
+  const [editorNote, setEditorNote] = useState<Note | null>(null)
+  /** 拖拽排序过程中屏蔽卡片的点击预览 */
+  const reorderDragging = useRef(false)
+  const beginReorder = () => {
+    reorderDragging.current = true
+  }
+  const endReorder = () => {
+    window.setTimeout(() => {
+      reorderDragging.current = false
+    }, 0)
+  }
   const fileMessages = files.filter((file) => file.kind !== 'text')
   const paths = fileMessages
     .map((file) => file.filePath)
@@ -68,40 +119,9 @@ export default function FavoriteFilesView({
     void api.openImages(imagePaths, path)
   }
 
-  const changeNoteColor = (id: string, color: NoteColorId) => {
-    setNoteColor(id, color)
-    setNoteColors((prev) => ({ ...prev, [id]: color }))
-    setColorMenuId(null)
-  }
-
-  const noteText = (note: ChatMessage) =>
-    isRichHtmlMessage(note.text) ? plainTextFromRichHtml(note.text ?? '') : note.text ?? ''
-
   const colorLabel = (color: NoteColorId) => t(`favorite.color.${color}`)
 
-  const openNote = async (note: ChatMessage) => {
-    if (note.filePath) {
-      onOpen(note.filePath)
-      return
-    }
-    const value = note.text ?? ''
-    if (!value.trim()) return
-    try {
-      const path = isRichHtmlMessage(value)
-        ? await api.saveRichHtmlFile(value)
-        : await api.saveTextNote(value)
-      onOpen(path)
-    } catch { /* 保存失败时保持静默 */ }
-  }
-
-  const shareFile = async (file: ChatMessage) => {
-    const targetIds = await pickDevice({ title: t('favorite.shareFile') })
-    targetIds?.forEach((targetId) => onSendMessages(targetId, [file]))
-  }
-
-  const copyNote = async (note: ChatMessage) => {
-    const value = noteText(note)
-    if (!value) return
+  const copyText = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value)
     } catch {
@@ -116,31 +136,67 @@ export default function FavoriteFilesView({
     }
   }
 
-  const downloadNote = async (note: ChatMessage) => {
+  const copyNote = async (note: Note) => {
+    if (isRichHtmlMessage(note.content) && typeof ClipboardItem !== 'undefined') {
+      try {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/html': new Blob([richMarkupForClipboard(note.content)], {
+              type: 'text/html',
+            }),
+            'text/plain': new Blob([noteText(note)], { type: 'text/plain' }),
+          }),
+        ])
+        return
+      } catch { /* 退回纯文本复制 */ }
+    }
     const value = noteText(note)
-    if (!value) return
+    if (value) await copyText(value)
+  }
+
+  const saveNoteFile = async (note: Note) => {
+    if (isRichHtmlMessage(note.content)) {
+      return api.saveRichHtmlFile(buildRichHtmlFile(note.content))
+    }
+    return api.saveTextNote(noteText(note))
+  }
+
+  const openNote = async (note: Note) => {
+    if (!noteText(note).trim()) return
     try {
-      const path = await api.saveTextNote(value)
-      onReveal(path)
+      onOpen(await saveNoteFile(note))
     } catch { /* 保存失败时保持静默 */ }
   }
 
-  const sendNote = async (note: ChatMessage) => {
-    const targetIds = await pickDevice({ title: t('favorite.sendNote') })
-    targetIds?.forEach((targetId) => onSendMessages(targetId, [note]))
+  const downloadNote = async (note: Note) => {
+    if (!noteText(note).trim()) return
+    try {
+      onReveal(await saveNoteFile(note))
+    } catch { /* 保存失败时保持静默 */ }
   }
 
-  const renderNote = (note: ChatMessage) => {
-    const rich = isRichHtmlMessage(note.text)
-    const richFile = note.kind !== 'text'
-    const open = () => {
-      if (richFile) {
-        void openNote(note)
-        return
-      }
-      setPreviewNote(note)
+  const sendNote = async (note: Note) => {
+    const targetIds = await pickDevice({ title: t('favorite.sendNote') })
+    if (!targetIds?.length) return
+    const message: ChatMessage = {
+      ...noteAsMessage(note),
+      id: `note-${note.id}`,
+      direction: 'out',
     }
-    const color = noteColors[note.id] ?? getNoteColor(note.id)
+    targetIds.forEach((targetId) => onSendMessages(targetId, [message]))
+  }
+
+  const shareFile = async (file: ChatMessage) => {
+    const targetIds = await pickDevice({ title: t('favorite.shareFile') })
+    targetIds?.forEach((targetId) => onSendMessages(targetId, [file]))
+  }
+
+  const renderNote = (note: Note) => {
+    const rich = isRichHtmlMessage(note.content)
+    const text = noteText(note)
+    const color = noteColor(note)
+    const title = note.title.trim()
+    const displayTitle = title || firstLine(text)
     return (
       <ContextMenu
         key={note.id}
@@ -148,71 +204,106 @@ export default function FavoriteFilesView({
         onOpenChange={(open) => setColorMenuId(open ? note.id : null)}
       >
         <ContextMenuTrigger asChild>
-      <div className={`important-note note-color-${color}`}>
-        <div className="important-note-head">
-          <span className="important-note-meta">
-            {formatTime(note.senderTs || note.ts)} · {note.peerName}
-          </span>
-          <span className="important-note-star" onClick={(event) => event.stopPropagation()}>
-            <FileActions
-              actions={[
-                {
-                  icon: Star,
-                  iconProps: { fill: 'currentColor' },
-                  label: t('favorite.unfavorite'),
-                  tooltip: t('favorite.unfavorite'),
-                  onClick: () => onToggleFavorite(note.id),
-                  className: 'starred',
-                },
-              ]}
-            />
-          </span>
-        </div>
-        <div
-          className="important-note-body"
-          role="button"
-          tabIndex={0}
-          onClick={open}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' && event.key !== ' ') return
-            event.preventDefault()
-            open()
-          }}
-        >
-          {richFile || rich ? (
-            <div className="important-note-hint">{t('favorite.richTextHint')}</div>
-          ) : (
-            <div className="important-note-text">{note.text}</div>
-          )}
-        </div>
-        {!richFile && (
-          <div className="important-note-actions">
-          <FileActions
-            actions={[
-              {
-                icon: Copy,
-                label: t('favorite.copyNote'),
-                tooltip: t('favorite.copyNote'),
-                onClick: () => void copyNote(note),
-              },
-              {
-                icon: Download,
-                label: t('favorite.downloadNote'),
-                tooltip: t('favorite.downloadNoteHint'),
-                onClick: () => void downloadNote(note),
-              },
-              {
-                icon: Send,
-                label: t('favorite.sendNote'),
-                tooltip: t('favorite.sendNoteHint'),
-                onClick: () => void sendNote(note),
-              },
-            ]}
-          />
-          </div>
-        )}
-        <span className="important-note-fold" aria-hidden="true" />
-      </div>
+          <Reorder.Item
+            value={note.id}
+            as="div"
+            whileDrag={{ opacity: 0.45 }}
+            className={`important-note note-color-${color}`}
+            onDragStart={beginReorder}
+            onDragEnd={endReorder}
+          >
+            <div className="important-note-head">
+              <span className="important-note-grip" aria-hidden="true">
+                <GripVertical size={13} />
+              </span>
+              <span className="important-note-title" title={displayTitle}>
+                {displayTitle}
+              </span>
+              <span className="important-note-star" onClick={(event) => event.stopPropagation()}>
+                <FileActions
+                  actions={
+                    note.source === 'message'
+                      ? [
+                          {
+                            icon: Star,
+                            iconProps: { fill: 'currentColor' },
+                            label: t('favorite.unfavorite'),
+                            tooltip: t('favorite.unfavorite'),
+                            onClick: () => onDeleteNote(note),
+                            className: 'starred',
+                          },
+                        ]
+                      : [
+                          {
+                            icon: Trash2,
+                            label: t('common.delete'),
+                            tooltip: t('common.delete'),
+                            onClick: () => onDeleteNote(note),
+                          },
+                        ]
+                  }
+                />
+              </span>
+            </div>
+            <div
+              className="important-note-body"
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                if (!reorderDragging.current) setPreviewNote(note)
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                setPreviewNote(note)
+              }}
+            >
+              {rich ? (
+                <div className="important-note-hint">{t('favorite.richTextHint')}</div>
+              ) : title ? (
+                <div className="important-note-text">{text}</div>
+              ) : null}
+            </div>
+            <div className="important-note-actions">
+              <FileActions
+                actions={[
+                  ...(note.source === 'manual'
+                    ? [
+                        {
+                          icon: PencilLine,
+                          label: t('favorite.edit'),
+                          tooltip: t('favorite.edit'),
+                          onClick: () => {
+                            setEditorNote(note)
+                            setEditorOpen(true)
+                          },
+                        },
+                      ]
+                    : []),
+                  {
+                    icon: Copy,
+                    label: t('favorite.copyNote'),
+                    tooltip: '',
+                    onClick: () => void copyNote(note),
+                  },
+                  {
+                    icon: Download,
+                    label: t('favorite.downloadNote'),
+                    tooltip: t('favorite.downloadNoteHint'),
+                    onClick: () => void downloadNote(note),
+                  },
+                  {
+                    icon: Send,
+                    label: t('favorite.sendNote'),
+                    tooltip: t('favorite.sendNoteHint'),
+                    onClick: () => void sendNote(note),
+                  },
+                ]}
+              />
+            </div>
+            <span className="important-note-time">{formatTime(note.createdAt)}</span>
+            <span className="important-note-fold" aria-hidden="true" />
+          </Reorder.Item>
         </ContextMenuTrigger>
         <ContextMenuContent className="note-color-menu">
           <div className="note-color-menu-title">{t('favorite.noteColor')}</div>
@@ -225,7 +316,10 @@ export default function FavoriteFilesView({
                 style={{ background: item.swatch }}
                 title={colorLabel(item.id)}
                 aria-label={colorLabel(item.id)}
-                onClick={() => changeNoteColor(note.id, item.id)}
+                onClick={() => {
+                  onChangeNoteColor(note.id, item.id)
+                  setColorMenuId(null)
+                }}
               />
             ))}
           </div>
@@ -233,6 +327,9 @@ export default function FavoriteFilesView({
       </ContextMenu>
     )
   }
+
+  const count = mode === 'files' ? files.length : notes.length
+  const previewText = previewNote ? noteText(previewNote) : ''
 
   return (
     <section className="important-panel">
@@ -244,73 +341,80 @@ export default function FavoriteFilesView({
             <MessageSquare size={18} fill="currentColor" />
           )}
           <span>{mode === 'files' ? t('sidebar.favoriteFiles') : t('favorite.title')}</span>
-          <em>({files.length})</em>
+          <em>({count})</em>
         </div>
+        {mode === 'messages' && (
+          <Button
+            size="sm"
+            className="important-add-btn"
+            onClick={() => {
+              setEditorNote(null)
+              setEditorOpen(true)
+            }}
+          >
+            <Plus size={15} />
+            {t('favorite.add')}
+          </Button>
+        )}
       </header>
 
       <div className="important-list">
-        {files.length === 0 ? (
+        {mode === 'messages' ? (
+          notes.length === 0 ? (
+            <div className="important-empty">
+              <MessageSquare size={36} />
+              <h3>{t('favorite.empty')}</h3>
+            </div>
+          ) : (
+            <MotionConfig reducedMotion="always">
+              <Reorder.Group
+                as="div"
+                axis="xy"
+                layoutScroll
+                className="important-notes"
+                values={notes.map((note) => note.id)}
+                onReorder={onReorderNotes}
+              >
+                {notes.map((note) => renderNote(note))}
+              </Reorder.Group>
+            </MotionConfig>
+          )
+        ) : files.length === 0 ? (
           <div className="important-empty">
-            {mode === 'files' ? (
-              <FavoriteFilesAnimation />
-            ) : (
-              <>
-                <MessageSquare size={36} />
-                <h3>{t('favorite.empty')}</h3>
-                <p>{t('favorite.emptyHint')}</p>
-              </>
-            )}
+            <FavoriteFilesAnimation />
           </div>
         ) : (
-          <>
-            {mode === 'messages' && notes.length > 0 && (
-              <section className="important-section">
-                <div className="important-section-head">
-                  {t('favorite.notes')}<em>({notes.length})</em>
-                </div>
-                <div className="important-notes">
-                  {notes.map((note) => renderNote(note))}
-                </div>
-              </section>
-            )}
-
-            {mode === 'files' && fileMessages.length > 0 && (
-              <section className="important-section">
-                <div className="important-section-head">
-                  {t('favorite.files')}<em>({fileMessages.length})</em>
-                </div>
-                <div className="important-file-grid">
-                  {fileMessages.map((file) => {
-                    const path = file.filePath
-                    const missing = !path || missingFiles.has(path)
-                    return (
-                      <FileTile
-                        key={file.id}
-                        file={file}
-                        missing={missing}
-                        variant="card"
-                        meta={
-                          <>
-                            {formatTime(file.senderTs || file.ts)} · {file.peerName}
-                            {missing ? ` · ${t('favorite.fileMissing')}` : ''}
-                          </>
-                        }
-                        onOpen={onOpen}
-                        onOpenImage={openImage}
-                        onDownload={!missing ? onDownload : undefined}
-                        onShare={path && !missing ? () => void shareFile(file) : undefined}
-                        onShowQr={path && !missing ? () => setQrPath(path) : undefined}
-                        onNativeDrag={
-                          onNativeDrag ? (target) => onNativeDrag(target, false) : undefined
-                        }
-                        onToggleFavorite={() => onToggleFavorite(file.id)}
-                      />
-                    )
-                  })}
-                </div>
-              </section>
-            )}
-          </>
+          <section className="important-section">
+            <div className="important-file-grid">
+              {fileMessages.map((file) => {
+                const path = file.filePath
+                const missing = !path || missingFiles.has(path)
+                return (
+                  <FileTile
+                    key={file.id}
+                    file={file}
+                    missing={missing}
+                    variant="card"
+                    meta={
+                      <>
+                        {formatTime(file.senderTs || file.ts)} · {file.peerName}
+                        {missing ? ` · ${t('favorite.fileMissing')}` : ''}
+                      </>
+                    }
+                    onOpen={onOpen}
+                    onOpenImage={openImage}
+                    onDownload={!missing ? onDownload : undefined}
+                    onShare={path && !missing ? () => void shareFile(file) : undefined}
+                    onShowQr={path && !missing ? () => setQrPath(path) : undefined}
+                    onNativeDrag={
+                      onNativeDrag ? (target) => onNativeDrag(target, false) : undefined
+                    }
+                    onToggleFavorite={() => onToggleFavorite(file.id)}
+                  />
+                )
+              })}
+            </div>
+          </section>
         )}
       </div>
 
@@ -322,21 +426,40 @@ export default function FavoriteFilesView({
       />
 
       <NotePreview
-        note={previewNote}
+        note={previewNote ? noteAsMessage(previewNote) : null}
         open={Boolean(previewNote)}
+        title={
+          previewNote
+            ? previewNote.title.trim() || firstLine(previewText)
+            : undefined
+        }
+        subtitle={previewNote ? formatTime(previewNote.createdAt) : undefined}
         onClose={() => setPreviewNote(null)}
         onCopy={previewNote ? () => void copyNote(previewNote) : undefined}
         onDownload={previewNote ? () => void downloadNote(previewNote) : undefined}
         onSend={previewNote ? () => void sendNote(previewNote) : undefined}
         onOpenExternal={previewNote ? () => void openNote(previewNote) : undefined}
         onToggleFavorite={
-          previewNote
+          previewNote && previewNote.source === 'message'
             ? () => {
-                onToggleFavorite(previewNote.id)
-                setPreviewNote((prev) => (prev ? { ...prev, favorited: !prev.favorited } : prev))
+                onDeleteNote(previewNote)
+                setPreviewNote(null)
               }
             : undefined
         }
+      />
+
+      <NoteEditorDialog
+        open={editorOpen}
+        note={editorNote}
+        onClose={() => {
+          setEditorOpen(false)
+          setEditorNote(null)
+        }}
+        onSave={(title, content, color) => {
+          if (editorNote) onUpdateNote(editorNote.id, title, content, color)
+          else onCreateNote(title, content, color)
+        }}
       />
     </section>
   )

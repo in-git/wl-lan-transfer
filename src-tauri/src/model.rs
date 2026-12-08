@@ -160,6 +160,32 @@ pub struct ChatMessage {
     pub rich: bool,
 }
 
+/// 收藏便签：独立于聊天消息收藏状态的便签表
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Note {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    /// 纯文本，或带 data-lanlink-rich 标记的富文本 HTML
+    pub content: String,
+    #[serde(default)]
+    pub color: String,
+    #[serde(default)]
+    pub sort_index: i64,
+    /// "message"：从聊天消息收藏而来；"manual"：本机新增
+    #[serde(default = "default_note_source")]
+    pub source: String,
+    #[serde(default)]
+    pub source_message_id: Option<String>,
+    #[serde(default)]
+    pub created_at: i64,
+}
+
+fn default_note_source() -> String {
+    "manual".to_string()
+}
+
 /// 单会话的一页聊天记录
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
