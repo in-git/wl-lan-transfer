@@ -58,7 +58,7 @@ interface MessageItemProps {
   onSaveAs: (path: string, fileName?: string) => void
   onCopyImage: (path: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
-  onToggleStar: (id: string) => void
+  onToggleFavorite: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
   onSend: (message: ChatMessage) => void
@@ -76,7 +76,7 @@ export default function MessageItem({
   onSaveAs,
   onCopyImage,
   onNativeDrag,
-  onToggleStar,
+  onToggleFavorite,
   onCancelReceive,
   onSetSendPaused,
   onSend,
@@ -198,9 +198,9 @@ export default function MessageItem({
             <Send size={14} />
             {t('common.send')}
           </ContextMenuItem>
-          <ContextMenuItem onSelect={() => onToggleStar(message.id)}>
-            <Star size={14} fill={message.starred ? 'currentColor' : 'none'} />
-            {message.starred ? t('chat.unstar') : t('chat.star')}
+          <ContextMenuItem onSelect={() => onToggleFavorite(message.id)}>
+            <Star size={14} fill={message.favorited ? 'currentColor' : 'none'} />
+            {message.favorited ? t('chat.unfavorite') : t('chat.favorite')}
           </ContextMenuItem>
         </>
       )}
@@ -252,10 +252,10 @@ export default function MessageItem({
           </ContextMenuItem>
           <ContextMenuItem
             disabled={!message.filePath || missing}
-            onSelect={() => onToggleStar(message.id)}
+            onSelect={() => onToggleFavorite(message.id)}
           >
-            <Star size={14} fill={message.starred ? 'currentColor' : 'none'} />
-            {message.starred ? t('chat.unstar') : t('chat.star')}
+            <Star size={14} fill={message.favorited ? 'currentColor' : 'none'} />
+            {message.favorited ? t('chat.unfavorite') : t('chat.favorite')}
           </ContextMenuItem>
           {isReceiving && (
             <ContextMenuItem
@@ -269,7 +269,7 @@ export default function MessageItem({
         </>
       )}
 
-      {!message.starred && (
+      {!message.favorited && (
         <>
           <ContextMenuSeparator />
           {isOut && (
@@ -347,12 +347,12 @@ export default function MessageItem({
                     },
                     {
                       icon: Star,
-                      iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-                      label: message.starred ? t('chat.unstar') : t('chat.star'),
-                      tooltip: message.starred ? t('chat.unstar') : t('chat.star'),
+                      iconProps: { fill: message.favorited ? 'currentColor' : 'none' },
+                      label: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                      tooltip: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
                       iconSize: 15,
-                      className: message.starred ? 'starred' : '',
-                      onClick: () => onToggleStar(message.id),
+                      className: message.favorited ? 'starred' : '',
+                      onClick: () => onToggleFavorite(message.id),
                     },
                   ]}
                 />
@@ -446,7 +446,7 @@ export default function MessageItem({
               isOut={isOut}
               onOpen={onOpen}
               onReveal={onReveal}
-              onToggleStar={onToggleStar}
+              onToggleFavorite={onToggleFavorite}
               onCancelReceive={onCancelReceive}
               onSetSendPaused={onSetSendPaused}
               onNativeDrag={onNativeDrag}
@@ -538,14 +538,14 @@ export default function MessageItem({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      className={`chat-image-action${message.starred ? ' starred' : ''}`}
-                      aria-label={message.starred ? t('chat.unstar') : t('chat.star')}
-                      onClick={() => onToggleStar(message.id)}
+                      className={`chat-image-action${message.favorited ? ' starred' : ''}`}
+                      aria-label={message.favorited ? t('chat.unfavorite') : t('chat.favorite')}
+                      onClick={() => onToggleFavorite(message.id)}
                     >
-                      <Star size={15} fill={message.starred ? 'currentColor' : 'none'} />
+                      <Star size={15} fill={message.favorited ? 'currentColor' : 'none'} />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>{message.starred ? t('chat.unstar') : t('chat.star')}</TooltipContent>
+                  <TooltipContent>{message.favorited ? t('chat.unfavorite') : t('chat.favorite')}</TooltipContent>
                 </Tooltip>
               </div>
             </div>
@@ -556,7 +556,7 @@ export default function MessageItem({
               isOut={isOut}
               onOpen={onOpen}
               onReveal={onReveal}
-              onToggleStar={onToggleStar}
+              onToggleFavorite={onToggleFavorite}
               onCancelReceive={onCancelReceive}
               onNativeDrag={onNativeDrag}
             />
@@ -619,11 +619,11 @@ export default function MessageItem({
                         },
                         {
                           icon: Star,
-                          iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-                          label: message.starred ? t('chat.unstar') : t('chat.star'),
-                          tooltip: message.starred ? t('chat.unstar') : t('chat.star'),
-                          onClick: () => onToggleStar(message.id),
-                          className: message.starred ? 'starred' : '',
+                          iconProps: { fill: message.favorited ? 'currentColor' : 'none' },
+                          label: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                          tooltip: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                          onClick: () => onToggleFavorite(message.id),
+                          className: message.favorited ? 'starred' : '',
                         },
                       ]}
                     />
@@ -689,11 +689,11 @@ export default function MessageItem({
                         },
                         {
                           icon: Star,
-                          iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-                          label: message.starred ? t('chat.unstar') : t('chat.star'),
-                          tooltip: message.starred ? t('chat.unstar') : t('chat.star'),
-                          onClick: () => onToggleStar(message.id),
-                          className: message.starred ? 'starred' : '',
+                          iconProps: { fill: message.favorited ? 'currentColor' : 'none' },
+                          label: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                          tooltip: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                          onClick: () => onToggleFavorite(message.id),
+                          className: message.favorited ? 'starred' : '',
                         },
                       ]}
                     />

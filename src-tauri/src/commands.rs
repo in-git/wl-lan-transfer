@@ -192,9 +192,9 @@ pub async fn delete_message(
         .history
         .all()
         .iter()
-        .any(|message| message.id == id && message.starred)
+        .any(|message| message.id == id && message.favorited)
     {
-        return Err(t!("backend.commands.starredCannotDelete"));
+        return Err(t!("backend.commands.favoritedCannotDelete"));
     }
     if recall {
         let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
@@ -215,24 +215,24 @@ pub async fn delete_message(
     Ok(())
 }
 
-/// 标记或取消标记重要消息
+/// 收藏或取消收藏消息
 #[tauri::command]
-pub fn set_message_starred(
+pub fn set_message_favorite(
     state: State<'_, Arc<AppState>>,
     id: String,
-    starred: bool,
+    favorited: bool,
 ) -> Option<ChatMessage> {
     let inner = state.inner().clone();
-    if !inner.history.set_starred(&id, starred) {
+    if !inner.history.set_favorited(&id, favorited) {
         return None;
     }
     inner.history.all().into_iter().find(|item| item.id == id)
 }
 
-/// 获取全部重要消息
+/// 获取全部收藏消息
 #[tauri::command]
-pub fn get_starred_files(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
-    state.history.starred_messages()
+pub fn get_favorite_files(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
+    state.history.favorite_messages()
 }
 
 /// 获取信任设备列表
@@ -1685,16 +1685,16 @@ pub fn list_local_folders(path: Option<String>) -> Result<Vec<RemoteEntry>, Stri
     }
 }
 
-/// 清空当前设备的聊天记录；keep_starred 为 true 时保留重要文件
+/// 清空当前设备的聊天记录；keep_favorite 为 true 时保留收藏文件
 #[tauri::command]
 pub fn clear_messages(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     peer_id: String,
-    keep_starred: bool,
+    keep_favorite: bool,
 ) -> Vec<ChatMessage> {
     let inner = state.inner().clone();
-    inner.history.clear_peer(&peer_id, keep_starred);
+    inner.history.clear_peer(&peer_id, keep_favorite);
     let remaining: Vec<ChatMessage> = inner
         .history
         .all()
@@ -2126,7 +2126,7 @@ pub fn save_rich_html_file(
     Ok(target.to_string_lossy().to_string())
 }
 
-/// 把重要便签保存为 txt 文件到接收目录。
+/// 把收藏便签保存为 txt 文件到接收目录。
 #[tauri::command]
 pub fn save_text_note(
     text: String,

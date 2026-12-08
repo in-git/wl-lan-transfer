@@ -14,7 +14,7 @@ interface LargeFileCardProps {
   isOut: boolean
   onOpen: (path: string) => void
   onReveal: (path: string) => void
-  onToggleStar: (id: string) => void
+  onToggleFavorite: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
@@ -60,7 +60,7 @@ export default function LargeFileCard({
   isOut,
   onOpen,
   onReveal,
-  onToggleStar,
+  onToggleFavorite,
   onCancelReceive,
   onSetSendPaused,
   onNativeDrag,
@@ -183,11 +183,11 @@ export default function LargeFileCard({
               },
               {
                 icon: Star,
-                iconProps: { fill: message.starred ? 'currentColor' : 'none' },
-                label: message.starred ? t('chat.unstar') : t('chat.star'),
-                tooltip: message.starred ? t('chat.unstar') : t('chat.star'),
-                onClick: () => onToggleStar(message.id),
-                className: message.starred ? 'starred' : '',
+                iconProps: { fill: message.favorited ? 'currentColor' : 'none' },
+                label: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                tooltip: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                onClick: () => onToggleFavorite(message.id),
+                className: message.favorited ? 'starred' : '',
               },
             ]}
           />

@@ -165,28 +165,28 @@ impl History {
             .map(|message| message.peer_name.clone())
     }
 
-    /// 设置消息的重要标记，只修改目标字段，避免整条覆盖丢失其他状态
-    pub fn set_starred(&self, id: &str, starred: bool) -> bool {
+    /// 设置消息的收藏状态，只修改目标字段，避免整条覆盖丢失其他状态
+    pub fn set_favorited(&self, id: &str, favorited: bool) -> bool {
         let mut messages = self.messages.lock().unwrap();
         let Some(message) = messages.iter_mut().find(|item| item.id == id) else {
             return false;
         };
-        if message.starred == starred {
+        if message.favorited == favorited {
             return false;
         }
-        message.starred = starred;
+        message.favorited = favorited;
         self.save(&messages);
         true
     }
 
-    /// 全部已标记的重要消息（文本与文件），按本机写入顺序倒序
-    pub fn starred_messages(&self) -> Vec<ChatMessage> {
+    /// 全部已收藏的消息（文本与文件），按本机写入顺序倒序
+    pub fn favorite_messages(&self) -> Vec<ChatMessage> {
         let mut messages: Vec<ChatMessage> = self
             .messages
             .lock()
             .unwrap()
             .iter()
-            .filter(|message| message.starred)
+            .filter(|message| message.favorited)
             .cloned()
             .collect();
         messages.sort_by_key(|message| std::cmp::Reverse((message.seq, message.ts)));
@@ -202,11 +202,11 @@ impl History {
         }
     }
 
-    /// 清空指定设备的聊天记录；keep_starred 为 true 时保留已标记的重要文件
-    pub fn clear_peer(&self, peer_id: &str, keep_starred: bool) {
+    /// 清空指定设备的聊天记录；keep_favorite 为 true 时保留已收藏的文件
+    pub fn clear_peer(&self, peer_id: &str, keep_favorite: bool) {
         let mut messages = self.messages.lock().unwrap();
         let before = messages.len();
-        messages.retain(|message| message.peer_id != peer_id || (keep_starred && message.starred));
+        messages.retain(|message| message.peer_id != peer_id || (keep_favorite && message.favorited));
         if messages.len() != before {
             self.save(&messages);
         }

@@ -21,7 +21,7 @@ interface FileCardProps {
   onDragStart?: (event: DragEvent<HTMLDivElement>) => void
 }
 
-/** 聊天文件、大文件与重要文件共用的卡片外壳 */
+/** 聊天文件、大文件与收藏文件共用的卡片外壳 */
 export default function FileCard({
   fileName,
   meta,

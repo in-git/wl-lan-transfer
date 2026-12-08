@@ -450,7 +450,7 @@ async fn receive_text(State(ctx): State<Ctx>, Json(payload): Json<IncomingText>)
         seq: 0,
         sender_ts,
         error_message: None,
-        starred: false,
+        favorited: false,
         rich: payload.rich,
     };
 
@@ -1554,7 +1554,7 @@ async fn receive_file(
         seq: 0,
         sender_ts,
         error_message: None,
-        starred: false,
+        favorited: false,
         rich: false,
     };
 
@@ -1742,7 +1742,7 @@ async fn begin_upload(
         seq: 0,
         sender_ts,
         error_message: None,
-        starred: false,
+        favorited: false,
         rich: false,
     };
 

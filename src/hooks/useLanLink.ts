@@ -76,7 +76,7 @@ export function useLanLink() {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [starredFiles, setStarredFiles] = useState<ChatMessage[]>([])
+  const [favoriteFiles, setFavoriteFiles] = useState<ChatMessage[]>([])
   const [trustedPeers, setTrustedPeers] = useState<TrustedPeer[]>([])
   const [aliases, setAliases] = useState<Record<string, string>>(loadDeviceAliases)
   /** 影分身：虚拟设备，数据仅保存在本机 */
@@ -1041,7 +1041,7 @@ export function useLanLink() {
       const filtered = prev.filter((message) => message.id !== id)
       return filtered.length === prev.length ? prev : filtered
     })
-    void api.getStarredFiles().then(setStarredFiles).catch(() => {})
+    void api.getFavoriteFiles().then(setFavoriteFiles).catch(() => {})
   }, [])
 
   const handleCleared = useCallback(({ peerId, messages }: MessagesClearedEvent) => {
@@ -1065,7 +1065,7 @@ export function useLanLink() {
       setChatMessages(messages)
       setHasMore(false)
     }
-    void api.getStarredFiles().then(setStarredFiles).catch(() => {})
+    void api.getFavoriteFiles().then(setFavoriteFiles).catch(() => {})
   }, [])
 
   const handleDrop = useCallback(
@@ -1155,6 +1155,16 @@ export function useLanLink() {
     }
   }, [dragging])
 
+  /** 收藏列表：后端持久化收藏 + 本机影分身收藏 */
+  const collectFavoriteFiles = useCallback(async () => {
+    const backend = await api.getFavoriteFiles()
+    const shadowFavorites = loadShadowPeers()
+      .flatMap((peer) => loadShadowMessages(peer.id))
+      .filter((message) => message.favorited)
+    const ids = new Set(backend.map((message) => message.id))
+    return [...backend, ...shadowFavorites.filter((message) => !ids.has(message.id))]
+  }, [])
+
   const start = useCallback(
     async (nickname: string, downloadDir?: string) => {
       if (startingRef.current) return
@@ -1162,16 +1172,16 @@ export function useLanLink() {
       setStarting(true)
       try {
         const info = await api.startApp(nickname, downloadDir)
-        const [peerList, summaries, starred, trusted] = await Promise.all([
+        const [peerList, summaries, favorites, trusted] = await Promise.all([
           api.getPeers(),
           api.getHistorySummaries(),
-          api.getStarredFiles(),
+          collectFavoriteFiles(),
           api.getTrustedPeers(),
         ])
         setSelf(info)
         setPeers(peerList)
         setByPeer(groupHistory(summaries))
-        setStarredFiles(starred)
+        setFavoriteFiles(favorites)
         trustedRef.current = trusted
         setTrustedPeers(trusted)
       } catch (err) {
@@ -1181,7 +1191,7 @@ export function useLanLink() {
         setStarting(false)
       }
     },
-    [showToast],
+    [collectFavoriteFiles, showToast],
   )
 
   useEffect(() => {
@@ -1282,24 +1292,24 @@ export function useLanLink() {
     }
   }, [showToast])
 
-  const loadStarredFiles = useCallback(async () => {
+  const loadFavoriteFiles = useCallback(async () => {
     try {
-      setStarredFiles(await api.getStarredFiles())
+      setFavoriteFiles(await collectFavoriteFiles())
     } catch (err) {
       showToast(String(err))
     }
-  }, [showToast])
+  }, [collectFavoriteFiles, showToast])
 
-  const toggleStar = useCallback(
+  const toggleFavorite = useCallback(
     async (id: string) => {
       const current =
         chatMessages.find((message) => message.id === id) ??
         Object.values(byPeer).flat().find((message) => message.id === id) ??
-        // 重要文件面板中的消息可能不在当前会话缓存里，需要从星标列表兜底
-        starredFiles.find((message) => message.id === id)
-      const next = !current?.starred
+        // 收藏文件面板中的消息可能不在当前会话缓存里，需要从收藏列表兜底
+        favoriteFiles.find((message) => message.id === id)
+      const next = !current?.favorited
       if (current && isShadowPeer(current.peerId)) {
-        const updated = { ...current, starred: next }
+        const updated = { ...current, favorited: next }
         saveShadowMessages(
           current.peerId,
           loadShadowMessages(current.peerId).map((message) =>
@@ -1307,22 +1317,30 @@ export function useLanLink() {
           ),
         )
         upsertMessage(updated)
-        showToast(next ? t('status.starred') : t('status.unstarred'))
+        setFavoriteFiles((prev) =>
+          next ? mergeMessage(prev, updated) : prev.filter((message) => message.id !== id),
+        )
+        showToast(next ? t('status.favorited') : t('status.unfavorited'))
         return
       }
       try {
-        const updated = await api.setMessageStarred(id, next)
-        if (updated) upsertMessage(updated)
+        const updated = await api.setMessageFavorite(id, next)
+        if (updated) {
+          upsertMessage(updated)
+          setFavoriteFiles((prev) =>
+            next ? mergeMessage(prev, updated) : prev.filter((message) => message.id !== id),
+          )
+        }
         if (next && current?.kind === 'text') {
           setNoteColor(id, randomNoteColor())
         }
-        await loadStarredFiles()
-        showToast(next ? t('status.starred') : t('status.unstarred'))
+        await loadFavoriteFiles()
+        showToast(next ? t('status.favorited') : t('status.unfavorited'))
       } catch (err) {
         showToast(String(err))
       }
     },
-    [byPeer, chatMessages, loadStarredFiles, showToast, starredFiles, upsertMessage],
+    [byPeer, chatMessages, loadFavoriteFiles, showToast, favoriteFiles, upsertMessage],
   )
 
   const sendText = useCallback(
@@ -1698,12 +1716,12 @@ export function useLanLink() {
     [chatMessages, aliases],
   )
 
-  const displayStarredFiles = useMemo(
+  const displayFavoriteFiles = useMemo(
     () =>
-      starredFiles.map((message) =>
+      favoriteFiles.map((message) =>
         aliases[message.peerId] ? { ...message, peerName: aliases[message.peerId] } : message,
       ),
-    [starredFiles, aliases],
+    [favoriteFiles, aliases],
   )
 
   const displaySharedAccess = useMemo(() => {
@@ -1747,9 +1765,9 @@ export function useLanLink() {
     hasMore,
     loadingMore,
     loadMoreMessages,
-    starredFiles: displayStarredFiles,
-    loadStarredFiles,
-    toggleStar,
+    favoriteFiles: displayFavoriteFiles,
+    loadFavoriteFiles,
+    toggleFavorite,
     trustedPeers: displayTrustedPeers,
     aliases,
     setDeviceAlias,

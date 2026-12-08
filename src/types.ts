@@ -193,8 +193,8 @@ export interface ChatMessage {
   senderTs?: number
   /** 传输中断等错误提示 */
   errorMessage?: string | null
-  /** 是否标记为重要文件 */
-  starred?: boolean
+  /** 是否收藏 */
+  favorited?: boolean
   /** 是否为富文本卡片模式发送的文本消息 */
   rich?: boolean
   /** 仅前端使用：本次传输已完成的字节数 */
@@ -211,7 +211,7 @@ export interface TransferEvent {
   status: string
 }
 
-/** 清空会话记录后，被保留下来的消息（如重要文件） */
+/** 清空会话记录后，被保留下来的消息（如收藏文件） */
 export interface MessagesClearedEvent {
   peerId: string
   messages: ChatMessage[]

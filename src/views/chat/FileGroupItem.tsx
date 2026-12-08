@@ -34,7 +34,7 @@ interface FileGroupItemProps {
   onDownload: (path: string) => void
   onShareFile: (file: ChatMessage) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
-  onToggleStar: (id: string) => void
+  onToggleFavorite: (id: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
   onSend: () => void
 }
@@ -47,7 +47,7 @@ export default function FileGroupItem({
   onDownload,
   onShareFile,
   onDelete,
-  onToggleStar,
+  onToggleFavorite,
   onNativeDrag,
   onSend,
 }: FileGroupItemProps) {
@@ -150,9 +150,9 @@ export default function FileGroupItem({
                       <Share2 size={14} />
                       {t('chat.share')}
                     </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => onToggleStar(file.id)}>
-                      <Star size={14} fill={file.starred ? 'currentColor' : 'none'} />
-                      {file.starred ? t('chat.unstar') : t('chat.star')}
+                    <ContextMenuItem onSelect={() => onToggleFavorite(file.id)}>
+                      <Star size={14} fill={file.favorited ? 'currentColor' : 'none'} />
+                      {file.favorited ? t('chat.unfavorite') : t('chat.favorite')}
                     </ContextMenuItem>
                     <ContextMenuItem
                       disabled={!canUse}
@@ -319,18 +319,18 @@ export default function FileGroupItem({
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
-                                  aria-label={`${file.starred ? t('chat.unstar') : t('chat.star')} ${file.fileName ?? t('chat.unnamedFile')}`}
-                                  className={file.starred ? 'starred' : undefined}
-                                  onClick={() => onToggleStar(file.id)}
+                                  aria-label={`${file.favorited ? t('chat.unfavorite') : t('chat.favorite')} ${file.fileName ?? t('chat.unnamedFile')}`}
+                                  className={file.favorited ? 'starred' : undefined}
+                                  onClick={() => onToggleFavorite(file.id)}
                                 >
-                                  <Star size={14} fill={file.starred ? 'currentColor' : 'none'} />
+                                  <Star size={14} fill={file.favorited ? 'currentColor' : 'none'} />
                                 </Button>
                               </TooltipTrigger>
-                              <TooltipContent>{file.starred ? t('chat.unstar') : t('chat.star')}</TooltipContent>
+                              <TooltipContent>{file.favorited ? t('chat.unfavorite') : t('chat.favorite')}</TooltipContent>
                             </Tooltip>
                           </>
                         )}
-                        {!file.starred && (
+                        {!file.favorited && (
                           <>
                             {file.direction === 'out' && (
                               <Tooltip>

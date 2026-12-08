@@ -14,14 +14,14 @@ interface FileTileProps {
   missing?: boolean
   variant?: 'grid' | 'card'
   meta?: ReactNode
-  starred?: boolean
+  favorited?: boolean
   onOpen: (path: string) => void
   onOpenImage: (path: string) => void
   onDownload?: (path: string) => void
   onShare?: () => void
   onShowQr?: () => void
   onShowDetails?: () => void
-  onToggleStar?: () => void
+  onToggleFavorite?: () => void
   onNativeDrag?: (path: string) => void
   className?: string
   contextMenu?: ReactNode
@@ -33,14 +33,14 @@ export default function FileTile({
   missing = false,
   variant = 'grid',
   meta,
-  starred = true,
+  favorited = true,
   onOpen,
   onOpenImage,
   onDownload,
   onShare,
   onShowQr,
   onShowDetails,
-  onToggleStar,
+  onToggleFavorite,
   onNativeDrag,
   className,
   contextMenu,
@@ -117,17 +117,17 @@ export default function FileTile({
     )
 
   if (variant === 'card') {
-    const starNode = onToggleStar ? (
+    const starNode = onToggleFavorite ? (
       <button
         type="button"
-        className={`file-tile-star${starred ? ' is-on' : ''}`}
-        aria-label={starred ? t('file.unstar') : t('file.star')}
+        className={`file-tile-star${favorited ? ' is-on' : ''}`}
+        aria-label={favorited ? t('file.unfavorite') : t('file.favorite')}
         onClick={(event) => {
           event.stopPropagation()
-          onToggleStar()
+          onToggleFavorite()
         }}
       >
-        <Star size={14} fill={starred ? 'currentColor' : 'none'} />
+        <Star size={14} fill={favorited ? 'currentColor' : 'none'} />
       </button>
     ) : null
 

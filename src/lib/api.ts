@@ -33,11 +33,11 @@ export const api = {
   takePendingShare: () => invoke<ShareRequest | null>('take_pending_share'),
   deleteMessage: (id: string, peerId: string, recall: boolean) =>
     invoke<void>('delete_message', { id, peerId, recall }),
-  clearMessages: (peerId: string, keepStarred: boolean) =>
-    invoke<ChatMessage[]>('clear_messages', { peerId, keepStarred }),
-  setMessageStarred: (id: string, starred: boolean) =>
-    invoke<ChatMessage | null>('set_message_starred', { id, starred }),
-  getStarredFiles: () => invoke<ChatMessage[]>('get_starred_files'),
+  clearMessages: (peerId: string, keepFavorite: boolean) =>
+    invoke<ChatMessage[]>('clear_messages', { peerId, keepFavorite }),
+  setMessageFavorite: (id: string, favorited: boolean) =>
+    invoke<ChatMessage | null>('set_message_favorite', { id, favorited }),
+  getFavoriteFiles: () => invoke<ChatMessage[]>('get_favorite_files'),
   getTrustedPeers: () => invoke<TrustedPeer[]>('get_trusted_peers'),
   setTrustLevel: (peerId: string, nickname: string, level: number) =>
     invoke<TrustedPeer[]>('set_trust_level', { peerId, nickname, level }),

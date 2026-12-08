@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import ChatView from './views/chat'
 import EmptyStateView from './views/empty-state'
-import ImportantFilesView from './views/important-files'
+import FavoriteFilesView from './views/favorite-files'
 import NicknameView from './views/nickname'
 import SettingsView from './views/settings'
 import RemoteFilesView from './views/remote-files'
@@ -25,6 +25,7 @@ import { RemoteAccessRequestDialog } from './components/RemoteAccessRequestDialo
 import { SharedAccessBanner } from './components/SharedAccessBanner'
 import { DevicePickerProvider, useDevicePicker } from './components/DevicePicker'
 import { deviceCode } from './lib/device'
+import { isRichTextFileName } from './lib/richHtml'
 import { api } from './lib/api'
 import { useT } from './i18n'
 import { useLanLink } from './hooks/useLanLink'
@@ -146,7 +147,7 @@ export default function App() {
   useWindowSize()
   const lan = useLanLink()
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [importantOpen, setImportantOpen] = useState(false)
+  const [favoriteMode, setFavoriteMode] = useState<'files' | 'messages' | null>(null)
   const [remoteOpen, setRemoteOpen] = useState(false)
   const [remotePeerId, setRemotePeerId] = useState<string | null>(null)
   const [sharedOpen, setSharedOpen] = useState(false)
@@ -240,7 +241,7 @@ export default function App() {
       <TitleBar />
       <div
         className={`app-shell${
-          lan.activePeer || importantOpen || remoteOpen || sharedOpen || translationOpen
+          lan.activePeer || favoriteMode || remoteOpen || sharedOpen || translationOpen
             ? ' chat-open'
             : ''
         }`}
@@ -256,22 +257,39 @@ export default function App() {
         externalDragPeerId={lan.dragOverPeerId}
         unread={lan.unread}
         controlledPeerIds={Object.keys(lan.sharedAccess)}
-        importantActive={importantOpen}
-        importantCount={lan.starredFiles.length}
+        favoriteMode={favoriteMode}
+        favoriteFileCount={
+          lan.favoriteFiles.filter(
+            (message) => message.kind !== 'text' && !isRichTextFileName(message.fileName),
+          ).length
+        }
+        favoriteMessageCount={
+          lan.favoriteFiles.filter(
+            (message) => message.kind === 'text' || isRichTextFileName(message.fileName),
+          ).length
+        }
         onOpen={(peerId) => {
-          setImportantOpen(false)
+          setFavoriteMode(null)
           setRemoteOpen(false)
           setSharedOpen(false)
           setTranslationOpen(false)
           lan.openChat(peerId)
         }}
-        onOpenImportant={() => {
+        onOpenFavoriteFiles={() => {
           lan.closeChat()
           setRemoteOpen(false)
           setSharedOpen(false)
           setTranslationOpen(false)
-          void lan.loadStarredFiles()
-          setImportantOpen(true)
+          void lan.loadFavoriteFiles()
+          setFavoriteMode('files')
+        }}
+        onOpenFavoriteMessages={() => {
+          lan.closeChat()
+          setRemoteOpen(false)
+          setSharedOpen(false)
+          setTranslationOpen(false)
+          void lan.loadFavoriteFiles()
+          setFavoriteMode('messages')
         }}
         onDropFiles={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}
         onSetTrust={(peerId, nickname, level) => void lan.setTrustLevel(peerId, nickname, level)}
@@ -302,7 +320,7 @@ export default function App() {
             dropRequest={lan.dropRequest}
             onBack={() => {
               lan.closeChat()
-              setImportantOpen(false)
+              setFavoriteMode(null)
               setRemoteOpen(false)
               setSharedOpen(false)
             }}
@@ -322,7 +340,7 @@ export default function App() {
             onSaveAs={lan.saveAs}
             onCopyImage={lan.copyImage}
             onNativeDrag={lan.startNativeDrag}
-            onToggleStar={lan.toggleStar}
+            onToggleFavorite={lan.toggleFavorite}
             onCancelReceive={lan.cancelReceive}
             onSetSendPaused={lan.setSendPaused}
             onSendMessages={lan.sendMessagesTo}
@@ -331,7 +349,7 @@ export default function App() {
             remoteAccess={lan.remoteAccess[lan.activePeer.id] ?? null}
             onOpenRemoteFiles={(peerId) => {
               lan.closeChat()
-              setImportantOpen(false)
+              setFavoriteMode(null)
               setSharedOpen(false)
               setRemotePeerId(peerId)
               setRemoteOpen(true)
@@ -342,22 +360,31 @@ export default function App() {
             notices={lan.systemNotices[lan.activePeer.id] ?? []}
             onOpenSharedAccess={(peerId) => {
               lan.closeChat()
-              setImportantOpen(false)
+              setFavoriteMode(null)
               setRemoteOpen(false)
               setSharedPeerId(peerId)
               setSharedOpen(true)
             }}
           />
-        ) : importantOpen ? (
-          <ImportantFilesView
-            files={lan.starredFiles}
+        ) : favoriteMode ? (
+          <FavoriteFilesView
+            mode={favoriteMode}
+            files={
+              favoriteMode === 'files'
+                ? lan.favoriteFiles.filter(
+                    (message) => message.kind !== 'text' && !isRichTextFileName(message.fileName),
+                  )
+                : lan.favoriteFiles.filter(
+                    (message) => message.kind === 'text' || isRichTextFileName(message.fileName),
+                  )
+            }
             onOpen={(path) => {
               markFileOpening()
               lan.openFile(path)
             }}
             onFileOpening={markFileOpening}
             onReveal={lan.revealFile}
-            onToggleStar={(id) => void lan.toggleStar(id)}
+            onToggleFavorite={(id) => void lan.toggleFavorite(id)}
             onSendMessages={lan.sendMessagesTo}
             onDownload={lan.downloadFile}
             onNativeDrag={lan.startNativeDrag}
@@ -483,7 +510,7 @@ export default function App() {
         }}
         onOpenTranslations={() => {
           setSettingsOpen(false)
-          setImportantOpen(false)
+          setFavoriteMode(null)
           setRemoteOpen(false)
           setSharedOpen(false)
           lan.closeChat()

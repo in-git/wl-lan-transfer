@@ -152,9 +152,9 @@ pub struct ChatMessage {
     /// 传输中断等错误提示
     #[serde(default)]
     pub error_message: Option<String>,
-    /// 是否标记为重要文件
-    #[serde(default)]
-    pub starred: bool,
+    /// 是否收藏
+    #[serde(default, alias = "starred")]
+    pub favorited: bool,
     /// 是否为富文本卡片模式发送的文本消息
     #[serde(default)]
     pub rich: bool,

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Copy, Download, Send, Star } from 'lucide-react'
+import { Copy, Download, MessageSquare, Send, Star } from 'lucide-react'
 import FileActions from '../../components/file/FileActions'
 import FileTile from '../../components/file/FileTile'
 import NotePreview from '../../components/file/NotePreview'
+import { FavoriteFilesAnimation } from '../../components/animations'
 import QrCodeModal from '../../components/QrCodeModal'
 import { useDevicePicker } from '../../components/DevicePicker'
 import {
@@ -30,27 +31,30 @@ import { useT } from '../../i18n'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import type { ChatMessage } from '../../types'
 
-interface ImportantFilesViewProps {
+interface FavoriteFilesViewProps {
+  /** files：只显示收藏文件；messages：只显示收藏消息 */
+  mode: 'files' | 'messages'
   files: ChatMessage[]
   onOpen: (path: string) => void
   onReveal: (path: string) => void
-  onToggleStar: (id: string) => void
+  onToggleFavorite: (id: string) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onDownload?: (path: string) => void
   onNativeDrag?: (path: string, shiftKey: boolean) => void
   onFileOpening?: () => void
 }
 
-export default function ImportantFilesView({
+export default function FavoriteFilesView({
+  mode,
   files,
   onOpen,
   onReveal,
-  onToggleStar,
+  onToggleFavorite,
   onSendMessages,
   onDownload,
   onNativeDrag,
   onFileOpening,
-}: ImportantFilesViewProps) {
+}: FavoriteFilesViewProps) {
   const { pickDevice } = useDevicePicker()
   const t = useT()
   const [qrPath, setQrPath] = useState<string | null>(null)
@@ -58,7 +62,7 @@ export default function ImportantFilesView({
   const [notesModalOpen, setNotesModalOpen] = useState(false)
   const [colorMenuId, setColorMenuId] = useState<string | null>(null)
   const [noteColors, setNoteColors] = useState<Record<string, NoteColorId>>({})
-  const notes = files.filter((file) => file.kind === 'text')
+  const notes = mode === 'messages' ? files : files.filter((file) => file.kind === 'text')
   const visibleNotes = notes.slice(0, 6)
   const extraNotes = notes.length - visibleNotes.length
   const fileMessages = files.filter((file) => file.kind !== 'text')
@@ -83,7 +87,7 @@ export default function ImportantFilesView({
   const noteText = (note: ChatMessage) =>
     isRichHtmlMessage(note.text) ? plainTextFromRichHtml(note.text ?? '') : note.text ?? ''
 
-  const colorLabel = (color: NoteColorId) => t(`important.color.${color}`)
+  const colorLabel = (color: NoteColorId) => t(`favorite.color.${color}`)
 
   const openNote = async (note: ChatMessage) => {
     if (note.filePath) {
@@ -101,7 +105,7 @@ export default function ImportantFilesView({
   }
 
   const shareFile = async (file: ChatMessage) => {
-    const targetId = await pickDevice({ title: t('important.shareFile') })
+    const targetId = await pickDevice({ title: t('favorite.shareFile') })
     if (targetId) onSendMessages(targetId, [file])
   }
 
@@ -132,15 +136,20 @@ export default function ImportantFilesView({
   }
 
   const sendNote = async (note: ChatMessage) => {
-    const targetId = await pickDevice({ title: t('important.sendNote') })
+    const targetId = await pickDevice({ title: t('favorite.sendNote') })
     if (targetId) onSendMessages(targetId, [note])
   }
 
   const renderNote = (note: ChatMessage, hasMore = false) => {
     const rich = isRichHtmlMessage(note.text)
+    const richFile = note.kind !== 'text'
     const open = () => {
       if (hasMore) {
         setNotesModalOpen(true)
+        return
+      }
+      if (richFile) {
+        void openNote(note)
         return
       }
       setNotesModalOpen(false)
@@ -163,7 +172,7 @@ export default function ImportantFilesView({
             <button
               type="button"
               className="important-note-more"
-              aria-label={t('important.viewAllNotes', { count: notes.length })}
+              aria-label={t('favorite.viewAllNotes', { count: notes.length })}
               onClick={() => setNotesModalOpen(true)}
             >
               +{extraNotes}
@@ -175,9 +184,9 @@ export default function ImportantFilesView({
                 {
                   icon: Star,
                   iconProps: { fill: 'currentColor' },
-                  label: t('important.unstar'),
-                  tooltip: t('important.unstar'),
-                  onClick: () => onToggleStar(note.id),
+                  label: t('favorite.unfavorite'),
+                  tooltip: t('favorite.unfavorite'),
+                  onClick: () => onToggleFavorite(note.id),
                   className: 'starred',
                 },
               ]}
@@ -195,41 +204,43 @@ export default function ImportantFilesView({
             open()
           }}
         >
-          {rich ? (
-            <div className="important-note-hint">{t('important.richTextHint')}</div>
+          {richFile || rich ? (
+            <div className="important-note-hint">{t('favorite.richTextHint')}</div>
           ) : (
             <div className="important-note-text">{note.text}</div>
           )}
         </div>
-        <div className="important-note-actions">
+        {!richFile && (
+          <div className="important-note-actions">
           <FileActions
             actions={[
               {
                 icon: Copy,
-                label: t('important.copyNote'),
-                tooltip: t('important.copyNote'),
+                label: t('favorite.copyNote'),
+                tooltip: t('favorite.copyNote'),
                 onClick: () => void copyNote(note),
               },
               {
                 icon: Download,
-                label: t('important.downloadNote'),
-                tooltip: t('important.downloadNoteHint'),
+                label: t('favorite.downloadNote'),
+                tooltip: t('favorite.downloadNoteHint'),
                 onClick: () => void downloadNote(note),
               },
               {
                 icon: Send,
-                label: t('important.sendNote'),
-                tooltip: t('important.sendNoteHint'),
+                label: t('favorite.sendNote'),
+                tooltip: t('favorite.sendNoteHint'),
                 onClick: () => void sendNote(note),
               },
             ]}
           />
-        </div>
+          </div>
+        )}
         <span className="important-note-fold" aria-hidden="true" />
       </div>
         </ContextMenuTrigger>
         <ContextMenuContent className="note-color-menu">
-          <div className="note-color-menu-title">{t('important.noteColor')}</div>
+          <div className="note-color-menu-title">{t('favorite.noteColor')}</div>
           <div className="note-color-menu-grid">
             {NOTE_COLORS.map((item) => (
               <button
@@ -252,8 +263,12 @@ export default function ImportantFilesView({
     <section className="important-panel">
       <header className="important-header">
         <div className="important-title">
-          <Star size={18} fill="currentColor" />
-          <span>{t('important.title')}</span>
+          {mode === 'files' ? (
+            <Star size={18} fill="currentColor" />
+          ) : (
+            <MessageSquare size={18} fill="currentColor" />
+          )}
+          <span>{mode === 'files' ? t('sidebar.favoriteFiles') : t('favorite.title')}</span>
           <em>({files.length})</em>
         </div>
       </header>
@@ -261,16 +276,22 @@ export default function ImportantFilesView({
       <div className="important-list">
         {files.length === 0 ? (
           <div className="important-empty">
-            <Star size={36} />
-            <h3>{t('important.empty')}</h3>
-            <p>{t('important.emptyHint')}</p>
+            {mode === 'files' ? (
+              <FavoriteFilesAnimation />
+            ) : (
+              <>
+                <MessageSquare size={36} />
+                <h3>{t('favorite.empty')}</h3>
+                <p>{t('favorite.emptyHint')}</p>
+              </>
+            )}
           </div>
         ) : (
           <>
-            {notes.length > 0 && (
+            {mode === 'messages' && notes.length > 0 && (
               <section className="important-section">
                 <div className="important-section-head">
-                  {t('important.notes')}<em>({notes.length})</em>
+                  {t('favorite.notes')}<em>({notes.length})</em>
                 </div>
                 <div className="important-notes">
                   {visibleNotes.map((note, index) =>
@@ -280,10 +301,10 @@ export default function ImportantFilesView({
               </section>
             )}
 
-            {fileMessages.length > 0 && (
+            {mode === 'files' && fileMessages.length > 0 && (
               <section className="important-section">
                 <div className="important-section-head">
-                  {t('important.files')}<em>({fileMessages.length})</em>
+                  {t('favorite.files')}<em>({fileMessages.length})</em>
                 </div>
                 <div className="important-file-grid">
                   {fileMessages.map((file) => {
@@ -298,7 +319,7 @@ export default function ImportantFilesView({
                         meta={
                           <>
                             {formatTime(file.senderTs || file.ts)} · {file.peerName}
-                            {missing ? ` · ${t('important.fileMissing')}` : ''}
+                            {missing ? ` · ${t('favorite.fileMissing')}` : ''}
                           </>
                         }
                         onOpen={onOpen}
@@ -309,7 +330,7 @@ export default function ImportantFilesView({
                         onNativeDrag={
                           onNativeDrag ? (target) => onNativeDrag(target, false) : undefined
                         }
-                        onToggleStar={() => onToggleStar(file.id)}
+                        onToggleFavorite={() => onToggleFavorite(file.id)}
                       />
                     )
                   })}
@@ -323,7 +344,7 @@ export default function ImportantFilesView({
       <QrCodeModal
         open={Boolean(qrPath)}
         path={qrPath}
-        title={fileMessages.find((file) => file.filePath === qrPath)?.fileName ?? t('important.file')}
+        title={fileMessages.find((file) => file.filePath === qrPath)?.fileName ?? t('favorite.file')}
         onClose={() => setQrPath(null)}
       />
 
@@ -335,11 +356,11 @@ export default function ImportantFilesView({
         onDownload={previewNote ? () => void downloadNote(previewNote) : undefined}
         onSend={previewNote ? () => void sendNote(previewNote) : undefined}
         onOpenExternal={previewNote ? () => void openNote(previewNote) : undefined}
-        onToggleStar={
+        onToggleFavorite={
           previewNote
             ? () => {
-                onToggleStar(previewNote.id)
-                setPreviewNote((prev) => (prev ? { ...prev, starred: !prev.starred } : prev))
+                onToggleFavorite(previewNote.id)
+                setPreviewNote((prev) => (prev ? { ...prev, favorited: !prev.favorited } : prev))
               }
             : undefined
         }
@@ -348,8 +369,8 @@ export default function ImportantFilesView({
       <Dialog open={notesModalOpen} onOpenChange={setNotesModalOpen}>
         <DialogContent className="notes-modal">
           <DialogHeader>
-            <DialogTitle>{t('important.allNotes', { count: notes.length })}</DialogTitle>
-            <DialogDescription>{t('important.allNotesHint')}</DialogDescription>
+            <DialogTitle>{t('favorite.allNotes', { count: notes.length })}</DialogTitle>
+            <DialogDescription>{t('favorite.allNotesHint')}</DialogDescription>
           </DialogHeader>
           <div className="notes-modal-grid">
             {notes.map((note) => renderNote(note))}

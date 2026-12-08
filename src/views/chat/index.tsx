@@ -64,7 +64,7 @@ interface ChatViewProps {
   onSaveAs: (path: string, fileName?: string) => void
   onCopyImage: (path: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
-  onToggleStar: (id: string) => void
+  onToggleFavorite: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
@@ -107,7 +107,7 @@ export default function ChatView({
   onSaveAs,
   onCopyImage,
   onNativeDrag,
-  onToggleStar,
+  onToggleFavorite,
   onCancelReceive,
   onSetSendPaused,
   onSendMessages,
@@ -414,7 +414,7 @@ export default function ChatView({
         onSaveAs={onSaveAs}
         onCopyImage={onCopyImage}
         onNativeDrag={onNativeDrag}
-        onToggleStar={onToggleStar}
+        onToggleFavorite={onToggleFavorite}
         onCancelReceive={onCancelReceive}
         onSetSendPaused={onSetSendPaused}
         onSendToDevice={(items) => void sendToDevice(items)}

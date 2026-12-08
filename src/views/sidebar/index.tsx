@@ -8,8 +8,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { ChevronDown, Copy, PencilLine, Pin, PinOff, Plus, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
-import { Reorder } from 'framer-motion'
+import { ChevronDown, Copy, MessageSquare, PencilLine, Pin, PinOff, Plus, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
+import { MotionConfig, Reorder } from 'framer-motion'
 import Avatar from '../../components/Avatar'
 import {
   AlertDialog,
@@ -44,6 +44,16 @@ import { useT } from '../../i18n'
 import trustShield2 from '../../assets/trust-shield-2.svg'
 import type { Peer, SelfInfo, ShadowPeer, TrustedPeer } from '../../types'
 
+/** 侧边栏设备所属分区 */
+type DeviceSection = 'shadow' | 'trusted' | 'online' | 'offline'
+
+interface SearchResult {
+  id: string
+  name: string
+  detail: string
+  section: DeviceSection
+}
+
 const WIDTH_KEY = 'lanlink.sidebarWidth'
 const DEVICE_ORDER_KEY = 'lanlink.deviceOrder'
 
@@ -77,12 +87,14 @@ interface SidebarViewProps {
   unread: Record<string, number>
   /** 正在访问本机文件的设备 ID */
   controlledPeerIds: string[]
-  importantActive: boolean
-  importantCount: number
+  favoriteMode: 'files' | 'messages' | null
+  favoriteFileCount: number
+  favoriteMessageCount: number
   /** 本机设备别名，仅影响显示 */
   aliases: Record<string, string>
   onOpen: (peerId: string) => void
-  onOpenImportant: () => void
+  onOpenFavoriteFiles: () => void
+  onOpenFavoriteMessages: () => void
   onDropFiles: (peerId: string, paths: string[]) => void
   onSetTrust: (peerId: string, nickname: string, level: number) => void
   onSetAlias: (peerId: string, alias: string) => void
@@ -120,10 +132,10 @@ function TrustBadge({ level }: { level: number }) {
   )
 }
 
-/** 侧边栏入口图标容器：重要消息与影分身共用 */
-function EntryIcon({ tone, children }: { tone: 'important' | 'shadow'; children: ReactNode }) {
+/** 侧边栏入口图标容器：收藏消息与影分身共用 */
+function EntryIcon({ tone, children }: { tone: 'favorite' | 'shadow'; children: ReactNode }) {
   return (
-    <span className={tone === 'important' ? 'important-entry-icon' : 'shadow-avatar'}>
+    <span className={tone === 'favorite' ? 'important-entry-icon' : 'shadow-avatar'}>
       {children}
     </span>
   )
@@ -143,11 +155,13 @@ export default function SidebarView({
   externalDragPeerId,
   unread,
   controlledPeerIds,
-  importantActive,
-  importantCount,
+  favoriteMode,
+  favoriteFileCount,
+  favoriteMessageCount,
   aliases,
   onOpen,
-  onOpenImportant,
+  onOpenFavoriteFiles,
+  onOpenFavoriteMessages,
   onDropFiles,
   onSetTrust,
   onSetAlias,
@@ -163,9 +177,7 @@ export default function SidebarView({
   const [aliasValue, setAliasValue] = useState('')
   const [deviceOrder, setDeviceOrder] = useState<string[]>(loadDeviceOrder)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
-  const [openSection, setOpenSection] = useState<'trusted' | 'shadow' | 'online' | 'offline' | null>(
-    'online',
-  )
+  const [openSection, setOpenSection] = useState<DeviceSection | null>('online')
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem(WIDTH_KEY))
     return Number.isFinite(saved) && saved >= 240 ? Math.min(saved, 480) : 304
@@ -356,6 +368,67 @@ export default function SidebarView({
   const orderedOnlineDevices = sortByDeviceOrder(filteredOnlineDevices)
   const orderedOfflineDevices = sortByDeviceOrder(offlineDevices)
 
+  /** 搜索下拉结果：覆盖影分身、信任设备、在线与离线设备 */
+  const searchResults = useMemo(() => {
+    const key = keyword.trim().toLowerCase()
+    if (!key) return []
+    const seen = new Set<string>()
+    const results: SearchResult[] = []
+    const add = (result: SearchResult, fields: (string | undefined)[]) => {
+      if (seen.has(result.id)) return
+      if (!fields.some((field) => field?.toLowerCase().includes(key))) return
+      seen.add(result.id)
+      results.push(result)
+    }
+
+    orderedShadowPeers.forEach((item, index) => {
+      const name = aliases[item.id] || item.name || t('sidebar.shadowName', { n: index + 1 })
+      add({ id: item.id, name, detail: t('sidebar.shadowDevices'), section: 'shadow' }, [
+        name,
+        item.id,
+        deviceCode(item.id),
+      ])
+    })
+
+    trustedPeers.forEach((item) => {
+      const online = onlineDevices.find((peer) => peer.id === item.id)
+      const name = aliases[item.id] || online?.nickname || item.nickname
+      add(
+        {
+          id: item.id,
+          name,
+          detail: online ? `${online.ip}:${online.port}` : t('sidebar.offline'),
+          section: online ? 'trusted' : 'offline',
+        },
+        [name, item.nickname, online?.ip, item.id, deviceCode(item.id)],
+      )
+    })
+
+    onlineDevices.forEach((peer) => {
+      if (trustedIds.has(peer.id)) return
+      const name = aliases[peer.id] || peer.nickname
+      add({ id: peer.id, name, detail: `${peer.ip}:${peer.port}`, section: 'online' }, [
+        name,
+        peer.nickname,
+        peer.ip,
+        peer.id,
+        deviceCode(peer.id),
+      ])
+    })
+
+    offline.forEach((item) => {
+      const name = aliases[item.id] || item.name
+      add({ id: item.id, name, detail: t('sidebar.offline'), section: 'offline' }, [
+        name,
+        item.name,
+        item.id,
+        deviceCode(item.id),
+      ])
+    })
+
+    return results
+  }, [keyword, orderedShadowPeers, aliases, trustedPeers, onlineDevices, trustedIds, offline, t])
+
   /** 拖拽排序过程中屏蔽行的点击跳转 */
   const reorderDragging = useRef(false)
   const beginReorder = () => {
@@ -388,6 +461,13 @@ export default function SidebarView({
     const to = ids.indexOf(movedId)
     const targetId = to < from ? ids[to + 1] : ids[to - 1]
     if (targetId) onReorderShadow(movedId, targetId)
+  }
+
+  /** 点击搜索结果：展开对应分区并进入会话 */
+  const selectSearchResult = (result: SearchResult) => {
+    setKeyword('')
+    setOpenSection(result.section)
+    onOpen(result.id)
   }
 
   const renderTrustMenu = (
@@ -461,38 +541,91 @@ export default function SidebarView({
           placeholder={t('sidebar.searchPlaceholder')}
           onChange={(event) => setKeyword(event.target.value)}
         />
+        {keyword.trim() && (
+          <div className="search-results" role="listbox">
+            {searchResults.length === 0 ? (
+              <div className="search-results-empty">{t('sidebar.noMatchingDevices')}</div>
+            ) : (
+              searchResults.map((result) => (
+                <button
+                  key={result.id}
+                  type="button"
+                  role="option"
+                  aria-selected={activePeerId === result.id}
+                  className="search-result"
+                  onClick={() => selectSearchResult(result)}
+                >
+                  <span className="search-result-name">{result.name}</span>
+                  <span className="search-result-detail">{result.detail}</span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
       </div>
 
       <div className="section-head">
-        <span>{t('sidebar.shortcuts')}</span>
+        <span>{t('sidebar.favorites')}</span>
       </div>
 
       <div className="peer-list important-entry-list">
         <div
-          className={`peer-item important-entry ${importantActive ? 'active' : ''}`}
+          className={`peer-item important-entry entry-files ${favoriteMode === 'files' ? 'active' : ''}`}
           role="button"
           tabIndex={0}
-          aria-current={importantActive}
-          onClick={onOpenImportant}
+          aria-current={favoriteMode === 'files'}
+          onClick={onOpenFavoriteFiles}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' && event.key !== ' ') return
             event.preventDefault()
-            onOpenImportant()
+            onOpenFavoriteFiles()
           }}
         >
-          <EntryIcon tone="important">
-            <Star size={22} fill={importantCount > 0 ? 'currentColor' : 'none'} />
+          <EntryIcon tone="favorite">
+            <Star size={22} fill={favoriteFileCount > 0 ? 'currentColor' : 'none'} />
           </EntryIcon>
           <div className="peer-info">
             <div className="peer-name-row">
-              <span className="peer-name">{t('sidebar.starred')}</span>
-              {importantCount > 0 && <span className="peer-sub-text">({importantCount})</span>}
+              <span className="peer-name">{t('sidebar.favoriteFiles')}</span>
+              {favoriteFileCount > 0 && (
+                <span className="peer-sub-text">({favoriteFileCount})</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div
+          className={`peer-item important-entry entry-messages ${favoriteMode === 'messages' ? 'active' : ''}`}
+          role="button"
+          tabIndex={0}
+          aria-current={favoriteMode === 'messages'}
+          onClick={onOpenFavoriteMessages}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            onOpenFavoriteMessages()
+          }}
+        >
+          <EntryIcon tone="favorite">
+            <MessageSquare
+              size={20}
+              fill={favoriteMessageCount > 0 ? 'currentColor' : 'none'}
+            />
+          </EntryIcon>
+          <div className="peer-info">
+            <div className="peer-name-row">
+              <span className="peer-name">{t('sidebar.favoriteMessages')}</span>
+              {favoriteMessageCount > 0 && (
+                <span className="peer-sub-text">({favoriteMessageCount})</span>
+              )}
             </div>
           </div>
         </div>
       </div>
 
       <div className="sidebar-mid">
+        {/* 侧边栏列表不做任何动效 */}
+        <MotionConfig reducedMotion="always">
         <section className={`device-section ${openSection === 'shadow' ? 'open' : ''}`}>
           <div
             className="section-head section-head-toggle"
@@ -569,7 +702,6 @@ export default function SidebarView({
                       <div className="peer-info">
                         <div className="peer-name-row">
                           <span className="peer-name">{name}</span>
-                          {item.pinned && <Pin size={12} className="shadow-pin" />}
                           {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
                         </div>
                       </div>
@@ -963,6 +1095,7 @@ export default function SidebarView({
               </Reorder.Group>
             )}
           </section>
+        </MotionConfig>
       </div>
 
       <div className="sidebar-footer">

@@ -63,6 +63,13 @@ const cloneNode = (node: Node, target: Node): void => {
   element.childNodes.forEach((child) => cloneNode(child, parent))
 }
 
+/** 富文本以 HTML 文件形式发送，文件名由 richTextFile 模板生成 */
+const RICH_FILE_NAME = /^(?:富文本|Rich text)-\d+\.html?$/i
+
+export function isRichTextFileName(name?: string | null): boolean {
+  return Boolean(name && RICH_FILE_NAME.test(name))
+}
+
 export function isRichHtmlMessage(text?: string | null): boolean {
   return Boolean(text?.includes(RICH_MARKER))
 }

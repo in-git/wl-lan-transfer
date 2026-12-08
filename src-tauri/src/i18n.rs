@@ -212,6 +212,7 @@ const CONCISE_TEXT_MIGRATIONS: &[(&str, &str)] = &[
     ("status.peerAccessDisconnected", "已断开「{name}」的访问"),
     ("sharedAccess.controlling", "{name} 正在访问文件"),
     ("backend.commands.remoteTrustRequired", "仅互信设备可远程访问"),
+    ("chat.copyText", "复制文本"),
 ];
 
 fn migrate_concise_text(conn: &Connection, template: &[I18nRow]) -> Result<(), String> {
@@ -225,6 +226,12 @@ fn migrate_concise_text(conn: &Connection, template: &[I18nRow]) -> Result<(), S
         )
         .map_err(|err| format!("更新翻译条目失败：{err}"))?;
     }
+    // 英文同步：仅在仍为旧默认值时更新
+    conn.execute(
+        "UPDATE messages SET en = 'Copy' WHERE key = 'chat.copyText' AND en = 'Copy text'",
+        [],
+    )
+    .map_err(|err| format!("更新翻译条目失败：{err}"))?;
     Ok(())
 }
 

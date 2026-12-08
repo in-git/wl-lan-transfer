@@ -19,7 +19,7 @@ interface NotePreviewProps {
   onDownload?: () => void
   onSend?: () => void
   onOpenExternal?: () => void
-  onToggleStar?: () => void
+  onToggleFavorite?: () => void
 }
 
 export default function NotePreview({
@@ -30,14 +30,14 @@ export default function NotePreview({
   onDownload,
   onSend,
   onOpenExternal,
-  onToggleStar,
+  onToggleFavorite,
 }: NotePreviewProps) {
   const t = useT()
   if (!note) return null
 
   const rich = isRichHtmlMessage(note.text)
   const html = rich ? sanitizeRichHtml(note.text ?? '') : ''
-  const starred = Boolean(note.starred)
+  const favorited = Boolean(note.favorited)
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
@@ -83,14 +83,14 @@ export default function NotePreview({
               {t('file.openWithSystem')}
             </button>
           )}
-          {onToggleStar && (
+          {onToggleFavorite && (
             <button
               type="button"
-              className={`note-preview-action note-preview-star${starred ? ' is-starred' : ''}`}
-              onClick={onToggleStar}
+              className={`note-preview-action note-preview-star${favorited ? ' is-starred' : ''}`}
+              onClick={onToggleFavorite}
             >
-              <Star size={14} fill={starred ? 'currentColor' : 'none'} />
-              {starred ? t('file.unstar') : t('file.star')}
+              <Star size={14} fill={favorited ? 'currentColor' : 'none'} />
+              {favorited ? t('file.unfavorite') : t('file.favorite')}
             </button>
           )}
         </div>

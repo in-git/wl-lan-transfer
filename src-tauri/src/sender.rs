@@ -38,7 +38,7 @@ pub async fn send_text(
         seq: 0,
         sender_ts: ts,
         error_message: None,
-        starred: false,
+        favorited: false,
         rich,
     };
 
@@ -72,7 +72,7 @@ pub fn queue_text(
         seq: 0,
         sender_ts: ts,
         error_message: None,
-        starred: false,
+        favorited: false,
         rich,
     };
 
@@ -188,7 +188,7 @@ pub fn start_send_file(
         seq: 0,
         sender_ts: ts,
         error_message: None,
-        starred: false,
+        favorited: false,
         rich: false,
     };
 

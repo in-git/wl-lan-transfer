@@ -40,7 +40,7 @@ interface ChatMessageListProps {
   onSaveAs: (path: string, fileName?: string) => void
   onCopyImage: (path: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
-  onToggleStar: (id: string) => void
+  onToggleFavorite: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
   onSendToDevice: (items: ChatMessage[]) => void
@@ -75,7 +75,7 @@ export default function ChatMessageList({
   onSaveAs,
   onCopyImage,
   onNativeDrag,
-  onToggleStar,
+  onToggleFavorite,
   onCancelReceive,
   onSetSendPaused,
   onSendToDevice,
@@ -146,7 +146,7 @@ export default function ChatMessageList({
                 onDownload={onDownload}
                 onShareFile={(file) => onSendToDevice([file])}
                 onDelete={onDelete}
-                onToggleStar={onToggleStar}
+                onToggleFavorite={onToggleFavorite}
                 onNativeDrag={onNativeDrag}
                 onSend={() => onSendToDevice(entry.group as ChatMessage[])}
               />
@@ -164,7 +164,7 @@ export default function ChatMessageList({
                 onSaveAs={onSaveAs}
                 onCopyImage={onCopyImage}
                 onNativeDrag={onNativeDrag}
-                onToggleStar={onToggleStar}
+                onToggleFavorite={onToggleFavorite}
                 onCancelReceive={onCancelReceive}
                 onSetSendPaused={onSetSendPaused}
                 onSend={(message) => onSendToDevice([message])}
