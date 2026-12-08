@@ -1,0 +1,224 @@
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+use tauri::{AppHandle, State};
+
+use crate::core::model::{PcUpdateInfo, Peer, SelfInfo};
+use crate::core::state::AppState;
+use crate::common::util::{self, ConfigOut};
+use crate::net::{discovery, server};use crate::t;
+
+#[tauri::command]
+pub fn get_config(state: State<'_, Arc<AppState>>) -> ConfigOut {
+    ConfigOut {
+        self_id: state.self_id.clone(),
+        nickname: state.nickname(),
+        download_dir: state.download_dir.read().unwrap().to_string_lossy().to_string(),
+        context_menu_enabled: state.context_menu.load(Ordering::SeqCst),
+    }
+}
+
+/// 开启/关闭文件右键菜单中的「分享到其他设备」
+#[tauri::command]
+pub fn set_context_menu(
+    state: State<'_, Arc<AppState>>,
+    enabled: bool,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    inner.context_menu.store(enabled, Ordering::SeqCst);
+    util::save_config(&inner, &inner.nickname());
+    if enabled {
+        crate::platform::shell_menu::sync(&inner);
+    } else {
+        crate::platform::shell_menu::disable();
+    }
+    Ok(())
+}
+
+/// 取出右键菜单「选择设备」发起的待处理分享，交给前端弹出设备选择器
+#[tauri::command]
+pub fn take_pending_share(
+    state: State<'_, Arc<AppState>>,
+) -> Option<crate::platform::shell_menu::ShareRequest> {
+    crate::platform::shell_menu::take_orphan(state.inner())
+}
+
+/// 修改接收目录，新传输立即生效并写入配置
+#[tauri::command]
+pub fn set_download_dir(
+    path: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<SelfInfo, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err(t!("backend.commands.receiveDirRequired"));
+    }
+    let target = PathBuf::from(trimmed);
+    if target.exists() && !target.is_dir() {
+        return Err(t!("backend.commands.notFolder"));
+    }
+    std::fs::create_dir_all(&target)
+        .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
+    let canonical = util::clean_windows_path(target.canonicalize().unwrap_or(target));
+
+    let inner = state.inner().clone();
+    let nickname = inner.nickname();
+    *inner.download_dir.write().unwrap() = canonical;
+    util::save_config(&inner, &nickname);
+    Ok(util::self_info(&inner))
+}
+
+/// 将文件复制到可分享目录，返回手机可访问的局域网 URL
+#[tauri::command]
+pub fn prepare_file_share(
+    path: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<String, String> {
+    let source = PathBuf::from(&path);
+    if !source.is_file() {
+        return Err(t!("backend.commands.fileGone"));
+    }
+    let inner = state.inner().clone();
+    let share_dir = inner.data_dir.join("share");
+    std::fs::create_dir_all(&share_dir)
+        .map_err(|err| t!("backend.commands.createShareDirFailed", err = err))?;
+
+    let original = source
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| "file".to_string());
+    let safe: String = original
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let token = format!("{}-{}", uuid::Uuid::new_v4().simple(), safe);
+    let target = share_dir.join(&token);
+    std::fs::copy(&source, &target)
+        .map_err(|err| t!("backend.commands.prepareShareFailed", err = err))?;
+
+    let port = inner.http_port.load(Ordering::SeqCst);
+    Ok(format!(
+        "http://{}:{}/api/share/{}",
+        util::primary_ip(),
+        port,
+        urlencoding::encode(&token)
+    ))
+}
+
+/// 从界面退出整个应用
+#[tauri::command]
+pub fn exit_app(app: AppHandle) {
+    app.exit(0);
+}
+
+/// 重置应用：清除本地配置、聊天记录与临时文件，然后重启应用加载全新默认配置
+#[tauri::command]
+pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
+    let inner = state.inner().clone();
+    let data_dir = inner.data_dir.clone();
+    for name in ["config.json", "history.json", "trust.json"] {
+        let _ = std::fs::remove_file(data_dir.join(name));
+    }
+    let _ = std::fs::remove_dir_all(data_dir.join("share"));
+    let _ = std::fs::remove_dir_all(data_dir.join("long-text"));
+    app.restart();
+}
+
+/// 修改昵称并立即广播给局域网内的其他设备
+#[tauri::command]
+pub async fn set_nickname(
+    nickname: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<SelfInfo, String> {
+    let nickname = nickname.trim().to_string();
+    if nickname.is_empty() {
+        return Err(t!("backend.commands.nicknameRequired"));
+    }
+    if nickname.chars().count() > 16 {
+        return Err(t!("backend.commands.nicknameTooLong"));
+    }
+
+    let inner = state.inner().clone();
+    *inner.nickname.write().unwrap() = nickname.clone();
+    util::save_config(&inner, &nickname);
+    discovery::announce_now(&inner).await;
+    Ok(util::self_info(&inner))
+}
+
+/// 检查局域网内其他电脑是否提供了更新版本
+#[tauri::command]
+pub async fn check_update(state: State<'_, Arc<AppState>>) -> Result<Option<PcUpdateInfo>, String> {
+    crate::common::updater::check_for_updates(state.inner()).await
+}
+
+/// 下载更新包并在退出后自动替换重启
+#[tauri::command]
+pub async fn install_update(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    info: PcUpdateInfo,
+) -> Result<(), String> {
+    crate::common::updater::install_update(&app, state.inner(), info).await
+}
+
+/// 填写昵称后进入主界面，并启动设备发现与 HTTP 服务
+#[tauri::command]
+pub async fn start_app(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    nickname: String,
+    download_dir: Option<String>,
+) -> Result<SelfInfo, String> {
+    let nickname = nickname.trim().to_string();
+    if nickname.is_empty() {
+        return Err(t!("backend.commands.nicknameRequired"));
+    }
+    if nickname.chars().count() > 16 {
+        return Err(t!("backend.commands.nicknameTooLong"));
+    }
+
+    let inner = state.inner().clone();
+    *inner.nickname.write().unwrap() = nickname.clone();
+
+    if let Some(path) = download_dir.filter(|path| !path.trim().is_empty()) {
+        let target = PathBuf::from(path.trim());
+        if target.exists() && !target.is_dir() {
+            return Err(t!("backend.commands.notFolder"));
+        }
+        std::fs::create_dir_all(&target)
+        .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
+        let canonical = util::clean_windows_path(target.canonicalize().unwrap_or(target));
+        *inner.download_dir.write().unwrap() = canonical;
+    }
+
+    util::save_config(&inner, &nickname);
+
+    if !inner.started.swap(true, Ordering::SeqCst) {
+        if let Err(err) = server::start(app.clone(), inner.clone()).await {
+            inner.started.store(false, Ordering::SeqCst);
+            return Err(err);
+        }
+        tauri::async_runtime::spawn(discovery::start(app.clone(), inner.clone()));
+    }
+
+    Ok(util::self_info(&inner))
+}
+
+#[tauri::command]
+pub fn get_self(state: State<'_, Arc<AppState>>) -> SelfInfo {
+    util::self_info(&state)
+}
+
+#[tauri::command]
+pub fn get_peers(state: State<'_, Arc<AppState>>) -> Vec<Peer> {
+    let mut list: Vec<Peer> = state.peers.lock().unwrap().values().cloned().collect();
+    list.sort_by(|a, b| a.nickname.cmp(&b.nickname));
+    list
+}

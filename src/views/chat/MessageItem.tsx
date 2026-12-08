@@ -7,6 +7,8 @@ import {
   ExternalLink,
   Save,
   FolderOpen,
+  Pause,
+  Play,
   QrCode,
   Send,
   Star,
@@ -28,9 +30,8 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
-import LargeFileCard from './LargeFileCard'
 import VideoCard from './VideoCard'
-import { fileExt, fileKind, formatSize, formatTime, isLargeFileMessage, isPlainTextFile } from '../../lib/format'
+import { fileExt, fileKind, fileTier, formatSize, formatTime, isPlainTextFile } from '../../lib/format'
 import { parseLinkText } from '../../lib/linkPreview'
 import {
   isRichHtmlMessage,
@@ -414,8 +415,7 @@ export default function MessageItem({
   }
 
   const size = message.fileSize ?? 0
-  // 大文件（≥100MB）作为独立的传输类型单独渲染
-  const isLargeFile = isLargeFileMessage(message)
+  const tier = fileTier(size)
   const transferred = message.transferred ?? (message.status === 'done' ? size : 0)
   const percent =
     size > 0
@@ -431,7 +431,7 @@ export default function MessageItem({
   const statusText = missing
     ? t('chat.fileExpired')
     : message.status === 'done'
-      ? ''
+      ? t('chat.completed')
       : message.status === 'failed'
         ? isOut
           ? t('chat.sendFailed')
@@ -520,6 +520,21 @@ export default function MessageItem({
       )}
     </>
   )
+  // 中 / 大文件传输中显示暂停、继续按钮
+  const canTogglePause =
+    isOut && tier !== 'small' && (message.status === 'sending' || message.status === 'paused')
+  const pauseAction = canTogglePause ? (
+    <FileActions
+      actions={[
+        {
+          icon: message.status === 'paused' ? Play : Pause,
+          label: message.status === 'paused' ? t('chat.resumeSend') : t('chat.pauseSend'),
+          tooltip: message.status === 'paused' ? t('chat.resumeSend') : t('chat.pauseSend'),
+          onClick: () => onSetSendPaused(message.id, message.status !== 'paused'),
+        },
+      ]}
+    />
+  ) : null
 
   return (
     <>
@@ -532,19 +547,7 @@ export default function MessageItem({
           {displayName} · {time}
         </div>
         <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
-          {isLargeFile ? (
-            <LargeFileCard
-              message={message}
-              missing={missing}
-              isOut={isOut}
-              onOpen={onOpen}
-              onReveal={onReveal}
-              onToggleFavorite={onToggleFavorite}
-              onCancelReceive={onCancelReceive}
-              onSetSendPaused={onSetSendPaused}
-              onNativeDrag={onNativeDrag}
-            />
-          ) : imageOnly ? (
+          {imageOnly ? (
             <div className="chat-image-stack">
               <div
                 className="chat-image-only"
@@ -747,9 +750,15 @@ export default function MessageItem({
           ) : (
             <FileCard
               fileName={message.fileName}
-              meta={fileMeta}
+              size={size}
+              tier={tier}
+              statusText={showStatusText ? statusText : ''}
               statusClassName={message.status}
-              path={isOut && message.status === 'done' ? message.filePath : null}
+              transferred={transferred}
+              active={message.status === 'sending' || message.status === 'receiving'}
+              paused={message.status === 'paused'}
+              actions={canTogglePause ? pauseAction : fileActions}
+              actionsAlways={canTogglePause}
               onClick={
                 message.filePath && !missing
                   ? () => onOpen(message.filePath as string)
@@ -761,10 +770,7 @@ export default function MessageItem({
                 event.preventDefault()
                 onNativeDrag(message.filePath, false)
               }}
-            >
-              {fileProgress}
-              {fileActions}
-            </FileCard>
+            />
           )}
         </div>
       </div>

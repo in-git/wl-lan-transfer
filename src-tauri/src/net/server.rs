@@ -20,23 +20,23 @@ use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tower_http::cors::{Any, CorsLayer};
 
-use crate::access::{
+use crate::net::access::{
     self, AccessDownloadCancelPayload, AccessEndedPayload, AccessRequestEvent,
     AccessRequestPayload, AccessRespondPayload, AccessRevokePayload, AccessSession,
     AccessSharedEvent, AccessStateEvent, IncomingAccessRequest, RemoteListing,
     SharedActivityEvent, SharedDownloadEvent,
 };
-use crate::discovery;
-use crate::model::{
+use crate::net::discovery;
+use crate::core::model::{
     ChatMessage, IncomingText, MessageAction, Peer, SelfInfo, SendRequest, TransferEvent,
     TrustCancelPayload, TrustRequestEvent, TrustRequestPayload, TrustRespondPayload,
     TrustResultEvent, TrustRevokePayload, TrustRevokedEvent, UploadMeta, APP_TAG,
 };
-use crate::sender;
-use crate::state::{AppState, SharedDownloadTask};
+use crate::net::sender;
+use crate::core::state::{AppState, SharedDownloadTask};
 use crate::t;
-use crate::trust::IncomingTrustRequest;
-use crate::util::{app_version, notify_incoming, now_ms, self_info, unique_path};
+use crate::core::trust::IncomingTrustRequest;
+use crate::common::util::{app_version, notify_incoming, now_ms, self_info, unique_path};
 
 #[derive(Clone)]
 struct Ctx {
@@ -238,7 +238,7 @@ fn spawn_upload_watchdog(ctx: Ctx) {
 /// 启动内置 HTTP 服务（文件传输 + 对外接口），返回实际监听端口
 pub async fn start(app: AppHandle, state: Arc<AppState>) -> Result<u16, String> {
     let mut bound = None;
-    for port in crate::model::HTTP_PORT_BASE..(crate::model::HTTP_PORT_BASE + 30) {
+    for port in crate::core::model::HTTP_PORT_BASE..(crate::core::model::HTTP_PORT_BASE + 30) {
         if let Ok(listener) = tokio::net::TcpListener::bind(("0.0.0.0", port)).await {
             bound = Some((listener, port));
             break;

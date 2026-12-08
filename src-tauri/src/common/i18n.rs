@@ -11,9 +11,9 @@ use rust_xlsxwriter::Workbook;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
-use crate::state::AppState;
+use crate::core::state::AppState;
 
-const TEMPLATE: &[u8] = include_bytes!("../resources/i18n/messages.xlsx");
+const TEMPLATE: &[u8] = include_bytes!("../../resources/i18n/messages.xlsx");
 const HEADERS: [&str; 4] = ["module", "key", "zh", "en"];
 
 const SCHEMA: &str = r#"
@@ -88,10 +88,10 @@ pub fn trf(key: &str, vars: &[(&str, String)]) -> String {
 #[macro_export]
 macro_rules! t {
     ($key:expr) => {
-        $crate::i18n::tr($key)
+        $crate::common::i18n::tr($key)
     };
     ($key:expr, $($name:ident = $value:expr),+ $(,)?) => {
-        $crate::i18n::trf($key, &[$((stringify!($name), ($value).to_string())),+])
+        $crate::common::i18n::trf($key, &[$((stringify!($name), ($value).to_string())),+])
     };
 }
 
@@ -459,8 +459,8 @@ pub fn i18n_set_lang(
     lang: String,
 ) -> Result<(), String> {
     set_lang(&lang);
-    crate::tray::refresh(&app);
-    crate::shell_menu::sync(state.inner());
+    crate::platform::tray::refresh(&app);
+    crate::platform::shell_menu::sync(state.inner());
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_title(&tr("app.name"));
     }
@@ -544,6 +544,6 @@ pub fn i18n_export(state: State<'_, Arc<AppState>>, path: String) -> Result<(), 
 pub fn i18n_open_dir(state: State<'_, Arc<AppState>>) -> Result<(), String> {
     initialize(&state.data_dir)?;
     let path = db_file(&state.data_dir);
-    crate::util::reveal_in_folder(&path.to_string_lossy());
+    crate::common::util::reveal_in_folder(&path.to_string_lossy());
     Ok(())
 }

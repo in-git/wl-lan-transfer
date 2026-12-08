@@ -1,11 +1,23 @@
 import type { ChatMessage } from '../types'
 import { t } from '../i18n'
 
-/** 大文件阈值：≥100MB 的文件作为独立的大文件传输类型渲染 */
+/** 大文件阈值：≥100MB 的文件不参与多文件合并 */
 export const LARGE_FILE_THRESHOLD = 100 * 1024 * 1024
+/** 超大文件阈值：≥1GB */
+export const HUGE_FILE_THRESHOLD = 1024 * 1024 * 1024
 
 export function isLargeFileMessage(message: ChatMessage): boolean {
   return message.kind === 'file' && (message.fileSize ?? 0) >= LARGE_FILE_THRESHOLD
+}
+
+/** 文件档位：小 ≤100MB，中 100MB–1GB，大 ≥1GB */
+export type FileTier = 'small' | 'medium' | 'large'
+
+export function fileTier(size?: number | null): FileTier {
+  const bytes = size ?? 0
+  if (bytes >= HUGE_FILE_THRESHOLD) return 'large'
+  if (bytes >= LARGE_FILE_THRESHOLD) return 'medium'
+  return 'small'
 }
 
 export function formatSize(bytes?: number | null): string {

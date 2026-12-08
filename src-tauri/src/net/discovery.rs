@@ -6,9 +6,9 @@ use tauri::{AppHandle, Emitter};
 use tokio::net::UdpSocket;
 use tokio::time::sleep;
 
-use crate::model::{Announce, Peer, APP_TAG};
-use crate::state::AppState;
-use crate::util::{broadcast_addrs, now_ms, primary_ip};
+use crate::core::model::{Announce, Peer, APP_TAG};
+use crate::core::state::AppState;
+use crate::common::util::{broadcast_addrs, now_ms, primary_ip};
 
 /// 启动 UDP 设备发现：定时广播自身 + 接收其他设备广播 + 清理离线设备
 pub async fn start(app: AppHandle, state: Arc<AppState>) {
@@ -50,7 +50,7 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
         tokio::spawn(async move {
             loop {
                 sleep(Duration::from_secs(1)).await;
-                crate::shell_menu::flush_pending(&app, &state);
+                crate::platform::shell_menu::flush_pending(&app, &state);
             }
         });
     }
@@ -146,7 +146,7 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
                     if let Some(peer) = peer.filter(|item| item.port > 0) {
                         let state = state.clone();
                         tauri::async_runtime::spawn(async move {
-                            if crate::trust::send_trust_removal(&state, &peer).await {
+                            if crate::core::trust::send_trust_removal(&state, &peer).await {
                                 state.clear_pending_trust_removal(&peer.id);
                             }
                         });
@@ -160,7 +160,7 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
                         let app = app.clone();
                         let state = state.clone();
                         tauri::async_runtime::spawn(async move {
-                            crate::sender::flush_pending(&app, &state, &peer).await;
+                            crate::net::sender::flush_pending(&app, &state, &peer).await;
                         });
                     }
                 }
@@ -201,5 +201,5 @@ pub fn emit_peers(app: &AppHandle, state: &Arc<AppState>) {
     list.sort_by(|a, b| a.nickname.cmp(&b.nickname));
     let _ = app.emit("peers-updated", list);
     // 让文件右键菜单的二级设备列表跟随在线设备变化
-    crate::shell_menu::sync(state);
+    crate::platform::shell_menu::sync(state);
 }

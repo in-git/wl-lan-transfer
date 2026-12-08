@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use crate::model::Note;
-use crate::util;
+use crate::core::model::Note;
+use crate::common::util;
 
 /// 收藏便签，持久化到 app_data/notes.json
 pub struct Notes {

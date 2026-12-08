@@ -86,6 +86,16 @@
   --tone-orange-soft: rgba(255, 149, 0, 0.12);
   --tone-pink: var(--system-pink);
   --tone-pink-soft: rgba(255, 45, 85, 0.12);
+  /* 文件档位色：小 / 中 / 大 */
+  --file-tier-small: var(--accent);
+  --file-tier-small-soft: rgba(0, 122, 255, 0.1);
+  --file-tier-small-text: #0057b8;
+  --file-tier-medium: var(--system-orange);
+  --file-tier-medium-soft: rgba(255, 149, 0, 0.14);
+  --file-tier-medium-text: #9a5b00;
+  --file-tier-large: var(--system-purple);
+  --file-tier-large-soft: rgba(175, 82, 222, 0.13);
+  --file-tier-large-text: #7a2fa8;
   --avatar-offline-bg: #e5e5ea;
   --avatar-offline-fg: #8e8e93;
   --glass: rgba(255, 255, 255, 0.72);
@@ -146,6 +156,15 @@
   --tone-orange-soft: rgba(255, 159, 10, 0.18);
   --tone-pink: var(--system-pink);
   --tone-pink-soft: rgba(255, 55, 95, 0.18);
+  --file-tier-small: var(--accent);
+  --file-tier-small-soft: rgba(10, 132, 255, 0.22);
+  --file-tier-small-text: #7fc4ff;
+  --file-tier-medium: var(--system-orange);
+  --file-tier-medium-soft: rgba(255, 159, 10, 0.2);
+  --file-tier-medium-text: #ffc46b;
+  --file-tier-large: var(--system-purple);
+  --file-tier-large-soft: rgba(191, 90, 242, 0.22);
+  --file-tier-large-text: #dfa6ff;
   --avatar-offline-bg: #3a3a3c;
   --avatar-offline-fg: #8e8e93;
   --glass: rgba(28, 28, 30, 0.78);
@@ -3230,6 +3249,155 @@ a:focus-visible {
   background: var(--file-item-bg);
 }
 
+/* ---------- 纸质文件卡：三档主题色 + 页脚状态 ---------- */
+
+.file-card.paper-file-card {
+  position: relative;
+  display: block;
+  width: 320px;
+  max-width: 100%;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--file-item-bg);
+  border: 1px solid var(--separator);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.paper-file-card.tier-small {
+  --tier: var(--file-tier-small);
+  --tier-text: var(--file-tier-small-text);
+  --tier-soft: var(--file-tier-small-soft);
+}
+
+.paper-file-card.tier-medium {
+  --tier: var(--file-tier-medium);
+  --tier-text: var(--file-tier-medium-text);
+  --tier-soft: var(--file-tier-medium-soft);
+}
+
+.paper-file-card.tier-large {
+  --tier: var(--file-tier-large);
+  --tier-text: var(--file-tier-large-text);
+  --tier-soft: var(--file-tier-large-soft);
+}
+
+.paper-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.file-card.paper-file-card .file-icon-mini {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+}
+
+.file-card.paper-file-card .file-icon-mini svg {
+  width: 18px;
+  height: 18px;
+}
+
+.paper-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--label-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.paper-chip {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--tier-soft);
+  color: var(--tier-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.paper-dash {
+  margin: 8px 0;
+  border-top: 1px dashed var(--separator);
+}
+
+.paper-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.paper-status {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--label-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.paper-status.failed {
+  color: var(--red);
+}
+
+.paper-speed {
+  color: var(--tier-text);
+  font-weight: 600;
+}
+
+.paper-actions {
+  flex: none;
+  width: 86px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms var(--spring);
+}
+
+.paper-file-card:hover .paper-actions,
+.paper-file-card:focus-within .paper-actions,
+.paper-actions.always {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.paper-actions .file-actions {
+  margin-top: 0;
+}
+
+.paper-progress {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 1px;
+  height: 2px;
+  border-radius: 99px;
+  background: var(--fill-strong);
+  overflow: hidden;
+}
+
+.paper-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--tier);
+  transition: width 200ms var(--spring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper-actions,
+  .paper-progress span {
+    transition: none;
+  }
+}
+
 .file-icon {
   width: 44px;
   height: 44px;
@@ -3572,34 +3740,6 @@ a:focus-visible {
   border-radius: 99px;
   background: var(--accent);
   transition: width 200ms var(--spring);
-}
-
-/* 进度条与暂停/继续按钮同一行：按钮位于进度条之后 */
-.progress-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.progress-row .progress {
-  flex: 1;
-  min-width: 0;
-  margin-top: 0;
-}
-
-.file-pause-btn {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  flex: none;
-  padding: 0;
-  color: var(--label-2);
-}
-
-.file-pause-btn:hover {
-  color: var(--accent);
-  background: var(--fill);
 }
 
 .file-actions {

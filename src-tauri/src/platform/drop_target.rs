@@ -33,7 +33,7 @@ use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Shell::{DragFinish, DragQueryFileW, FILEDESCRIPTORW, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::{GetWindow, GW_CHILD, GW_HWNDNEXT};
 
-use crate::state::AppState;
+use crate::core::state::AppState;
 
 const CF_HDROP_FORMAT: u16 = 15;
 const CF_DIB_FORMAT: u16 = 8;
@@ -103,7 +103,7 @@ impl IDropTarget_Impl for DropTarget_Impl {
         }
         if accepted {
             // 节流上报拖拽位置，供前端判断是否悬停在输入框区域并显示拖放提示
-            let now = crate::util::now_ms().max(0) as u64;
+            let now = crate::common::util::now_ms().max(0) as u64;
             let last = self.last_over_ms.load(Ordering::SeqCst);
             if now.saturating_sub(last) >= 50 {
                 self.last_over_ms.store(now, Ordering::SeqCst);
@@ -137,7 +137,7 @@ impl IDropTarget_Impl for DropTarget_Impl {
         };
 
         if paths.is_empty() {
-            let _ = self.app.emit("notice", crate::i18n::tr("backend.drag.dropUnsupported"));
+            let _ = self.app.emit("notice", crate::common::i18n::tr("backend.drag.dropUnsupported"));
         } else {
             let payload = DropPayload {
                 paths: paths
@@ -424,10 +424,10 @@ fn read_registered_image(
                     let _ = GlobalUnlock(hglobal);
                     ReleaseStgMedium(&mut medium);
                 }
-                let name = crate::i18n::trf(
+                let name = crate::common::i18n::trf(
                     "backend.drag.chatImageFile",
                     &[
-                        ("ts", crate::util::now_ms().to_string()),
+                        ("ts", crate::common::util::now_ms().to_string()),
                         ("ext", default_ext.to_string()),
                     ],
                 );
@@ -445,10 +445,10 @@ fn read_registered_image(
         if let Ok(mut medium) = unsafe { data.GetData(&istream_etc) } {
             let stream = unsafe { (*medium.u.pstm).clone() };
             let saved = stream.and_then(|stream| {
-                let name = crate::i18n::trf(
+                let name = crate::common::i18n::trf(
                     "backend.drag.chatImageFile",
                     &[
-                        ("ts", crate::util::now_ms().to_string()),
+                        ("ts", crate::common::util::now_ms().to_string()),
                         ("ext", default_ext.to_string()),
                     ],
                 );
@@ -485,9 +485,9 @@ fn read_dib(data: &IDataObject, dir: &Path) -> Option<PathBuf> {
                 ReleaseStgMedium(&mut medium);
             }
             if let Some(bmp) = dib_to_bmp(&dib) {
-                let name = crate::i18n::trf(
+                let name = crate::common::i18n::trf(
                     "backend.drag.chatImageBmp",
-                    &[("ts", crate::util::now_ms().to_string())],
+                    &[("ts", crate::common::util::now_ms().to_string())],
                 );
                 return write_bytes(dir, &name, &bmp);
             }
@@ -534,9 +534,9 @@ fn write_stream(stream: &IStream, dir: &Path, name: &str) -> Option<PathBuf> {
     let raw = sanitize_file_name(name);
     let has_extension = Path::new(&raw).extension().is_some();
     let mut base = if raw.is_empty() {
-        crate::i18n::trf(
+        crate::common::i18n::trf(
             "backend.drag.chatImageBare",
-            &[("ts", crate::util::now_ms().to_string())],
+            &[("ts", crate::common::util::now_ms().to_string())],
         )
     } else {
         raw
@@ -584,9 +584,9 @@ fn write_stream(stream: &IStream, dir: &Path, name: &str) -> Option<PathBuf> {
 fn write_bytes(dir: &Path, name: &str, bytes: &[u8]) -> Option<PathBuf> {
     let base = sanitize_file_name(name);
     let base = if base.is_empty() {
-        crate::i18n::trf(
+        crate::common::i18n::trf(
             "backend.drag.chatImagePng",
-            &[("ts", crate::util::now_ms().to_string())],
+            &[("ts", crate::common::util::now_ms().to_string())],
         )
     } else {
         base
@@ -622,7 +622,7 @@ fn unique_path(dir: &Path, name: &str) -> PathBuf {
         return candidate;
     }
     let path = Path::new(name);
-    let stem_fallback = crate::i18n::tr("common.file");
+    let stem_fallback = crate::common::i18n::tr("common.file");
     let stem = path
         .file_stem()
         .and_then(|value| value.to_str())
@@ -661,7 +661,7 @@ fn rename_by_magic(path: PathBuf) -> PathBuf {
         return path;
     }
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let stem_fallback = crate::i18n::tr("backend.drag.chatImage");
+    let stem_fallback = crate::common::i18n::tr("backend.drag.chatImage");
     let stem = path
         .file_stem()
         .and_then(|value| value.to_str())

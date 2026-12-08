@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use std::collections::BTreeMap;
 
-use crate::model::{ChatMessage, HistoryPage};
+use crate::core::model::{ChatMessage, HistoryPage};
 
 /// 聊天记录，持久化到 app_data/history.json
 pub struct History {

@@ -5,15 +5,15 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use tokio::sync::Notify;
 
-use crate::access::{
+use crate::net::access::{
     AccessGrant, AccessSession, IncomingAccessRequest, OutgoingAccessRequest, SharedActivityEvent,
 };
-use crate::history::History;
-use crate::model::Peer;
-use crate::notes::Notes;
-use crate::shell_menu::PendingShare;
-use crate::trust::{IncomingTrustRequest, OutgoingTrustRequest, TrustStore};
-use crate::util::Config;
+use crate::core::history::History;
+use crate::core::model::Peer;
+use crate::core::notes::Notes;
+use crate::platform::shell_menu::PendingShare;
+use crate::core::trust::{IncomingTrustRequest, OutgoingTrustRequest, TrustStore};
+use crate::common::util::Config;
 
 struct SendControlState {
     paused: bool,
@@ -49,7 +49,7 @@ impl SendControl {
     pub fn set_paused(&self, paused: bool) -> Result<(), String> {
         let mut state = self.state.lock().unwrap();
         if state.finished {
-            return Err(crate::i18n::tr("common.transferEnded"));
+            return Err(crate::common::i18n::tr("common.transferEnded"));
         }
         state.paused = paused;
         drop(state);
@@ -263,8 +263,8 @@ impl AppState {
         Self {
             self_id: config.self_id,
             nickname: RwLock::new(config.nickname),
-            http_port: AtomicU16::new(crate::model::HTTP_PORT_BASE),
-            udp_port: crate::model::UDP_PORT,
+            http_port: AtomicU16::new(crate::core::model::HTTP_PORT_BASE),
+            udp_port: crate::core::model::UDP_PORT,
             peers: Mutex::new(HashMap::new()),
             client,
             data_dir,

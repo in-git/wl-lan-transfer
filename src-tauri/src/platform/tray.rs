@@ -38,7 +38,7 @@ fn build_menu(app: &AppHandle) -> Option<Menu<tauri::Wry>> {
     let show = MenuItem::with_id(
         app,
         "tray-show",
-        crate::i18n::tr("tray.show"),
+        crate::common::i18n::tr("tray.show"),
         true,
         None::<&str>,
     )
@@ -46,7 +46,7 @@ fn build_menu(app: &AppHandle) -> Option<Menu<tauri::Wry>> {
     let quit = MenuItem::with_id(
         app,
         "tray-quit",
-        crate::i18n::tr("tray.quit"),
+        crate::common::i18n::tr("tray.quit"),
         true,
         None::<&str>,
     )
@@ -61,7 +61,7 @@ pub fn refresh(app: &AppHandle) {
     };
     if let Some(tray) = app.tray_by_id("main-tray") {
         let _ = tray.set_menu(Some(menu));
-        let _ = tray.set_tooltip(Some(crate::i18n::tr("app.name")));
+        let _ = tray.set_tooltip(Some(crate::common::i18n::tr("app.name")));
     }
 }
 
@@ -71,7 +71,7 @@ pub fn setup(app: &AppHandle) {
     };
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
-        .tooltip(crate::i18n::tr("app.name"))
+        .tooltip(crate::common::i18n::tr("app.name"))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
@@ -144,7 +144,7 @@ fn stop_flash(app: &AppHandle) {
 }
 
 fn handle_tray_click(app: &AppHandle) {
-    let now = crate::util::now_ms().max(0) as u64;
+    let now = crate::common::util::now_ms().max(0) as u64;
     let last = LAST_CLICK_MS.load(Ordering::SeqCst);
     if now.saturating_sub(last) < CLICK_DEBOUNCE_MS {
         return;

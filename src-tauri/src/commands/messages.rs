@@ -1,0 +1,256 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tauri::{AppHandle, Emitter, State};
+
+use crate::core::model::{ChatMessage, HistoryPage, MessageAction, MessagesCleared};
+use crate::core::state::AppState;
+use crate::common::util;
+use crate::net::sender;use crate::t;
+
+/// 删除本地消息；recall 时同时通知对方删除对应消息
+#[tauri::command]
+pub async fn delete_message(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    peer_id: String,
+    recall: bool,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    if inner
+        .history
+        .all()
+        .iter()
+        .any(|message| message.id == id && message.favorited)
+    {
+        return Err(t!("backend.commands.favoritedCannotDelete"));
+    }
+    if recall {
+        let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
+        if let Some(peer) = peer {
+            let action = MessageAction {
+                id: id.clone(),
+                from: inner.self_id.clone(),
+                from_name: inner.nickname(),
+                from_ip: util::primary_ip(),
+                ts: util::now_ms(),
+            };
+            let url = format!("http://{}:{}/api/message/remove", peer.ip, peer.port);
+            let _ = inner.client.post(url).json(&action).send().await;
+        }
+    }
+    inner.history.remove(&id);
+    let _ = app.emit("message-removed", &id);
+    Ok(())
+}
+
+/// 收藏或取消收藏消息
+#[tauri::command]
+pub fn set_message_favorite(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    favorited: bool,
+) -> Option<ChatMessage> {
+    let inner = state.inner().clone();
+    if !inner.history.set_favorited(&id, favorited) {
+        return None;
+    }
+    inner.history.all().into_iter().find(|item| item.id == id)
+}
+
+/// 获取全部收藏消息
+#[tauri::command]
+pub fn get_favorite_files(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
+    state.history.favorite_messages()
+}
+
+/// 清空当前设备的聊天记录；keep_favorite 为 true 时保留收藏文件
+#[tauri::command]
+pub fn clear_messages(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    keep_favorite: bool,
+) -> Vec<ChatMessage> {
+    let inner = state.inner().clone();
+    inner.history.clear_peer(&peer_id, keep_favorite);
+    let remaining: Vec<ChatMessage> = inner
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| message.peer_id == peer_id)
+        .collect();
+    let _ = app.emit(
+        "messages-cleared",
+        MessagesCleared {
+            peer_id,
+            messages: remaining.clone(),
+        },
+    );
+    remaining
+}
+
+/// 接收方取消正在接收的文件：通知发送方、清理本地消息与临时文件
+#[tauri::command]
+pub async fn cancel_receive(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    peer_id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    inner.mark_upload_cancelled(&id);
+
+    let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
+    if let Some(peer) = peer {
+        let action = MessageAction {
+            id: id.clone(),
+            from: inner.self_id.clone(),
+            from_name: inner.nickname(),
+            from_ip: util::primary_ip(),
+            ts: util::now_ms(),
+        };
+        let url = format!("http://{}:{}/api/upload/cancel", peer.ip, peer.port);
+        let _ = inner.client.post(url).json(&action).send().await;
+    }
+
+    inner.history.remove(&id);
+    let _ = app.emit("message-removed", &id);
+    let notice_id = format!("{id}-notice");
+    inner.history.remove(&notice_id);
+    let _ = app.emit("message-removed", &notice_id);
+    let _ = app.emit(
+        "transfer",
+        crate::core::model::TransferEvent {
+            id: id.clone(),
+            peer_id,
+            direction: "in".to_string(),
+            file_name: String::new(),
+            size: 0,
+            transferred: 0,
+            status: "failed".to_string(),
+        },
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_history(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
+    state.history.all()
+}
+
+/// 仅返回每个设备的最新一条消息，用于会话列表
+#[tauri::command]
+pub fn get_history_summaries(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
+    state.history.summaries()
+}
+
+/// 按游标分页读取单个会话的历史记录
+#[tauri::command]
+pub fn get_history_page(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    before_id: Option<String>,
+    limit: usize,
+) -> HistoryPage {
+    state
+        .history
+        .page(&peer_id, before_id.as_deref(), limit)
+}
+
+#[tauri::command]
+pub async fn send_text(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    text: String,
+    rich: Option<bool>,
+) -> Result<ChatMessage, String> {
+    let inner = state.inner().clone();
+    let is_rich = rich.unwrap_or(false);
+
+    if text.trim().is_empty() {
+        return Err(t!("backend.commands.messageRequired"));
+    }
+
+    let peer = {
+        let peers = inner.peers.lock().unwrap();
+        peers.get(&peer_id).cloned()
+    };
+
+    let Some(peer) = peer else {
+        // 对方离线：先落库为待发消息，等其上线后自动补发
+        return sender::queue_text(&app, &inner, &peer_id, text, is_rich);
+    };
+
+    // 富文本消息可能内嵌图片 data URL，不能按普通长文本转成文件。
+    let long_text_chars = if is_rich { 10 * 1024 * 1024 } else { 2000 };
+    if text.chars().count() > long_text_chars {
+        let dir = inner.data_dir.join("long-text");
+        std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createTextDirFailed", err = err))?;
+        let file_name = t!("backend.commands.longTextFile", ts = util::now_ms());
+        let path = dir.join(&file_name);
+        std::fs::write(&path, text.as_bytes())
+            .map_err(|err| t!("backend.commands.saveLongTextFailed", err = err))?;
+        return sender::start_send_file(&app, &inner, &peer, path);
+    }
+
+    sender::send_text(&app, &inner, &peer, text, is_rich).await
+}
+
+#[tauri::command]
+pub fn send_files(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    paths: Vec<String>,
+) -> Result<Vec<ChatMessage>, String> {
+    let inner = state.inner().clone();
+    let peer = {
+        let peers = inner.peers.lock().unwrap();
+        peers.get(&peer_id).cloned()
+    }
+    .ok_or_else(|| t!("backend.commands.targetOffline"))?;
+
+    let mut messages = Vec::new();
+    for path in paths {
+        messages.push(sender::start_send_file(
+            &app,
+            &inner,
+            &peer,
+            PathBuf::from(path),
+        )?);
+    }
+    Ok(messages)
+}
+
+#[tauri::command]
+pub fn set_send_paused(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    paused: bool,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let mut message = inner
+        .history
+        .all()
+        .into_iter()
+        .find(|message| message.id == id)
+        .ok_or_else(|| t!("backend.commands.sendTaskMissing"))?;
+    if message.direction != "out" || message.kind == "text" {
+        return Err(t!("backend.commands.notFileTask"));
+    }
+    if message.status != "sending" && message.status != "paused" {
+        return Err(t!("common.transferEnded"));
+    }
+    let control = inner
+        .send_control(&id)
+        .ok_or_else(|| t!("common.transferEnded"))?;
+    control.set_paused(paused)?;
+    message.status = if paused { "paused" } else { "sending" }.to_string();
+    let stored = inner.history.upsert(message.clone());
+    let _ = app.emit("chat-message", &stored);
+    Ok(())
+}

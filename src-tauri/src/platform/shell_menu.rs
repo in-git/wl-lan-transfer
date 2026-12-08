@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter};
 
-use crate::model::Peer;
-use crate::state::AppState;
+use crate::core::model::Peer;
+use crate::core::state::AppState;
 
 #[cfg(target_os = "windows")]
 const VERB_PATH: &str = r"Software\Classes\*\shell\LanLink";
@@ -148,7 +148,7 @@ pub fn flush_pending(app: &AppHandle, state: &Arc<AppState>) {
         if !PathBuf::from(path).is_file() {
             continue;
         }
-        match crate::sender::start_send_file(app, state, &peer, PathBuf::from(path)) {
+        match crate::net::sender::start_send_file(app, state, &peer, PathBuf::from(path)) {
             Ok(_) => sent = true,
             Err(err) => eprintln!("[lanlink] 右键分享发送失败：{err}"),
         }
@@ -209,7 +209,7 @@ fn install_menu(exe: &std::path::Path, peers: &[Peer]) {
     let exe_text = exe.to_string_lossy().to_string();
     let icon = format!("\"{exe_text}\",0");
     // 级联菜单的父项默认值必须留空，二级菜单通过 ExtendedSubCommandsKey 引用
-    let _ = verb.set_value("MUIVerb", &crate::i18n::tr("shell.share"));
+    let _ = verb.set_value("MUIVerb", &crate::common::i18n::tr("shell.share"));
     let _ = verb.set_value("Icon", &icon);
     let _ = verb.set_value("ExtendedSubCommandsKey", &MENU_KEY_NAME);
 
@@ -223,7 +223,7 @@ fn install_menu(exe: &std::path::Path, peers: &[Peer]) {
     let Ok((pick, _)) = shell.create_subkey(PICK_KEY) else {
         return;
     };
-    let _ = pick.set_value("MUIVerb", &crate::i18n::tr("shell.pickDevice"));
+    let _ = pick.set_value("MUIVerb", &crate::common::i18n::tr("shell.pickDevice"));
     let _ = pick.set_value("Icon", &icon);
     if let Ok((command, _)) = pick.create_subkey("command") {
         let _ = command.set_value("", &format!("\"{exe_text}\" --share \"%1\""));

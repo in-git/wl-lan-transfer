@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use crate::model::{Peer, TrustRevokePayload, TrustedPeer};
-use crate::state::AppState;
-use crate::util::now_ms;
+use crate::core::model::{Peer, TrustRevokePayload, TrustedPeer};
+use crate::core::state::AppState;
+use crate::common::util::now_ms;
 
 /// 收到的绝对信任配对请求（等待本机用户输入验证码）
 #[derive(Clone)]

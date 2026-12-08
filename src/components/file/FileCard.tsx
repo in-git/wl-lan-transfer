@@ -1,46 +1,67 @@
 import type { DragEvent, ReactNode } from 'react'
 import FileTypeIcon from './FileTypeIcon'
-import { fileExt, fileKind } from '../../lib/format'
+import { fileExt, formatSize, formatSpeed, type FileTier } from '../../lib/format'
+import { useTransferSpeed } from '../../hooks/useTransferSpeed'
 import { useT } from '../../i18n'
 
 interface FileCardProps {
   fileName?: string | null
-  /** file-sub 行的内容（大小、状态、速度等） */
-  meta: ReactNode
-  /** file-sub 的状态类名，用于 done / failed 等颜色 */
+  size: number
+  /** 小 / 中 / 大三档，决定徽标、速度与进度条颜色 */
+  tier: FileTier
+  /** 页脚状态文案：已完成、发送失败、正在发送 · 62% 等 */
+  statusText: string
+  /** 状态颜色类名，如 failed */
   statusClassName?: string
-  /** 完整本地路径，传入后显示在状态下方 */
-  path?: string | null
-  /** 追加到 file-card 的类名，如 large-file-card */
+  transferred?: number
+  /** 是否处于发送 / 接收中，用于计算速度 */
+  active?: boolean
+  paused?: boolean
+  /** 页脚右侧操作，悬停淡入 */
+  actions?: ReactNode
+  /** 操作常驻（如传输中的暂停按钮） */
+  actionsAlways?: boolean
   className?: string
-  /** 文件名下方的额外内容（进度条、操作按钮等） */
-  children?: ReactNode
-  /** 点击整张卡片时触发（如打开预览弹窗） */
   onClick?: () => void
   draggable?: boolean
   onDragStart?: (event: DragEvent<HTMLDivElement>) => void
 }
 
-/** 聊天文件、大文件与收藏文件共用的卡片外壳 */
+/** 聊天文件消息：纸质文档卡 */
 export default function FileCard({
   fileName,
-  meta,
+  size,
+  tier,
+  statusText,
   statusClassName,
-  path,
+  transferred = 0,
+  active = false,
+  paused = false,
+  actions,
+  actionsAlways,
   className,
-  children,
   onClick,
   draggable,
   onDragStart,
 }: FileCardProps) {
   const t = useT()
-  const kind = fileKind(fileName)
-  // CSS 锚点：image / video / audio 各自独立，其余 archive / file / doc 统一走 kind-archive 样式
-  const visualKind = kind === 'image' || kind === 'video' || kind === 'audio' ? kind : 'archive'
+  const percent =
+    size > 0
+      ? Math.min(100, Math.round((transferred / size) * 100))
+      : 0
+  const showProgress = (active || paused) && size > 0 && percent < 100
+  const speed = useTransferSpeed(transferred, active)
+  const speedText = active && percent < 100 ? formatSpeed(speed) : ''
+  const chip =
+    tier === 'large'
+      ? t('chat.fileTierLarge')
+      : tier === 'medium'
+        ? t('chat.fileTierMedium')
+        : t('chat.fileTierSmall')
 
   return (
     <div
-      className={`file-card kind-${visualKind}${className ? ` ${className}` : ''}`}
+      className={`file-card paper-file-card tier-${tier}${className ? ` ${className}` : ''}`}
       draggable={draggable}
       onDragStart={onDragStart}
       onClick={
@@ -66,22 +87,35 @@ export default function FileCard({
           : undefined
       }
     >
-      <div className="file-icon file-icon-mini">
-        <FileTypeIcon fileName={fileName} size={28} />
-      </div>
-      <div className="file-main">
-        <div className="file-name" title={fileName ?? ''}>
-          {fileName ?? t('file.untitled')}
+      <div className="paper-top">
+        <div className="file-icon file-icon-mini">
+          <FileTypeIcon fileName={fileName} size={18} />
         </div>
-        <div className={`file-sub${statusClassName ? ` ${statusClassName}` : ''}`}>{meta}</div>
-        {path && (
-          <div className="file-path" title={path}>
-            {path}
+        <div className="file-main">
+          <div className="file-name" title={fileName ?? ''}>
+            {fileName ?? t('file.untitled')}
           </div>
-        )}
-        {children}
+          <div className="paper-meta">
+            {fileExt(fileName)} · {formatSize(size)}
+          </div>
+        </div>
+        <span className="paper-chip">{chip}</span>
       </div>
-      <div className="file-ext">{fileExt(fileName)}</div>
+      <div className="paper-dash" />
+      <div className="paper-foot">
+        <span className={`paper-status${statusClassName ? ` ${statusClassName}` : ''}`}>
+          {statusText}
+          {speedText && <span className="paper-speed"> · {speedText}</span>}
+        </span>
+        {actions && (
+          <div className={`paper-actions${actionsAlways ? ' always' : ''}`}>{actions}</div>
+        )}
+      </div>
+      {showProgress && (
+        <div className="paper-progress">
+          <span style={{ width: `${percent}%` }} />
+        </div>
+      )}
     </div>
   )
 }

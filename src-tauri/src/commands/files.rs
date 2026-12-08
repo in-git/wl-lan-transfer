@@ -1,0 +1,236 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tauri::{AppHandle, State};
+
+use crate::core::state::AppState;
+use crate::common::util;
+use crate::t;
+
+/// 检查聊天中的文件是否仍然存在，失效文件由界面提示“文件已失效”
+#[tauri::command]
+pub fn file_exists(path: String) -> bool {
+    PathBuf::from(path).is_file()
+}
+
+#[tauri::command]
+pub fn file_size(path: String) -> Option<u64> {
+    PathBuf::from(path)
+        .metadata()
+        .ok()
+        .and_then(|m| if m.is_file() { Some(m.len()) } else { None })
+}
+
+/// 读取纯文本文件头部内容，供聊天文件卡展示正文预览
+#[tauri::command]
+pub fn read_text_preview(path: String, max_bytes: u32) -> Option<String> {
+    use std::io::Read;
+
+    let path = PathBuf::from(path);
+    if !path.is_file() {
+        return None;
+    }
+    let file = std::fs::File::open(path).ok()?;
+    let limit = u64::from(max_bytes.clamp(1, 64 * 1024));
+    let mut buffer = Vec::new();
+    file.take(limit).read_to_end(&mut buffer).ok()?;
+    let text = String::from_utf8_lossy(&buffer);
+    Some(text.trim_start_matches('\u{feff}').to_string())
+}
+
+/// 把聊天中的文件保存到接收目录
+#[tauri::command]
+pub fn download_file(
+    state: State<'_, Arc<AppState>>,
+    path: String,
+) -> Result<String, String> {
+    let source = PathBuf::from(&path);
+    if !source.is_file() {
+        return Err(t!("backend.commands.fileGone"));
+    }
+    let dir = state.download_dir.read().unwrap().clone();
+    std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
+    let file_name = source
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "downloaded-file".to_string());
+    let target = util::unique_path(&dir, &file_name);
+    std::fs::copy(&source, &target).map_err(|err| t!("backend.commands.saveFileFailed", err = err))?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+/// 把聊天文件另存到用户选择的路径
+#[tauri::command]
+pub fn save_file_as(source: String, target: String) -> Result<String, String> {
+    let source = PathBuf::from(&source);
+    if !source.is_file() {
+        return Err(t!("backend.commands.fileGone"));
+    }
+    let target = PathBuf::from(&target);
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)
+        .map_err(|err| t!("backend.commands.createDirFailed", err = err))?;
+    }
+    std::fs::copy(&source, &target).map_err(|err| t!("backend.commands.saveFileFailed", err = err))?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+/// 打开 http/https 链接的系统浏览器
+#[tauri::command]
+pub fn open_url(url: String) -> Result<(), String> {
+    let parsed = reqwest::Url::parse(&url).map_err(|_| t!("backend.commands.invalidUrl"))?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err(t!("backend.commands.httpOnly"));
+    }
+    util::open_url(parsed.as_str());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reveal_in_folder(path: String) {
+    util::reveal_in_folder(&path);
+}
+
+#[tauri::command]
+pub fn open_path(path: String) {
+    util::open_path(&path);
+}
+
+#[tauri::command]
+pub fn open_images(paths: Vec<String>, start: String) {
+    util::open_images(&paths, &start);
+}
+
+/// 启动 Windows 原生拖放，把文件拖出到资源管理器等外部程序；
+/// 同时显示透明拖放窗口，让应用自身窗口也能接收这次拖放（拖到输入框加入待发送区）
+#[tauri::command]
+pub fn start_native_drag(app: AppHandle, path: String) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        crate::platform::native_drag::start_native_drag(app, vec![PathBuf::from(&path)])
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, path);
+        Ok(())
+    }
+}
+
+/// 读取系统剪贴板中的文件路径列表
+/// Windows: 调 PowerShell `Get-Clipboard -Format FileDropList`
+/// macOS/Linux: 暂返回空
+#[tauri::command]
+pub fn clipboard_files() -> Vec<String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::Command;
+
+        // PowerShell: 拿到 FileDropList → 输出为 JSON 数组，每项是路径字符串
+        let output = Command::new("powershell")
+            .arg("-NoProfile")
+            .arg("-Command")
+            .arg("$items = Get-Clipboard -Format FileDropList 2>$null; if ($items) { $items | ForEach-Object { if ($_ -is [System.IO.FileInfo] -or $_ -is [System.IO.DirectoryInfo]) { $_.FullName } else { $_ } } | ConvertTo-Json -Compress }")
+            .output();
+
+        match output {
+            Ok(o) if o.status.success() => {
+                let stdout = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                if stdout.is_empty() {
+                    return Vec::new();
+                }
+                // PowerShell 可能输出单个字符串（无引号）或 JSON 数组
+                // 尝试 JSON 解析
+                if let Ok(arr) = serde_json::from_str::<Vec<String>>(&stdout) {
+                    return arr;
+                }
+                // 尝试一行一个路径
+                return stdout
+                    .lines()
+                    .map(|l| l.trim().trim_matches('"').to_string())
+                    .filter(|l| !l.is_empty() && (l.contains('\\') || l.contains('/')))
+                    .collect();
+            }
+            _ => Vec::new(),
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Vec::new()
+    }
+}
+
+/// 将前端粘贴的图片（data URL）保存到应用数据目录，返回可直接用于发送的文件路径。
+/// 不走 PowerShell 读剪贴板，避免剪贴板中是图片时读 FileDropList 阻塞窗口。
+#[tauri::command]
+pub fn save_clipboard_image(
+    data_url: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<String, String> {
+    use base64::Engine;
+
+    let (header, payload) = data_url
+        .split_once(',')
+        .ok_or_else(|| t!("backend.commands.imageFormatInvalid"))?;
+    let raw_ext = header
+        .strip_prefix("data:image/")
+        .and_then(|rest| rest.split(';').next())
+        .unwrap_or("png")
+        .to_ascii_lowercase();
+    let ext = match raw_ext.as_str() {
+        "jpeg" => "jpg",
+        "svg+xml" => "svg",
+        "x-icon" => "ico",
+        "png" | "jpg" | "gif" | "webp" | "bmp" | "svg" | "heic" | "heif" | "ico" => raw_ext.as_str(),
+        _ => "png",
+    };
+
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(payload)
+        .map_err(|err| t!("backend.commands.imageDecodeFailed", err = err))?;
+    if bytes.is_empty() {
+        return Err(t!("backend.commands.imageEmpty"));
+    }
+
+    let dir = state.data_dir.join("paste");
+    std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createImageDirFailed", err = err))?;
+    let file_name = format!("paste-{}.{}", util::now_ms(), ext);
+    let target = util::unique_path(&dir, &file_name);
+    std::fs::write(&target, &bytes).map_err(|err| t!("backend.commands.saveImageFailed", err = err))?;
+
+    Ok(target.to_string_lossy().to_string())
+}
+
+/// 将富文本消息保存为独立 HTML 文件，复用普通文件发送链路传给对端。
+#[tauri::command]
+pub fn save_rich_html_file(
+    html: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<String, String> {
+    if html.trim().is_empty() {
+        return Err(t!("backend.commands.richTextEmpty"));
+    }
+    let dir = state.data_dir.join("rich");
+    std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createRichDirFailed", err = err))?;
+    let file_name = t!("backend.commands.richTextFile", ts = util::now_ms());
+    let target = util::unique_path(&dir, &file_name);
+    std::fs::write(&target, html.as_bytes()).map_err(|err| t!("backend.commands.saveRichFailed", err = err))?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+/// 把收藏便签保存为 txt 文件到接收目录。
+#[tauri::command]
+pub fn save_text_note(
+    text: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<String, String> {
+    if text.trim().is_empty() {
+        return Err(t!("backend.commands.noteEmpty"));
+    }
+    let dir = state.download_dir.read().unwrap().clone();
+    std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
+    let file_name = t!("backend.commands.noteFile", ts = util::now_ms());
+    let target = util::unique_path(&dir, &file_name);
+    std::fs::write(&target, text.as_bytes()).map_err(|err| t!("backend.commands.saveNoteFailed", err = err))?;
+    Ok(target.to_string_lossy().to_string())
+}

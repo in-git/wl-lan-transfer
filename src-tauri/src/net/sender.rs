@@ -5,10 +5,10 @@ use base64::Engine;
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
-use crate::model::{ChatMessage, IncomingText, Peer, TransferEvent, UploadMeta};
-use crate::state::{AppState, SendControl};
+use crate::core::model::{ChatMessage, IncomingText, Peer, TransferEvent, UploadMeta};
+use crate::core::state::{AppState, SendControl};
 use crate::t;
-use crate::util::{now_ms, primary_ip};
+use crate::common::util::{now_ms, primary_ip};
 
 /// 发送文本消息
 pub async fn send_text(
@@ -260,7 +260,7 @@ fn encode_header_value(value: &str) -> String {
 }
 
 fn transfer_error(key: &str, err: reqwest::Error) -> String {
-    let mut message = format!("{}: {err}", crate::i18n::tr(key));
+    let mut message = format!("{}: {err}", crate::common::i18n::tr(key));
     let mut source = std::error::Error::source(&err);
     while let Some(cause) = source {
         message.push_str(&format!(": {cause}"));

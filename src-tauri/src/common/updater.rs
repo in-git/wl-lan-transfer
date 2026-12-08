@@ -5,10 +5,10 @@ use std::sync::Arc;
 use sha2::Digest;
 use tauri::{AppHandle, Emitter};
 
-use crate::model::{PcUpdateInfo, PcUpdateManifest, Peer};
-use crate::state::AppState;
+use crate::core::model::{PcUpdateInfo, PcUpdateManifest, Peer};
+use crate::core::state::AppState;
 use crate::t;
-use crate::util::app_version;
+use crate::common::util::app_version;
 
 const MANIFEST_NAME: &str = "pc-update.json";
 const UPDATE_EVENT: &str = "update-progress";

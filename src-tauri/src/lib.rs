@@ -1,40 +1,28 @@
 mod commands;
-mod access;
-mod discovery;
-#[cfg(target_os = "windows")]
-mod drop_target;
-mod history;
-mod i18n;
-mod model;
-mod native_drag;
-mod notes;
-mod sender;
-mod server;
-mod shell_menu;
-mod state;
-mod tray;
-mod trust;
-mod updater;
-mod util;
-mod zip_store;
+mod common;
+mod core;
+mod net;
+mod platform;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::Manager;
 
-use crate::history::History;
-use crate::state::AppState;
+use crate::common::i18n;
+use crate::common::util;
+use crate::core::history::History;
+use crate::core::state::AppState;
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if let Some((peer_id, paths)) = crate::shell_menu::parse_launch_args(&args) {
+            if let Some((peer_id, paths)) = crate::platform::shell_menu::parse_launch_args(&args) {
                 if let Some(state) = app.try_state::<Arc<AppState>>() {
-                    crate::shell_menu::queue_share(app, &state.inner().clone(), peer_id, paths);
+                    crate::platform::shell_menu::queue_share(app, &state.inner().clone(), peer_id, paths);
                 }
             }
-            crate::tray::show_window(app);
+            crate::platform::tray::show_window(app);
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_drag::init())
@@ -48,9 +36,9 @@ pub fn run() {
             let data_dir = handle
                 .path()
                 .app_data_dir()
-                .expect(&crate::i18n::tr("backend.app.dataDirMissing"));
+                .expect(&crate::common::i18n::tr("backend.app.dataDirMissing"));
             std::fs::create_dir_all(&data_dir)?;
-            if let Err(err) = crate::i18n::initialize(&data_dir) {
+            if let Err(err) = crate::common::i18n::initialize(&data_dir) {
                 eprintln!("初始化翻译数据库失败：{err}");
             }
 
@@ -73,8 +61,8 @@ pub fn run() {
             config.download_dir = Some(download_dir.to_string_lossy().to_string());
 
             let history = History::load(data_dir.join("history.json"));
-            let notes = crate::notes::Notes::load(data_dir.join("notes.json"));
-            let trust = crate::trust::TrustStore::load(data_dir.join("trust.json"));
+            let notes = crate::core::notes::Notes::load(data_dir.join("notes.json"));
+            let trust = crate::core::trust::TrustStore::load(data_dir.join("trust.json"));
             let state = Arc::new(AppState::new(
                 config,
                 data_dir.clone(),
@@ -86,20 +74,20 @@ pub fn run() {
             app.manage(state.clone());
 
             // 文件右键菜单：按当前设置注册，并处理由菜单启动时的分享参数
-            crate::shell_menu::sync(&state);
+            crate::platform::shell_menu::sync(&state);
             if let Some((peer_id, paths)) =
-                crate::shell_menu::parse_launch_args(&std::env::args().collect::<Vec<_>>())
+                crate::platform::shell_menu::parse_launch_args(&std::env::args().collect::<Vec<_>>())
             {
-                crate::shell_menu::queue_share(&handle, &state, peer_id, paths);
+                crate::platform::shell_menu::queue_share(&handle, &state, peer_id, paths);
             }
 
             // 把 exe 旁边的 pc-update.json + exe 发布到 share 目录，
             // 让局域网其他 PC（以及本机自更新）能通过 /api/share/ 拉到更新
             publish_update_files(&data_dir);
 
-            crate::tray::setup(&handle);
+            crate::platform::tray::setup(&handle);
             #[cfg(target_os = "windows")]
-            crate::drop_target::install(app.handle().clone());
+            crate::platform::drop_target::install(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -110,75 +98,75 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            commands::get_config,
-            commands::set_context_menu,
-            commands::take_pending_share,
-            commands::start_app,
-            commands::set_download_dir,
-            commands::exit_app,
-            commands::reset_app,
-            commands::set_nickname,
-            commands::delete_message,
-            commands::set_message_favorite,
-            commands::get_favorite_files,
-            commands::get_notes,
-            commands::create_note,
-            commands::delete_note,
-            commands::delete_note_by_message,
-            commands::set_note_color,
-            commands::update_note,
-            commands::reorder_notes,
-            commands::get_trusted_peers,
-            commands::set_trust_level,
-            commands::start_trust_pairing,
-            commands::cancel_trust_pairing,
-            commands::respond_trust_request,
-            commands::start_remote_access,
-            commands::request_remote_reselect,
-            commands::respond_remote_access,
-            commands::stop_remote_access,
-            commands::disconnect_remote_access,
-            commands::list_remote_access,
-            commands::remote_access_preview_url,
-            commands::remote_access_alive,
-            commands::download_remote_access_file,
-            commands::download_remote_access_selection,
-            commands::prepare_remote_drag,
-            commands::start_remote_download,
-            commands::pause_remote_download,
-            commands::resume_remote_download,
-            commands::cancel_remote_download,
-            commands::pause_shared_download,
-            commands::resume_shared_download,
-            commands::cancel_shared_download,
-            commands::list_local_folders,
-            commands::clear_messages,
-            commands::cancel_receive,
-            commands::download_file,
-            commands::save_file_as,
-            commands::file_exists,
-            commands::file_size,
-            commands::read_text_preview,
-            commands::prepare_file_share,
-            commands::open_url,
-            commands::get_self,
-            commands::get_peers,
-            commands::get_history,
-            commands::get_history_summaries,
-            commands::get_history_page,
-            commands::send_text,
-            commands::send_files,
-            commands::set_send_paused,
-            commands::reveal_in_folder,
-            commands::open_path,
-            commands::open_images,
-            commands::check_update,
-            commands::install_update,
-            commands::start_native_drag,
-            commands::clipboard_files,
-            commands::save_clipboard_image,
-            commands::save_rich_html_file,
-            commands::save_text_note,
+            commands::app::get_config,
+            commands::app::set_context_menu,
+            commands::app::take_pending_share,
+            commands::app::start_app,
+            commands::app::set_download_dir,
+            commands::app::exit_app,
+            commands::app::reset_app,
+            commands::app::set_nickname,
+            commands::messages::delete_message,
+            commands::messages::set_message_favorite,
+            commands::messages::get_favorite_files,
+            commands::notes::get_notes,
+            commands::notes::create_note,
+            commands::notes::delete_note,
+            commands::notes::delete_note_by_message,
+            commands::notes::set_note_color,
+            commands::notes::update_note,
+            commands::notes::reorder_notes,
+            commands::trust::get_trusted_peers,
+            commands::trust::set_trust_level,
+            commands::trust::start_trust_pairing,
+            commands::trust::cancel_trust_pairing,
+            commands::trust::respond_trust_request,
+            commands::remote_access::start_remote_access,
+            commands::remote_access::request_remote_reselect,
+            commands::remote_access::respond_remote_access,
+            commands::remote_access::stop_remote_access,
+            commands::remote_access::disconnect_remote_access,
+            commands::remote_access::list_remote_access,
+            commands::remote_access::remote_access_preview_url,
+            commands::remote_access::remote_access_alive,
+            commands::remote_download::download_remote_access_file,
+            commands::remote_download::download_remote_access_selection,
+            commands::remote_download::prepare_remote_drag,
+            commands::remote_download::start_remote_download,
+            commands::remote_download::pause_remote_download,
+            commands::remote_download::resume_remote_download,
+            commands::remote_download::cancel_remote_download,
+            commands::remote_download::pause_shared_download,
+            commands::remote_download::resume_shared_download,
+            commands::remote_download::cancel_shared_download,
+            commands::remote_access::list_local_folders,
+            commands::messages::clear_messages,
+            commands::messages::cancel_receive,
+            commands::files::download_file,
+            commands::files::save_file_as,
+            commands::files::file_exists,
+            commands::files::file_size,
+            commands::files::read_text_preview,
+            commands::app::prepare_file_share,
+            commands::files::open_url,
+            commands::app::get_self,
+            commands::app::get_peers,
+            commands::messages::get_history,
+            commands::messages::get_history_summaries,
+            commands::messages::get_history_page,
+            commands::messages::send_text,
+            commands::messages::send_files,
+            commands::messages::set_send_paused,
+            commands::files::reveal_in_folder,
+            commands::files::open_path,
+            commands::files::open_images,
+            commands::app::check_update,
+            commands::app::install_update,
+            commands::files::start_native_drag,
+            commands::files::clipboard_files,
+            commands::files::save_clipboard_image,
+            commands::files::save_rich_html_file,
+            commands::files::save_text_note,
             i18n::i18n_load,
             i18n::i18n_set_lang,
             i18n::i18n_upsert_row,
@@ -229,7 +217,7 @@ fn publish_update_files(data_dir: &std::path::Path) {
         manifest_version(&manifest_src),
         manifest_version(&manifest_dst),
     ) {
-        if crate::updater::is_newer(&dst_version, &src_version) {
+        if crate::common::updater::is_newer(&dst_version, &src_version) {
             eprintln!(
                 "[lanlink] share 中已有更新版本 {dst_version}，跳过发布 {src_version}"
             );

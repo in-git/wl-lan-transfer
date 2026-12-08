@@ -4,12 +4,12 @@ use serde::{Deserialize, Serialize};
 
 use tauri::{AppHandle, Manager, UserAttentionType};
 
-use crate::model::SelfInfo;
-use crate::state::AppState;
+use crate::core::model::SelfInfo;
+use crate::core::state::AppState;
 
 /// 收到新消息时，闪烁托盘图标与桌面/任务栏图标，提醒接收方查看
 pub fn notify_incoming(app: &AppHandle) {
-    crate::tray::flash(app);
+    crate::platform::tray::flash(app);
     if let Some(window) = app.get_webview_window("main") {
         if !window.is_focused().unwrap_or(true) {
             let _ = window.request_user_attention(Some(UserAttentionType::Critical));
@@ -146,10 +146,10 @@ pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {
         })
         .collect();
     let name = sanitized.trim().trim_matches('.').to_string();
-    let name = if name.is_empty() { crate::i18n::tr("common.unnamedFile") } else { name };
+    let name = if name.is_empty() { crate::common::i18n::tr("common.unnamedFile") } else { name };
 
     let p = Path::new(&name);
-    let stem_fallback = crate::i18n::tr("common.file");
+    let stem_fallback = crate::common::i18n::tr("common.file");
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(&stem_fallback);
     let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
 
