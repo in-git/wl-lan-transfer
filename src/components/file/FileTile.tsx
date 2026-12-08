@@ -156,12 +156,12 @@ export default function FileTile({
                   {meta ? <span className="file-tile-sub-meta"> · {meta}</span> : null}
                 </span>
               </button>
+              {cardActions.length > 0 && (
+                <div className="file-tile-card-actions is-inline">
+                  <FileActions actions={cardActions} />
+                </div>
+              )}
             </div>
-            {cardActions.length > 0 && (
-              <div className="file-tile-card-actions is-overlay">
-                <FileActions actions={cardActions} />
-              </div>
-            )}
             {starNode}
             {children}
           </div>

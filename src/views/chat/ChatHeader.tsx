@@ -1,4 +1,4 @@
-import { CircleStop, Eye, FolderSearch, Loader2, Search, Trash2, X } from 'lucide-react'
+import { CircleStop, Eye, Loader2, Monitor, Search, Trash2, X } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { IconBack } from '../../components/Icons'
 import { Button } from '../../components/ui/button'
@@ -116,7 +116,7 @@ export default function ChatHeader({
                   {accessPending ? (
                     <Loader2 size={17} className="spin" />
                   ) : (
-                    <FolderSearch size={17} />
+                    <Monitor size={17} />
                   )}
                 </Button>
               </TooltipTrigger>

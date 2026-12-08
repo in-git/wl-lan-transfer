@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
+import { ShieldAlert } from 'lucide-react'
 import ChatView from './views/chat'
 import EmptyStateView from './views/empty-state'
 import FavoriteFilesView from './views/favorite-files'
@@ -84,6 +85,46 @@ function SendConfirmDialog({
           </AlertDialogCancel>
           <AlertDialogAction variant="default" onClick={() => onResolve(true, trust)}>
             {t('common.send')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+/** 打开可执行文件前的安全确认弹窗 */
+function ExecutableConfirmDialog({
+  request,
+  onResolve,
+}: {
+  request: { path: string; name: string } | null
+  onResolve: (approved: boolean) => void
+}) {
+  const t = useT()
+  if (!request) return null
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onResolve(false)
+      }}
+    >
+      <AlertDialogContent aria-describedby={undefined}>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="flex items-center gap-2">
+            <ShieldAlert size={16} />
+            {t('security.executableTitle')}
+          </AlertDialogTitle>
+        </AlertDialogHeader>
+        <p className="executable-warning">
+          {t('security.executableDesc', { name: request.name })}
+        </p>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => onResolve(false)}>
+            {t('common.cancel')}
+          </AlertDialogCancel>
+          <AlertDialogAction variant="default" onClick={() => onResolve(true)}>
+            {t('security.runAnyway')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -255,8 +296,10 @@ export default function App() {
           lan.activePeerId ?? (remoteOpen ? remotePeerId : sharedOpen ? sharedPeerId : null)
         }
         externalDragPeerId={lan.dragOverPeerId}
+        externalDragSection={lan.dragOverSection}
+        externalDragOverSidebar={lan.dragOverSidebar}
         unread={lan.unread}
-        controlledPeerIds={Object.keys(lan.sharedAccess)}
+        transferringPeerIds={Object.keys(lan.sharedAccess)}
         favoriteMode={favoriteMode}
         favoriteFileCount={
           lan.favoriteFiles.filter(
@@ -460,6 +503,11 @@ export default function App() {
       <SendConfirmDialog
         request={lan.fileSendConfirm}
         onResolve={(approved, trust) => void lan.resolveFileSendConfirm(approved, trust)}
+      />
+
+      <ExecutableConfirmDialog
+        request={lan.executableOpen}
+        onResolve={lan.resolveExecutableOpen}
       />
 
       <AbsoluteTrustDialog

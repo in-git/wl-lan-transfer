@@ -8,9 +8,10 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { ChevronDown, Copy, MessageSquare, PencilLine, Pin, PinOff, Plus, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
+import { ChevronDown, MessageSquare, Monitor, PencilLine, Pin, PinOff, Plus, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
 import { MotionConfig, Reorder } from 'framer-motion'
 import Avatar from '../../components/Avatar'
+import { PeerTransferAnimation } from '../../components/animations'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,7 +42,6 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { deviceCode } from '../../lib/device'
 import { useT } from '../../i18n'
-import trustShield2 from '../../assets/trust-shield-2.svg'
 import type { Peer, SelfInfo, ShadowPeer, TrustedPeer } from '../../types'
 
 /** 侧边栏设备所属分区 */
@@ -84,9 +84,13 @@ interface SidebarViewProps {
   offline: { id: string; name: string }[]
   activePeerId: string | null
   externalDragPeerId?: string | null
+  /** 拖拽文件悬停的设备分区 */
+  externalDragSection?: string | null
+  /** 拖拽文件是否仍停留在侧边栏内 */
+  externalDragOverSidebar?: boolean
   unread: Record<string, number>
-  /** 正在访问本机文件的设备 ID */
-  controlledPeerIds: string[]
+  /** 正在与本机传输文件的设备 ID */
+  transferringPeerIds: string[]
   favoriteMode: 'files' | 'messages' | null
   favoriteFileCount: number
   favoriteMessageCount: number
@@ -121,7 +125,10 @@ function TrustBadge({ level }: { level: number }) {
           aria-label={absolute ? t('sidebar.trustAbsolute') : t('sidebar.trustNormal')}
         >
           {absolute ? (
-            <img className="trust-shield-art" src={trustShield2} alt="" draggable={false} />
+            <>
+              <ShieldCheck size={13} strokeWidth={2.2} />
+              <ShieldCheck size={13} strokeWidth={2.2} />
+            </>
           ) : (
             <ShieldCheck size={13} strokeWidth={2.2} />
           )}
@@ -153,8 +160,10 @@ export default function SidebarView({
   offline,
   activePeerId,
   externalDragPeerId,
+  externalDragSection,
+  externalDragOverSidebar,
   unread,
-  controlledPeerIds,
+  transferringPeerIds,
   favoriteMode,
   favoriteFileCount,
   favoriteMessageCount,
@@ -188,6 +197,22 @@ export default function SidebarView({
   const myCode = deviceCode(self.id)
 
   useEffect(() => () => stopDragRef.current?.(), [])
+
+  /** 拖拽文件悬停分区时自动展开，移出侧边栏后恢复原状 */
+  const dragRestoreSection = useRef<DeviceSection | null | undefined>(undefined)
+  useEffect(() => {
+    if (externalDragSection) {
+      const target = externalDragSection as DeviceSection
+      if (dragRestoreSection.current === undefined) dragRestoreSection.current = openSection
+      if (openSection !== target) setOpenSection(target)
+      return
+    }
+    if (externalDragOverSidebar) return
+    if (dragRestoreSection.current === undefined) return
+    const restore = dragRestoreSection.current
+    dragRestoreSection.current = undefined
+    setOpenSection(restore)
+  }, [externalDragSection, externalDragOverSidebar, openSection])
 
   const beginResize = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault()
@@ -264,9 +289,9 @@ export default function SidebarView({
     [trustedPeers],
   )
 
-  const controlledIds = useMemo(
-    () => new Set(controlledPeerIds),
-    [controlledPeerIds],
+  const transferringIds = useMemo(
+    () => new Set(transferringPeerIds),
+    [transferringPeerIds],
   )
 
   const trustLevelOf = (peerId: string) =>
@@ -626,7 +651,7 @@ export default function SidebarView({
       <div className="sidebar-mid">
         {/* 侧边栏列表不做任何动效 */}
         <MotionConfig reducedMotion="always">
-        <section className={`device-section ${openSection === 'shadow' ? 'open' : ''}`}>
+        <section className={`device-section ${openSection === 'shadow' ? 'open' : ''}`} data-drag-section="shadow">
           <div
             className="section-head section-head-toggle"
             role="button"
@@ -697,7 +722,7 @@ export default function SidebarView({
                       onDrop={(event) => handleDrop(event, item.id)}
                     >
                       <EntryIcon tone="shadow">
-                        <Copy size={18} />
+                        <Monitor size={18} />
                       </EntryIcon>
                       <div className="peer-info">
                         <div className="peer-name-row">
@@ -761,7 +786,7 @@ export default function SidebarView({
           )}
         </section>
 
-        <section className={`device-section ${openSection === 'trusted' ? 'open' : ''}`}>
+        <section className={`device-section ${openSection === 'trusted' ? 'open' : ''}`} data-drag-section="trusted">
           <div
             className="section-head section-head-toggle"
             role="button"
@@ -798,7 +823,7 @@ export default function SidebarView({
                         value={item.id}
                         as="div"
                         whileDrag={{ opacity: 0.45 }}
-                        className={`peer-item ${online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${controlledIds.has(item.id) ? 'controlled' : ''} ${online && (dropTargetId === item.id || externalDragPeerId === item.id) ? 'drop-target' : ''}`}
+                        className={`peer-item ${online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${online && (dropTargetId === item.id || externalDragPeerId === item.id) ? 'drop-target' : ''}`}
                         data-drop-peer-id={online ? item.id : undefined}
                         role="button"
                         tabIndex={0}
@@ -816,12 +841,20 @@ export default function SidebarView({
                         }
                         onDrop={online ? (event) => handleDrop(event, item.id) : undefined}
                       >
-                        <Avatar
-                          name={online?.nickname ?? item.nickname}
-                          size={42}
-                          status={online ? 'online' : 'offline'}
-                          platform={online?.platform ?? inferPlatform(item.id)}
-                        />
+                        {transferringIds.has(item.id) ? (
+                          <span className="peer-transfer-avatar">
+                            <PeerTransferAnimation
+                              peerPlatform={online?.platform ?? inferPlatform(item.id)}
+                            />
+                          </span>
+                        ) : (
+                          <Avatar
+                            name={online?.nickname ?? item.nickname}
+                            size={42}
+                            status={online ? 'online' : 'offline'}
+                            platform={online?.platform ?? inferPlatform(item.id)}
+                          />
+                        )}
                         <div className="peer-info">
                           <div className="peer-name-row">
                             <span className="peer-name">{online?.nickname ?? item.nickname}</span>
@@ -872,7 +905,7 @@ export default function SidebarView({
           )}
         </section>
 
-        <section className={`device-section ${openSection === 'online' ? 'open' : ''}`}>
+        <section className={`device-section ${openSection === 'online' ? 'open' : ''}`} data-drag-section="online">
           <div
             className="section-head section-head-toggle"
             role="button"
@@ -927,7 +960,7 @@ export default function SidebarView({
                         value={peer.id}
                         as="div"
                         whileDrag={{ opacity: 0.45 }}
-                        className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${controlledIds.has(peer.id) ? 'controlled' : ''} ${dropTargetId === peer.id || externalDragPeerId === peer.id ? 'drop-target' : ''}`}
+                        className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${dropTargetId === peer.id || externalDragPeerId === peer.id ? 'drop-target' : ''}`}
                         data-drop-peer-id={peer.id}
                         role="button"
                         tabIndex={0}
@@ -941,12 +974,18 @@ export default function SidebarView({
                         onDragLeave={(event) => handleDragLeave(event, peer.id)}
                         onDrop={(event) => handleDrop(event, peer.id)}
                       >
-                        <Avatar
-                          name={peer.nickname}
-                          size={42}
-                          status="online"
-                          platform={peer.platform}
-                        />
+                        {transferringIds.has(peer.id) ? (
+                          <span className="peer-transfer-avatar">
+                            <PeerTransferAnimation peerPlatform={peer.platform} />
+                          </span>
+                        ) : (
+                          <Avatar
+                            name={peer.nickname}
+                            size={42}
+                            status="online"
+                            platform={peer.platform}
+                          />
+                        )}
                         <div className="peer-info">
                           <div className="peer-name-row">
                             <span className="peer-name">{peer.nickname}</span>
@@ -985,7 +1024,7 @@ export default function SidebarView({
           )}
         </section>
 
-        <section className={`device-section ${openSection === 'offline' ? 'open' : ''}`}>
+        <section className={`device-section ${openSection === 'offline' ? 'open' : ''}`} data-drag-section="offline">
             <div
               className="section-head section-head-toggle"
               role="button"
@@ -1022,7 +1061,7 @@ export default function SidebarView({
                           value={item.id}
                           as="div"
                           whileDrag={{ opacity: 0.45 }}
-                          className={`peer-item offline ${activePeerId === item.id ? 'active' : ''} ${controlledIds.has(item.id) ? 'controlled' : ''}`}
+                          className={`peer-item offline ${activePeerId === item.id ? 'active' : ''}`}
                           role="button"
                           tabIndex={0}
                           aria-current={activePeerId === item.id}

@@ -138,6 +138,23 @@ pub fn file_size(path: String) -> Option<u64> {
         .and_then(|m| if m.is_file() { Some(m.len()) } else { None })
 }
 
+/// 读取纯文本文件头部内容，供聊天文件卡展示正文预览
+#[tauri::command]
+pub fn read_text_preview(path: String, max_bytes: u32) -> Option<String> {
+    use std::io::Read;
+
+    let path = PathBuf::from(path);
+    if !path.is_file() {
+        return None;
+    }
+    let file = std::fs::File::open(path).ok()?;
+    let limit = u64::from(max_bytes.clamp(1, 64 * 1024));
+    let mut buffer = Vec::new();
+    file.take(limit).read_to_end(&mut buffer).ok()?;
+    let text = String::from_utf8_lossy(&buffer);
+    Some(text.trim_start_matches('\u{feff}').to_string())
+}
+
 /// 从界面退出整个应用
 #[tauri::command]
 pub fn exit_app(app: AppHandle) {

@@ -27,6 +27,7 @@ const CF_HDROP: u16 = 15;
 const CF_DIB: u16 = 8;
 const CF_DIBV5: u16 = 17;
 const MK_LBUTTON: u32 = 0x0001;
+const MK_RBUTTON: u32 = 0x0002;
 const DRAGDROP_S_CANCEL: i32 = 0x00040101;
 const DRAGDROP_S_DROP: i32 = 0x00040100;
 const DRAGDROP_S_USEDEFAULTCURSORS: i32 = 0x00040102;
@@ -350,6 +351,10 @@ struct FileDropSource;
 impl IDropSource_Impl for FileDropSource_Impl {
     fn QueryContinueDrag(&self, escape_pressed: BOOL, key_state: MODIFIERKEYS_FLAGS) -> HRESULT {
         if escape_pressed.as_bool() {
+            return HRESULT(DRAGDROP_S_CANCEL);
+        }
+        // 拖拽过程中按下鼠标右键取消本次拖拽
+        if key_state.0 & MK_RBUTTON != 0 {
             return HRESULT(DRAGDROP_S_CANCEL);
         }
         if key_state.0 & MK_LBUTTON == 0 {

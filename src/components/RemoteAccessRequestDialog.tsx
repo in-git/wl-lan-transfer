@@ -80,8 +80,6 @@ export function RemoteAccessRequestDialog({
 
   const selectedList = useMemo(() => Array.from(selected), [selected])
 
-  if (!request) return null
-
   const hasSelectedAncestor = (path: string) =>
     selectedList.some((item) => isUnder(path, item))
 
@@ -129,7 +127,7 @@ export function RemoteAccessRequestDialog({
   }
 
   const submit = async (approved: boolean) => {
-    if (submitting) return
+    if (!request || submitting) return
     setSubmitting(true)
     setError('')
     const message = await onSubmit(request.requestId, approved, approved ? selectedList : [])
@@ -146,6 +144,8 @@ export function RemoteAccessRequestDialog({
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.requestId])
+
+  if (!request) return null
 
   const renderNode = (entry: RemoteEntry, depth: number): ReactNode => {
     const open = expanded.has(entry.path)

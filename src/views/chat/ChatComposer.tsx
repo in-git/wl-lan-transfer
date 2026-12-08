@@ -587,8 +587,7 @@ export default function ChatComposer({
                   {pf.size != null && (
                     <span className="pending-file-size">{formatSize(pf.size)}</span>
                   )}
-                  <FileTypeIcon fileName={pf.name} size={28} />
-                  <span className="pending-file-name">{pf.name}</span>
+                  <FileTypeIcon fileName={pf.name} size={30} />
                 </div>
               )}
               <Button

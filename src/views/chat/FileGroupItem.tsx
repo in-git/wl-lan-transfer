@@ -5,6 +5,7 @@ import { FilePreviewTile } from '../../components/file/FilePreview'
 import FileTile from '../../components/file/FileTile'
 import FileTypeIcon from '../../components/file/FileTypeIcon'
 import QrCodeModal from '../../components/QrCodeModal'
+import IconActionBar from '../../components/ui/icon-action-bar'
 import { Button } from '../../components/ui/button'
 import {
   ContextMenu,
@@ -66,6 +67,18 @@ export default function FileGroupItem({
   const missingCount = files.filter(
     (file) => file.filePath && missingFiles.has(file.filePath),
   ).length
+  const allFavorited = files.every((file) => file.favorited)
+  const hasOutgoing = files.some((file) => file.direction === 'out')
+  const toggleAllFavorites = () => {
+    files
+      .filter((file) => (allFavorited ? file.favorited : !file.favorited))
+      .forEach((file) => onToggleFavorite(file.id))
+  }
+  const recallAll = () => {
+    files
+      .filter((file) => file.direction === 'out')
+      .forEach((file) => onDelete(file.id, file.peerId, true))
+  }
   const menu = (
     <ContextMenuContent>
       <ContextMenuItem
@@ -94,7 +107,7 @@ export default function FileGroupItem({
     <ContextMenu>
       <ContextMenuTrigger asChild>
     <div
-      className={`msg-row ${isOut ? 'out' : 'in'}`}
+      className={`msg-row ${isOut ? 'out' : 'in'}${allFavorited ? ' favorited' : ''}`}
       data-message-ids={files.map((file) => file.id).join(' ')}
     >
       <Avatar name={displayName} size={36} />
@@ -181,6 +194,35 @@ export default function FileGroupItem({
             )
           })}
         </div>
+        <IconActionBar
+          className="file-grid-bar"
+          actions={[
+            {
+              icon: Star,
+              iconProps: { fill: allFavorited ? 'currentColor' : 'none' },
+              label: allFavorited ? t('chat.unfavorite') : t('chat.favorite'),
+              tooltip: allFavorited ? t('chat.unfavorite') : t('chat.favorite'),
+              onClick: toggleAllFavorites,
+              className: allFavorited ? 'starred' : undefined,
+            },
+            ...(hasOutgoing
+              ? [
+                  {
+                    icon: Undo2,
+                    label: t('chat.recall'),
+                    tooltip: t('chat.recall'),
+                    onClick: recallAll,
+                  },
+                ]
+              : []),
+            {
+              icon: Send,
+              label: t('common.send'),
+              tooltip: t('common.send'),
+              onClick: onSend,
+            },
+          ]}
+        />
       </div>
     </div>
       </ContextMenuTrigger>

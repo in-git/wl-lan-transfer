@@ -17,10 +17,10 @@ import Avatar from '../../components/Avatar'
 import FileActions from '../../components/file/FileActions'
 import FileCard from '../../components/file/FileCard'
 import RichNoteCard from '../../components/file/RichNoteCard'
+import TextFileCard from '../../components/file/TextFileCard'
 import { FilePreviewTile } from '../../components/file/FilePreview'
 import QrCodeModal from '../../components/QrCodeModal'
-import { Button } from '../../components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
+import IconActionBar from '../../components/ui/icon-action-bar'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -30,7 +30,7 @@ import {
 } from '../../components/ui/context-menu'
 import LargeFileCard from './LargeFileCard'
 import VideoCard from './VideoCard'
-import { fileExt, fileKind, formatSize, formatTime, isLargeFileMessage } from '../../lib/format'
+import { fileExt, fileKind, formatSize, formatTime, isLargeFileMessage, isPlainTextFile } from '../../lib/format'
 import { parseLinkText } from '../../lib/linkPreview'
 import {
   isRichHtmlMessage,
@@ -43,10 +43,8 @@ import { useMissingFiles } from '../../hooks/useMissingFiles'
 import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
 
-/** 文本消息超过该高度时折叠，并显示「查看更多」 */
+/** 文本消息超过该高度时折叠，并显示「展开全文」 */
 const TEXT_CLAMP_HEIGHT = 200
-/** 每次点击「查看更多」继续展开的高度 */
-const TEXT_EXPAND_STEP = 200
 
 interface MessageItemProps {
   message: ChatMessage
@@ -91,12 +89,12 @@ export default function MessageItem({
   const [imageLoadFailed, setImageLoadFailed] = useState(false)
   const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null)
   const [textHeight, setTextHeight] = useState(0)
-  const [expandStep, setExpandStep] = useState(0)
+  const [textExpanded, setTextExpanded] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => setImageLoadFailed(false), [message.filePath])
   useEffect(() => setImageSize(null), [message.filePath])
-  useEffect(() => setExpandStep(0), [message.id, message.text])
+  useEffect(() => setTextExpanded(false), [message.id, message.text])
 
   useLayoutEffect(() => {
     if (message.kind !== 'text') return
@@ -110,25 +108,17 @@ export default function MessageItem({
   }, [message.kind, message.text])
 
   const textOverflowing = textHeight > TEXT_CLAMP_HEIGHT + 2
-  // 第一次点击展开一部分，第二次点击直接展开全部
-  const shownTextHeight = !textOverflowing
+  const textClamped = textOverflowing && !textExpanded
+  const textClampStyle = !textOverflowing || textExpanded
     ? undefined
-    : expandStep >= 2
-      ? textHeight
-      : expandStep === 1
-        ? Math.min(textHeight, TEXT_CLAMP_HEIGHT + TEXT_EXPAND_STEP)
-        : TEXT_CLAMP_HEIGHT
-  const textFullyShown =
-    textOverflowing && (shownTextHeight ?? 0) >= textHeight - 1
-  const textClampStyle =
-    shownTextHeight === undefined ? undefined : { maxHeight: shownTextHeight, overflow: 'hidden' as const }
+    : { maxHeight: TEXT_CLAMP_HEIGHT, overflow: 'hidden' as const }
   const moreButton = textOverflowing ? (
     <button
       type="button"
       className="msg-more-btn"
-      onClick={() => setExpandStep((step) => (textFullyShown ? 0 : step + 1))}
+      onClick={() => setTextExpanded((expanded) => !expanded)}
     >
-      {textFullyShown ? t('chat.collapse') : t('chat.viewMore')}
+      {textExpanded ? t('chat.collapse') : t('chat.viewMore')}
     </button>
   ) : null
   const plainText =
@@ -313,7 +303,7 @@ export default function MessageItem({
       <>
       <ContextMenu>
         <ContextMenuTrigger asChild>
-      <div className={`msg-row ${isOut ? 'out' : 'in'}`} data-message-ids={message.id}>
+      <div className={`msg-row ${isOut ? 'out' : 'in'}${message.favorited ? ' favorited' : ''}`} data-message-ids={message.id}>
         <Avatar name={displayName} size={36} />
         <div className="msg-body">
           <div className="msg-meta">
@@ -325,7 +315,7 @@ export default function MessageItem({
               <div className="rich-text-card">
                 <div
                   ref={contentRef}
-                  className="rich-text-content"
+                  className={`rich-text-content${textClamped ? ' is-clamped' : ''}`}
                   style={textClampStyle}
                   onDoubleClick={() => void copy()}
                   onClick={(event) => {
@@ -362,7 +352,7 @@ export default function MessageItem({
             ) : (
               <div
                 ref={contentRef}
-                className="bubble text-bubble"
+                className={`bubble text-bubble${textClamped ? ' is-clamped' : ''}`}
                 style={textClampStyle}
                 onDoubleClick={() => void copy()}
               >
@@ -370,6 +360,43 @@ export default function MessageItem({
               </div>
             )}
             {textFooter}
+            {!message.rich && textLength > 100 && (
+              <IconActionBar
+                className="msg-text-actions"
+                actions={[
+                  {
+                    icon: Copy,
+                    label: t('chat.copyText'),
+                    tooltip: t('chat.copyText'),
+                    onClick: () => void copy(),
+                  },
+                  {
+                    icon: Send,
+                    label: t('common.send'),
+                    tooltip: t('common.send'),
+                    onClick: () => onSend(message),
+                  },
+                  {
+                    icon: Star,
+                    iconProps: { fill: message.favorited ? 'currentColor' : 'none' },
+                    label: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                    tooltip: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                    onClick: () => onToggleFavorite(message.id),
+                    className: message.favorited ? 'starred' : undefined,
+                  },
+                  ...(isOut && !message.favorited
+                    ? [
+                        {
+                          icon: Undo2,
+                          label: t('chat.recall'),
+                          tooltip: t('chat.recall'),
+                          onClick: () => onDelete(message.id, message.peerId, true),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -431,6 +458,13 @@ export default function MessageItem({
   const isImage = kind === 'image'
   // 富文本以 HTML 文件发送，使用独立的正文预览卡
   const isRichNote = message.kind === 'file' && isRichTextFileName(message.fileName)
+  // 纯文本文件在传输完成后使用纸页式正文预览卡
+  const isTextPreview =
+    message.kind === 'file' &&
+    isPlainTextFile(message.fileName) &&
+    canPreview &&
+    message.status === 'done' &&
+    !isRichNote
   const fileMeta = (
     <>
       {formatSize(size)}
@@ -491,7 +525,7 @@ export default function MessageItem({
     <>
     <ContextMenu>
       <ContextMenuTrigger asChild>
-    <div className={`msg-row ${isOut ? 'out' : 'in'}`} data-message-ids={message.id}>
+    <div className={`msg-row ${isOut ? 'out' : 'in'}${message.favorited ? ' favorited' : ''}`} data-message-ids={message.id}>
       <Avatar name={displayName} size={36} />
       <div className="msg-body">
         <div className="msg-meta">
@@ -549,64 +583,46 @@ export default function MessageItem({
                   </span>
                 )}
               </div>
-              <div className="chat-image-actions">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="chat-image-action"
-                      aria-label={t('chat.saveAs')}
-                      onClick={() => onSaveAs(message.filePath as string, message.fileName ?? undefined)}
-                    >
-                      <Save size={15} />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{t('chat.saveAs')}</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="chat-image-action"
-                      aria-label={t('chat.copyImage')}
-                      onClick={() => onCopyImage(message.filePath as string)}
-                    >
-                      <Copy size={15} />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{t('chat.copyImage')}</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="chat-image-action"
-                      aria-label={t('chat.qrCode')}
-                      onClick={() => setQrOpen(true)}
-                    >
-                      <QrCode size={15} />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{t('chat.qrCode')}</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className={`chat-image-action${message.favorited ? ' starred' : ''}`}
-                      aria-label={message.favorited ? t('chat.unfavorite') : t('chat.favorite')}
-                      onClick={() => onToggleFavorite(message.id)}
-                    >
-                      <Star size={15} fill={message.favorited ? 'currentColor' : 'none'} />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{message.favorited ? t('chat.unfavorite') : t('chat.favorite')}</TooltipContent>
-                </Tooltip>
-              </div>
+              <IconActionBar
+                actions={[
+                  {
+                    icon: Save,
+                    label: t('chat.saveAs'),
+                    tooltip: t('chat.saveAs'),
+                    onClick: () => onSaveAs(message.filePath as string, message.fileName ?? undefined),
+                  },
+                  {
+                    icon: Copy,
+                    label: t('chat.copyImage'),
+                    tooltip: t('chat.copyImage'),
+                    onClick: () => onCopyImage(message.filePath as string),
+                  },
+                  {
+                    icon: QrCode,
+                    label: t('chat.qrCode'),
+                    tooltip: t('chat.qrCode'),
+                    onClick: () => setQrOpen(true),
+                  },
+                  {
+                    icon: Star,
+                    iconProps: { fill: message.favorited ? 'currentColor' : 'none' },
+                    label: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                    tooltip: message.favorited ? t('chat.unfavorite') : t('chat.favorite'),
+                    onClick: () => onToggleFavorite(message.id),
+                    className: message.favorited ? 'starred' : undefined,
+                  },
+                  ...(isOut && !message.favorited
+                    ? [
+                        {
+                          icon: Undo2,
+                          label: t('chat.recall'),
+                          tooltip: t('chat.recall'),
+                          onClick: () => onDelete(message.id, message.peerId, true),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
             </div>
           ) : videoCard ? (
             <VideoCard
@@ -690,6 +706,23 @@ export default function MessageItem({
                 </div>
                 <div className="file-ext">{fileExt(message.fileName)}</div>
             </div>
+          ) : isTextPreview ? (
+            <TextFileCard
+              path={message.filePath as string}
+              fileName={message.fileName}
+              meta={fileMeta}
+              statusClassName={message.status}
+              actions={fileActions}
+              draggable={Boolean(message.filePath && !missing)}
+              onDragStart={(event) => {
+                if (!message.filePath || missing) return
+                event.preventDefault()
+                onNativeDrag(message.filePath, false)
+              }}
+              onOpen={() => onOpen(message.filePath as string)}
+            >
+              {fileProgress}
+            </TextFileCard>
           ) : isRichNote ? (
             <RichNoteCard
               message={message}

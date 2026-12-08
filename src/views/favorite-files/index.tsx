@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Copy, Download, GripVertical, MessageSquare, PencilLine, Plus, Send, Star, Trash2 } from 'lucide-react'
 import { MotionConfig, Reorder } from 'framer-motion'
 import FileActions from '../../components/file/FileActions'
@@ -71,6 +71,36 @@ const noteAsMessage = (note: Note): ChatMessage => ({
   favorited: note.source === 'message',
   rich: isRichHtmlMessage(note.content),
 })
+
+/** 收藏文件网格按需渲染：卡片进入视口附近才真正挂载，避免一次性渲染大量预览 */
+function LazyGridCell({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [active, setActive] = useState(false)
+
+  useEffect(() => {
+    const element = ref.current
+    if (!element || typeof IntersectionObserver === 'undefined') {
+      setActive(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        setActive(true)
+        observer.disconnect()
+      },
+      { rootMargin: '600px 0px' },
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <div ref={ref} className="important-file-grid-cell">
+      {active ? children : null}
+    </div>
+  )
+}
 
 export default function FavoriteFilesView({
   mode,
@@ -390,27 +420,28 @@ export default function FavoriteFilesView({
                 const path = file.filePath
                 const missing = !path || missingFiles.has(path)
                 return (
-                  <FileTile
-                    key={file.id}
-                    file={file}
-                    missing={missing}
-                    variant="card"
-                    meta={
-                      <>
-                        {formatTime(file.senderTs || file.ts)} · {file.peerName}
-                        {missing ? ` · ${t('favorite.fileMissing')}` : ''}
-                      </>
-                    }
-                    onOpen={onOpen}
-                    onOpenImage={openImage}
-                    onDownload={!missing ? onDownload : undefined}
-                    onShare={path && !missing ? () => void shareFile(file) : undefined}
-                    onShowQr={path && !missing ? () => setQrPath(path) : undefined}
-                    onNativeDrag={
-                      onNativeDrag ? (target) => onNativeDrag(target, false) : undefined
-                    }
-                    onToggleFavorite={() => onToggleFavorite(file.id)}
-                  />
+                  <LazyGridCell key={file.id}>
+                    <FileTile
+                      file={file}
+                      missing={missing}
+                      variant="card"
+                      meta={
+                        <>
+                          {formatTime(file.senderTs || file.ts)} · {file.peerName}
+                          {missing ? ` · ${t('favorite.fileMissing')}` : ''}
+                        </>
+                      }
+                      onOpen={onOpen}
+                      onOpenImage={openImage}
+                      onDownload={!missing ? onDownload : undefined}
+                      onShare={path && !missing ? () => void shareFile(file) : undefined}
+                      onShowQr={path && !missing ? () => setQrPath(path) : undefined}
+                      onNativeDrag={
+                        onNativeDrag ? (target) => onNativeDrag(target, false) : undefined
+                      }
+                      onToggleFavorite={() => onToggleFavorite(file.id)}
+                    />
+                  </LazyGridCell>
                 )
               })}
             </div>

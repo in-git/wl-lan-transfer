@@ -14,14 +14,21 @@ export function useMissingFiles(paths: string[]): Set<string> {
       return
     }
     const list = key.split('\u0000')
-    void Promise.all(
-      list.map(async (path) => {
+    const missingPaths = new Set<string>()
+    let cursor = 0
+    // 限制并发，避免收藏文件很多时同时发起大量 IPC 检测造成卡顿
+    const worker = async () => {
+      while (alive && cursor < list.length) {
+        const path = list[cursor]
+        cursor += 1
         const exists = await api.fileExists(path).catch(() => false)
-        return [path, exists] as const
-      }),
-    ).then((entries) => {
-      if (!alive) return
-      setMissing(new Set(entries.filter(([, exists]) => !exists).map(([path]) => path)))
+        if (!exists) missingPaths.add(path)
+      }
+    }
+    void Promise.all(
+      Array.from({ length: Math.min(6, list.length) }, () => worker()),
+    ).then(() => {
+      if (alive) setMissing(new Set(missingPaths))
     })
     return () => {
       alive = false

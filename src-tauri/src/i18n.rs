@@ -216,6 +216,59 @@ const CONCISE_TEXT_MIGRATIONS: &[(&str, &str)] = &[
     ("file.richNote", "富文本便签"),
 ];
 
+/// 共享提示不再显示设备名，统一称「对方」：仅在仍为旧默认值时替换
+const SHARE_NOTICE_MIGRATIONS: &[(&str, &str, &str)] = &[
+    (
+        "status.shareRequestNotice",
+        "「{name}」向你发起共享文件请求",
+        "\"{name}\" requests to share files with you",
+    ),
+    (
+        "status.shareRequestSelfNotice",
+        "已向「{name}」发起共享文件请求",
+        "Sharing request sent to \"{name}\"",
+    ),
+    (
+        "status.shareStartedNotice",
+        "「{name}」已开启共享",
+        "\"{name}\" started sharing",
+    ),
+    (
+        "status.shareEndedNotice",
+        "「{name}」结束了共享",
+        "\"{name}\" ended sharing",
+    ),
+    (
+        "status.shareDeniedNotice",
+        "「{name}」拒绝了共享请求",
+        "\"{name}\" declined the sharing request",
+    ),
+    (
+        "status.shareDeniedSelfNotice",
+        "已拒绝「{name}」的共享请求",
+        "Declined \"{name}\"'s sharing request",
+    ),
+];
+
+fn migrate_share_notices(conn: &Connection, template: &[I18nRow]) -> Result<(), String> {
+    for (key, old_zh, old_en) in SHARE_NOTICE_MIGRATIONS {
+        let Some(row) = template.iter().find(|row| row.key == *key) else {
+            continue;
+        };
+        conn.execute(
+            "UPDATE messages SET zh = ?1 WHERE key = ?2 AND zh = ?3",
+            params![row.zh, key, old_zh],
+        )
+        .map_err(|err| format!("更新翻译条目失败：{err}"))?;
+        conn.execute(
+            "UPDATE messages SET en = ?1 WHERE key = ?2 AND en = ?3",
+            params![row.en, key, old_en],
+        )
+        .map_err(|err| format!("更新翻译条目失败：{err}"))?;
+    }
+    Ok(())
+}
+
 fn migrate_concise_text(conn: &Connection, template: &[I18nRow]) -> Result<(), String> {
     for (key, previous) in CONCISE_TEXT_MIGRATIONS {
         let Some(row) = template.iter().find(|row| row.key == *key) else {
@@ -263,6 +316,7 @@ pub fn initialize(data_dir: &Path) -> Result<(), String> {
             }
         }
         migrate_concise_text(&conn, &template)?;
+        migrate_share_notices(&conn, &template)?;
     }
     install_rows(read_all(&conn)?);
     Ok(())

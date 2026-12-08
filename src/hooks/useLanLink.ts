@@ -10,6 +10,7 @@ import { isAccessAlertEnabled } from '../lib/accessAlert'
 import { loadDeviceAliases, saveDeviceAliases } from '../lib/deviceAliases'
 import { randomNoteColor } from '../lib/noteColors'
 import { isRichTextFileName } from '../lib/richHtml'
+import { isExecutableFile } from '../lib/format'
 import {
   createShadowPeer,
   isShadowPeer,
@@ -61,12 +62,18 @@ const COMPOSER_DROP_ZONE = 280
 /** 远程访问申请等待对方授权的时限 */
 const ACCESS_REQUEST_TIMEOUT = 30_000
 
-/** 将拖拽的屏幕坐标换算为窗口坐标，返回悬停的可接收设备 */
-function dropPeerAt(screenX: number, screenY: number): string | null {
+/** 将拖拽的屏幕坐标换算为窗口坐标，返回悬停的界面元素 */
+function elementAt(screenX: number, screenY: number): Element | null {
   const dpr = window.devicePixelRatio || 1
-  const row = document
-    .elementFromPoint(screenX / dpr - window.screenX, screenY / dpr - window.screenY)
-    ?.closest<HTMLElement>('[data-drop-peer-id]')
+  return document.elementFromPoint(
+    screenX / dpr - window.screenX,
+    screenY / dpr - window.screenY,
+  )
+}
+
+/** 返回拖拽悬停的可接收设备 */
+function dropPeerAt(element: Element | null): string | null {
+  const row = element?.closest<HTMLElement>('[data-drop-peer-id]')
   return row?.dataset.dropPeerId ?? null
 }
 
@@ -86,6 +93,9 @@ export function useLanLink() {
   /** 影分身：虚拟设备，数据仅保存在本机 */
   const [shadowPeers, setShadowPeers] = useState<ShadowPeer[]>(loadShadowPeers)
   const [fileSendConfirm, setFileSendConfirm] = useState<FileSendConfirm | null>(null)
+  /** 打开可执行文件前的安全确认 */
+  const [executableOpen, setExecutableOpen] = useState<{ path: string; name: string } | null>(null)
+  const executableRef = useRef<{ path: string; name: string } | null>(null)
   const [trustPairing, setTrustPairing] = useState<TrustPairingState | null>(null)
   const [trustIncoming, setTrustIncoming] = useState<TrustIncomingRequest | null>(null)
   const [accessIncoming, setAccessIncoming] = useState<RemoteAccessIncomingRequest | null>(null)
@@ -110,6 +120,10 @@ export function useLanLink() {
   const [dragOverComposer, setDragOverComposer] = useState(false)
   /** 外部/原生拖拽悬停的设备，用于侧边栏高亮 */
   const [dragOverPeerId, setDragOverPeerId] = useState<string | null>(null)
+  /** 外部/原生拖拽悬停的设备分区，用于自动展开折叠列表 */
+  const [dragOverSection, setDragOverSection] = useState<string | null>(null)
+  /** 外部/原生拖拽是否仍停留在侧边栏内 */
+  const [dragOverSidebar, setDragOverSidebar] = useState(false)
 
   const activeRef = useRef<string | null>(null)
   /** 供稳定回调读取最新设备/信任数据，避免频繁重建事件订阅 */
@@ -527,10 +541,7 @@ export function useLanLink() {
       setAccessIncoming(request)
       alertIncomingAccess()
       if (!request.reselect) {
-        pushSystemNotice(
-          request.from,
-          t('status.shareRequestNotice', { name: request.fromName || t('status.aDevice') }),
-        )
+        pushSystemNotice(request.from, t('status.shareRequestNotice'))
       }
       showToast(
         t(
@@ -550,10 +561,7 @@ export function useLanLink() {
           ...prev,
           [event.peerId]: { status: 'granted', roots: event.roots },
         }))
-        pushSystemNotice(
-          event.peerId,
-          t('status.shareStartedNotice', { name: event.peerName || t('app.peerDevice') }),
-        )
+        pushSystemNotice(event.peerId, t('status.shareStartedNotice'))
         showToast(
           t('status.accessGrantedToast', { name: event.peerName || t('app.peerDevice') }),
         )
@@ -569,8 +577,8 @@ export function useLanLink() {
       pushSystemNotice(
         event.peerId,
         event.status === 'denied'
-          ? t('status.shareDeniedNotice', { name: event.peerName || t('app.peerDevice') })
-          : t('status.shareEndedNotice', { name: event.peerName || t('app.peerDevice') }),
+          ? t('status.shareDeniedNotice')
+          : t('status.shareEndedNotice'),
       )
       if (event.status === 'revoked') {
         showToast(
@@ -596,10 +604,7 @@ export function useLanLink() {
           ...prev,
           [event.peerId]: { peerName: event.peerName, roots: event.roots },
         }))
-        pushSystemNotice(
-          event.peerId,
-          t('status.shareStartedNotice', { name: event.peerName || t('app.peerDevice') }),
-        )
+        pushSystemNotice(event.peerId, t('status.shareStartedNotice'))
         showToast(
           t('status.peerControllingFiles', { name: event.peerName || t('app.peerDevice') }),
         )
@@ -611,10 +616,7 @@ export function useLanLink() {
         delete next[event.peerId]
         return next
       })
-      pushSystemNotice(
-        event.peerId,
-        t('status.shareEndedNotice', { name: event.peerName || t('app.peerDevice') }),
-      )
+      pushSystemNotice(event.peerId, t('status.shareEndedNotice'))
       showToast(
         t('status.peerAccessDisconnected', { name: event.peerName || t('app.peerDevice') }),
       )
@@ -706,9 +708,9 @@ export function useLanLink() {
       setRemoteAccess((prev) => ({ ...prev, [peerId]: { status: 'pending', roots: [], deadline } }))
       try {
         await api.startRemoteAccess(peerId)
+        pushSystemNotice(peerId, t('status.shareRequestSelfNotice'))
         const name =
           peersRef.current.find((peer) => peer.id === peerId)?.nickname || t('app.peerDevice')
-        pushSystemNotice(peerId, t('status.shareRequestSelfNotice', { name }))
         showToast(t('status.remoteAccessRequested', { name }))
         armAccessTimeout(peerId, deadline)
       } catch (err) {
@@ -781,13 +783,7 @@ export function useLanLink() {
           return next
         })
         setRemoteClosed({ peerId, status: 'revoked' })
-        pushSystemNotice(
-          peerId,
-          t('status.shareEndedNotice', {
-            name:
-              peersRef.current.find((peer) => peer.id === peerId)?.nickname || t('app.peerDevice'),
-          }),
-        )
+        pushSystemNotice(peerId, t('status.shareEndedNotice'))
         showToast(t('status.peerEndedRemoteAccess'))
       } catch {
         /* 网络波动时不主动结束，等待下次检查 */
@@ -806,12 +802,11 @@ export function useLanLink() {
         await api.respondRemoteAccess(requestId, approved, roots)
         setAccessIncoming(null)
         if (pending) {
-          const name = pending.fromName || t('status.aDevice')
           pushSystemNotice(
             pending.from,
             approved
-              ? t('status.shareStartedNotice', { name })
-              : t('status.shareDeniedSelfNotice', { name }),
+              ? t('status.shareStartedNotice')
+              : t('status.shareDeniedSelfNotice'),
           )
         }
         showToast(
@@ -1080,7 +1075,8 @@ export function useLanLink() {
       const inComposer = distanceToBottom <= COMPOSER_DROP_ZONE
 
       // 落在设备列表的设备上 → 直接发送给该设备（外部文件与应用内文件均支持）
-      const dropPeerId = dragOverPeerRef.current ?? dropPeerAt(screenX, screenY)
+      const dropPeerId =
+        dragOverPeerRef.current ?? dropPeerAt(elementAt(screenX, screenY))
       if (dropPeerId) {
         void sendFilesTo(dropPeerId, paths)
         return
@@ -1120,9 +1116,14 @@ export function useLanLink() {
   const handleDragOver = useCallback((screenX: number, screenY: number) => {
     const windowBottom = window.screenY + window.innerHeight
     setDragOverComposer(windowBottom - screenY <= COMPOSER_DROP_ZONE)
-    const peerId = dropPeerAt(screenX, screenY)
+    const element = elementAt(screenX, screenY)
+    const peerId = dropPeerAt(element)
     dragOverPeerRef.current = peerId
     setDragOverPeerId(peerId)
+    setDragOverSection(
+      element?.closest<HTMLElement>('[data-drag-section]')?.dataset.dragSection ?? null,
+    )
+    setDragOverSidebar(Boolean(element?.closest('.sidebar')))
   }, [])
 
   const handleNativeDragEnd = useCallback(() => {
@@ -1155,6 +1156,8 @@ export function useLanLink() {
     if (!dragging) {
       setDragOverComposer(false)
       setDragOverPeerId(null)
+      setDragOverSection(null)
+      setDragOverSidebar(false)
       dragOverPeerRef.current = null
     }
   }, [dragging])
@@ -1606,9 +1609,28 @@ export function useLanLink() {
             showToast(t('status.fileInvalid'))
             return
           }
+          const name = path.split(/[\\/]/).pop() || path
+          if (isExecutableFile(name)) {
+            executableRef.current = { path, name }
+            setExecutableOpen({ path, name })
+            return
+          }
           return api.openPath(path).catch(() => showToast(t('status.fileInvalid')))
         })
         .catch(() => showToast(t('status.fileInvalid')))
+    },
+    [showToast],
+  )
+
+  /** 用户确认是否运行可执行文件 */
+  const resolveExecutableOpen = useCallback(
+    (approved: boolean) => {
+      const current = executableRef.current
+      executableRef.current = null
+      setExecutableOpen(null)
+      if (current && approved) {
+        void api.openPath(current.path).catch(() => showToast(t('status.fileInvalid')))
+      }
     },
     [showToast],
   )
@@ -1953,6 +1975,8 @@ export function useLanLink() {
     setTrustLevel,
     fileSendConfirm,
     resolveFileSendConfirm,
+    executableOpen,
+    resolveExecutableOpen,
     trustPairing,
     trustIncoming,
     startAbsoluteTrust,
@@ -1996,6 +2020,8 @@ export function useLanLink() {
     dragging,
     dragOverComposer,
     dragOverPeerId,
+    dragOverSection,
+    dragOverSidebar,
     dropRequest,
     toast,
     offline,

@@ -158,6 +158,7 @@ pub fn run() {
             commands::save_file_as,
             commands::file_exists,
             commands::file_size,
+            commands::read_text_preview,
             commands::prepare_file_share,
             commands::open_url,
             commands::get_self,

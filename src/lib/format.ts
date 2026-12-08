@@ -84,3 +84,22 @@ export function fileExt(fileName?: string | null): string {
   if (!ext || ext === fileName) return 'FILE'
   return ext.toUpperCase().slice(0, 4)
 }
+
+/** 纯文本文件：聊天文件卡可直接展示正文预览 */
+export function isPlainTextFile(fileName?: string | null): boolean {
+  if (!fileName) return false
+  return (fileName.split('.').pop() ?? '').toLowerCase() === 'txt'
+}
+
+/** 可能直接执行命令或修改系统的文件类型，打开前需要二次确认 */
+const EXECUTABLE_EXTS = new Set([
+  'exe', 'com', 'bat', 'cmd', 'msi', 'msp', 'scr', 'pif', 'cpl', 'msc', 'gadget',
+  'ps1', 'psm1', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'hta', 'reg', 'lnk',
+  'jar', 'app', 'dmg', 'pkg', 'sh', 'command', 'run',
+])
+
+export function isExecutableFile(fileName?: string | null): boolean {
+  if (!fileName) return false
+  const ext = fileName.split('.').pop()?.toLowerCase() ?? ''
+  return EXECUTABLE_EXTS.has(ext)
+}

@@ -21,7 +21,6 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { deviceCode } from '../lib/device'
 import { useT } from '../i18n'
-import trustShield2 from '../assets/trust-shield-2.svg'
 import type { Peer, TrustedPeer } from '../types'
 
 export interface DevicePickerOptions {
@@ -74,7 +73,10 @@ function TrustShield({ level }: { level: number }) {
           aria-label={absolute ? t('sidebar.trustAbsolute') : t('sidebar.trustNormal')}
         >
           {absolute ? (
-            <img className="trust-shield-art" src={trustShield2} alt="" draggable={false} />
+            <>
+              <ShieldCheck size={13} strokeWidth={2.2} />
+              <ShieldCheck size={13} strokeWidth={2.2} />
+            </>
           ) : (
             <ShieldCheck size={13} strokeWidth={2.2} />
           )}

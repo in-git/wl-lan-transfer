@@ -1556,6 +1556,12 @@ a:focus-visible {
   text-align: right;
 }
 
+/* 收藏消息：内容边缘高亮，不降低透明度 */
+.msg-row.favorited .msg-hover-zone > :first-child {
+  outline: 2px solid color-mix(in srgb, var(--favorite) 65%, transparent);
+  outline-offset: 2px;
+}
+
 .msg-meta {
   margin: 0 4px 4px;
   font-size: 12px;
@@ -1563,6 +1569,7 @@ a:focus-visible {
 }
 
 .bubble {
+  position: relative;
   padding: 8px 12px;
   border-radius: 12px;
   background: var(--panel);
@@ -1577,6 +1584,23 @@ a:focus-visible {
   background: var(--bubble-out);
   color: #fff;
   border-color: transparent;
+}
+
+/* 长文本折叠：底部渐隐遮罩 */
+.text-bubble.is-clamped::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  height: 32px;
+  border-radius: 0 0 11px 11px;
+  background: linear-gradient(to bottom, transparent, var(--panel));
+  pointer-events: none;
+}
+
+.msg-row.out .text-bubble.is-clamped::after {
+  background: linear-gradient(to bottom, transparent, var(--bubble-out));
 }
 
 .bubble-link {
@@ -1605,12 +1629,25 @@ a:focus-visible {
 }
 
 .rich-text-content {
+  position: relative;
   font-size: 14px;
   line-height: 1.6;
   color: var(--label);
   white-space: pre-wrap;
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+
+/* 长富文本折叠：底部渐隐遮罩 */
+.rich-text-content.is-clamped::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 32px;
+  background: linear-gradient(to bottom, transparent, var(--file-item-bg));
+  pointer-events: none;
 }
 
 .rich-text-content .composer-image-item {
@@ -1927,10 +1964,10 @@ a:focus-visible {
   position: static;
   grid-column: 1;
   grid-row: 1;
-  align-self: end;
-  justify-self: end;
+  align-self: center;
+  justify-self: center;
   z-index: 4;
-  margin: 0 8px 8px 0;
+  margin: 0;
   padding: 2px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--panel) 90%, transparent);
@@ -2036,9 +2073,20 @@ a:focus-visible {
   gap: 6px;
   width: 384px;
   max-width: 100%;
-  padding: 4px;
+  padding: 8px;
   border-radius: 10px;
   background: var(--file-group-bg);
+}
+
+.file-grid-bar {
+  width: 384px;
+  max-width: 100%;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.msg-text-actions {
+  padding-top: 4px;
 }
 
 .file-grid-cell {
@@ -2331,8 +2379,7 @@ a:focus-visible {
   gap: 2px;
   padding: 7px 10px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--panel) 90%, transparent);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
 }
 
 .file-tile-card .file-tile-name {
@@ -2356,6 +2403,88 @@ a:focus-visible {
   color: var(--label-3);
 }
 
+/* 媒体卡：底部通栏信息条 + 常显操作 */
+.file-tile-card.is-media .file-tile-card-overlay {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: rgba(20, 20, 22, 0.58);
+}
+
+.file-tile-card.is-media .file-tile-card-overlay .file-tile-card-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 1px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.file-tile-card.is-media .file-tile-name {
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.file-tile-card.is-media .file-tile-sub {
+  width: 100%;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 10px;
+  line-height: 13px;
+}
+
+.file-tile-card.is-media .file-tile-sub-meta {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline {
+  position: static;
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.file-tile-card.is-media:hover .file-tile-card-actions.is-inline,
+.file-tile-card.is-media:focus-within .file-tile-card-actions.is-inline {
+  opacity: 1;
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline .file-actions {
+  gap: 2px;
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline .file-icon-btn {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline .file-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
 .file-tile-card-actions.is-overlay {
   position: absolute;
   top: 8px;
@@ -2364,8 +2493,7 @@ a:focus-visible {
   margin: 0;
   padding: 2px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--panel) 90%, transparent);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
   opacity: 0;
   transition: opacity 0.18s ease;
 }
@@ -2377,8 +2505,7 @@ a:focus-visible {
 
 .file-tile-card .file-tile-star {
   z-index: 3;
-  background: color-mix(in srgb, var(--panel) 90%, transparent);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
 }
 
 
@@ -2735,8 +2862,7 @@ a:focus-visible {
   pointer-events: none;
 }
 
-.file-preview-audio,
-.file-preview-doc {
+.file-preview-audio {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2744,6 +2870,21 @@ a:focus-visible {
   padding: 16px;
   color: var(--label-2);
   font-size: 12px;
+}
+
+.file-preview-doc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 50%;
+  height: 50%;
+  color: var(--label-2);
+  font-size: 12px;
+}
+
+.file-preview-doc svg {
+  width: 100%;
+  height: 100%;
 }
 
 .file-preview-fallback {
@@ -3035,14 +3176,27 @@ a:focus-visible {
   max-width: min(360px, 100%);
 }
 
-.chat-image-actions {
+.icon-action-bar {
   position: static;
   display: flex;
   align-items: center;
   gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
 }
 
-.chat-image-action {
+.msg-row:hover .icon-action-bar,
+.msg-row:focus-within .icon-action-bar {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.chat-image-stack .icon-action-bar {
+  align-self: center;
+}
+
+.icon-action {
   width: 30px;
   height: 30px;
   padding: 0;
@@ -3052,7 +3206,7 @@ a:focus-visible {
   color: var(--label-2);
 }
 
-.chat-image-action:hover {
+.icon-action:hover {
   background: var(--fill-2);
   color: var(--text);
 }
@@ -3267,6 +3421,124 @@ a:focus-visible {
   border-radius: 0;
 }
 
+/* ---------- 纯文本文件卡：纸页式正文预览 ---------- */
+
+.file-card.text-file-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.text-file-preview {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 96px;
+  padding: 12px 16px;
+  background: var(--fill);
+  border-bottom: 1px solid var(--separator);
+}
+
+.text-file-line {
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.text-file-line:first-child {
+  color: var(--label);
+  font-weight: 500;
+}
+
+.text-file-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.text-file-skeleton span {
+  height: 10px;
+  border-radius: 4px;
+  background: var(--fill-2);
+}
+
+.text-file-skeleton span:nth-child(1) {
+  width: 52%;
+}
+
+.text-file-skeleton span:nth-child(2) {
+  width: 88%;
+}
+
+.text-file-skeleton span:nth-child(3) {
+  width: 68%;
+}
+
+.text-file-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.text-file-foot .file-icon.text-file-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--fill);
+}
+
+.text-file-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.text-file-foot .file-sub {
+  margin-top: 2px;
+}
+
+.text-file-foot .file-actions {
+  flex: none;
+  margin-top: 0;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.file-card.text-file-card:hover .text-file-foot .file-actions,
+.file-card.text-file-card:focus-within .text-file-foot .file-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.file-card.text-file-card .file-ext,
+.text-file-ext {
+  position: static;
+  flex: none;
+  padding: 0;
+  background: transparent;
+  color: var(--label-3);
+  font-size: 10px;
+}
+
+.text-file-card > .progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin-top: 0;
+  height: 3px;
+  border-radius: 0;
+}
+
 .file-sub.failed {
   color: var(--red);
 }
@@ -3366,7 +3638,7 @@ a:focus-visible {
   padding-right: 0;
 }
 
-.file-card:not(.with-preview) .file-ext {
+.file-card:not(.with-preview):not(.text-file-card) .file-ext {
   display: none;
 }
 
@@ -3471,41 +3743,31 @@ a:focus-visible {
   gap: 2px;
 }
 
-/* 文件类型预览：上下结构，图标在上，文件名在下，大小左上角 */
+/* 文件类型预览：极简图标，大小置底，文件名走 tooltip */
 .pending-file-tile {
   width: 84px;
   height: 84px;
   border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--separator);
+  background: var(--fill);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 6px 4px;
+  padding: 0 4px 13px;
   position: relative;
   overflow: hidden;
 }
 .pending-file-size {
   position: absolute;
-  top: 3px;
-  left: 4px;
-  font-size: 10px;
-  font-weight: 600;
+  left: 0;
+  right: 0;
+  bottom: 7px;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 500;
   color: var(--label-3);
   line-height: 1;
-}
-.pending-file-name {
-  width: 100%;
-  font-size: 10px;
-  color: var(--label-2);
-  text-align: center;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* 绝对定位的删除按钮 */
@@ -4315,6 +4577,19 @@ a:focus-visible {
   gap: 10px;
 }
 
+/* 按需渲染网格单元：未挂载卡片时保留占位尺寸 */
+.important-file-grid-cell {
+  aspect-ratio: 1 / 1;
+  min-width: 0;
+  border-radius: 10px;
+  background: var(--fill);
+}
+
+.important-file-grid-cell > .file-tile-card {
+  width: 100%;
+  height: 100%;
+}
+
 /* 收藏文件使用与聊天一致的卡片 */
 .important-card + .important-card {
   margin-top: 8px;
@@ -4927,6 +5202,48 @@ a:focus-visible {
 
 .avatar-status.offline {
   background: var(--avatar-offline-fg);
+}
+
+/* 设备列表头像位：传输文件动画 */
+.peer-transfer-avatar {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.peer-transfer-art {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .peer-transfer-file {
+    animation: peer-transfer-move 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes peer-transfer-move {
+  0% {
+    transform: translateX(-8px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(12px);
+    opacity: 0;
+  }
 }
 
 .toast {
@@ -7654,18 +7971,13 @@ body.sidebar-resizing .sidebar-resizer::after {
   /* 锚定 peer-item 这个 div 自身的右上角顶点 */
   top: 0;
   right: 0;
-  width: 18px;
+  width: auto;
   height: 18px;
   margin: 0;
   padding: 0;
+  gap: 1px;
   border-radius: 0;
   background: none;
-}
-
-.trust-shield-art {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
 }
 
 .peer-item.offline .trust-shield {
@@ -7693,6 +8005,16 @@ body.sidebar-resizing .sidebar-resizer::after {
   font-size: 12px;
   line-height: 18px;
   color: var(--label-2);
+}
+
+/* 打开可执行文件的安全确认 */
+.executable-warning {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--label-2);
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .send-confirm-files li {
@@ -9356,44 +9678,6 @@ body.sidebar-resizing .sidebar-resizer::after {
   border-radius: 7px;
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   pointer-events: none;
-}
-
-/* 正在被远程控制的设备：仅头像呼吸闪烁，卡片本身不变化 */
-@keyframes controlled-avatar-ring {
-  0%,
-  100% {
-    opacity: 0.15;
-    transform: scale(0.92);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.12);
-  }
-}
-
-@keyframes controlled-avatar-blink {
-  0%,
-  100% {
-    filter: brightness(1);
-  }
-  50% {
-    filter: brightness(1.18);
-  }
-}
-
-.peer-item.controlled .avatar {
-  animation: controlled-avatar-blink 1.4s ease-in-out infinite;
-}
-
-.peer-item.controlled .avatar::after {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 50%;
-  border: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
-  pointer-events: none;
-  animation: controlled-avatar-ring 1.4s ease-in-out infinite;
 }
 
 .explorer-card {
