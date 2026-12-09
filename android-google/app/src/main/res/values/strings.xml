@@ -210,6 +210,9 @@
     <string name="status_file_unavailable_moved">文件不可用或已被移动</string>
     <string name="status_video_unplayable">视频无法播放</string>
     <string name="status_cannot_open_link">无法打开链接</string>
+    <string name="link_site_bilibili">哔哩哔哩</string>
+    <string name="link_site_douyin">抖音</string>
+    <string name="share_shortcut_long_label">分享到 %1$s</string>
     <string name="status_empty_content">空内容</string>
     <string name="status_file_incomplete">文件尚未接收完成</string>
     <string name="status_apk_unavailable">安装包不可用</string>

@@ -44,6 +44,7 @@ import androidx.navigation.toRoute
 import com.example.data.local.PeerEntity
 import com.example.data.model.TransferConstants
 import com.example.service.LanForegroundService
+import com.example.share.ShareShortcuts
 import com.example.ui.LanViewModel
 import com.example.ui.components.AccessRequestDialog
 import com.example.ui.components.AbsoluteTrustDialog
@@ -117,6 +118,16 @@ class MainActivity : ComponentActivity() {
                 val incomingTrust by viewModel.incomingTrustRequest.collectAsStateWithLifecycle()
                 val absoluteTrust by viewModel.absoluteTrustState.collectAsStateWithLifecycle()
                 val incomingAccess by viewModel.incomingAccessRequest.collectAsStateWithLifecycle()
+                val shareShortcutPeers by viewModel.allPeers.collectAsStateWithLifecycle()
+                val shareShortcutSignature = shareShortcutPeers.joinToString("|") {
+                    "${it.deviceCode}:${it.nickname}:${it.lastMessageTime}"
+                }
+
+                LaunchedEffect(profile.isOnboarded, shareShortcutSignature) {
+                    if (profile.isOnboarded) {
+                        ShareShortcuts.sync(this@MainActivity, shareShortcutPeers)
+                    }
+                }
 
                 var notificationRequested by remember { mutableStateOf(false) }
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -357,10 +368,13 @@ class MainActivity : ComponentActivity() {
 
         if (text == null && allUris.isEmpty()) return
 
+        val peerCode = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)
+            ?: intent.getStringExtra(ShareShortcuts.EXTRA_SHARE_PEER)
+
         lifecycleScope.launch(Dispatchers.IO) {
             val files = allUris.mapNotNull { copySharedUriToCache(it) }
             withContext(Dispatchers.Main) {
-                pendingShare = SharedContent(text = text, files = files)
+                pendingShare = SharedContent(text = text, files = files, peerCode = peerCode)
             }
         }
     }

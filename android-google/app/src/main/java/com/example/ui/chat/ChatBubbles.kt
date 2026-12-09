@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
@@ -52,16 +53,24 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerEntity
 import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
 import com.example.data.model.TransferStatus
+import com.example.network.LinkPreview
+import com.example.network.LinkPreviewRepository
 import com.example.ui.components.QqAvatar
 import com.example.ui.components.fileKindColor
 import com.example.ui.components.fileKindIcon
@@ -71,6 +80,7 @@ import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Headers
 import java.io.File
 
 @Composable
@@ -266,9 +276,15 @@ internal fun TextBubble(
     onToggleImportant: () -> Unit,
     onForward: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
-    val link = remember(message.textContent) { textAsLink(message.textContent) }
+    val linkColor = if (isOutgoing) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val linkedText = remember(message.textContent, linkColor) {
+        buildLinkedText(message.textContent, linkColor)
+    }
+    val previewLink = remember(message.textContent) { firstPreviewLink(message.textContent) }
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     var textExpanded by rememberSaveable(message.messageId) { mutableStateOf(false) }
@@ -288,13 +304,7 @@ internal fun TextBubble(
             modifier = Modifier
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
-                    onClick = {
-                        if (link != null) {
-                            runCatching { uriHandler.openUri(link) }.onFailure {
-                                android.widget.Toast.makeText(context, AppStrings.get(R.string.status_cannot_open_link), android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    },
+                    onClick = {},
                     onLongClick = { menuExpanded = true },
                 )
                 .secondaryClick {
@@ -304,7 +314,7 @@ internal fun TextBubble(
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Text(
-                    text = message.textContent,
+                    text = linkedText,
                     color = messageTextColor(isOutgoing, message.isImportant),
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = if (textExpanded) Int.MAX_VALUE else CollapsedTextMaxLines,
@@ -329,6 +339,9 @@ internal fun TextBubble(
                             .padding(vertical = 2.dp, horizontal = 2.dp),
                     )
                 }
+                if (previewLink != null) {
+                    LinkPreviewCard(link = previewLink, isOutgoing = isOutgoing)
+                }
             }
         }
         MessageActionMenu(
@@ -341,6 +354,119 @@ internal fun TextBubble(
             onForward = onForward,
             onRecall = if (isOutgoing) onRecall else null,
         )
+    }
+}
+
+private fun buildLinkedText(text: String, linkColor: Color): AnnotatedString {
+    val builder = AnnotatedString.Builder(text)
+    var cursor = 0
+    findLinks(text).forEach { link ->
+        val start = text.indexOf(link, cursor)
+        if (start < 0) return@forEach
+        cursor = start + link.length
+        builder.addLink(
+            LinkAnnotation.Url(
+                url = normalizeLink(link),
+                styles = TextLinkStyles(
+                    style = SpanStyle(
+                        color = linkColor,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+                ),
+            ),
+            start,
+            cursor,
+        )
+    }
+    return builder.toAnnotatedString()
+}
+
+@Composable
+private fun LinkPreviewCard(link: String, isOutgoing: Boolean) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    var preview by remember(link) { mutableStateOf<LinkPreview?>(null) }
+    LaunchedEffect(link) {
+        preview = LinkPreviewRepository.load(context.applicationContext, link)
+    }
+    val data = preview ?: return
+    val titleColor = if (isOutgoing) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val subColor = if (isOutgoing) {
+        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val containerColor = if (isOutgoing) {
+        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    }
+    Row(
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .clip(HigShapes.medium)
+            .background(containerColor)
+            .clickable { runCatching { uriHandler.openUri(data.url) } }
+            .padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 84.dp, height = 56.dp)
+                .clip(HigShapes.small)
+                .background(subColor.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            val coverUrl = data.coverUrl
+            if (coverUrl != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(coverUrl)
+                        .apply {
+                            data.coverReferer?.let {
+                                headers(Headers.Builder().set("Referer", it).build())
+                            }
+                        }
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.Link,
+                    contentDescription = null,
+                    tint = subColor,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = data.title.ifBlank { data.siteName },
+                style = MaterialTheme.typography.bodySmall,
+                color = titleColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (data.title.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = data.siteName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

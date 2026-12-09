@@ -28,7 +28,19 @@ internal val ChatVideoBubbleHeight = 140.dp
 
 internal const val CollapsedTextMaxLines = 8
 
-private val LinkTextRegex = Regex("""^(?:https?://|www\.)\S+$""", RegexOption.IGNORE_CASE)
+private val LinkRegex = Regex("""(?:https?://|www\.)[^\s<>"'，。；！？）】》]+""", RegexOption.IGNORE_CASE)
+private const val LinkTrailingPunctuation = ".,;:!?)]}，。；：！？）】》"
+
+internal fun findLinks(text: String): List<String> =
+    LinkRegex.findAll(text)
+        .map { it.value.trimEnd { ch -> ch in LinkTrailingPunctuation } }
+        .filter { it.length > 4 }
+        .toList()
+
+internal fun firstPreviewLink(text: String): String? = findLinks(text).firstOrNull()
+
+internal fun normalizeLink(url: String): String =
+    if (url.startsWith("www.", ignoreCase = true)) "https://$url" else url
 
 internal fun Modifier.secondaryClick(onSecondaryClick: (Offset) -> Unit): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
@@ -56,12 +68,6 @@ internal fun Modifier.pressPosition(onPress: (Offset) -> Unit): Modifier = point
 
 internal fun Density.toMenuOffset(offset: Offset): DpOffset =
     DpOffset(offset.x.toDp(), offset.y.toDp())
-
-internal fun textAsLink(text: String): String? {
-    val trimmed = text.trim()
-    if (!LinkTextRegex.matches(trimmed)) return null
-    return if (trimmed.startsWith("www.", ignoreCase = true)) "https://$trimmed" else trimmed
-}
 
 internal fun isRichHtmlText(text: String): Boolean = isRichHtmlTextContent(text)
 

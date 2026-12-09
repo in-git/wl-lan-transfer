@@ -18,7 +18,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,6 +51,8 @@ data class SharedFileItem(
 data class SharedContent(
     val text: String?,
     val files: List<SharedFileItem>,
+    /** 直接分享目标带入的会话设备码 */
+    val peerCode: String? = null,
 )
 
 @Composable
@@ -57,6 +63,29 @@ fun ShareTargetDialog(
     onSent: (PeerEntity) -> Unit,
 ) {
     val peers by viewModel.allPeers.collectAsStateWithLifecycle()
+    var autoSent by rememberSaveable(content.peerCode) { mutableStateOf(false) }
+    val autoTarget = content.peerCode?.let { code -> peers.firstOrNull { it.deviceCode == code } }
+
+    fun sendTo(peer: PeerEntity) {
+        if (!content.text.isNullOrBlank()) {
+            viewModel.sendText(peer, content.text)
+        }
+        if (content.files.isNotEmpty()) {
+            viewModel.sendUris(
+                peer = peer,
+                uris = content.files.map { it.uri },
+                overrideLocalPaths = content.files.associate { it.uri to it.localPath },
+            )
+        }
+        onSent(peer)
+    }
+
+    LaunchedEffect(autoTarget) {
+        if (!autoSent && autoTarget != null) {
+            autoSent = true
+            sendTo(autoTarget)
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -100,19 +129,7 @@ fun ShareTargetDialog(
                     DeviceList(
                         peers = peers,
                         style = DeviceListStyle.Contact,
-                        onPeerClick = { peer ->
-                            if (!content.text.isNullOrBlank()) {
-                                viewModel.sendText(peer, content.text)
-                            }
-                            if (content.files.isNotEmpty()) {
-                                viewModel.sendUris(
-                                    peer = peer,
-                                    uris = content.files.map { it.uri },
-                                    overrideLocalPaths = content.files.associate { it.uri to it.localPath },
-                                )
-                            }
-                            onSent(peer)
-                        },
+                        onPeerClick = { peer -> sendTo(peer) },
                         modifier = Modifier
                             .padding(top = 12.dp)
                             .heightIn(max = 380.dp),
