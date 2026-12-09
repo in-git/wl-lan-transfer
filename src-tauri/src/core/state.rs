@@ -59,6 +59,10 @@ impl SendControl {
         Ok(())
     }
 
+    pub fn is_paused(&self) -> bool {
+        self.state.lock().unwrap().paused
+    }
+
     pub fn wake(&self) {
         self.state.lock().unwrap().paused = false;
         self.notify.notify_one();
@@ -206,6 +210,8 @@ pub struct AppState {
     pub udp_port: u16,
     pub peers: Mutex<HashMap<String, Peer>>,
     pub client: reqwest::Client,
+    /// 文件传输专用客户端：局域网直连（禁用代理），带读超时以识别对端失联
+    pub transfer_client: reqwest::Client,
     pub data_dir: PathBuf,
     pub download_dir: RwLock<PathBuf>,
     pub started: AtomicBool,
@@ -234,6 +240,8 @@ pub struct AppState {
     pub pending_trust_removals: Mutex<HashSet<String>>,
     pending_trust_removals_path: PathBuf,
     pub upload_cancels: Mutex<HashSet<String>>,
+    /// 接收方主动暂停中的上传任务
+    pub upload_pauses: Mutex<HashSet<String>>,
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
     /// 正在补发待发消息的设备，避免重复并发补发
     flushing: Mutex<HashSet<String>>,
@@ -252,6 +260,13 @@ impl AppState {
             .connect_timeout(std::time::Duration::from_secs(8))
             .build()
             .expect("build reqwest client");
+        let transfer_client = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(8))
+            // 单次 socket 读超过 60 秒视为对端失联，避免分片上传无限挂起
+            .read_timeout(std::time::Duration::from_secs(60))
+            .no_proxy()
+            .build()
+            .expect("build reqwest transfer client");
 
         let pending_trust_removals_path = data_dir.join("pending_trust_revocations.json");
         let pending_trust_removals = std::fs::read_to_string(&pending_trust_removals_path)
@@ -267,6 +282,7 @@ impl AppState {
             udp_port: crate::core::model::UDP_PORT,
             peers: Mutex::new(HashMap::new()),
             client,
+            transfer_client,
             data_dir,
             download_dir: RwLock::new(download_dir),
             started: AtomicBool::new(false),
@@ -287,6 +303,7 @@ impl AppState {
             pending_trust_removals: Mutex::new(pending_trust_removals),
             pending_trust_removals_path,
             upload_cancels: Mutex::new(HashSet::new()),
+            upload_pauses: Mutex::new(HashSet::new()),
             send_controls: Mutex::new(HashMap::new()),
             flushing: Mutex::new(HashSet::new()),
         }
@@ -352,6 +369,19 @@ impl AppState {
 
     pub fn clear_upload_cancel(&self, id: &str) {
         self.upload_cancels.lock().unwrap().remove(id);
+    }
+
+    pub fn set_upload_paused(&self, id: &str, paused: bool) {
+        let mut pauses = self.upload_pauses.lock().unwrap();
+        if paused {
+            pauses.insert(id.to_string());
+        } else {
+            pauses.remove(id);
+        }
+    }
+
+    pub fn is_upload_paused(&self, id: &str) -> bool {
+        self.upload_pauses.lock().unwrap().contains(id)
     }
 
     pub fn register_send_control(&self, id: &str) -> Arc<SendControl> {

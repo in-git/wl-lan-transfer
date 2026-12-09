@@ -119,6 +119,10 @@ export function useSending({
         // 返回的是创建时快照（状态固定为 sending）；小文件可能在 invoke 返回前就已传完，
         // 用快照合并时不能把本地 done/failed 覆盖回 sending。
         messages.forEach(upsertSnapshot)
+        // 对方离线时后端直接排队（状态 pending），上线后自动上传
+        if (messages.length > 0 && messages.every((message) => message.status === 'pending')) {
+          showToast(t('status.peerOfflineQueued'))
+        }
         return messages.length > 0
       } catch (err) {
         showToast(String(err))
@@ -201,6 +205,17 @@ export function useSending({
     [sendFilesTo, showToast, upsertMessage, appendShadowMessage, shadowName],
   )
 
+  const retrySend = useCallback(
+    async (id: string) => {
+      try {
+        upsertMessage(await api.retrySend(id))
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast, upsertMessage],
+  )
+
   const pickFiles = useCallback(async () => {
     const peerId = activeRef.current
     if (!peerId) return
@@ -223,6 +238,7 @@ export function useSending({
     sendFilesTo,
     sendText,
     sendMessagesTo,
+    retrySend,
     pickFiles,
   }
 }

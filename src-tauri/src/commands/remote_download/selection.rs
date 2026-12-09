@@ -82,7 +82,7 @@ pub async fn download_remote_access_selection(
     for (index, file) in files.iter().enumerate() {
         let local = temp_dir.join(format!("{index}.part"));
         if let Err(err) =
-            fetch_remote_file(&inner, &session, &peer_id, &file.remote_path, &local).await
+            fetch_remote_file(&inner, &session, &peer_id, &file.remote_path, &local, true).await
         {
             let _ = tokio::fs::remove_dir_all(&temp_dir).await;
             return Err(err);
@@ -141,7 +141,7 @@ pub async fn prepare_remote_drag(
         if !item.is_dir {
             let name = remote_file_name(&item.path, Some(item.name.clone()));
             let target = util::unique_path(&drag_dir, &name);
-            fetch_remote_file(&inner, &session, &peer_id, &item.path, &target).await?;
+            fetch_remote_file(&inner, &session, &peer_id, &item.path, &target, false).await?;
             results.push(target.to_string_lossy().to_string());
             continue;
         }
@@ -186,7 +186,7 @@ pub async fn prepare_remote_drag(
         for (index, file) in files.iter().enumerate() {
             let local = parts_dir.join(format!("{index}.part"));
             if let Err(err) =
-                fetch_remote_file(&inner, &session, &peer_id, &file.remote_path, &local).await
+                fetch_remote_file(&inner, &session, &peer_id, &file.remote_path, &local, false).await
             {
                 let _ = tokio::fs::remove_dir_all(&parts_dir).await;
                 return Err(err);

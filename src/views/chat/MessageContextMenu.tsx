@@ -1,0 +1,159 @@
+import {
+  CircleStop,
+  Copy,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  QrCode,
+  Send,
+  Star,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
+import {
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from '../../components/ui/context-menu'
+import { useT } from '../../i18n'
+import type { ChatMessage } from '../../types'
+
+interface MessageContextMenuProps {
+  message: ChatMessage
+  isFile: boolean
+  isOut: boolean
+  isReceiving: boolean
+  missing: boolean
+  copyValue: string
+  onCopy: () => void
+  onOpen: (path: string) => void
+  onReveal: (path: string) => void
+  onDownload: (path: string) => void
+  onShowQr: () => void
+  onSend: (message: ChatMessage) => void
+  onToggleFavorite: (id: string) => void
+  onCancelReceive: (id: string, peerId: string) => void
+  onDelete: (id: string, peerId: string, recall: boolean) => void
+}
+
+/** 消息右键菜单 */
+export default function MessageContextMenu({
+  message,
+  isFile,
+  isOut,
+  isReceiving,
+  missing,
+  copyValue,
+  onCopy,
+  onOpen,
+  onReveal,
+  onDownload,
+  onShowQr,
+  onSend,
+  onToggleFavorite,
+  onCancelReceive,
+  onDelete,
+}: MessageContextMenuProps) {
+  const t = useT()
+
+  return (
+    <ContextMenuContent>
+      {!isFile && (
+        <>
+          <ContextMenuItem disabled={!copyValue} onSelect={onCopy}>
+            <Copy size={14} />
+            {t('chat.copyText')}
+          </ContextMenuItem>
+          <ContextMenuItem disabled={!message.text} onSelect={() => onSend(message)}>
+            <Send size={14} />
+            {t('common.send')}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => onToggleFavorite(message.id)}>
+            <Star size={14} fill={message.favorited ? 'currentColor' : 'none'} />
+            {message.favorited ? t('chat.unfavorite') : t('chat.favorite')}
+          </ContextMenuItem>
+        </>
+      )}
+
+      {isFile && (
+        <>
+          <ContextMenuItem
+            disabled={!message.filePath || missing}
+            onSelect={() => {
+              if (message.filePath && !missing) onOpen(message.filePath)
+            }}
+          >
+            <ExternalLink size={14} />
+            {t('chat.openFile')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={!message.filePath || missing}
+            onSelect={() => {
+              if (message.filePath && !missing) onReveal(message.filePath)
+            }}
+          >
+            <FolderOpen size={14} />
+            {t('chat.showInFolder')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={!message.filePath || missing}
+            onSelect={() => {
+              if (message.filePath && !missing) onDownload(message.filePath)
+            }}
+          >
+            <Download size={14} />
+            {t('chat.download')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={!message.filePath || missing}
+            onSelect={() => {
+              if (!missing) onShowQr()
+            }}
+          >
+            <QrCode size={14} />
+            {t('chat.qrCode')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={!message.filePath || missing}
+            onSelect={() => onSend(message)}
+          >
+            <Send size={14} />
+            {t('common.send')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={!message.filePath || missing}
+            onSelect={() => onToggleFavorite(message.id)}
+          >
+            <Star size={14} fill={message.favorited ? 'currentColor' : 'none'} />
+            {message.favorited ? t('chat.unfavorite') : t('chat.favorite')}
+          </ContextMenuItem>
+          {isReceiving && (
+            <ContextMenuItem
+              destructive
+              onSelect={() => onCancelReceive(message.id, message.peerId)}
+            >
+              <CircleStop size={14} />
+              {t('chat.cancelReceive')}
+            </ContextMenuItem>
+          )}
+        </>
+      )}
+
+      {!message.favorited && (
+        <>
+          <ContextMenuSeparator />
+          {isOut && (
+            <ContextMenuItem onSelect={() => onDelete(message.id, message.peerId, true)}>
+              <Undo2 size={14} />
+              {t('chat.recall')}
+            </ContextMenuItem>
+          )}
+          <ContextMenuItem destructive onSelect={() => onDelete(message.id, message.peerId, false)}>
+            <Trash2 size={14} />
+            {t('common.delete')}
+          </ContextMenuItem>
+        </>
+      )}
+    </ContextMenuContent>
+  )
+}

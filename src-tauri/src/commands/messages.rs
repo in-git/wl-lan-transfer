@@ -3,10 +3,11 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
-use crate::core::model::{ChatMessage, HistoryPage, MessageAction, MessagesCleared};
+use crate::core::model::{ChatMessage, HistoryPage, MessageAction, MessagesCleared, TransferPause};
 use crate::core::state::AppState;
 use crate::common::util;
-use crate::net::sender;use crate::t;
+use crate::net::sender;
+use crate::t;
 
 /// 删除本地消息；recall 时同时通知对方删除对应消息
 #[tauri::command]
@@ -210,45 +211,26 @@ pub async fn send_files(
     let peer = {
         let peers = inner.peers.lock().unwrap();
         peers.get(&peer_id).cloned()
-    }
-    .ok_or_else(|| t!("backend.commands.targetOffline"))?;
+    };
+    let Some(peer) = peer else {
+        // 对方离线：文件进入待发队列，等其上线后自动上传
+        return sender::queue_files(&app, &inner, &peer_id, paths);
+    };
 
-    let history = inner.history.all();
     let mut messages = Vec::new();
     for path in paths {
-        let source = PathBuf::from(path);
-        let file_name = source
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_default();
-        let size = source.metadata().ok().map(|meta| meta.len());
-        let local_duplicate = size.is_some_and(|size| {
-            history.iter().any(|message| {
-                message.peer_id == peer_id
-                    && message.direction == "out"
-                    && message.kind == "file"
-                    && message.status != "failed"
-                    && message.file_name.as_deref() == Some(file_name.as_str())
-                    && message.file_size == Some(size)
-            })
-        });
-        let remote_exists = sender::peer_has_file(&inner, &peer, &file_name).await;
-        messages.push(if local_duplicate || remote_exists {
-            sender::start_send_file_held(&app, &inner, &peer, source)?
-        } else {
-            sender::start_send_file(&app, &inner, &peer, source)?
-        });
+        messages.push(sender::start_send_file(&app, &inner, &peer, PathBuf::from(path))?);
     }
     Ok(messages)
 }
 
-/// 文件已存在时用户选择重传：解除等待并开始上传（对方同名文件会自动改名保存）
+/// 重新发送失败的文件：复用原消息卡片，从已传断点继续上传
 #[tauri::command]
-pub fn confirm_send(
+pub async fn retry_send(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     id: String,
-) -> Result<(), String> {
+) -> Result<ChatMessage, String> {
     let inner = state.inner().clone();
     let mut message = inner
         .history
@@ -256,21 +238,11 @@ pub fn confirm_send(
         .into_iter()
         .find(|message| message.id == id)
         .ok_or_else(|| t!("backend.commands.sendTaskMissing"))?;
-
-    // 上传任务仍在内存中：更新状态并解除暂停即可
-    if let Some(control) = inner.send_control(&id) {
-        if message.status == "confirm" {
-            message.status = "sending".to_string();
-            let stored = inner.history.upsert(message.clone());
-            let _ = app.emit("chat-message", &stored);
-        }
-        inner.clear_upload_cancel(&id);
-        return control.set_paused(false);
+    if message.direction != "out" || message.kind == "text" {
+        return Err(t!("backend.commands.notFileTask"));
     }
-
-    // 任务已不存在（如应用重启后历史里仍保留 confirm 消息）：从磁盘重新发起上传
-    if message.status != "confirm" {
-        return Ok(());
+    if message.status != "failed" {
+        return Ok(message);
     }
     let path = message
         .file_path
@@ -280,20 +252,85 @@ pub fn confirm_send(
     let size = std::fs::metadata(&source)
         .map_err(|_| t!("backend.commands.fileGone"))?
         .len();
-    let peer = {
-        let peers = inner.peers.lock().unwrap();
-        peers.get(&message.peer_id).cloned()
-    }
-    .ok_or_else(|| t!("backend.commands.targetOffline"))?;
+    let peer = inner
+        .peers
+        .lock()
+        .unwrap()
+        .get(&message.peer_id)
+        .cloned()
+        .ok_or_else(|| t!("backend.commands.targetOffline"))?;
     if peer.port == 0 {
         return Err(t!("common.peerPortPending"));
     }
-
     message.file_size = Some(size);
     message.status = "sending".to_string();
-    let stored = inner.history.upsert(message.clone());
+    message.error_message = None;
+    let stored = inner.history.upsert(message);
     let _ = app.emit("chat-message", &stored);
-    sender::resume_send_file(&app, &inner, &peer, source, stored, size)
+    sender::resume_send_file(&app, &inner, &peer, source, stored.clone(), size)?;
+    Ok(stored)
+}
+
+/// 接收方暂停 / 继续接收：同步发送方暂停状态
+#[tauri::command]
+pub async fn set_receive_paused(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    paused: bool,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let mut message = inner
+        .history
+        .all()
+        .into_iter()
+        .find(|message| message.id == id)
+        .ok_or_else(|| t!("backend.commands.sendTaskMissing"))?;
+    if message.direction != "in" || message.kind == "text" {
+        return Err(t!("backend.commands.notFileTask"));
+    }
+    if message.status != "receiving" && message.status != "paused" {
+        return Err(t!("common.transferEnded"));
+    }
+    let peer = inner
+        .peers
+        .lock()
+        .unwrap()
+        .get(&message.peer_id)
+        .cloned()
+        .ok_or_else(|| t!("backend.commands.notifyPeerFailed"))?;
+
+    let payload = TransferPause {
+        id: id.clone(),
+        paused,
+        from: inner.self_id.clone(),
+    };
+    // 先落暂停标记，确保暂停瞬间在途分片的进度事件仍显示为暂停状态
+    inner.set_upload_paused(&id, paused);
+    let result = async {
+        let response = inner
+            .client
+            .post(format!("http://{}:{}/api/upload/pause", peer.ip, peer.port))
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|_| t!("backend.commands.notifyPeerFailed"))?;
+        if !response.status().is_success() {
+            return Err(t!("backend.commands.notifyPeerFailed"));
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(err) = result {
+        inner.set_upload_paused(&id, !paused);
+        return Err(err);
+    }
+
+    message.status = if paused { "paused" } else { "receiving" }.to_string();
+    message.error_message = None;
+    let stored = inner.history.upsert(message);
+    let _ = app.emit("chat-message", &stored);
+    Ok(())
 }
 
 /// 文件已存在时用户选择取消：删除卡片并终止等待中的上传
@@ -333,10 +370,41 @@ pub fn set_send_paused(
     if message.status != "sending" && message.status != "paused" {
         return Err(t!("common.transferEnded"));
     }
-    let control = inner
-        .send_control(&id)
-        .ok_or_else(|| t!("common.transferEnded"))?;
-    control.set_paused(paused)?;
+    let control = inner.send_control(&id);
+    match control {
+        Some(control) => control.set_paused(paused)?,
+        None => {
+            if paused {
+                return Err(t!("common.transferEnded"));
+            }
+            // 任务已结束（如对方掉线被自动暂停）：从断点重新拉起上传
+            let path = message
+                .file_path
+                .clone()
+                .ok_or_else(|| t!("backend.commands.fileGone"))?;
+            let source = PathBuf::from(&path);
+            let size = std::fs::metadata(&source)
+                .map_err(|_| t!("backend.commands.fileGone"))?
+                .len();
+            let peer = inner
+                .peers
+                .lock()
+                .unwrap()
+                .get(&message.peer_id)
+                .cloned()
+                .ok_or_else(|| t!("backend.commands.targetOffline"))?;
+            if peer.port == 0 {
+                return Err(t!("common.peerPortPending"));
+            }
+            message.file_size = Some(size);
+            message.status = "sending".to_string();
+            message.error_message = None;
+            let stored = inner.history.upsert(message);
+            let _ = app.emit("chat-message", &stored);
+            sender::resume_send_file(&app, &inner, &peer, source, stored.clone(), size)?;
+            return Ok(());
+        }
+    }
     message.status = if paused { "paused" } else { "sending" }.to_string();
     let stored = inner.history.upsert(message.clone());
     let _ = app.emit("chat-message", &stored);

@@ -144,6 +144,10 @@ export function useLanEvents({
         const offNativeDragLog = await listen<string>('native-drag-log', (event) => {
           onNotice(`[drag] ${event.payload}`)
         })
+        // 后端上传调试日志转发到 devtools 控制台
+        const offUploadLog = await listen<string>('upload-log', (event) => {
+          console.log(event.payload)
+        })
 
         if (disposed) {
           offPeers()
@@ -167,6 +171,7 @@ export function useLanEvents({
           offExternalDrop()
           offNativeDragEnd()
           offNativeDragLog()
+          offUploadLog()
           return
         }
         disposers.push(
@@ -191,6 +196,7 @@ export function useLanEvents({
           offExternalDrop,
           offNativeDragEnd,
           offNativeDragLog,
+          offUploadLog,
         )
       } catch {
         // 非 Tauri 环境下事件不可用，保持界面可展示

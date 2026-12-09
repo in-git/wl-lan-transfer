@@ -97,7 +97,9 @@ export default function ExplorerCard({
             }`}
           >
             {renderPreview()}
-            {preparing && <span className="explorer-card-preparing" aria-hidden="true" />}
+            {preparing && !selected && (
+              <span className="explorer-card-preparing" aria-hidden="true" />
+            )}
           </div>
           {selected && (
             <span className="explorer-card-check">

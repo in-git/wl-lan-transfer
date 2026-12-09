@@ -383,7 +383,8 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
   )
 
   const listRemoteAccess = useCallback(
-    (peerId: string, path: string) => api.listRemoteAccess(peerId, path),
+    (peerId: string, path: string, enter?: boolean) =>
+      api.listRemoteAccess(peerId, path, enter),
     [],
   )
 
@@ -393,9 +394,9 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
   )
 
   const downloadRemoteFile = useCallback(
-    async (peerId: string, path: string, name?: string) => {
+    async (peerId: string, path: string, name?: string, open?: boolean) => {
       try {
-        const saved = await api.downloadRemoteAccessFile(peerId, path, name)
+        const saved = await api.downloadRemoteAccessFile(peerId, path, name, open)
         showToast(t('status.savedToReceiveDir', { name: saved.split(/[\\/]/).pop() ?? '' }))
         return saved
       } catch (err) {

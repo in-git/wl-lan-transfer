@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>文件卡片 · 三套风格设计稿</title>
+<style>
+  :root {
+    --blue: #007aff; --orange: #ff9500; --purple: #af52de; --green: #34c759; --red: #ff3b30;
+    --ink: #1d1d1f; --ink-2: #48484a; --ink-3: #8e8e93;
+    --line: rgba(0, 0, 0, 0.08);
+    --page-bg: #f2f2f4; --page-card: #ffffff; --page-line: #e5e5e7; --page-ink-2: #6e6e73;
+  }
+  html, body { margin: 0; }
+  body {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--page-bg); color: var(--ink);
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+    transition: background 200ms ease, color 200ms ease;
+  }
+  body.dark {
+    --ink: #f5f5f7; --ink-2: #c7c7cc; --ink-3: #8e8e93;
+    --line: rgba(255, 255, 255, 0.1);
+    --page-bg: #0d0d0f; --page-card: #17171a; --page-line: #26262b; --page-ink-2: #98989f;
+    color-scheme: dark;
+  }
+  .page { max-width: 1120px; margin: 0 auto; padding: 48px 32px 88px; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 44px; }
+  .page-head h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+  .page-head p { margin: 6px 0 0; font-size: 13px; color: var(--page-ink-2); }
+  .theme-btn {
+    flex: none; border: 1px solid var(--page-line); background: var(--page-card); color: var(--ink-2);
+    height: 32px; padding: 0 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    font-family: inherit; cursor: pointer; transition: background 150ms, color 150ms;
+  }
+  .theme-btn:hover { color: var(--ink); }
+
+  .style-block { margin-bottom: 52px; }
+  .style-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+  .style-head h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+  .style-head p { margin: 0; font-size: 12.5px; color: var(--page-ink-2); }
+  .style-head .chips { display: flex; gap: 6px; margin-left: auto; }
+  .style-head .chips span {
+    font-size: 11px; color: var(--page-ink-2); background: var(--page-card);
+    border: 1px solid var(--page-line); border-radius: 999px; padding: 3px 9px;
+  }
+
+  .grid { display: flex; flex-wrap: wrap; gap: 26px 24px; }
+  .demo { width: 320px; }
+  .demo .tag { margin-top: 9px; font-size: 11px; color: var(--page-ink-2); letter-spacing: 0.01em; }
+  .demo .tag b { font-weight: 600; color: var(--ink-2); }
+
+  /* ---------- 共享结构 ---------- */
+  .card {
+    position: relative; width: 320px; max-width: 100%;
+    display: flex; flex-direction: column; gap: 12px;
+    text-align: left; color: var(--ink);
+  }
+  .card .row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .card .icon { flex: none; display: grid; place-items: center; }
+  .card .ico { width: 18px; height: 18px; }
+  .card .info { flex: 1; min-width: 0; padding-right: 2px; }
+  .card .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .meta { margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+  .card .status { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--ink-3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .status .dot { flex: none; width: 6px; height: 6px; border-radius: 999px; background: var(--tier); }
+  .card .speed { font-weight: 600; color: var(--tier); }
+  .card .actions { flex: none; display: flex; align-items: center; gap: 4px; opacity: 0; pointer-events: none; transition: opacity 130ms ease; }
+  .card:hover .actions, .card.is-hover .actions, .card.tier-large .actions { opacity: 1; pointer-events: auto; }
+  .card .act {
+    display: grid; place-items: center; border: 0; background: transparent; color: var(--ink-2);
+    cursor: pointer; padding: 0; transition: background 130ms ease, color 130ms ease;
+  }
+  .card .act .ico { width: 15px; height: 15px; }
+  .card .progress { position: absolute; overflow: hidden; }
+  .card .progress span { display: block; height: 100%; transition: width 200ms ease; }
+
+  .st-sending .dot { animation: pulse 1.6s ease-in-out infinite; }
+  .card.st-done .status { color: var(--green); }
+  .card.st-paused .status { color: #b26a00; }
+  .card.st-failed .status { color: var(--red); }
+  .card.st-done .status .dot { background: var(--green); }
+  .card.st-paused .status .dot { background: var(--orange); }
+  .card.st-failed .status .dot { background: var(--red); }
+  .card.st-done .progress span { background: var(--green); }
+  .card.st-paused .progress span { background: var(--orange); }
+  .card.st-failed .progress span { background: var(--red); }
+  .card.st-paused .ring .ring-val { stroke: var(--orange); }
+  .card.st-failed .ring .ring-val { stroke: var(--red); }
+  .card.st-done .ring .ring-val { stroke: var(--green); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+  /* 档位色 */
+  .tier-small { --tier: var(--blue); --tier-soft: rgba(0, 122, 255, 0.1); --tier-ink: #0057b8; }
+  .tier-medium { --tier: var(--orange); --tier-soft: rgba(255, 149, 0, 0.13); --tier-ink: #9a5b00; }
+  .tier-large { --tier: var(--purple); --tier-soft: rgba(175, 82, 222, 0.12); --tier-ink: #7a2fa8; }
+  body.dark .tier-small { --tier-ink: #64a8ff; }
+  body.dark .tier-medium { --tier-ink: #ffb340; }
+  body.dark .tier-large { --tier-ink: #c77dff; }
+  body.dark .card.st-paused .status { color: #ffb340; }
+
+  /* 环形进度（A） */
+  .ring { position: relative; flex: none; width: 42px; height: 42px; }
+  .ring svg { display: block; width: 42px; height: 42px; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 3.5; }
+  .ring .ring-track { stroke: var(--line); }
+  .ring .ring-val { stroke: var(--tier); stroke-linecap: round; stroke-dasharray: 113.1; stroke-dashoffset: var(--off, 0); transition: stroke-dashoffset 200ms ease; }
+  .ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+  .st-done .ring b { color: var(--green); }
+  .st-done .ring b .ico { width: 15px; height: 15px; }
+
+  /* ---------- A · 纸感便当 ---------- */
+  .style-a .card {
+    padding: 14px 14px 16px; border-radius: 16px;
+    background: var(--page-card); border: 1px solid var(--page-line);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 10px 24px -14px rgba(16, 24, 40, 0.22);
+    transition: transform 160ms ease, box-shadow 160ms ease;
+  }
+  .style-a .card:hover { transform: translateY(-1px); box-shadow: 0 2px 4px rgba(16, 24, 40, 0.05), 0 16px 32px -16px rgba(16, 24, 40, 0.28); }
+  .style-a .icon { width: 40px; height: 40px; border-radius: 11px; background: var(--tier-soft); color: var(--tier-ink); }
+  .style-a .name { font-size: 13.5px; letter-spacing: -0.01em; }
+  .style-a .meta { font-size: 11.5px; color: var(--ink-3); }
+  .style-a .foot { padding-top: 11px; border-top: 1px solid var(--line); }
+  .style-a .act { width: 26px; height: 26px; border-radius: 999px; background: rgba(0, 0, 0, 0.05); }
+  body.dark .style-a .act { background: rgba(255, 255, 255, 0.08); }
+  .style-a .act:hover { background: rgba(0, 0, 0, 0.09); color: var(--ink); }
+  body.dark .style-a .act:hover { background: rgba(255, 255, 255, 0.14); }
+  .style-a .progress { left: 14px; right: 14px; bottom: 4px; height: 3px; border-radius: 3px; background: var(--line); }
+  .style-a .progress span { border-radius: 3px; }
+  .style-a .tier-large .foot { border-top: 1px solid var(--line); }
+
+  /* ---------- B · 色调容器 ---------- */
+  .style-b .card {
+    padding: 16px; border-radius: 20px; gap: 14px;
+    background: var(--surface); border: 1px solid transparent;
+    transition: box-shadow 160ms ease;
+  }
+  .style-b .tier-small { --surface: #eef4ff; --tier-soft: #dbe9ff; }
+  .style-b .tier-medium { --surface: #fff3e0; --tier-soft: #ffe4bd; }
+  .style-b .tier-large { --surface: #f7ecff; --tier-soft: #eed9ff; }
+  body.dark .style-b .tier-small { --surface: #10233f; --tier-soft: #16325a; }
+  body.dark .style-b .tier-medium { --surface: #2c2113; --tier-soft: #3d2d18; }
+  body.dark .style-b .tier-large { --surface: #271434; --tier-soft: #38204a; }
+  .style-b .card:hover { box-shadow: 0 12px 28px -18px rgba(16, 24, 40, 0.4); }
+  .style-b .icon { width: 44px; height: 44px; border-radius: 14px; background: var(--tier); color: #fff; }
+  .style-b .icon .ico { width: 20px; height: 20px; }
+  .style-b .name { font-size: 14px; }
+  .style-b .meta { font-size: 12px; color: var(--ink-3); }
+  .style-b .bigpct { flex: none; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: var(--tier-ink); font-variant-numeric: tabular-nums; }
+  .style-b .bigpct .ico { width: 20px; height: 20px; color: var(--green); }
+  .style-b .progress { position: static; width: 100%; height: 6px; border-radius: 999px; background: rgba(0, 0, 0, 0.07); }
+  body.dark .style-b .progress { background: rgba(255, 255, 255, 0.1); }
+  .style-b .progress span { border-radius: 999px; background: var(--tier); }
+  .style-b .foot { min-height: 0; }
+  .style-b .status { padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.65); font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+  body.dark .style-b .status { background: rgba(255, 255, 255, 0.07); }
+  .style-b .act { width: 30px; height: 30px; border-radius: 999px; background: rgba(255, 255, 255, 0.7); color: var(--ink-2); }
+  body.dark .style-b .act { background: rgba(255, 255, 255, 0.08); }
+  .style-b .act:hover { background: #fff; color: var(--ink); }
+  body.dark .style-b .act:hover { background: rgba(255, 255, 255, 0.16); }
+
+  /* ---------- C · 极简线条 ---------- */
+  .style-c .card {
+    padding: 12px 12px 14px; border-radius: 12px; gap: 10px;
+    background: #fbfbfc; border: 1px solid #e7e7ea;
+    transition: border-color 150ms ease, background 150ms ease;
+  }
+  body.dark .style-c .card { background: #131316; border-color: #26262b; }
+  .style-c .card:hover { border-color: #d4d4da; background: #fff; }
+  body.dark .style-c .card:hover { border-color: #35353c; background: #17171a; }
+  .style-c .icon { width: 32px; height: 32px; border-radius: 8px; background: var(--tier-soft); color: var(--tier-ink); }
+  .style-c .icon .ico { width: 16px; height: 16px; }
+  .style-c .name { font-size: 13px; letter-spacing: -0.005em; }
+  .style-c .meta { margin-top: 2px; font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 10px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink-3); }
+  .style-c .foot { min-height: 22px; padding-top: 9px; border-top: 1px solid transparent; }
+  .style-c .status { font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 10.5px; }
+  .style-c .speed { font-weight: 500; }
+  .style-c .pct-chip { flex: none; padding: 2px 7px; border: 1px solid var(--line); border-radius: 5px; font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 10.5px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .style-c .pct-chip.ok { display: inline-flex; align-items: center; gap: 3px; color: var(--green); border-color: rgba(52, 199, 89, 0.35); }
+  .style-c .pct-chip .ico { width: 12px; height: 12px; }
+  .style-c .act { width: 24px; height: 24px; border-radius: 6px; color: var(--ink-3); }
+  .style-c .act .ico { width: 14px; height: 14px; }
+  .style-c .act:hover { background: rgba(0, 0, 0, 0.05); color: var(--ink); }
+  body.dark .style-c .act:hover { background: rgba(255, 255, 255, 0.08); }
+  .style-c .progress { left: 0; right: 0; bottom: 0; height: 2px; border-radius: 0 0 11px 11px; background: transparent; }
+  .style-c .tier-large .foot, .style-c .tier-medium .foot, .style-c .tier-small .foot { border-top: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card, .card * { transition: none !important; animation: none !important; }
+  }
+  @media (max-width: 760px) {
+    .page { padding: 32px 20px 64px; }
+    .grid { justify-content: center; }
+    .style-head .chips { display: none; }
+  }
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true">
+  <symbol id="i-pdf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>
+  </symbol>
+  <symbol id="i-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/>
+  </symbol>
+  <symbol id="i-zip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 3v4M12 9v2M12 13v2"/><path d="M10 19h4"/>
+  </symbol>
+  <symbol id="i-dmg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>
+  </symbol>
+  <symbol id="i-fig" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>
+  </symbol>
+  <symbol id="i-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/><path d="M15 3h6v6M10 14L21 3"/>
+  </symbol>
+  <symbol id="i-locate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>
+  </symbol>
+  <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>
+  </symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <path d="M9 5v14M15 5v14"/>
+  </symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+    <path d="M8 5.5v13l11-6.5z"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 12.5l4.5 4.5L19 7.5"/>
+  </symbol>
+</svg>
+
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>文件卡片 · 三套风格设计稿</h1>
+      <p>同一信息结构，三种成熟 UI 语言：图标 / 文件名 / 元信息 / 状态 / 操作 / 进度</p>
+    </div>
+    <button class="theme-btn" id="themeBtn" type="button">深色预览</button>
+  </header>
+
+  <!-- ============ A ============ -->
+  <section class="style-block style-a">
+    <div class="style-head">
+      <h2>A · 纸感便当</h2>
+      <p>iOS 文件 App 语言，白卡悬浮、柔和分层、细阴影</p>
+      <div class="chips"><span>圆角 16</span><span>环进度</span><span>档位色图标</span></div>
+    </div>
+    <div class="grid">
+
+      <div class="demo">
+        <div class="card tier-small st-done">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-pdf"/></svg></div>
+            <div class="info">
+              <div class="name">会议纪要.pdf</div>
+              <div class="meta">PDF · 2.4 MB</div>
+            </div>
+          </div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>已完成 · 12:24</span>
+            <div class="actions">
+              <button class="act" title="打开"><svg class="ico"><use href="#i-open"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+              <button class="act" title="收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+            </div>
+          </div>
+          <div class="progress"><span style="width:100%"></span></div>
+        </div>
+        <div class="tag"><b>tier-small</b> · 完成</div>
+      </div>
+
+      <div class="demo">
+        <div class="card tier-medium st-sending is-hover">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-video"/></svg></div>
+            <div class="info">
+              <div class="name">产品演示视频.mp4</div>
+              <div class="meta">MP4 · 86 MB</div>
+            </div>
+          </div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>正在发送 · 62%<span class="speed">· 12.4 MB/s</span></span>
+            <div class="actions">
+              <button class="act" title="暂停"><svg class="ico"><use href="#i-pause"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+            </div>
+          </div>
+          <div class="progress"><span style="width:62%"></span></div>
+        </div>
+        <div class="tag"><b>tier-medium</b> · 传输中 · 悬停</div>
+      </div>
+
+      <div class="demo">
+        <div class="card tier-large st-paused">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-zip"/></svg></div>
+            <div class="info">
+              <div class="name">项目资料打包.zip</div>
+              <div class="meta">ZIP · 1.2 GB</div>
+            </div>
+            <div class="ring" style="--off:70">
+              <svg viewBox="0 0 44 44"><circle class="ring-track" cx="22" cy="22" r="18"/><circle class="ring-val" cx="22" cy="22" r="18"/></svg>
+              <b>38%</b>
+            </div>
+          </div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>已暂停 · 剩余 725 MB</span>
+            <div class="actions">
+              <button class="act" title="继续"><svg class="ico"><use href="#i-play"/></svg></button>
+              <button class="act" title="打开"><svg class="ico"><use href="#i-open"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+            </div>
+          </div>
+          <div class="progress"><span style="width:38%"></span></div>
+        </div>
+        <div class="tag"><b>tier-large</b> · 暂停中</div>
+      </div>
+
+      <div class="demo">
+        <div class="card tier-large st-done">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-dmg"/></svg></div>
+            <div class="info">
+              <div class="name">系统镜像_2026.dmg</div>
+              <div class="meta">DMG · 4.8 GB</div>
+            </div>
+            <div class="ring" style="--off:0">
+              <svg viewBox="0 0 44 44"><circle class="ring-track" cx="22" cy="22" r="18"/><circle class="ring-val" cx="22" cy="22" r="18"/></svg>
+              <b><svg class="ico"><use href="#i-check"/></svg></b>
+            </div>
+          </div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>已完成 · 4.8 GB</span>
+            <div class="actions">
+              <button class="act" title="打开"><svg class="ico"><use href="#i-open"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+              <button class="act" title="收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+            </div>
+          </div>
+          <div class="progress"><span style="width:100%"></span></div>
+        </div>
+        <div class="tag"><b>tier-large</b> · 完成</div>
+      </div>
+
+      <div class="demo">
+        <div class="card tier-medium st-failed">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-fig"/></svg></div>
+            <div class="info">
+              <div class="name">设计规范_v3.fig</div>
+              <div class="meta">FIG · 24 MB</div>
+            </div>
+          </div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>发送失败 · 网络中断</span>
+            <div class="actions">
+              <button class="act" title="重试"><svg class="ico"><use href="#i-play"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+            </div>
+          </div>
+          <div class="progress"><span style="width:18%"></span></div>
+        </div>
+        <div class="tag"><b>tier-medium</b> · 失败</div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ B ============ -->
+  <section class="style-block style-b">
+    <div class="style-head">
+      <h2>B · 色调容器</h2>
+      <p>Material 3 Expressive，档位色容器底、实心图标、胶囊状态与粗进度轨</p>
+      <div class="chips"><span>圆角 20</span><span>色调底</span><span>粗进度</span></div>
+    </div>
+    <div class="grid">
+
+      <div class="demo">
+        <div class="card tier-small st-done">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-pdf"/></svg></div>
+            <div class="info">
+              <div class="name">会议纪要.pdf</div>
+              <div class="meta">PDF · 2.4 MB</div>
+            </div>
+          </div>
+          <div class="progress"><span style="width:100%"></span></div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>已完成 · 12:24</span>
+            <div class="actions">
+              <button class="act" title="打开"><svg class="ico"><use href="#i-open"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+              <button class="act" title="收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="tag"><b>tier-small</b> · 完成</div>
+      </div>
+
+      <div class="demo">
+        <div class="card tier-medium st-sending is-hover">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-video"/></svg></div>
+            <div class="info">
+              <div class="name">产品演示视频.mp4</div>
+              <div class="meta">MP4 · 86 MB</div>
+            </div>
+          </div>
+          <div class="progress"><span style="width:62%"></span></div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>正在发送 · 12.4 MB/s</span>
+            <div class="actions">
+              <button class="act" title="暂停"><svg class="ico"><use href="#i-pause"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="tag"><b>tier-medium</b> · 传输中 · 悬停</div>
+      </div>
+
+      <div class="demo">
+        <div class="card tier-large st-paused">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-zip"/></svg></div>
+            <div class="info">
+              <div class="name">项目资料打包.zip</div>
+              <div class="meta">ZIP · 1.2 GB</div>
+            </div>
+            <div class="bigpct">38%</div>
+          </div>
+          <div class="progress"><span style="width:38%"></span></div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>已暂停 · 剩余 725 MB</span>
+            <div class="actions">
+              <button class="act" title="继续"><svg class="ico"><use href="#i-play"/></svg></button>
+              <button class="act" title="打开"><svg class="ico"><use href="#i-open"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="tag"><b>tier-large</b> · 暂停中</div>
+      </div>
+
+      <div class="demo">
+        <div class="card tier-large st-done">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-dmg"/></svg></div>
+            <div class="info">
+              <div class="name">系统镜像_2026.dmg</div>
+              <div class="meta">DMG · 4.8 GB</div>
+            </div>
+            <div class="bigpct"><svg class="ico"><use href="#i-check"/></svg></div>
+          </div>
+          <div class="progress"><span style="width:100%"></span></div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>已完成 · 4.8 GB</span>
+            <div class="actions">
+              <button class="act" title="打开"><svg class="ico"><use href="#i-open"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+              <button class="act" title="收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="tag"><b>tier-large</b> · 完成</div>
+      </div>
+
+      <div class="demo">
+        <div class="card tier-medium st-failed">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-fig"/></svg></div>
+            <div class="info">
+              <div class="name">设计规范_v3.fig</div>
+              <div class="meta">FIG · 24 MB</div>
+            </div>
+          </div>
+          <div class="progress"><span style="width:18%"></span></div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>发送失败 · 网络中断</span>
+            <div class="actions">
+              <button class="act" title="重试"><svg class="ico"><use href="#i-play"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="tag"><b>tier-medium</b> · 失败</div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ C ============ -->
+  <section class="style-block style-c">
+    <div class="style-head">
+      <h2>C · 极简线条</h2>
+      <p>Linear / Notion 语言，发丝边框、等宽元信息、2px 底部进度</p>
+      <div class="chips"><span>圆角 12</span><span>等宽字体</span><span>细线条</span></div>
+    </div>
+    <div class="grid">
+
+      <div class="demo">
+        <div class="card tier-small st-done">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-pdf"/></svg></div>
+            <div class="info">
+              <div class="name">会议纪要.pdf</div>
+              <div class="meta">PDF · 2.4 MB</div>
+            </div>
+          </div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>已完成 · 12:24</span>
+            <div class="actions">
+              <button class="act" title="打开"><svg class="ico"><use href="#i-open"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+              <button class="act" title="收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+            </div>
+          </div>
+          <div class="progress"><span style="width:100%"></span></div>
+        </div>
+        <div class="tag"><b>tier-small</b> · 完成</div>
+      </div>
+
+      <div class="demo">
+        <div class="card tier-medium st-sending is-hover">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-video"/></svg></div>
+            <div class="info">
+              <div class="name">产品演示视频.mp4</div>
+              <div class="meta">MP4 · 86 MB</div>
+            </div>
+          </div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>正在发送 · 62% · 12.4 MB/s</span>
+            <div class="actions">
+              <button class="act" title="暂停"><svg class="ico"><use href="#i-pause"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+            </div>
+          </div>
+          <div class="progress"><span style="width:62%"></span></div>
+        </div>
+        <div class="tag"><b>tier-medium</b> · 传输中 · 悬停</div>
+      </div>
+
+      <div class="demo">
+        <div class="card tier-large st-paused">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-zip"/></svg></div>
+            <div class="info">
+              <div class="name">项目资料打包.zip</div>
+              <div class="meta">ZIP · 1.2 GB</div>
+            </div>
+            <span class="pct-chip">38%</span>
+          </div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>已暂停 · 剩余 725 MB</span>
+            <div class="actions">
+              <button class="act" title="继续"><svg class="ico"><use href="#i-play"/></svg></button>
+              <button class="act" title="打开"><svg class="ico"><use href="#i-open"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+            </div>
+          </div>
+          <div class="progress"><span style="width:38%"></span></div>
+        </div>
+        <div class="tag"><b>tier-large</b> · 暂停中</div>
+      </div>
+
+      <div class="demo">
+        <div class="card tier-large st-done">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-dmg"/></svg></div>
+            <div class="info">
+              <div class="name">系统镜像_2026.dmg</div>
+              <div class="meta">DMG · 4.8 GB</div>
+            </div>
+            <span class="pct-chip ok"><svg class="ico"><use href="#i-check"/></svg>OK</span>
+          </div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>已完成 · 4.8 GB</span>
+            <div class="actions">
+              <button class="act" title="打开"><svg class="ico"><use href="#i-open"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+              <button class="act" title="收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+            </div>
+          </div>
+          <div class="progress"><span style="width:100%"></span></div>
+        </div>
+        <div class="tag"><b>tier-large</b> · 完成</div>
+      </div>
+
+      <div class="demo">
+        <div class="card tier-medium st-failed">
+          <div class="row">
+            <div class="icon"><svg class="ico"><use href="#i-fig"/></svg></div>
+            <div class="info">
+              <div class="name">设计规范_v3.fig</div>
+              <div class="meta">FIG · 24 MB</div>
+            </div>
+          </div>
+          <div class="foot">
+            <span class="status"><i class="dot"></i>发送失败 · 网络中断</span>
+            <div class="actions">
+              <button class="act" title="重试"><svg class="ico"><use href="#i-play"/></svg></button>
+              <button class="act" title="定位"><svg class="ico"><use href="#i-locate"/></svg></button>
+            </div>
+          </div>
+          <div class="progress"><span style="width:18%"></span></div>
+        </div>
+        <div class="tag"><b>tier-medium</b> · 失败</div>
+      </div>
+
+    </div>
+  </section>
+</div>
+
+<script>
+  const btn = document.getElementById('themeBtn')
+  btn.addEventListener('click', () => {
+    const dark = document.body.classList.toggle('dark')
+    btn.textContent = dark ? '浅色预览' : '深色预览'
+  })
+</script>
+</body>
+</html>

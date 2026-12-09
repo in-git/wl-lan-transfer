@@ -177,21 +177,10 @@ export function useFileActions({ showToast, handleRemoved, selfDragRef }: FileAc
     [showToast],
   )
 
-  const confirmSend = useCallback(
-    async (id: string) => {
+  const setReceivePaused = useCallback(
+    async (id: string, paused: boolean) => {
       try {
-        await api.confirmSend(id)
-      } catch (err) {
-        showToast(String(err))
-      }
-    },
-    [showToast],
-  )
-
-  const cancelSend = useCallback(
-    async (id: string) => {
-      try {
-        await api.cancelSend(id)
+        await api.setReceivePaused(id, paused)
       } catch (err) {
         showToast(String(err))
       }
@@ -214,8 +203,7 @@ export function useFileActions({ showToast, handleRemoved, selfDragRef }: FileAc
     copyImage,
     cancelReceive,
     setSendPaused,
-    confirmSend,
-    cancelSend,
+    setReceivePaused,
     openUrl,
   }
 }

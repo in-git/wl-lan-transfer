@@ -106,7 +106,7 @@ fun DeviceList(
     onSetAlias: ((PeerEntity, String) -> Unit)? = null,
 ) {
     // 注意：会话列表（Conversation）不能在 peers 为空时提前返回空状态，
-    // 信任设备 / 在线设备 / 离线设备三个分组必须始终显示，此逻辑禁止改动。
+    // 信任设备 / 陌生设备两个分组必须始终显示，此逻辑禁止改动。
     if (peers.isEmpty() && style != DeviceListStyle.Conversation) {
         Box(
             modifier = modifier.fillMaxSize(),
@@ -167,12 +167,11 @@ private fun ConversationSections(
     }
     val sections = remember(peers, trustLevels) {
         fun levelOf(peer: PeerEntity) = trustLevels[peer.deviceCode] ?: 0
-        // 注意：信任设备 / 在线设备 / 离线设备三个分组必须始终存在并显示，
+        // 注意：信任设备 / 陌生设备两个分组必须始终存在并显示，
         // 即使分组内设备数量为 0 也不能过滤或隐藏，此逻辑禁止改动。
         listOf(
             AppStrings.get(R.string.label_trusted_devices) to peers.filter { levelOf(it) >= 1 },
-            AppStrings.get(R.string.label_online_devices) to peers.filter { levelOf(it) == 0 && it.isOnline },
-            AppStrings.get(R.string.label_offline_devices) to peers.filter { levelOf(it) == 0 && !it.isOnline },
+            AppStrings.get(R.string.label_stranger_devices) to peers.filter { levelOf(it) == 0 },
         ).map { (title, list) -> title to list.sortedByDescending { it.isOnline } }
     }
     var collapsed by remember { mutableStateOf(emptySet<String>()) }

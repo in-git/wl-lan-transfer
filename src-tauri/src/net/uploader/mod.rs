@@ -1,0 +1,314 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use tauri::{AppHandle, Emitter};
+
+use crate::core::model::{ChatMessage, Peer, TransferEvent};
+use crate::core::state::{AppState, SendControl};
+use crate::t;
+
+mod chunked;
+mod single;
+
+use chunked::chunked_upload;
+use single::single_upload;
+
+/// 进度落盘节流：每 1.5 秒最多写入一次，避免频繁序列化整份历史
+const PROGRESS_SAVE_INTERVAL_MS: u64 = 1500;
+static PROGRESS_SAVED_AT: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
+
+fn clear_progress_throttle(id: &str) {
+    if let Ok(mut guard) = PROGRESS_SAVED_AT.lock() {
+        if let Some(map) = guard.as_mut() {
+            map.remove(id);
+        }
+    }
+}
+
+/// 100MB 以下直接整体上传，超过则分片上传
+const SINGLE_UPLOAD_LIMIT: u64 = 100 * 1024 * 1024;
+const CHUNK_SIZE: usize = 8 * 1024 * 1024;
+
+fn encode_header_value(value: &str) -> String {
+    urlencoding::encode(value).into_owned()
+}
+
+fn transfer_error(key: &str, err: reqwest::Error) -> String {
+    let mut message = format!("{}: {err}", crate::common::i18n::tr(key));
+    let mut source = std::error::Error::source(&err);
+    while let Some(cause) = source {
+        message.push_str(&format!(": {cause}"));
+        source = cause.source();
+    }
+    message
+}
+
+/// 上传调试日志：仅转发前端 devtools 控制台
+pub(crate) fn upload_log(app: &AppHandle, message: String) {
+    let _ = app.emit("upload-log", format!("[upload] {message}"));
+}
+
+/// 后台执行一次文件上传任务（≤100MB 整体流式，>100MB 分片续传），结束时写回消息状态
+pub(crate) fn spawn_upload(
+    app: AppHandle,
+    state: Arc<AppState>,
+    peer: Peer,
+    path: PathBuf,
+    message: ChatMessage,
+    size: u64,
+    control: Arc<SendControl>,
+) {
+    upload_log(
+        &app,
+        format!(
+            "spawn id={} file={} size={} path={}",
+            message.id,
+            message.file_name.clone().unwrap_or_default(),
+            size,
+            path.display()
+        ),
+    );
+    tauri::async_runtime::spawn(async move {
+        run_upload(app, state, peer, path, message, size, control).await;
+    });
+}
+
+async fn run_upload(
+    app: AppHandle,
+    state: Arc<AppState>,
+    peer: Peer,
+    path: PathBuf,
+    mut message: ChatMessage,
+    size: u64,
+    control: Arc<SendControl>,
+) {
+    let result = upload(
+        app.clone(),
+        &state,
+        &peer,
+        &path,
+        &message,
+        size,
+        control.clone(),
+    )
+    .await;
+    // 暂停状态需在 finish 前读取：掉线暂停时上传请求可能中断，
+    // 此时保留暂停状态而不是标记失败，等待用户继续
+    let paused = control.is_paused();
+    control.finish();
+    state.remove_send_control(&message.id);
+    match result {
+        Ok(()) => {
+            upload_log(
+                &app,
+                format!(
+                    "done id={} file={} size={}",
+                    message.id,
+                    message.file_name.clone().unwrap_or_default(),
+                    size
+                ),
+            );
+            let stored = state
+                .history
+                .update_transfer(&message.id, size, "done")
+                .unwrap_or_else(|| {
+                    message.status = "done".to_string();
+                    message.transferred = size;
+                    state.history.upsert(message.clone())
+                });
+            let _ = app.emit("chat-message", &stored);
+            emit_transfer(&app, &stored, size, size, "done");
+        }
+        Err(err) => {
+            upload_log(
+                &app,
+                format!(
+                    "failed id={} file={} cancelled={} paused={} err={}",
+                    message.id,
+                    message.file_name.clone().unwrap_or_default(),
+                    state.is_upload_cancelled(&message.id),
+                    paused,
+                    err
+                ),
+            );
+            // 用户主动取消：卡片已删除，不再写回状态
+            if state.is_upload_cancelled(&message.id) {
+                state.clear_upload_cancel(&message.id);
+                clear_progress_throttle(&message.id);
+                return;
+            }
+            // 对端掉线导致的暂停：保留已落盘进度，等待继续
+            if paused || (size >= SINGLE_UPLOAD_LIMIT && !peer_reachable(&state, &peer).await) {
+                let stored = state
+                    .history
+                    .set_status(&message.id, "paused")
+                    .unwrap_or_else(|| {
+                        message.status = "paused".to_string();
+                        state.history.upsert(message.clone())
+                    });
+                let _ = app.emit("chat-message", &stored);
+                emit_transfer(&app, &stored, size, stored.transferred, "paused");
+                clear_progress_throttle(&message.id);
+                return;
+            }
+            // 失败时保留已落盘的传输进度，重试可从断点继续
+            let stored = state
+                .history
+                .set_status(&message.id, "failed")
+                .unwrap_or_else(|| {
+                    message.status = "failed".to_string();
+                    state.history.upsert(message.clone())
+                });
+            let _ = app.emit("chat-message", &stored);
+            let _ = app.emit(
+                "notice",
+                t!("backend.sender.sendFailedNamed", name = stored.file_name.clone().unwrap_or_default(), err = err),
+            );
+        }
+    }
+    clear_progress_throttle(&message.id);
+}
+
+/// 探测对端是否仍可连接：掉线时上传会中断，此时应保留暂停状态而非直接失败
+async fn peer_reachable(state: &AppState, peer: &Peer) -> bool {
+    if peer.port == 0 {
+        return false;
+    }
+    state
+        .transfer_client
+        .get(format!("http://{}:{}/api/info", peer.ip, peer.port))
+        .timeout(std::time::Duration::from_secs(2))
+        .send()
+        .await
+        .is_ok()
+}
+
+/// 对端离线时立即暂停发往该设备的传输任务
+pub(crate) fn pause_outgoing_to_peer(app: &AppHandle, state: &Arc<AppState>, peer_id: &str) {
+    let pending: Vec<ChatMessage> = state
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "out"
+                && message.status == "sending"
+                && message.peer_id == peer_id
+                && message.file_size.unwrap_or(0) >= SINGLE_UPLOAD_LIMIT
+        })
+        .collect();
+    for mut message in pending {
+        let Some(control) = state.send_control(&message.id) else {
+            continue;
+        };
+        if control.set_paused(true).is_err() {
+            continue;
+        }
+        let size = message.file_size.unwrap_or(0);
+        message.status = "paused".to_string();
+        message.error_message = None;
+        let stored = state.history.upsert(message);
+        let _ = app.emit("chat-message", &stored);
+        emit_transfer(app, &stored, size, stored.transferred, "paused");
+    }
+}
+
+async fn upload(
+    app: AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    path: &PathBuf,
+    message: &ChatMessage,
+    size: u64,
+    control: Arc<SendControl>,
+) -> Result<(), String> {
+    upload_log(&app, format!("id={} waiting pause gate", message.id));
+    control.wait_if_paused().await;
+    let chunked = size >= SINGLE_UPLOAD_LIMIT;
+    upload_log(
+        &app,
+        format!(
+            "id={} gate passed mode={} size={}",
+            message.id,
+            if chunked { "chunked" } else { "single" },
+            size
+        ),
+    );
+    if state.is_upload_cancelled(&message.id) {
+        upload_log(&app, format!("id={} cancelled before start", message.id));
+        return Err(t!("common.receiverCancelled"));
+    }
+    if chunked {
+        chunked_upload(app, state, peer, path, message, size, control).await
+    } else {
+        single_upload(app, state, peer, path, message, size, control).await
+    }
+}
+
+/// 上报发送进度，并按节流把进度写入历史，应用退出后可恢复
+pub(crate) fn emit_progress(app: &AppHandle, state: &AppState, event: TransferEvent) {
+    let _ = app.emit("transfer", &event);
+    let now = crate::common::util::now_ms().max(0) as u64;
+    let should_save = {
+        let Ok(mut guard) = PROGRESS_SAVED_AT.lock() else {
+            return;
+        };
+        let map = guard.get_or_insert_with(HashMap::new);
+        match map.get(&event.id) {
+            Some(last) if now.saturating_sub(*last) < PROGRESS_SAVE_INTERVAL_MS => false,
+            _ => {
+                map.insert(event.id.clone(), now);
+                true
+            }
+        }
+    };
+    if should_save {
+        state
+            .history
+            .update_transfer(&event.id, event.transferred, &event.status);
+    }
+}
+
+pub(crate) fn emit_transfer(
+    app: &AppHandle,
+    message: &ChatMessage,
+    size: u64,
+    transferred: u64,
+    status: &str,
+) {
+    let _ = app.emit(
+        "transfer",
+        TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: message.direction.clone(),
+            file_name: message.file_name.clone().unwrap_or_default(),
+            size,
+            transferred,
+            status: status.to_string(),
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encode_header_value;
+    use reqwest::header::HeaderValue;
+
+    #[test]
+    fn header_values_support_android_and_unicode_names() {
+        let values = [
+            "output-metadata.json",
+            "中文 文件+%.json",
+            "手机 昵称",
+            "PC+%",
+        ];
+
+        for value in values {
+            let encoded = encode_header_value(value);
+            HeaderValue::from_bytes(encoded.as_bytes()).expect("编码后的 Header 必须合法");
+            assert_eq!(urlencoding::decode(&encoded).expect("UTF-8 解码"), value);
+        }
+        assert_eq!(encode_header_value("a b+%"), "a%20b%2B%25");
+    }
+}

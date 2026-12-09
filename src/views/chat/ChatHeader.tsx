@@ -1,4 +1,4 @@
-import { CircleStop, Eye, Loader2, Monitor, Search, Trash2, X } from 'lucide-react'
+import { CircleStop, Eye, FolderOpen, Loader2, Monitor, Search, Trash2, X } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { IconBack } from '../../components/Icons'
 import { Button } from '../../components/ui/button'
@@ -23,6 +23,7 @@ interface ChatHeaderProps {
   onSearchQueryChange: (value: string) => void
   onCloseSearch: () => void
   onRequestClear: () => void
+  onOpenDownloadDir: () => void
   onOpenRemoteFiles: (peerId: string) => void
   onStopRemoteAccess: (peerId: string) => void
   onOpenSharedAccess: (peerId: string) => void
@@ -44,6 +45,7 @@ export default function ChatHeader({
   onSearchQueryChange,
   onCloseSearch,
   onRequestClear,
+  onOpenDownloadDir,
   onOpenRemoteFiles,
   onStopRemoteAccess,
   onOpenSharedAccess,
@@ -86,14 +88,14 @@ export default function ChatHeader({
           </div>
         </div>
         <div className="chat-actions">
-          {sharedAccess && (
+          {trustLevel >= 2 && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
                   aria-label={t('chat.sharedMonitor')}
-                  className="chat-remote-icon shared-active"
+                  className={`chat-remote-icon${sharedAccess ? ' shared-active' : ''}`}
                   onClick={() => onOpenSharedAccess(peer.id)}
                 >
                   <Eye size={17} />
@@ -147,6 +149,19 @@ export default function ChatHeader({
               <TooltipContent>{t('chat.disconnectRemote')}</TooltipContent>
             </Tooltip>
           )}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t('remote.openFolder')}
+                onClick={onOpenDownloadDir}
+              >
+                <FolderOpen size={17} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t('remote.openFolder')}</TooltipContent>
+          </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button

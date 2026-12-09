@@ -39,6 +39,20 @@ export function formatSpeed(bytesPerSecond: number): string {
   return `${formatSize(bytesPerSecond)}/s`
 }
 
+/** 固定两位小数的传输速度，如 "12.50 MB/s" */
+export function formatSpeedFixed(bytesPerSecond: number): string {
+  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return ''
+  if (bytesPerSecond < 1024) return `${bytesPerSecond.toFixed(2)} B/s`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let value = bytesPerSecond / 1024
+  let index = 0
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024
+    index += 1
+  }
+  return `${value.toFixed(2)} ${units[index]}/s`
+}
+
 /** 剩余时长，如 "32 秒" / "3 分 12 秒" */
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return t('format.zeroSeconds')

@@ -286,6 +286,17 @@ fn migrate_concise_text(conn: &Connection, template: &[I18nRow]) -> Result<(), S
         [],
     )
     .map_err(|err| format!("更新翻译条目失败：{err}"))?;
+    // 可执行文件确认按钮：旧文案「仍然运行」精简为「运行」
+    conn.execute(
+        "UPDATE messages SET zh = '运行' WHERE key = 'security.runAnyway' AND zh = '仍然运行'",
+        [],
+    )
+    .map_err(|err| format!("更新翻译条目失败：{err}"))?;
+    conn.execute(
+        "UPDATE messages SET en = 'Run' WHERE key = 'security.runAnyway' AND en = 'Run anyway'",
+        [],
+    )
+    .map_err(|err| format!("更新翻译条目失败：{err}"))?;
     Ok(())
 }
 

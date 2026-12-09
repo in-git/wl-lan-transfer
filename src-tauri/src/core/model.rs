@@ -158,6 +158,9 @@ pub struct ChatMessage {
     /// 是否为富文本卡片模式发送的文本消息
     #[serde(default)]
     pub rich: bool,
+    /// 已传输字节数，用于退出应用后恢复进度展示
+    #[serde(default)]
+    pub transferred: u64,
 }
 
 /// 收藏便签：独立于聊天消息收藏状态的便签表
@@ -268,6 +271,16 @@ pub struct MessageAction {
     pub from_name: String,
     pub from_ip: String,
     pub ts: i64,
+}
+
+/// 接收方要求发送方暂停 / 继续
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferPause {
+    pub id: String,
+    pub paused: bool,
+    #[serde(default)]
+    pub from: String,
 }
 
 #[derive(Serialize, Deserialize, Clone)]

@@ -107,6 +107,7 @@
     <string name="label_folder">Folder</string>
     <string name="label_online_devices">Online devices</string>
     <string name="label_offline_devices">Offline devices</string>
+    <string name="label_stranger_devices">Unknown devices</string>
     <string name="label_unknown_address">Unknown address</string>
     <string name="label_yesterday">Yesterday</string>
     <string name="label_yesterday_time">Yesterday %1$s</string>

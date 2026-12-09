@@ -1,5 +1,5 @@
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Request, State};
@@ -12,9 +12,11 @@ use serde_json::{json, Value};
 use tauri::Emitter;
 use tokio::io::AsyncWriteExt;
 
-use crate::common::util::{notify_incoming, now_ms, sanitize_file_name, unique_path};
+use crate::common::util::{
+    device_download_dir, notify_incoming, now_ms, sanitize_file_name, unique_path,
+};
 use crate::core::model::{
-    ChatMessage, MessageAction, TransferEvent, UploadCheckRequest, UploadMeta,
+    ChatMessage, MessageAction, TransferEvent, TransferPause, UploadCheckRequest, UploadMeta,
 };
 use crate::t;
 
@@ -110,6 +112,10 @@ pub(super) fn spawn_upload_watchdog(ctx: Ctx) {
                     if session.interrupted || session.received >= session.size {
                         continue;
                     }
+                    // 接收方主动暂停期间不判定为传输中断
+                    if ctx.state.is_upload_paused(id) {
+                        continue;
+                    }
                     if now - session.last_chunk_ts > 15_000 {
                         session.interrupted = true;
                         session.message.status = "paused".to_string();
@@ -150,7 +156,18 @@ pub(super) async fn receive_file(
     ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
 
     let file_name = meta.file_name.clone();
-    let target = unique_path(ctx.state.download_dir.read().unwrap().as_path(), &file_name);
+    let download_root = ctx.state.download_dir.read().unwrap().clone();
+    let device_dir = device_download_dir(&download_root, &meta.from_name, &meta.from);
+    if let Err(err) = tokio::fs::create_dir_all(&device_dir).await {
+        let error = t!("backend.commands.createReceiveDirFailed", err = err);
+        eprintln!("[lanlink] 创建接收目录失败：{error}");
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": error })),
+        )
+            .into_response();
+    }
+    let target = unique_path(&device_dir, &file_name);
     let ts = now_ms();
     let sender_ts = if meta.ts > 0 { meta.ts } else { ts };
 
@@ -175,6 +192,7 @@ pub(super) async fn receive_file(
         error_message: None,
         favorited: false,
         rich: false,
+        transferred: 0,
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -313,6 +331,7 @@ async fn begin_upload(
     } else {
         meta.id.clone()
     };
+    ctx.state.set_upload_paused(&id, false);
 
     if let Some(existing) = ctx.uploads.lock().await.get(&id).cloned() {
         if existing.temp_path.exists() && existing.received < existing.size {
@@ -336,7 +355,20 @@ async fn begin_upload(
         }
     }
 
-    let final_path = unique_path(ctx.state.download_dir.read().unwrap().as_path(), &file_name);
+    let device_dir = device_download_dir(
+        ctx.state.download_dir.read().unwrap().as_path(),
+        &meta.from_name,
+        &meta.from,
+    );
+    tokio::fs::create_dir_all(&device_dir)
+        .await
+        .map_err(|err| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                t!("backend.commands.createReceiveDirFailed", err = err),
+            )
+        })?;
+    let final_path = unique_path(&device_dir, &file_name);
     let temp_path = part_path(&final_path);
     tokio::fs::File::create(&temp_path)
         .await
@@ -365,6 +397,7 @@ async fn begin_upload(
         error_message: None,
         favorited: false,
         rich: false,
+        transferred: 0,
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -538,6 +571,7 @@ pub(super) async fn upload_chunk(
     let size = session.size;
     let message = session.message.clone();
     let auto_complete = session.auto_complete;
+    let user_paused = ctx.state.is_upload_paused(&id);
     let session_for_meta = session.clone();
     drop(uploads);
     save_upload_meta(&ctx, &id, &session_for_meta).await;
@@ -551,7 +585,7 @@ pub(super) async fn upload_chunk(
             file_name: message.file_name.unwrap_or_default(),
             size,
             transferred,
-            status: "receiving".to_string(),
+            status: if user_paused { "paused" } else { "receiving" }.to_string(),
         },
     );
 
@@ -564,6 +598,7 @@ pub(super) async fn upload_chunk(
 
 /// 分片会话落盘为正式文件并完成历史记录
 async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, String)> {
+    ctx.state.set_upload_paused(id, false);
     let session = ctx
         .uploads
         .lock()
@@ -580,11 +615,13 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
 
     // Windows 下 rename 不会覆盖同名文件；落盘前重新生成不重名路径，保留对方已有文件。
     let file_name = session.message.file_name.clone().unwrap_or_default();
+    let dir = session
+        .final_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| ctx.state.download_dir.read().unwrap().clone());
     let final_path = if session.final_path.exists() {
-        unique_path(
-            ctx.state.download_dir.read().unwrap().as_path(),
-            &file_name,
-        )
+        unique_path(&dir, &file_name)
     } else {
         session.final_path.clone()
     };
@@ -651,6 +688,7 @@ pub(super) async fn upload_complete(
 /// 大文件分片上传：中止并清理临时文件
 pub(super) async fn upload_abort(State(ctx): State<Ctx>, headers: HeaderMap) -> Json<Value> {
     if let Some(id) = header_str(&headers, "x-lan-upload-id") {
+        ctx.state.set_upload_paused(id, false);
         let interrupted = header_str(&headers, "x-lan-reason") == Some("interrupted");
         let session = if interrupted {
             ctx.uploads.lock().await.get(id).cloned()
@@ -699,8 +737,36 @@ pub(super) async fn cancel_upload(
     Json(action): Json<MessageAction>,
 ) -> Json<Value> {
     ctx.state.mark_upload_cancelled(&action.id);
+    ctx.state.set_upload_paused(&action.id, false);
     if let Some(control) = ctx.state.send_control(&action.id) {
         control.wake();
+    }
+    Json(json!({ "ok": true }))
+}
+
+/// 接收方请求：暂停 / 继续发送中的大文件
+pub(super) async fn pause_upload(
+    State(ctx): State<Ctx>,
+    Json(action): Json<TransferPause>,
+) -> Json<Value> {
+    let found = ctx
+        .state
+        .history
+        .all()
+        .into_iter()
+        .find(|message| message.id == action.id);
+    if let Some(mut message) = found {
+        let from_receiver = action.from.is_empty() || message.peer_id == action.from;
+        let active = message.status == "sending" || message.status == "paused";
+        if from_receiver && message.direction == "out" && active {
+            if let Some(control) = ctx.state.send_control(&action.id) {
+                let _ = control.set_paused(action.paused);
+            }
+            message.status = if action.paused { "paused" } else { "sending" }.to_string();
+            message.error_message = None;
+            let stored = ctx.state.history.upsert(message);
+            let _ = ctx.app.emit("chat-message", &stored);
+        }
     }
     Json(json!({ "ok": true }))
 }

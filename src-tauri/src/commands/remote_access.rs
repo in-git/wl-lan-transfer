@@ -353,12 +353,13 @@ pub async fn stop_remote_access(
     Ok(())
 }
 
-/// 控制方浏览对方的授权目录；path 为空时返回授权根目录
+/// 控制方浏览对方的授权目录；enter 为真表示双击进入文件夹，会记录浏览轨迹
 #[tauri::command]
 pub async fn list_remote_access(
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     path: Option<String>,
+    enter: Option<bool>,
 ) -> Result<RemoteListing, String> {
     let inner = state.inner().clone();
     let session = inner
@@ -373,10 +374,14 @@ pub async fn list_remote_access(
         "http://{}:{}/api/access/list",
         session.peer_ip, session.peer_port
     );
-    let response = inner
-        .client
-        .get(url)
-        .query(&[("token", session.token.as_str()), ("path", target.as_str())])
+    let mut request = inner.client.get(url).query(&[
+        ("token", session.token.as_str()),
+        ("path", target.as_str()),
+    ]);
+    if enter.unwrap_or(false) {
+        request = request.query(&[("enter", "1")]);
+    }
+    let response = request
         .send()
         .await
         .map_err(|_| t!("common.peerUnreachable"))?;

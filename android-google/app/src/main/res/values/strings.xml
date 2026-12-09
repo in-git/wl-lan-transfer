@@ -107,6 +107,7 @@
     <string name="label_folder">文件夹</string>
     <string name="label_online_devices">在线设备</string>
     <string name="label_offline_devices">离线设备</string>
+    <string name="label_stranger_devices">陌生设备</string>
     <string name="label_unknown_address">未知地址</string>
     <string name="label_yesterday">昨天</string>
     <string name="label_yesterday_time">昨天 %1$s</string>

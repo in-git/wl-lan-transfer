@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { Ban, ExternalLink, FolderOpen, Play, Star } from 'lucide-react'
+import { CircleStop, ExternalLink, FolderOpen, Pause, Play, Star } from 'lucide-react'
 import FileActions from '../../components/file/FileActions'
 import FileTypeIcon from '../../components/file/FileTypeIcon'
 import { fileExt, formatSize } from '../../lib/format'
@@ -15,6 +15,7 @@ interface VideoCardProps {
   onReveal: (path: string) => void
   onToggleFavorite: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
+  onSetReceivePaused: (id: string, paused: boolean) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
 }
 
@@ -27,6 +28,7 @@ export default function VideoCard({
   onReveal,
   onToggleFavorite,
   onCancelReceive,
+  onSetReceivePaused,
   onNativeDrag,
 }: VideoCardProps) {
   const t = useT()
@@ -109,7 +111,13 @@ export default function VideoCard({
           className="video-card-actions"
           actions={[
             {
-              icon: Ban,
+              icon: message.status === 'paused' ? Play : Pause,
+              label: message.status === 'paused' ? t('task.resume') : t('task.pause'),
+              tooltip: message.status === 'paused' ? t('task.resume') : t('task.pause'),
+              onClick: () => onSetReceivePaused(message.id, message.status !== 'paused'),
+            },
+            {
+              icon: CircleStop,
               label: t('chat.cancelReceive'),
               tooltip: t('chat.cancelReceive'),
               onClick: () => onCancelReceive(message.id, message.peerId),

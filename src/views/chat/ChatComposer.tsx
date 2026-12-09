@@ -17,7 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/too
 import { t as translate, useT } from '../../i18n'
 import { api } from '../../lib/api'
 import { fileExt, fileKind, formatSize } from '../../lib/format'
-import { buildRichHtmlFile, sanitizeRichHtml } from '../../lib/richHtml'
+import { sanitizeRichHtml, serializeRichHtml } from '../../lib/richHtml'
 import { handlePasteFiles, type PendingFile } from './paste-files'
 import type { ConversationTarget, DropRequest } from '../../types'
 
@@ -146,7 +146,6 @@ export default function ChatComposer({
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([])
   const [failedThumbs, setFailedThumbs] = useState<Set<string>>(new Set())
   const [pastePreparing, setPastePreparing] = useState(false)
-  const [richSending, setRichSending] = useState(false)
   const [previewsCollapsed, setPreviewsCollapsed] = useState(false)
   const [composerHeight, setComposerHeight] = useState(() => {
     const saved = Number(localStorage.getItem(HEIGHT_KEY))
@@ -441,22 +440,14 @@ export default function ChatComposer({
   const submit = async () => {
     const hasRichImages = richMode && Boolean(richInputRef.current?.querySelector('.composer-image-item'))
     const value = text.trim()
-    if (pastePreparing || richSending || (!value && !hasRichImages)) return
+    if (pastePreparing || (!value && !hasRichImages)) return
 
     if (richMode) {
       const html = richHtmlRef.current || richInputRef.current?.innerHTML || ''
       if (!html.trim()) return
-      setRichSending(true)
-      try {
-        const path = await api.saveRichHtmlFile(buildRichHtmlFile(html))
-        setText('')
-        clearRichComposer()
-        onSendFiles(peer.id, [path])
-      } catch (err) {
-        onShowToast?.(String(err))
-      } finally {
-        setRichSending(false)
-      }
+      setText('')
+      clearRichComposer()
+      onSendText(serializeRichHtml(html), true)
       return
     }
 
@@ -483,6 +474,12 @@ export default function ChatComposer({
     const paths = pendingFiles.map((f) => f.path)
     setPendingFiles([])
     pendingFilesRef.current = []
+    // 文本框模式下输入内容与待发送文件一起发出；消息为空时仅发送文件
+    if (!richMode) {
+      const value = text.trim()
+      setText('')
+      if (value) onSendText(value, false)
+    }
     onSendFiles(peer.id, paths)
   }
 
@@ -554,10 +551,10 @@ export default function ChatComposer({
     window.addEventListener('pointercancel', stop)
   }
 
-  const canSend = !pastePreparing && !richSending && (
+  const canSend = !pastePreparing && (
     text.trim().length > 0 || Boolean(richMode && richInputRef.current?.querySelector('.composer-image-item'))
   )
-  const canSendPending = peer.online && !pastePreparing && !richSending && pendingFiles.length > 0
+  const canSendPending = peer.online && !pastePreparing && pendingFiles.length > 0
 
   return (
     <footer className="composer" style={{ height: composerHeight, minHeight: MIN_HEIGHT }}>

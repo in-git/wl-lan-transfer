@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   Activity,
   ArrowLeft,
@@ -30,6 +29,7 @@ interface SharedAccessViewProps {
   peerId: string
   peerName: string
   roots: string[]
+  sharing: boolean
   activity: SharedActivityEntry[]
   downloads: SharedDownloadEvent[]
   onPauseDownload: (id: string) => void
@@ -50,6 +50,8 @@ const kindIcon = (kind: string) => {
       return <ShieldX size={13} />
     case 'browse':
       return <FolderOpen size={13} />
+    case 'open':
+      return <Eye size={13} />
     case 'download':
       return <Download size={13} />
     case 'download-done':
@@ -69,6 +71,8 @@ const kindTag = (kind: string) => {
       return t('shared.connect')
     case 'browse':
       return t('shared.browse')
+    case 'open':
+      return t('shared.open')
     case 'download':
       return t('shared.download')
     case 'download-done':
@@ -161,6 +165,7 @@ export default function SharedAccessView({
   peerId,
   peerName,
   roots,
+  sharing,
   activity,
   downloads,
   onPauseDownload,
@@ -171,9 +176,12 @@ export default function SharedAccessView({
   onBack,
 }: SharedAccessViewProps) {
   const t = useT()
-  const [range, setRange] = useState<'today' | 'week'>('today')
 
-  const items = activity.filter((entry) => entry.peerId === peerId)
+  const items = activity.filter(
+    (entry) =>
+      entry.peerId === peerId &&
+      (entry.kind === 'download' || entry.kind === 'browse' || entry.kind === 'open'),
+  )
   const tasks = downloads.filter((task) => task.peerId === peerId)
   const activeTasks = tasks.filter(isActiveTask)
   const finishedTasks = tasks.filter((task) => !isActiveTask(task))
@@ -183,51 +191,7 @@ export default function SharedAccessView({
     0,
   )
 
-  const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  const weekStart = todayStart - 6 * 24 * 60 * 60 * 1000
-
-  const counts =
-    range === 'today'
-      ? (() => {
-          const buckets = Array.from({ length: 24 }, () => 0)
-          for (const entry of items) {
-            if (entry.ts >= todayStart) buckets[new Date(entry.ts).getHours()] += 1
-          }
-          return buckets
-        })()
-      : (() => {
-          const buckets = Array.from({ length: 7 }, () => 0)
-          for (const entry of items) {
-            if (entry.ts < weekStart) continue
-            const day = Math.floor(
-              (new Date(entry.ts).setHours(0, 0, 0, 0) - weekStart) / (24 * 60 * 60 * 1000),
-            )
-            if (day >= 0 && day < 7) buckets[day] += 1
-          }
-          return buckets
-        })()
-
-  const peak = Math.max(...counts)
-  const peakIndex = peak > 0 ? counts.indexOf(peak) : -1
-
-  const rangeStart = range === 'today' ? todayStart : weekStart
-  const rangeItems = items.filter((entry) => entry.ts >= rangeStart)
-  const batches = buildBatches(rangeItems)
-
-  const axisLabels =
-    range === 'today'
-      ? ['00:00', '06:00', '12:00', '18:00', t('shared.now')]
-      : Array.from({ length: 7 }, (_, index) => {
-          const date = new Date(weekStart + index * 24 * 60 * 60 * 1000)
-          return `${date.getMonth() + 1}/${date.getDate()}`
-        })
-
-  const bucketTitle = (index: number) => {
-    if (range === 'today') return `${String(index).padStart(2, '0')}:00 · ${counts[index]}`
-    const date = new Date(weekStart + index * 24 * 60 * 60 * 1000)
-    return `${date.getMonth() + 1}/${date.getDate()} · ${counts[index]}`
-  }
+  const batches = buildBatches(items)
 
   return (
     <div className="remote-module shared-monitor">
@@ -248,45 +212,42 @@ export default function SharedAccessView({
           </Tooltip>
           <div className="remote-module-heading">
             <h1>{peerName || t('app.peerDevice')}</h1>
-            <p>
-              {roots.length > 0
-                ? t('shared.sharingFolders', { n: roots.length })
-                : t('shared.noFolders')}
-            </p>
           </div>
         </div>
         <div className="remote-module-head-actions">
-          <span className="remote-module-badge shared-monitor-badge">
-            <Eye size={15} />
-            {t('shared.sharing')}
-          </span>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="shared-access-close"
-                aria-label={t('shared.stopSharing')}
-                onClick={() => onDisconnect(peerId)}
-              >
-                <CircleStop size={16} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>{t('shared.stopSharingHint')}</TooltipContent>
-          </Tooltip>
+          {sharing && (
+            <>
+              <span className="remote-module-badge shared-monitor-badge">
+                <Eye size={15} />
+              </span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="shared-access-close"
+                    aria-label={t('shared.stopSharing')}
+                    onClick={() => onDisconnect(peerId)}
+                  >
+                    <CircleStop size={16} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>{t('shared.stopSharingHint')}</TooltipContent>
+              </Tooltip>
+            </>
+          )}
         </div>
       </header>
 
-      <div className="shared-monitor-roots">
-        {roots.length === 0 && (
-          <span className="shared-monitor-root">{t('shared.noFolders')}</span>
-        )}
-        {roots.map((root) => (
-          <span key={root} className="shared-monitor-root" title={root}>
-            <FolderOpen size={12} />
-            {root.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || root}
-          </span>
-        ))}
-      </div>
+      {roots.length > 0 && (
+        <div className="shared-monitor-roots">
+          {roots.map((root) => (
+            <span key={root} className="shared-monitor-root" title={root}>
+              <FolderOpen size={12} />
+              {root.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || root}
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="remote-module-body shared-monitor-body">
         <div className="shared-kpi-row">
@@ -335,51 +296,12 @@ export default function SharedAccessView({
             <div className="shared-panel-head">
               <div>
                 <h3>{t('shared.activity')}</h3>
-                <p>
-                  {range === 'today'
-                    ? t('shared.activityDistribution')
-                    : t('shared.weeklyDistribution')}
-                </p>
               </div>
-              <div className="shared-range-toggle">
-                <button
-                  type="button"
-                  className={range === 'today' ? 'on' : ''}
-                  onClick={() => setRange('today')}
-                >
-                  {t('shared.today')}
-                </button>
-                <button
-                  type="button"
-                  className={range === 'week' ? 'on' : ''}
-                  onClick={() => setRange('week')}
-                >
-                  {t('shared.thisWeek')}
-                </button>
-              </div>
-            </div>
-
-            <div className={`shared-histogram ${range}`}>
-              {counts.map((count, index) => (
-                <i
-                  key={index}
-                  className={index === peakIndex ? 'on' : ''}
-                  style={{
-                    height: `${Math.max(count === 0 ? 4 : 12, Math.round((count / Math.max(1, peak)) * 100))}%`,
-                  }}
-                  title={bucketTitle(index)}
-                />
-              ))}
-            </div>
-            <div className={`shared-hist-axis ${range}`}>
-              {axisLabels.map((label) => (
-                <span key={label}>{label}</span>
-              ))}
             </div>
 
             <div className="shared-timeline">
-              {rangeItems.length === 0 && (
-                <div className="shared-panel-empty">{t('shared.rangeEmpty')}</div>
+              {items.length === 0 && (
+                <div className="shared-panel-empty">{t('shared.noActivity')}</div>
               )}
               {batches.map((batch, index) => (
                 <div key={`${batch.start}-${index}`} className="shared-activity-batch">

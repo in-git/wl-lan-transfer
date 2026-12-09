@@ -12,7 +12,7 @@ import type { ChatMessage } from '../../types'
 interface FileTileProps {
   file: ChatMessage
   missing?: boolean
-  variant?: 'grid' | 'card'
+  variant?: 'grid' | 'card' | 'list'
   meta?: ReactNode
   favorited?: boolean
   onOpen: (path: string) => void
@@ -116,21 +116,21 @@ export default function FileTile({
       node
     )
 
-  if (variant === 'card') {
-    const starNode = onToggleFavorite ? (
-      <button
-        type="button"
-        className={`file-tile-star${favorited ? ' is-on' : ''}`}
-        aria-label={favorited ? t('file.unfavorite') : t('file.favorite')}
-        onClick={(event) => {
-          event.stopPropagation()
-          onToggleFavorite()
-        }}
-      >
-        <Star size={14} fill={favorited ? 'currentColor' : 'none'} />
-      </button>
-    ) : null
+  const starNode = onToggleFavorite ? (
+    <button
+      type="button"
+      className={`file-tile-star${favorited ? ' is-on' : ''}`}
+      aria-label={favorited ? t('file.unfavorite') : t('file.favorite')}
+      onClick={(event) => {
+        event.stopPropagation()
+        onToggleFavorite()
+      }}
+    >
+      <Star size={14} fill={favorited ? 'currentColor' : 'none'} />
+    </button>
+  ) : null
 
+  if (variant === 'card') {
     if (isMedia) {
       return withContextMenu(
         <div {...rootProps}>
@@ -173,25 +173,51 @@ export default function FileTile({
       <div {...rootProps}>
         <div className="file-tile-card-media">
           <button type="button" className="file-tile-card-cover" onClick={open}>
-            <FileTypeIcon fileName={file.fileName} size={56} />
-          </button>
-          <div className="file-tile-card-overlay">
-            <button type="button" className="file-tile-card-info" onClick={open}>
+            <span className="file-tile-card-badge">
+              <FileTypeIcon fileName={file.fileName} size={36} />
+            </span>
+            <span className="file-tile-card-caption">
               <span className="file-tile-name">{file.fileName ?? t('file.untitled')}</span>
               <span className="file-tile-sub">
                 {formatSize(file.fileSize)}
                 {meta ? <span className="file-tile-sub-meta"> · {meta}</span> : null}
               </span>
-            </button>
-          </div>
+            </span>
+          </button>
           {cardActions.length > 0 && (
-            <div className="file-tile-card-actions is-overlay">
+            <div className="file-tile-card-actions is-under">
               <FileActions actions={cardActions} />
             </div>
           )}
           {starNode}
           {children}
         </div>
+      </div>,
+    )
+  }
+
+  if (variant === 'list') {
+    return withContextMenu(
+      <div {...rootProps}>
+        <button type="button" className="file-tile-list-main" onClick={open}>
+          <span className="file-tile-list-icon">
+            <FileTypeIcon fileName={file.fileName} size={26} />
+          </span>
+          <span className="file-tile-list-text">
+            <span className="file-tile-name">{file.fileName ?? t('file.untitled')}</span>
+            <span className="file-tile-sub">
+              {formatSize(file.fileSize)}
+              {meta ? <span className="file-tile-sub-meta"> · {meta}</span> : null}
+            </span>
+          </span>
+        </button>
+        {(cardActions.length > 0 || starNode) && (
+          <div className="file-tile-list-tools">
+            {cardActions.length > 0 && <FileActions actions={cardActions} />}
+            {starNode}
+          </div>
+        )}
+        {children}
       </div>,
     )
   }

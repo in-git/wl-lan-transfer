@@ -40,6 +40,14 @@ impl History {
                 message.status = "pending".to_string();
                 needs_save = true;
             }
+            // 上次退出时仍在发送的文件：保留已传进度并转为失败态，重试时从断点续传
+            if message.direction == "out"
+                && message.kind == "file"
+                && (message.status == "sending" || message.status == "paused")
+            {
+                message.status = "failed".to_string();
+                needs_save = true;
+            }
             next_seq = next_seq.max(message.seq + 1);
         }
         let history = Self {
@@ -128,6 +136,27 @@ impl History {
         stored
     }
 
+    /// 更新传输进度与状态（发送过程中节流写入）
+    pub fn update_transfer(&self, id: &str, transferred: u64, status: &str) -> Option<ChatMessage> {
+        let mut messages = self.messages.lock().unwrap();
+        let message = messages.iter_mut().find(|message| message.id == id)?;
+        message.transferred = transferred;
+        message.status = status.to_string();
+        let stored = message.clone();
+        self.save(&messages);
+        Some(stored)
+    }
+
+    /// 只更新传输状态，保留已记录的进度
+    pub fn set_status(&self, id: &str, status: &str) -> Option<ChatMessage> {
+        let mut messages = self.messages.lock().unwrap();
+        let message = messages.iter_mut().find(|message| message.id == id)?;
+        message.status = status.to_string();
+        let stored = message.clone();
+        self.save(&messages);
+        Some(stored)
+    }
+
     /// 指定设备待自动发送的文本消息，按写入顺序升序
     pub fn pending_texts(&self, peer_id: &str) -> Vec<ChatMessage> {
         let messages = self.messages.lock().unwrap();
@@ -145,11 +174,28 @@ impl History {
         list
     }
 
+    /// 指定设备待自动上传的离线排队文件，按写入顺序升序
+    pub fn pending_files(&self, peer_id: &str) -> Vec<ChatMessage> {
+        let messages = self.messages.lock().unwrap();
+        let mut list: Vec<ChatMessage> = messages
+            .iter()
+            .filter(|message| {
+                message.peer_id == peer_id
+                    && message.direction == "out"
+                    && message.kind == "file"
+                    && message.status == "pending"
+            })
+            .cloned()
+            .collect();
+        list.sort_by_key(|message| (message.seq, message.ts));
+        list
+    }
+
+    /// 设备是否有待补发的消息（文本或离线排队的文件）
     pub fn has_pending(&self, peer_id: &str) -> bool {
         self.messages.lock().unwrap().iter().any(|message| {
             message.peer_id == peer_id
                 && message.direction == "out"
-                && message.kind == "text"
                 && message.status == "pending"
         })
     }

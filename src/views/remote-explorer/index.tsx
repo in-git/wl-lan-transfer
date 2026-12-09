@@ -42,9 +42,9 @@ const DRAG_PREFETCH_LIMIT = 16 * 1024 * 1024
 interface RemoteExplorerProps {
   peerId: string
   roots: string[]
-  onList: (peerId: string, path: string) => Promise<RemoteListing>
+  onList: (peerId: string, path: string, enter?: boolean) => Promise<RemoteListing>
   onPreviewUrl: (peerId: string, path: string) => Promise<string>
-  onDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
+  onDownload: (peerId: string, path: string, name?: string, open?: boolean) => Promise<string | null>
   onStartDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
   onZipDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
   onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string[] | null>
@@ -197,10 +197,10 @@ export default function RemoteExplorer({
   const selectedEntries = entries.filter((entry) => selectedPaths.has(entry.path))
   const totalSize = entries.reduce((sum, entry) => sum + (entry.isDir ? 0 : entry.size), 0)
 
-  const fetchListing = async (path: string) => {
+  const fetchListing = async (path: string, enter = false) => {
     const cached = listingCache.current[path]
-    if (path !== '' && cached) return cached
-    const listing = await onList(peerId, path)
+    if (!enter && path !== '' && cached) return cached
+    const listing = await onList(peerId, path, enter)
     listingCache.current[path] = listing.entries
     return listing.entries
   }
@@ -247,7 +247,7 @@ export default function RemoteExplorer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPath])
 
-  const loadPath = async (path: string) => {
+  const loadPath = async (path: string, enter = false) => {
     setCurrentPath(path)
     setSelectedPaths(new Set())
     setMarquee(null)
@@ -262,7 +262,7 @@ export default function RemoteExplorer({
     }
     setLoading(true)
     try {
-      setEntries(await fetchListing(path))
+      setEntries(await fetchListing(path, enter))
     } catch (err) {
       setEntries([])
       setError(String(err))
@@ -271,7 +271,7 @@ export default function RemoteExplorer({
     }
   }
 
-  const applyLocation = (location: ExplorerLocation, push: boolean) => {
+  const applyLocation = (location: ExplorerLocation, push: boolean, enter = false) => {
     setCrumbs(location.crumbs)
     if (push) {
       const next = historyRef.current.slice(0, historyIndexRef.current + 1)
@@ -281,12 +281,12 @@ export default function RemoteExplorer({
     }
     setCanBack(historyIndexRef.current > 0)
     setCanForward(historyIndexRef.current < historyRef.current.length - 1)
-    void loadPath(location.path)
+    void loadPath(location.path, enter)
   }
 
-  const navigateTo = (nextCrumbs: Crumb[]) => {
+  const navigateTo = (nextCrumbs: Crumb[], enter = false) => {
     const path = nextCrumbs[nextCrumbs.length - 1]?.path ?? ''
-    applyLocation({ crumbs: nextCrumbs, path }, true)
+    applyLocation({ crumbs: nextCrumbs, path }, true, enter)
   }
 
   const goBack = () => {
@@ -320,9 +320,9 @@ export default function RemoteExplorer({
     navigateTo(crumbs.slice(0, index + 1))
   }
 
-  const enterFolder = (entry: RemoteEntry) => {
+  const enterFolder = (entry: RemoteEntry, enter = false) => {
     if (!entry.isDir) return
-    navigateTo([...crumbs, { name: entry.name, path: entry.path }])
+    navigateTo([...crumbs, { name: entry.name, path: entry.path }], enter)
   }
 
   const selectNode = (node: RemoteEntry) => {
@@ -359,10 +359,10 @@ export default function RemoteExplorer({
     }
   }
 
-  const ensureLocal = async (entry: RemoteEntry) => {
+  const ensureLocal = async (entry: RemoteEntry, open = false) => {
     const cached = localCache.current[entry.path]
     if (cached) return cached
-    const local = await onDownload(peerId, entry.path, entry.name)
+    const local = await onDownload(peerId, entry.path, entry.name, open)
     if (local) localCache.current[entry.path] = local
     return local
   }
@@ -390,13 +390,13 @@ export default function RemoteExplorer({
       enterFolder(entry)
       return
     }
-    const local = await ensureLocal(entry)
+    const local = await ensureLocal(entry, true)
     if (local) onOpenFile(local)
   }
 
-  /** 双击仅进入文件夹，不再把文件保存到本机 */
+  /** 双击仅进入文件夹，不再把文件保存到本机；仅双击进入记录浏览轨迹 */
   const handleDoubleClick = (entry: RemoteEntry) => {
-    if (entry.isDir) enterFolder(entry)
+    if (entry.isDir) enterFolder(entry, true)
   }
 
   const showQr = async (entry: RemoteEntry) => {

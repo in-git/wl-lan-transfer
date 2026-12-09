@@ -62,15 +62,23 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
         tokio::spawn(async move {
             loop {
                 sleep(Duration::from_secs(1)).await;
-                let changed = {
+                let removed: Vec<String> = {
                     let mut peers = state.peers.lock().unwrap();
-                    let before = peers.len();
                     let now = now_ms();
+                    let before: std::collections::HashSet<String> =
+                        peers.keys().cloned().collect();
                     peers.retain(|_, peer| now - peer.last_seen < 12_000);
-                    peers.len() != before
+                    before
+                        .into_iter()
+                        .filter(|id| !peers.contains_key(id))
+                        .collect()
                 };
-                if changed {
+                if !removed.is_empty() {
                     emit_peers(&app, &state);
+                    // 对端掉线：立即暂停发往该设备的传输，等待重新上线后继续
+                    for peer_id in &removed {
+                        super::uploader::pause_outgoing_to_peer(&app, &state, peer_id);
+                    }
                 }
             }
         });

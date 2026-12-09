@@ -113,7 +113,17 @@ export default function FileGroupItem({
       <Avatar name={displayName} size={36} />
       <div className="msg-body">
         <div className="msg-meta">
-          {displayName} · {formatTime(first.senderTs || first.ts)}
+          {isOut ? (
+            <>
+              <span className="msg-time">{formatTime(first.senderTs || first.ts)} · </span>
+              {displayName}
+            </>
+          ) : (
+            <>
+              {displayName}
+              <span className="msg-time"> · {formatTime(first.senderTs || first.ts)}</span>
+            </>
+          )}
         </div>
         <div className="file-grid" role="group" aria-label={t('chat.fileCount', { count: files.length })}>
           {tiles.map((file, index) => {

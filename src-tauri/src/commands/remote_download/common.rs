@@ -110,25 +110,27 @@ pub(super) async fn fetch_remote_entries(
     Err(t!("backend.commands.parsePeerDirFailed"))
 }
 
-/// 下载单个远程文件到本地目标路径
+/// 下载单个远程文件到本地目标路径；track 为真时对方计入下载队列与操作轨迹
 pub(super) async fn fetch_remote_file(
     inner: &Arc<AppState>,
     session: &AccessSession,
     peer_id: &str,
     remote_path: &str,
     target: &Path,
+    track: bool,
 ) -> Result<(), String> {
     let url = format!(
         "http://{}:{}/api/access/download",
         session.peer_ip, session.peer_port
     );
-    let response = inner
-        .client
-        .get(url)
-        .query(&[
-            ("token", session.token.as_str()),
-            ("path", remote_path),
-        ])
+    let mut request = inner.client.get(url).query(&[
+        ("token", session.token.as_str()),
+        ("path", remote_path),
+    ]);
+    if track {
+        request = request.query(&[("track", "1")]);
+    }
+    let response = request
         .send()
         .await
         .map_err(|_| t!("common.peerUnreachable"))?;

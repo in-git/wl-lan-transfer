@@ -67,9 +67,9 @@ interface ChatViewProps {
   onToggleFavorite: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
-  onConfirmSend: (id: string) => void
-  onCancelSend: (id: string) => void
+  onSetReceivePaused: (id: string, paused: boolean) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
+  onRetrySend: (id: string) => void
   onClear: (peerId: string) => void
   onShowToast?: (msg: string) => void
   /** 当前设备信任级别，2 为绝对信任 */
@@ -112,9 +112,9 @@ export default function ChatView({
   onToggleFavorite,
   onCancelReceive,
   onSetSendPaused,
-  onConfirmSend,
-  onCancelSend,
+  onSetReceivePaused,
   onSendMessages,
+  onRetrySend,
   onClear,
   onShowToast,
   trustLevel,
@@ -384,6 +384,7 @@ export default function ChatView({
         onSearchQueryChange={setSearchQuery}
         onCloseSearch={closeSearch}
         onRequestClear={() => setClearOpen(true)}
+        onOpenDownloadDir={onOpenDownloadDir}
         onOpenRemoteFiles={onOpenRemoteFiles}
         onStopRemoteAccess={onStopRemoteAccess}
         onOpenSharedAccess={onOpenSharedAccess}
@@ -421,9 +422,9 @@ export default function ChatView({
         onToggleFavorite={onToggleFavorite}
         onCancelReceive={onCancelReceive}
         onSetSendPaused={onSetSendPaused}
-        onConfirmSend={onConfirmSend}
-        onCancelSend={onCancelSend}
+        onSetReceivePaused={onSetReceivePaused}
         onSendToDevice={(items) => void sendToDevice(items)}
+        onRetrySend={onRetrySend}
       />
 
       <ChatComposer

@@ -84,14 +84,19 @@ export const api = {
     invoke<void>('disconnect_remote_access', { peerId }),
   respondRemoteAccess: (requestId: string, approved: boolean, roots: string[]) =>
     invoke<void>('respond_remote_access', { requestId, approved, roots }),
-  listRemoteAccess: (peerId: string, path: string) =>
-    invoke<RemoteListing>('list_remote_access', { peerId, path }),
+  listRemoteAccess: (peerId: string, path: string, enter?: boolean) =>
+    invoke<RemoteListing>('list_remote_access', { peerId, path, enter: enter ?? false }),
   remoteAccessPreviewUrl: (peerId: string, path: string) =>
     invoke<string>('remote_access_preview_url', { peerId, path }),
   remoteAccessAlive: (peerId: string) =>
     invoke<boolean>('remote_access_alive', { peerId }),
-  downloadRemoteAccessFile: (peerId: string, path: string, name?: string) =>
-    invoke<string>('download_remote_access_file', { peerId, path, name: name ?? null }),
+  downloadRemoteAccessFile: (peerId: string, path: string, name?: string, open?: boolean) =>
+    invoke<string>('download_remote_access_file', {
+      peerId,
+      path,
+      name: name ?? null,
+      open: open ?? false,
+    }),
   downloadRemoteAccessSelection: (peerId: string, items: RemoteSelectionItem[]) =>
     invoke<string>('download_remote_access_selection', { peerId, items }),
   prepareRemoteDrag: (peerId: string, items: RemoteSelectionItem[]) =>
@@ -120,8 +125,6 @@ export const api = {
   fileExists: (path: string) =>
     invoke<boolean>('file_exists', { path }).catch(() => false),
   fileSize: (path: string) => invoke<number | null>('file_size', { path }),
-  confirmSend: (id: string) => invoke<void>('confirm_send', { id }),
-  cancelSend: (id: string) => invoke<void>('cancel_send', { id }),
   prepareFileShare: (path: string) => invoke<string>('prepare_file_share', { path }),
   openUrl: (url: string) =>
     isAndroid
@@ -139,6 +142,9 @@ export const api = {
     invoke<ChatMessage[]>('send_files', { peerId, paths }),
   setSendPaused: (id: string, paused: boolean) =>
     invoke<void>('set_send_paused', { id, paused }),
+  retrySend: (id: string) => invoke<ChatMessage>('retry_send', { id }),
+  setReceivePaused: (id: string, paused: boolean) =>
+    invoke<void>('set_receive_paused', { id, paused }),
   revealInFolder: (path: string) => invoke<void>('reveal_in_folder', { path }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
   startNativeDrag: (paths: string[] | string, onDragEnd?: (result: DragResult) => void) =>

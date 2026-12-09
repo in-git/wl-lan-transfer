@@ -136,20 +136,27 @@ impl IDropTarget_Impl for DropTarget_Impl {
             None => Vec::new(),
         };
 
-        if paths.is_empty() {
-            let _ = self.app.emit("notice", crate::common::i18n::tr("backend.drag.dropUnsupported"));
-        } else {
-            let payload = DropPayload {
-                paths: paths
-                    .iter()
-                    .map(|path| path.to_string_lossy().to_string())
-                    .collect(),
-                x: pt.x,
-                y: pt.y,
-            };
-            let _ = self.app.emit("external-drop", payload);
-        }
-        let _ = self.app.emit("external-drag", "leave");
+        // 文件夹展开可能遍历大量条目，放到后台线程避免阻塞拖放回调
+        let app = self.app.clone();
+        let x = pt.x;
+        let y = pt.y;
+        std::thread::spawn(move || {
+            let paths = expand_directories(paths);
+            if paths.is_empty() {
+                let _ = app.emit("notice", crate::common::i18n::tr("backend.drag.dropUnsupported"));
+            } else {
+                let payload = DropPayload {
+                    paths: paths
+                        .iter()
+                        .map(|path| path.to_string_lossy().to_string())
+                        .collect(),
+                    x,
+                    y,
+                };
+                let _ = app.emit("external-drop", payload);
+            }
+            let _ = app.emit("external-drag", "leave");
+        });
         Ok(())
     }
 }
@@ -353,6 +360,49 @@ fn read_hdrop(data: &IDataObject) -> Vec<PathBuf> {
         DragFinish(hdrop);
     }
     paths
+}
+
+/// 把拖入的文件夹递归展开为其中的普通文件
+fn expand_directories(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    const MAX_DEPTH: usize = 32;
+    let mut files = Vec::new();
+    for path in paths {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.is_dir() {
+            collect_dir_files(&path, &mut files, 0, MAX_DEPTH);
+        } else if meta.is_file() {
+            files.push(path);
+        }
+    }
+    files
+}
+
+fn collect_dir_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize, max_depth: usize) {
+    if depth > max_depth {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    // 跳过符号链接，避免目录环导致无限递归
+    let mut entries: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|entry| !entry.file_type().map(|kind| kind.is_symlink()).unwrap_or(true))
+        .map(|entry| entry.path())
+        .collect();
+    entries.sort();
+    for path in entries {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.is_dir() {
+            collect_dir_files(&path, out, depth + 1, max_depth);
+        } else if meta.is_file() {
+            out.push(path);
+        }
+    }
 }
 
 fn read_virtual_files(data: &IDataObject, dir: &Path) -> Vec<PathBuf> {

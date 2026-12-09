@@ -45,7 +45,12 @@ import { useT } from '../../i18n'
 import type { Peer, SelfInfo, ShadowPeer, TrustedPeer } from '../../types'
 
 /** 侧边栏设备所属分区 */
-type DeviceSection = 'shadow' | 'trusted' | 'online' | 'offline'
+type DeviceSection = 'shadow' | 'trusted' | 'stranger'
+
+/** 陌生设备条目：在线设备带地址，离线设备仅保留会话信息 */
+type StrangerDevice =
+  | { id: string; name: string; online: true; ip: string; port: number; platform: string }
+  | { id: string; name: string; online: false }
 
 interface SearchResult {
   id: string
@@ -186,7 +191,7 @@ export default function SidebarView({
   const [aliasValue, setAliasValue] = useState('')
   const [deviceOrder, setDeviceOrder] = useState<string[]>(loadDeviceOrder)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
-  const [openSection, setOpenSection] = useState<DeviceSection | null>('online')
+  const [openSection, setOpenSection] = useState<DeviceSection | null>('stranger')
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem(WIDTH_KEY))
     return Number.isFinite(saved) && saved >= 240 ? Math.min(saved, 480) : 304
@@ -344,41 +349,6 @@ export default function SidebarView({
     return [...list].sort((a, b) => b.level - a.level)
   }, [trustedPeers, keyword])
 
-  /** 信任设备中当前在线的部分 */
-  const onlineTrusted = useMemo(
-    () => filteredTrusted.filter((item) => onlineDevices.some((peer) => peer.id === item.id)),
-    [filteredTrusted, onlineDevices],
-  )
-
-  /** 在线设备是否已全部归入信任设备 */
-  const allOnlineTrusted = useMemo(
-    () => onlineDevices.length > 0 && onlineDevices.every((peer) => trustedIds.has(peer.id)),
-    [onlineDevices, trustedIds],
-  )
-
-  /** 离线列表需要并入当前离线的信任设备 */
-  const offlineDevices = useMemo(() => {
-    const known = new Set(filteredOffline.map((item) => item.id))
-    const trustedOffline = filteredTrusted
-      .filter(
-        (item) => !onlineDevices.some((peer) => peer.id === item.id) && !known.has(item.id),
-      )
-      .map((item) => ({ id: item.id, name: item.nickname, trusted: true }))
-    return [
-      ...filteredOffline.map((item) => ({ ...item, trusted: false })),
-      ...trustedOffline,
-    ].sort((a, b) => trustLevelOf(b.id) - trustLevelOf(a.id))
-  }, [filteredOffline, filteredTrusted, onlineDevices])
-
-  /** 置顶的分身排在最前，其余保持手动顺序 */
-  const orderedShadowPeers = useMemo(
-    () => [
-      ...shadowPeers.filter((item) => item.pinned),
-      ...shadowPeers.filter((item) => !item.pinned),
-    ],
-    [shadowPeers],
-  )
-
   /** 按本机保存的顺序排序设备，未记录顺序的设备保持原有相对顺序 */
   const sortByDeviceOrder = <T extends { id: string }>(items: T[]): T[] => {
     if (deviceOrder.length === 0) return items
@@ -389,9 +359,45 @@ export default function SidebarView({
     )
   }
 
-  const orderedOnlineTrusted = sortByDeviceOrder(onlineTrusted)
-  const orderedOnlineDevices = sortByDeviceOrder(filteredOnlineDevices)
-  const orderedOfflineDevices = sortByDeviceOrder(offlineDevices)
+  /** 信任设备：在线在前，离线始终排在最后 */
+  const orderedTrusted = useMemo(
+    () =>
+      sortByDeviceOrder(filteredTrusted).sort(
+        (a, b) =>
+          Number(onlineDevices.some((peer) => peer.id === b.id)) -
+          Number(onlineDevices.some((peer) => peer.id === a.id)),
+      ),
+    [filteredTrusted, onlineDevices, deviceOrder],
+  )
+
+  /** 陌生设备：未设信任的在线与离线设备，在线在前、离线在后 */
+  const strangerDevices = useMemo<StrangerDevice[]>(() => {
+    const online: StrangerDevice[] = filteredOnlineDevices.map((peer) => ({
+      id: peer.id,
+      name: peer.nickname,
+      online: true,
+      ip: peer.ip,
+      port: peer.port,
+      platform: peer.platform,
+    }))
+    const offline: StrangerDevice[] = filteredOffline
+      .filter((item) => !trustedIds.has(item.id))
+      .map((item) => ({ id: item.id, name: item.name, online: false }))
+    return [...online, ...offline]
+  }, [filteredOnlineDevices, filteredOffline, trustedIds])
+
+  /** 置顶的分身排在最前，其余保持手动顺序 */
+  const orderedShadowPeers = useMemo(
+    () => [
+      ...shadowPeers.filter((item) => item.pinned),
+      ...shadowPeers.filter((item) => !item.pinned),
+    ],
+    [shadowPeers],
+  )
+
+  const orderedStrangerDevices = sortByDeviceOrder(strangerDevices).sort(
+    (a, b) => Number(b.online) - Number(a.online),
+  )
 
   /** 搜索下拉结果：覆盖影分身、信任设备、在线与离线设备 */
   const searchResults = useMemo(() => {
@@ -423,7 +429,7 @@ export default function SidebarView({
           id: item.id,
           name,
           detail: online ? `${online.ip}:${online.port}` : t('sidebar.offline'),
-          section: online ? 'trusted' : 'offline',
+          section: 'trusted',
         },
         [name, item.nickname, online?.ip, item.id, deviceCode(item.id)],
       )
@@ -432,7 +438,7 @@ export default function SidebarView({
     onlineDevices.forEach((peer) => {
       if (trustedIds.has(peer.id)) return
       const name = aliases[peer.id] || peer.nickname
-      add({ id: peer.id, name, detail: `${peer.ip}:${peer.port}`, section: 'online' }, [
+      add({ id: peer.id, name, detail: `${peer.ip}:${peer.port}`, section: 'stranger' }, [
         name,
         peer.nickname,
         peer.ip,
@@ -443,7 +449,7 @@ export default function SidebarView({
 
     offline.forEach((item) => {
       const name = aliases[item.id] || item.name
-      add({ id: item.id, name, detail: t('sidebar.offline'), section: 'offline' }, [
+      add({ id: item.id, name, detail: t('sidebar.offline'), section: 'stranger' }, [
         name,
         item.name,
         item.id,
@@ -801,7 +807,7 @@ export default function SidebarView({
           >
             <span className="section-head-button">
               <ChevronDown size={14} className={openSection === 'trusted' ? 'open' : ''} />
-              <span>{t('sidebar.trustedDevices', { count: onlineTrusted.length })}</span>
+              <span>{t('sidebar.trustedDevices', { count: orderedTrusted.length })}</span>
             </span>
           </div>
           {openSection === 'trusted' && (
@@ -810,10 +816,10 @@ export default function SidebarView({
               axis="y"
               layoutScroll
               className="peer-list device-list trusted-list"
-              values={orderedOnlineTrusted.map((item) => item.id)}
+              values={orderedTrusted.map((item) => item.id)}
               onReorder={handleDeviceReorder}
             >
-              {orderedOnlineTrusted.map((item) => {
+              {orderedTrusted.map((item) => {
                 const online = onlineDevices.find((peer) => peer.id === item.id)
                 const count = unread[item.id] ?? 0
                 return (
@@ -861,13 +867,11 @@ export default function SidebarView({
                             <TrustBadge level={item.level} />
                             {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
                           </div>
-                          <div className="peer-sub">
-                            <span className="peer-sub-text">
-                              {online
-                                ? `${online.ip}:${online.port}`
-                                : t('sidebar.offline')}
-                            </span>
-                          </div>
+                          {online && (
+                            <div className="peer-sub">
+                              <span className="peer-sub-text">{`${online.ip}:${online.port}`}</span>
+                            </div>
+                          )}
                           <div className="peer-code">
                             {t('sidebar.deviceCode')}{' '}
                             <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
@@ -898,160 +902,59 @@ export default function SidebarView({
                   </ContextMenu>
                 )
               })}
-              {onlineTrusted.length === 0 && (
+              {orderedTrusted.length === 0 && (
                 <div className="list-hint">{t('devicePicker.empty')}</div>
               )}
             </Reorder.Group>
           )}
         </section>
 
-        <section className={`device-section ${openSection === 'online' ? 'open' : ''}`} data-drag-section="online">
-          <div
-            className="section-head section-head-toggle"
-            role="button"
-            tabIndex={0}
-            aria-expanded={openSection === 'online'}
-            onClick={() => setOpenSection((current) => (current === 'online' ? null : 'online'))}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' && event.key !== ' ') return
-              event.preventDefault()
-              setOpenSection((current) => (current === 'online' ? null : 'online'))
-            }}
-          >
-            <span className="section-head-button">
-              <ChevronDown size={14} className={openSection === 'online' ? 'open' : ''} />
-              <span>{t('sidebar.onlineDevices', { count: filteredOnlineDevices.length })}</span>
-            </span>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="mini-btn"
-                  aria-label={t('sidebar.rescan')}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onRefresh()
-                  }}
-                  onKeyDown={(event) => event.stopPropagation()}
-                >
-                  <IconRefresh size={14} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{t('sidebar.rescan')}</TooltipContent>
-            </Tooltip>
-          </div>
-          {openSection === 'online' && (
-            <Reorder.Group
-              as="div"
-              axis="y"
-              layoutScroll
-              className="peer-list device-list online-list"
-              values={orderedOnlineDevices.map((peer) => peer.id)}
-              onReorder={handleDeviceReorder}
-            >
-              {orderedOnlineDevices.map((peer) => {
-                const count = unread[peer.id] ?? 0
-                const level = trustLevelOf(peer.id)
-                return (
-                  <ContextMenu key={peer.id}>
-                    <ContextMenuTrigger asChild>
-                      <Reorder.Item
-                        value={peer.id}
-                        as="div"
-                        whileDrag={{ opacity: 0.45 }}
-                        className={`peer-item ${activePeerId === peer.id ? 'active' : ''} ${dropTargetId === peer.id || externalDragPeerId === peer.id ? 'drop-target' : ''}`}
-                        data-drop-peer-id={peer.id}
-                        role="button"
-                        tabIndex={0}
-                        aria-current={activePeerId === peer.id}
-                        onClick={() => openPeer(peer.id)}
-                        onDoubleClick={() => openPeer(peer.id)}
-                        onKeyDown={(event) => openPeerOnKeyDown(event, peer.id)}
-                        onDragStart={beginReorder}
-                        onDragEnd={endReorder}
-                        onDragOver={(event) => handleDragOver(event, peer.id)}
-                        onDragLeave={(event) => handleDragLeave(event, peer.id)}
-                        onDrop={(event) => handleDrop(event, peer.id)}
-                      >
-                        {transferringIds.has(peer.id) ? (
-                          <span className="peer-transfer-avatar">
-                            <PeerTransferAnimation peerPlatform={peer.platform} />
-                          </span>
-                        ) : (
-                          <Avatar
-                            name={peer.nickname}
-                            size={42}
-                            status="online"
-                            platform={peer.platform}
-                          />
-                        )}
-                        <div className="peer-info">
-                          <div className="peer-name-row">
-                            <span className="peer-name">{peer.nickname}</span>
-                            {level > 0 && <TrustBadge level={level} />}
-                            {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
-                          </div>
-                          <div className="peer-sub">
-                            <span className="peer-sub-text">{peer.ip}:{peer.port}</span>
-                          </div>
-                          <div className="peer-code">
-                            {t('sidebar.deviceCode')}{' '}
-                            <code className="device-chip" title={peer.id}>{deviceCode(peer.id)}</code>
-                          </div>
-                        </div>
-                      </Reorder.Item>
-                    </ContextMenuTrigger>
-                    {renderTrustMenu(peer.id, peer.nickname, level, true)}
-                  </ContextMenu>
-                )
-              })}
-
-              {filteredOnlineDevices.length === 0 && onlineDevices.length === 0 && (
-                <div className="list-hint">{t('devicePicker.empty')}</div>
-              )}
-              {filteredOnlineDevices.length === 0 &&
-                onlineDevices.length > 0 &&
-                allOnlineTrusted && (
-                  <div className="list-hint">{t('devicePicker.empty')}</div>
-                )}
-              {filteredOnlineDevices.length === 0 &&
-                onlineDevices.length > 0 &&
-                !allOnlineTrusted && (
-                  <div className="list-hint">{t('devicePicker.empty')}</div>
-                )}
-            </Reorder.Group>
-          )}
-        </section>
-
-        <section className={`device-section ${openSection === 'offline' ? 'open' : ''}`} data-drag-section="offline">
+        <section className={`device-section ${openSection === 'stranger' ? 'open' : ''}`} data-drag-section="stranger">
             <div
               className="section-head section-head-toggle"
               role="button"
               tabIndex={0}
-              aria-expanded={openSection === 'offline'}
-              onClick={() => setOpenSection((current) => (current === 'offline' ? null : 'offline'))}
+              aria-expanded={openSection === 'stranger'}
+              onClick={() => setOpenSection((current) => (current === 'stranger' ? null : 'stranger'))}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' && event.key !== ' ') return
                 event.preventDefault()
-                setOpenSection((current) => (current === 'offline' ? null : 'offline'))
+                setOpenSection((current) => (current === 'stranger' ? null : 'stranger'))
               }}
             >
               <span className="section-head-button">
-                <ChevronDown size={14} className={openSection === 'offline' ? 'open' : ''} />
-                <span>{t('sidebar.offlineDevices', { count: offlineDevices.length })}</span>
+                <ChevronDown size={14} className={openSection === 'stranger' ? 'open' : ''} />
+                <span>{t('sidebar.strangerDevices', { count: orderedStrangerDevices.length })}</span>
               </span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="mini-btn"
+                    aria-label={t('sidebar.rescan')}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onRefresh()
+                    }}
+                    onKeyDown={(event) => event.stopPropagation()}
+                  >
+                    <IconRefresh size={14} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t('sidebar.rescan')}</TooltipContent>
+              </Tooltip>
             </div>
-            {openSection === 'offline' && (
+            {openSection === 'stranger' && (
               <Reorder.Group
                 as="div"
                 axis="y"
                 layoutScroll
                 className="peer-list device-list offline-list"
-                values={orderedOfflineDevices.map((item) => item.id)}
+                values={orderedStrangerDevices.map((item) => item.id)}
                 onReorder={handleDeviceReorder}
               >
-                {orderedOfflineDevices.map((item) => {
+                {orderedStrangerDevices.map((item) => {
                   const count = unread[item.id] ?? 0
                   const level = trustLevelOf(item.id)
                   return (
@@ -1061,7 +964,8 @@ export default function SidebarView({
                           value={item.id}
                           as="div"
                           whileDrag={{ opacity: 0.45 }}
-                          className={`peer-item offline ${activePeerId === item.id ? 'active' : ''}`}
+                          className={`peer-item ${item.online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${item.online && (dropTargetId === item.id || externalDragPeerId === item.id) ? 'drop-target' : ''}`}
+                          data-drop-peer-id={item.online ? item.id : undefined}
                           role="button"
                           tabIndex={0}
                           aria-current={activePeerId === item.id}
@@ -1070,28 +974,43 @@ export default function SidebarView({
                           onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
                           onDragStart={beginReorder}
                           onDragEnd={endReorder}
+                          onDragOver={
+                            item.online ? (event) => handleDragOver(event, item.id) : undefined
+                          }
+                          onDragLeave={
+                            item.online ? (event) => handleDragLeave(event, item.id) : undefined
+                          }
+                          onDrop={item.online ? (event) => handleDrop(event, item.id) : undefined}
                         >
-                          <Avatar
-                            name={item.name}
-                            size={42}
-                            status="offline"
-                            platform={inferPlatform(item.id)}
-                          />
+                          {item.online && transferringIds.has(item.id) ? (
+                            <span className="peer-transfer-avatar">
+                              <PeerTransferAnimation peerPlatform={item.platform} />
+                            </span>
+                          ) : (
+                            <Avatar
+                              name={item.name}
+                              size={42}
+                              status={item.online ? 'online' : 'offline'}
+                              platform={item.online ? item.platform : inferPlatform(item.id)}
+                            />
+                          )}
                           <div className="peer-info">
                             <div className="peer-name-row">
                               <span className="peer-name">{item.name}</span>
                               {level > 0 && <TrustBadge level={level} />}
                               {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
                             </div>
-                            <div className="peer-sub">
-                              <span className="peer-sub-text">{item.trusted ? t('sidebar.trustedOfflineItem') : null}</span>
-                            </div>
+                            {item.online && (
+                              <div className="peer-sub">
+                                <span className="peer-sub-text">{`${item.ip}:${item.port}`}</span>
+                              </div>
+                            )}
                             <div className="peer-code">
                               {t('sidebar.deviceCode')}{' '}
                               <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
                             </div>
                           </div>
-                          {!item.trusted && (
+                          {!item.online && (
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
@@ -1114,11 +1033,11 @@ export default function SidebarView({
                           )}
                         </Reorder.Item>
                       </ContextMenuTrigger>
-                      {renderTrustMenu(item.id, item.name, level, false)}
+                      {renderTrustMenu(item.id, item.name, level, item.online)}
                     </ContextMenu>
                   )
                 })}
-                {offlineDevices.length === 0 && (
+                {orderedStrangerDevices.length === 0 && (
                   <div className="list-hint">{t('devicePicker.empty')}</div>
                 )}
               </Reorder.Group>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Copy, Download, GripVertical, MessageSquare, PencilLine, Plus, Send, Star, Trash2 } from 'lucide-react'
+import { Copy, Download, GripVertical, LayoutGrid, List, MessageSquare, PencilLine, Plus, Send, Star, Trash2 } from 'lucide-react'
 import { MotionConfig, Reorder } from 'framer-motion'
 import FileActions from '../../components/file/FileActions'
 import FileTile from '../../components/file/FileTile'
@@ -47,6 +47,8 @@ interface FavoriteFilesViewProps {
 }
 
 const NOTE_IDS = new Set<string>(NOTE_COLORS.map((color) => color.id))
+
+const FILE_VIEW_KEY = 'lanlink.favoriteFiles.view'
 
 const noteColor = (note: Note): NoteColorId =>
   NOTE_IDS.has(note.color) ? (note.color as NoteColorId) : 'yellow'
@@ -126,6 +128,13 @@ export default function FavoriteFilesView({
   const [colorMenuId, setColorMenuId] = useState<string | null>(null)
   const [editorOpen, setEditorOpen] = useState(false)
   const [editorNote, setEditorNote] = useState<Note | null>(null)
+  const [fileView, setFileView] = useState<'grid' | 'list'>(() =>
+    localStorage.getItem(FILE_VIEW_KEY) === 'list' ? 'list' : 'grid',
+  )
+  const changeFileView = (next: 'grid' | 'list') => {
+    setFileView(next)
+    localStorage.setItem(FILE_VIEW_KEY, next)
+  }
   /** 拖拽排序过程中屏蔽卡片的点击预览 */
   const reorderDragging = useRef(false)
   const beginReorder = () => {
@@ -361,6 +370,31 @@ export default function FavoriteFilesView({
   const count = mode === 'files' ? files.length : notes.length
   const previewText = previewNote ? noteText(previewNote) : ''
 
+  const renderFile = (file: ChatMessage) => {
+    const path = file.filePath
+    const missing = !path || missingFiles.has(path)
+    return (
+      <FileTile
+        file={file}
+        missing={missing}
+        variant={fileView === 'grid' ? 'card' : 'list'}
+        meta={
+          <>
+            {formatTime(file.senderTs || file.ts)} · {file.peerName}
+            {missing ? ` · ${t('favorite.fileMissing')}` : ''}
+          </>
+        }
+        onOpen={onOpen}
+        onOpenImage={openImage}
+        onDownload={!missing ? onDownload : undefined}
+        onShare={path && !missing ? () => void shareFile(file) : undefined}
+        onShowQr={path && !missing ? () => setQrPath(path) : undefined}
+        onNativeDrag={onNativeDrag ? (target) => onNativeDrag(target, false) : undefined}
+        onToggleFavorite={() => onToggleFavorite(file.id)}
+      />
+    )
+  }
+
   return (
     <section className="important-panel">
       <header className="important-header">
@@ -373,7 +407,7 @@ export default function FavoriteFilesView({
           <span>{mode === 'files' ? t('sidebar.favoriteFiles') : t('favorite.title')}</span>
           <em>({count})</em>
         </div>
-        {mode === 'messages' && (
+        {mode === 'messages' ? (
           <Button
             size="sm"
             className="important-add-btn"
@@ -385,6 +419,27 @@ export default function FavoriteFilesView({
             <Plus size={15} />
             {t('favorite.add')}
           </Button>
+        ) : (
+          <div className="important-view-toggle" role="group" aria-label={t('remote.viewMode')}>
+            <button
+              type="button"
+              className={fileView === 'grid' ? 'active' : ''}
+              title={t('remote.grid')}
+              aria-label={t('remote.gridView')}
+              onClick={() => changeFileView('grid')}
+            >
+              <LayoutGrid size={14} />
+            </button>
+            <button
+              type="button"
+              className={fileView === 'list' ? 'active' : ''}
+              title={t('remote.list')}
+              aria-label={t('remote.listView')}
+              onClick={() => changeFileView('list')}
+            >
+              <List size={14} />
+            </button>
+          </div>
         )}
       </header>
 
@@ -415,36 +470,19 @@ export default function FavoriteFilesView({
           </div>
         ) : (
           <section className="important-section">
-            <div className="important-file-grid">
-              {fileMessages.map((file) => {
-                const path = file.filePath
-                const missing = !path || missingFiles.has(path)
-                return (
-                  <LazyGridCell key={file.id}>
-                    <FileTile
-                      file={file}
-                      missing={missing}
-                      variant="card"
-                      meta={
-                        <>
-                          {formatTime(file.senderTs || file.ts)} · {file.peerName}
-                          {missing ? ` · ${t('favorite.fileMissing')}` : ''}
-                        </>
-                      }
-                      onOpen={onOpen}
-                      onOpenImage={openImage}
-                      onDownload={!missing ? onDownload : undefined}
-                      onShare={path && !missing ? () => void shareFile(file) : undefined}
-                      onShowQr={path && !missing ? () => setQrPath(path) : undefined}
-                      onNativeDrag={
-                        onNativeDrag ? (target) => onNativeDrag(target, false) : undefined
-                      }
-                      onToggleFavorite={() => onToggleFavorite(file.id)}
-                    />
-                  </LazyGridCell>
-                )
-              })}
-            </div>
+            {fileView === 'grid' ? (
+              <div className="important-file-grid">
+                {fileMessages.map((file) => (
+                  <LazyGridCell key={file.id}>{renderFile(file)}</LazyGridCell>
+                ))}
+              </div>
+            ) : (
+              <div className="important-file-list">
+                {fileMessages.map((file) => (
+                  <div key={file.id}>{renderFile(file)}</div>
+                ))}
+              </div>
+            )}
           </section>
         )}
       </div>

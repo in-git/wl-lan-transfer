@@ -92,6 +92,15 @@ pub(super) struct AccessQuery {
     /// 静默请求：不记录浏览活动
     #[serde(default)]
     silent: Option<u8>,
+    /// 主动下载：进入下载队列并记录操作轨迹
+    #[serde(default)]
+    track: Option<u8>,
+    /// 打开文件：仅记录操作轨迹，不进入下载队列
+    #[serde(default)]
+    open: Option<u8>,
+    /// 双击进入文件夹：仅该操作记录浏览轨迹
+    #[serde(default)]
+    enter: Option<u8>,
 }
 
 fn grant_for_token(ctx: &Ctx, token: &str) -> Option<(String, access::AccessGrant)> {
@@ -402,8 +411,9 @@ pub(super) async fn access_list(State(ctx): State<Ctx>, Query(query): Query<Acce
         return (StatusCode::FORBIDDEN, t!("backend.server.authExpired")).into_response();
     };
 
+    let entered = query.enter.unwrap_or(0) == 1 && query.silent.unwrap_or(0) != 1;
     if query.path.trim().is_empty() {
-        if query.silent.unwrap_or(0) != 1 {
+        if entered {
             record_shared_activity(
                 &ctx.app,
                 &ctx.state,
@@ -432,14 +442,16 @@ pub(super) async fn access_list(State(ctx): State<Ctx>, Query(query): Query<Acce
         return StatusCode::NOT_FOUND.into_response();
     }
     let display = access::display_path(&target);
-    record_shared_activity(
-        &ctx.app,
-        &ctx.state,
-        &peer_id,
-        &grant.peer_name,
-        "browse",
-        t!("backend.server.browsePath", display = display),
-    );
+    if entered {
+        record_shared_activity(
+            &ctx.app,
+            &ctx.state,
+            &peer_id,
+            &grant.peer_name,
+            "browse",
+            t!("backend.server.browsePath", display = display),
+        );
+    }
     Json(RemoteListing {
         path: display,
         entries: access::list_dir(&target),
@@ -589,6 +601,44 @@ pub(super) async fn access_download(
             .header(CONTENT_DISPOSITION, "inline")
             .header(CONTENT_LENGTH, size)
             .header("accept-ranges", "bytes")
+            .body(Body::from_stream(stream))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+    }
+    // 非队列下载（打开文件、拖出、二维码等）：不创建下载任务；
+    // 仅当控制方明确为「打开」时记录操作轨迹
+    if query.track.unwrap_or(0) != 1 {
+        if query.open.unwrap_or(0) == 1 {
+            record_shared_activity(
+                &ctx.app,
+                &ctx.state,
+                &peer_id,
+                &grant.peer_name,
+                "open",
+                t!("backend.server.openedNamed", name = name),
+            );
+        }
+        let stream = async_stream::stream! {
+            let mut buffer = vec![0u8; 64 * 1024];
+            loop {
+                match file.read(&mut buffer).await {
+                    Ok(0) => break,
+                    Ok(read) => {
+                        yield Ok::<Bytes, std::io::Error>(Bytes::copy_from_slice(&buffer[..read]));
+                    }
+                    Err(err) => {
+                        yield Err(err);
+                        break;
+                    }
+                }
+            }
+        };
+        return Response::builder()
+            .header(CONTENT_TYPE, "application/octet-stream")
+            .header(
+                CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{safe_name}\""),
+            )
+            .header(CONTENT_LENGTH, size)
             .body(Body::from_stream(stream))
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
     }

@@ -54,6 +54,7 @@ async fn run_remote_download(
             ("token", session.token.as_str()),
             ("path", remote_path.as_str()),
             ("download_id", task.id.as_str()),
+            ("track", "1"),
         ])
         .send()
         .await;

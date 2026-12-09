@@ -76,6 +76,7 @@ pub(super) async fn receive_text(
         error_message: None,
         favorited: false,
         rich: payload.rich,
+        transferred: 0,
     };
 
     let stored = ctx.state.history.upsert(message.clone());

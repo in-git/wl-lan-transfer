@@ -149,9 +149,39 @@ pub fn sanitize_file_name(file_name: &str) -> String {
     if name.is_empty() { crate::common::i18n::tr("common.unnamedFile") } else { name }
 }
 
+/// 接收文件的设备专属目录：<接收目录>/<昵称>-<设备ID后 6 位>
+pub fn device_download_dir(root: &Path, peer_name: &str, peer_id: &str) -> PathBuf {
+    let name: String = peer_name
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            _ => c,
+        })
+        .collect();
+    let mut name = name.trim().trim_matches('.').to_string();
+    if name.is_empty() {
+        name = crate::common::i18n::tr("common.unknownDevice");
+    }
+    let suffix: String = peer_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .chars()
+        .rev()
+        .take(6)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
+    if suffix.is_empty() {
+        root.join(name)
+    } else {
+        root.join(format!("{name}-{suffix}"))
+    }
+}
+
 /// 在目录中生成不重名的文件路径
-pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {
-    let name = sanitize_file_name(file_name);
+pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {    let name = sanitize_file_name(file_name);
 
     let p = Path::new(&name);
     let stem_fallback = crate::common::i18n::tr("common.file");

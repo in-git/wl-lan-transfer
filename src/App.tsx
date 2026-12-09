@@ -123,7 +123,11 @@ function ExecutableConfirmDialog({
           <AlertDialogCancel onClick={() => onResolve(false)}>
             {t('common.cancel')}
           </AlertDialogCancel>
-          <AlertDialogAction variant="default" onClick={() => onResolve(true)}>
+          <AlertDialogAction
+            variant="destructive"
+            className="danger-solid"
+            onClick={() => onResolve(true)}
+          >
             {t('security.runAnyway')}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -200,14 +204,6 @@ export default function App() {
   useEffect(() => () => window.clearTimeout(openingTimer.current), [])
 
   useEffect(() => {
-    if (sharedOpen && sharedPeerId && !lan.sharedAccess[sharedPeerId]) {
-      setSharedOpen(false)
-      setSharedPeerId(null)
-      lan.openChat(sharedPeerId)
-    }
-  }, [sharedOpen, sharedPeerId, lan.sharedAccess, lan.openChat])
-
-  useEffect(() => {
     const closed = lan.remoteClosed
     if (!closed) return
     if (remoteOpen && remotePeerId === closed.peerId) {
@@ -266,6 +262,12 @@ export default function App() {
 
   const self = lan.self
   const sharedInfo = sharedPeerId ? lan.sharedAccess[sharedPeerId] ?? null : null
+  const sharedPeerName =
+    sharedInfo?.peerName ??
+    lan.peers.find((item) => item.id === sharedPeerId)?.nickname ??
+    lan.trustedPeers.find((item) => item.id === sharedPeerId)?.nickname ??
+    lan.offline.find((item) => item.id === sharedPeerId)?.name ??
+    t('app.peerDevice')
 
   return (
     <TooltipProvider delayDuration={180}>
@@ -382,9 +384,9 @@ export default function App() {
             onToggleFavorite={lan.toggleFavorite}
             onCancelReceive={lan.cancelReceive}
             onSetSendPaused={lan.setSendPaused}
-            onConfirmSend={lan.confirmSend}
-            onCancelSend={lan.cancelSend}
+            onSetReceivePaused={lan.setReceivePaused}
             onSendMessages={lan.sendMessagesTo}
+            onRetrySend={lan.retrySend}
             onClear={lan.clearMessages}
             trustLevel={lan.trustLevelOf(lan.activePeer.id)}
             remoteAccess={lan.remoteAccess[lan.activePeer.id] ?? null}
@@ -460,11 +462,12 @@ export default function App() {
               setRemotePeerId(null)
             }}
           />
-        ) : sharedOpen && sharedPeerId && sharedInfo ? (
+        ) : sharedOpen && sharedPeerId ? (
           <SharedAccessView
             peerId={sharedPeerId}
-            peerName={sharedInfo.peerName}
-            roots={sharedInfo.roots}
+            peerName={sharedPeerName}
+            roots={sharedInfo?.roots ?? []}
+            sharing={Boolean(sharedInfo)}
             activity={lan.sharedActivity}
             downloads={Object.values(lan.sharedDownloads)}
             onPauseDownload={lan.pauseSharedDownload}

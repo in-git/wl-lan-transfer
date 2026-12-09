@@ -10,13 +10,14 @@ use crate::t;
 
 use super::common::remote_file_name;
 
-/// 控制方下载授权目录内的文件到本机接收目录
+/// 控制方下载授权目录内的文件到本机接收目录；open 为真时对方仅记录「查看」轨迹
 #[tauri::command]
 pub async fn download_remote_access_file(
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     path: String,
     name: Option<String>,
+    open: Option<bool>,
 ) -> Result<String, String> {
     let inner = state.inner().clone();
     let session = inner
@@ -39,6 +40,7 @@ pub async fn download_remote_access_file(
         .client
         .get(url)
         .query(&[("token", session.token.as_str()), ("path", path.as_str())])
+        .query(&[("open", if open.unwrap_or(false) { "1" } else { "0" })])
         .send()
         .await
         .map_err(|_| t!("common.peerUnreachable"))?;

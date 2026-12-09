@@ -43,9 +43,9 @@ interface ChatMessageListProps {
   onToggleFavorite: (id: string) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
-  onConfirmSend: (id: string) => void
-  onCancelSend: (id: string) => void
+  onSetReceivePaused: (id: string, paused: boolean) => void
   onSendToDevice: (items: ChatMessage[]) => void
+  onRetrySend: (id: string) => void
 }
 
 export default function ChatMessageList({
@@ -80,9 +80,9 @@ export default function ChatMessageList({
   onToggleFavorite,
   onCancelReceive,
   onSetSendPaused,
-  onConfirmSend,
-  onCancelSend,
+  onSetReceivePaused,
   onSendToDevice,
+  onRetrySend,
 }: ChatMessageListProps) {
   const t = useT()
 
@@ -159,6 +159,8 @@ export default function ChatMessageList({
                 key={entry.key}
                 message={entry.group}
                 selfName={selfName}
+                peerPlatform={peer.platform}
+                peerOnline={peer.online}
                 onOpen={onOpen}
                 onOpenImage={onOpenImage}
                 onReveal={onReveal}
@@ -171,9 +173,9 @@ export default function ChatMessageList({
                 onToggleFavorite={onToggleFavorite}
                 onCancelReceive={onCancelReceive}
                 onSetSendPaused={onSetSendPaused}
-                onConfirmSend={onConfirmSend}
-                onCancelSend={onCancelSend}
+                onSetReceivePaused={onSetReceivePaused}
                 onSend={(message) => onSendToDevice([message])}
+                onRetrySend={onRetrySend}
               />
             ),
           )
