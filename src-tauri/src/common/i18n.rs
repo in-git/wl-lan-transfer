@@ -394,6 +394,9 @@ const EXTRA_ROWS: &[(&str, &str, &str, &str)] = &[
         "快捷键服务未就绪",
         "Shortcut service not ready",
     ),
+    ("chat", "chat.appCenter", "应用中心", "App center"),
+    ("chat", "chat.appCenter.show", "显示到聊天栏", "Show in chat bar"),
+    ("chat", "chat.appCenter.hide", "从聊天栏隐藏", "Hide from chat bar"),
 ];
 
 /// 初始化翻译数据库：首次运行时从旧版 Excel（若存在）或内置模板导入，

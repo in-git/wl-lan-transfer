@@ -615,7 +615,7 @@ pub fn screenshot_capture() -> Option<CaptureInfo> {
 
 /// 按框选区域裁剪并保存截图，完成后通知主窗口插入待发送预览
 #[tauri::command]
-pub fn finish_screenshot(
+pub async fn finish_screenshot(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     rect: CropRect,
@@ -625,28 +625,50 @@ pub fn finish_screenshot(
         .unwrap()
         .clone()
         .ok_or_else(|| crate::t!("backend.screenshot.expired"))?;
-    let image = image::open(&info.path)
-        .map_err(|err| crate::t!("backend.screenshot.readFailed", err = err))?;
+    let data_dir = state.data_dir.clone();
 
-    let x = rect.x.min(image.width().saturating_sub(1));
-    let y = rect.y.min(image.height().saturating_sub(1));
-    let width = rect.width.min(image.width() - x).max(1);
-    let height = rect.height.min(image.height() - y).max(1);
+    // 裁剪、编码与剪贴板写入均为阻塞操作，放到后台线程避免卡住主线程
+    let task = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        use image::ImageEncoder;
+        use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 
-    let dir = state.data_dir.join("screenshots");
-    let target = dir.join(format!("screenshot-{}.png", timestamp()));
-    let cropped = image.crop_imm(x, y, width, height);
-    cropped
-        .save(&target)
-        .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
-    let _ = copy_image_to_clipboard(&cropped);
+        let image = image::open(&info.path)
+            .map_err(|err| crate::t!("backend.screenshot.readFailed", err = err))?;
 
-    let _ = std::fs::remove_file(&info.path);
-    *capture_slot().lock().unwrap() = None;
+        let x = rect.x.min(image.width().saturating_sub(1));
+        let y = rect.y.min(image.height().saturating_sub(1));
+        let width = rect.width.min(image.width() - x).max(1);
+        let height = rect.height.min(image.height() - y).max(1);
+
+        let dir = data_dir.join("screenshots");
+        std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+        let target = dir.join(format!("screenshot-{}.png", timestamp()));
+        let cropped = image.crop_imm(x, y, width, height);
+        {
+            let file = std::fs::File::create(&target)
+                .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
+            let writer = std::io::BufWriter::new(file);
+            PngEncoder::new_with_quality(writer, CompressionType::Fast, FilterType::Sub)
+                .write_image(
+                    cropped.as_bytes(),
+                    cropped.width(),
+                    cropped.height(),
+                    cropped.color().into(),
+                )
+                .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
+        }
+        let _ = copy_image_to_clipboard(&cropped);
+
+        let _ = std::fs::remove_file(&info.path);
+        *capture_slot().lock().unwrap() = None;
+        Ok(target.to_string_lossy().to_string())
+    });
+
+    // 立即收起浮层并恢复主窗口焦点，不必等待编码完成
     hide_overlay(&app);
     restore_main_focus(&app);
 
-    let path = target.to_string_lossy().to_string();
+    let path = task.await.map_err(|err| err.to_string())??;
     let _ = app.emit_to("main", "screenshot-captured", serde_json::json!({ "path": path }));
     Ok(path)
 }

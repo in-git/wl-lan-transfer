@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Check, Star, X } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useT } from '../../i18n'
@@ -159,6 +160,9 @@ export default function ScreenshotOverlay() {
     const height = Math.round(area.height * scaleY)
     if (width < 1 || height < 1) return
     busyRef.current = true
+    // 先隐藏浮层，裁剪与编码在后台完成，避免点击后长时间无响应
+    const overlayWindow = getCurrentWindow()
+    void overlayWindow.hide()
     void api
       .finishScreenshot({
         x: Math.max(0, Math.round(area.left * scaleX)),
@@ -169,6 +173,8 @@ export default function ScreenshotOverlay() {
       .catch((err) => {
         busyRef.current = false
         setError(String(err))
+        void overlayWindow.show()
+        void overlayWindow.setFocus()
       })
   }
 
@@ -358,6 +364,10 @@ export default function ScreenshotOverlay() {
             className="screenshot-action cancel"
             aria-label={t('common.cancel')}
             title={t('common.cancel')}
+            onPointerDown={(event) => {
+              event.stopPropagation()
+              void api.cancelScreenshot()
+            }}
             onClick={() => void api.cancelScreenshot()}
           >
             <X size={16} />
@@ -368,6 +378,10 @@ export default function ScreenshotOverlay() {
             aria-label={favorited ? t('screenshot.favorited') : t('screenshot.favorite')}
             title={favorited ? t('screenshot.favorited') : t('screenshot.favorite')}
             disabled={favoriteBusy || favorited}
+            onPointerDown={(event) => {
+              event.stopPropagation()
+              favorite()
+            }}
             onClick={favorite}
           >
             <Star size={16} fill={favorited ? 'currentColor' : 'none'} />
@@ -377,6 +391,10 @@ export default function ScreenshotOverlay() {
             className="screenshot-action confirm"
             aria-label={t('common.done')}
             title={t('common.done')}
+            onPointerDown={(event) => {
+              event.stopPropagation()
+              confirm()
+            }}
             onClick={confirm}
           >
             <Check size={16} />

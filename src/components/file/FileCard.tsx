@@ -225,7 +225,7 @@ export default function FileCard({
       </div>
       <div className="paper-dash" />
       {isLarge ? (
-        (active || paused || elapsedText) && (
+        !isDone && (active || paused || elapsedText) && (
           <div className={`paper-foot paper-transfer-row${paused ? ' is-paused' : ''}`}>
             {(active || paused) && (
               <TransferFlow
@@ -274,9 +274,12 @@ export default function FileCard({
           )}
         </div>
       )}
-      {isLarge && actions.length > 0 && (
+      {isLarge && (actions.length > 0 || (isDone && elapsedText)) && (
         <div className="paper-bottom-actions">
-          <FileActions className="file-actions file-actions-icons" actions={actions} />
+          {isDone && elapsedText && <span className="paper-bottom-time">{elapsedText}</span>}
+          {actions.length > 0 && (
+            <FileActions className="file-actions file-actions-icons" actions={actions} />
+          )}
         </div>
       )}
       {showProgress && (

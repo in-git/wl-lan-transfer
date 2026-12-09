@@ -1,67 +1,30 @@
+import DOMPurify from 'dompurify'
 import { t } from '../i18n'
 
 const RICH_MARKER = 'data-lanlink-rich="1"'
 
-const ALLOWED_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'BR', 'DIV', 'P', 'SPAN', 'A', 'IMG'])
-const BLOCKED_TAGS = new Set([
-  'SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META',
-  'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'SVG', 'MATH',
-])
+const ALLOWED_TAGS = ['b', 'strong', 'i', 'em', 'u', 's', 'br', 'div', 'p', 'span', 'a', 'img']
+const ALLOWED_ATTR = ['href', 'src', 'alt', 'class']
+// 仅允许安全协议与内联图片
+const ALLOWED_URI_REGEXP =
+  /^(?:(?:https?|mailto):|(?:data:image\/(?:png|jpe?g|gif|webp|bmp);base64,))/i
 
-const safeUrl = (value: string | null, image: boolean): string | null => {
-  if (!value) return null
-  const url = value.trim()
-  if (image) {
-    if (/^data:image\/(?:png|jpe?g|gif|webp|bmp);base64,/i.test(url)) return url
-    if (/^https?:\/\//i.test(url)) return url
-    return null
-  }
-  if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) return url
-  return null
-}
-
-const cloneNode = (node: Node, target: Node): void => {
-  if (node.nodeType === Node.TEXT_NODE) {
-    target.appendChild(document.createTextNode(node.textContent ?? ''))
+// 清洗后只保留渲染需要的两个样式类，其余 class 一律移除
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (!(node instanceof Element)) return
+  const className = node.getAttribute('class')
+  if (!className) return
+  const classes = className.split(/\s+/)
+  if (node.tagName === 'IMG' && classes.includes('composer-image')) {
+    node.setAttribute('class', 'composer-image')
     return
   }
-  if (node.nodeType !== Node.ELEMENT_NODE) return
-
-  const element = node as HTMLElement
-  const tag = element.tagName
-  if (BLOCKED_TAGS.has(tag)) return
-
-  if (tag === 'BR') {
-    target.appendChild(document.createElement('br'))
+  if (node.tagName === 'SPAN' && classes.includes('composer-image-item')) {
+    node.setAttribute('class', 'composer-image-item')
     return
   }
-
-  const safeTag = ALLOWED_TAGS.has(tag) ? tag.toLowerCase() : null
-  const parent = safeTag ? document.createElement(safeTag) : target
-
-  if (safeTag) {
-    const safeParent = parent as HTMLElement
-    if (tag === 'A') {
-      const href = safeUrl(element.getAttribute('href'), false)
-      if (href) safeParent.setAttribute('href', href)
-    }
-    if (tag === 'IMG') {
-      const src = safeUrl(element.getAttribute('src'), true)
-      if (!src) return
-      safeParent.setAttribute('src', src)
-      safeParent.setAttribute('alt', element.getAttribute('alt') ?? t('status.imageAlt'))
-      if (element.classList.contains('composer-image')) {
-        safeParent.className = 'composer-image'
-      }
-    }
-    if (tag === 'SPAN' && element.classList.contains('composer-image-item')) {
-      safeParent.className = 'composer-image-item'
-    }
-    target.appendChild(parent)
-  }
-
-  element.childNodes.forEach((child) => cloneNode(child, parent))
-}
+  node.removeAttribute('class')
+})
 
 /** 富文本以 HTML 文件形式发送，文件名由 richTextFile 模板生成 */
 const RICH_FILE_NAME = /^(?:富文本|Rich text)-\d+(?: \(\d+\))?\.html?$/i
@@ -84,14 +47,16 @@ export function serializeRichHtml(html: string): string {
   return `<div ${RICH_MARKER}>${doc.body.innerHTML}</div>`
 }
 
-/** 渲染前做白名单清洗，避免富文本消息带入脚本或危险属性。 */
+/** 渲染前用 DOMPurify 按白名单清洗，避免富文本消息带入脚本或危险属性。 */
 export function sanitizeRichHtml(text: string): string {
   const doc = new DOMParser().parseFromString(text, 'text/html')
   const source = doc.querySelector(`[${RICH_MARKER}]`) ?? doc.body
-  const result = document.createElement('div')
-  result.setAttribute('data-lanlink-rich', '1')
-  source.childNodes.forEach((child) => cloneNode(child, result))
-  return result.innerHTML
+  return DOMPurify.sanitize(source.innerHTML, {
+    ALLOWED_TAGS,
+    ALLOWED_ATTR,
+    ALLOWED_URI_REGEXP,
+    ALLOW_DATA_ATTR: false,
+  })
 }
 
 export function plainTextFromRichHtml(text: string): string {
