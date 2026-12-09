@@ -116,19 +116,43 @@ export default function FileGroupItem({
           {isOut ? (
             <>
               <span className="msg-time">{formatTime(first.senderTs || first.ts)} · </span>
-              {displayName}
+              {allFavorited && (
+                <>
+                  <span className="msg-favorite" aria-label={t('chat.favorite')}>
+                    <Star size={11} fill="currentColor" />
+                  </span>
+                  {' · '}
+                </>
+              )}
+              {allFavorited ? (
+                <>
+                  <span className="msg-name-first">{displayName.slice(0, 1)}</span>
+                  {displayName.slice(1)}
+                </>
+              ) : (
+                displayName
+              )}
             </>
           ) : (
             <>
-              {displayName}
+              {allFavorited ? (
+                <>
+                  <span className="msg-name-first">{displayName.slice(0, 1)}</span>
+                  {displayName.slice(1)}
+                </>
+              ) : (
+                displayName
+              )}
+              {allFavorited && (
+                <>
+                  {' · '}
+                  <span className="msg-favorite" aria-label={t('chat.favorite')}>
+                    <Star size={11} fill="currentColor" />
+                  </span>
+                </>
+              )}
               <span className="msg-time"> · {formatTime(first.senderTs || first.ts)}</span>
             </>
-          )}
-          {allFavorited && (
-            <span className="msg-favorite" aria-label={t('chat.favorite')}>
-              {' · '}
-              <Star size={11} fill="currentColor" />
-            </span>
           )}
         </div>
         <div className="file-grid" role="group" aria-label={t('chat.fileCount', { count: files.length })}>

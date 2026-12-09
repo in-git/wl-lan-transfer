@@ -125,19 +125,43 @@ export default function MessageItemText({
               {isOut ? (
                 <>
                   <span className="msg-time">{time} · </span>
-                  {displayName}
+                  {message.favorited && (
+                    <>
+                      <span className="msg-favorite" aria-label={t('chat.favorite')}>
+                        <Star size={11} fill="currentColor" />
+                      </span>
+                      {' · '}
+                    </>
+                  )}
+                  {message.favorited ? (
+                    <>
+                      <span className="msg-name-first">{displayName.slice(0, 1)}</span>
+                      {displayName.slice(1)}
+                    </>
+                  ) : (
+                    displayName
+                  )}
                 </>
               ) : (
                 <>
-                  {displayName}
+                  {message.favorited ? (
+                    <>
+                      <span className="msg-name-first">{displayName.slice(0, 1)}</span>
+                      {displayName.slice(1)}
+                    </>
+                  ) : (
+                    displayName
+                  )}
+                  {message.favorited && (
+                    <>
+                      {' · '}
+                      <span className="msg-favorite" aria-label={t('chat.favorite')}>
+                        <Star size={11} fill="currentColor" />
+                      </span>
+                    </>
+                  )}
                   <span className="msg-time"> · {time}</span>
                 </>
-              )}
-              {message.favorited && (
-                <span className="msg-favorite" aria-label={t('chat.favorite')}>
-                  {' · '}
-                  <Star size={11} fill="currentColor" />
-                </span>
               )}
               {isOut && message.status === 'pending' ? ` · ${t('chat.waitingForPeer')}` : ''}
             </div>
