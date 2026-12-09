@@ -802,6 +802,14 @@ a:focus-visible {
   margin-left: 4px;
 }
 
+.section-head-unread {
+  flex: none;
+  margin-left: 8px;
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .mini-btn {
   display: inline-flex;
   align-items: center;
@@ -966,6 +974,40 @@ a:focus-visible {
 .peer-item.offline .peer-more-btn:focus-visible,
 .peer-item.offline .peer-more-btn[data-state='open'] {
   background: var(--fill-strong);
+}
+
+/* 未读数与更多按钮互斥：同一位置叠放，默认显示未读数，悬停时切换为更多按钮 */
+.peer-more-slot {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+}
+
+.peer-more-slot .peer-more-btn {
+  margin-left: 0;
+}
+
+.peer-more-slot .peer-unread {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.peer-item:hover .peer-more-slot.has-unread .peer-unread,
+.peer-item:focus-within .peer-more-slot.has-unread .peer-unread {
+  opacity: 0;
+}
+
+.peer-more-slot.has-unread:has(.peer-more-btn[data-state='open']) .peer-unread {
+  opacity: 0;
 }
 
 @media (hover: none) {
@@ -5004,6 +5046,19 @@ a:focus-visible {
   flex: none;
 }
 
+/* 删除按钮仅在悬停或聚焦卡片时显示 */
+.important-note-delete {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms var(--spring);
+}
+
+.important-note:hover .important-note-delete,
+.important-note:focus-within .important-note-delete {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .important-note .file-icon-btn {
   color: color-mix(in srgb, var(--note-ink) 72%, transparent);
 }
@@ -5337,14 +5392,14 @@ a:focus-visible {
   background: var(--panel);
 }
 
-.note-editor-save {
+.note-editor-footer > .note-editor-save {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
   font-weight: 600;
 }
 
-.note-editor-save:hover {
+.note-editor-footer > .note-editor-save:hover {
   filter: brightness(1.06);
 }
 
@@ -8925,39 +8980,24 @@ body.sidebar-resizing .sidebar-resizer::after {
 /* 信任分三个层级：绝对信任双盾，普通信任单盾，陌生设备无盾 */
 
 .trust-shield {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 1px;
   flex: none;
-  width: 17px;
-  height: 17px;
-  margin-left: 4px;
-  border-radius: 999px;
-  background: var(--accent-soft);
+  margin: 0;
+  padding: 8px;
+  border-radius: 0;
+  background: none;
   color: var(--accent);
 }
 
-.trust-shield.level-2 {
-  position: absolute;
-  /* 锚定 peer-item 这个 div 自身的右上角顶点 */
-  top: 0;
-  right: 0;
-  width: auto;
-  height: 18px;
-  margin: 0;
-  padding: 0;
-  gap: 1px;
-  border-radius: 0;
-  background: none;
-}
-
 .peer-item.offline .trust-shield {
-  background: var(--fill-strong);
   color: var(--avatar-offline-fg);
-}
-
-.peer-item.offline .trust-shield.level-2 {
-  background: none;
 }
 
 /* ---------- 陌生设备发文件确认 ---------- */
@@ -11405,7 +11445,6 @@ body.sidebar-resizing .sidebar-resizer::after {
   border: 1px solid var(--separator);
   border-radius: 14px;
   background: var(--panel);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 22px rgba(0, 0, 0, 0.04);
 }
 
 .shared-kpi-icon {
@@ -11476,7 +11515,6 @@ body.sidebar-resizing .sidebar-resizer::after {
   border: 1px solid var(--separator);
   border-radius: 16px;
   background: var(--panel);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 22px rgba(0, 0, 0, 0.04);
 }
 
 .shared-panel-head {

@@ -9,7 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { ChevronDown, MessageSquare, Monitor, MoreHorizontal, PencilLine, Pin, PinOff, Plus, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
+import { ChevronDown, FolderOpen, MessageSquare, Monitor, MoreHorizontal, PencilLine, Pin, PinOff, Plus, Shield, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
 import { MotionConfig, Reorder } from 'framer-motion'
 import Avatar from '../../components/Avatar'
 import { PeerTransferAnimation } from '../../components/animations'
@@ -117,6 +117,7 @@ interface SidebarViewProps {
   onSetTrust: (peerId: string, nickname: string, level: number) => void
   onSetAlias: (peerId: string, alias: string) => void
   onStartAbsoluteTrust: (peerId: string, nickname: string) => void
+  onOpenSharedFiles: (peerId: string) => void
   onDeleteOffline: (peerId: string, deleteFolder: boolean) => void
   onRefresh: () => void
   onOpenSettings: () => void
@@ -230,6 +231,7 @@ export default function SidebarView({
   onSetTrust,
   onSetAlias,
   onStartAbsoluteTrust,
+  onOpenSharedFiles,
   onDeleteOffline,
   onRefresh,
   onOpenSettings,
@@ -445,6 +447,14 @@ export default function SidebarView({
     [filteredTrusted, onlineDevices, deviceOrder],
   )
 
+  const trustedOnlineCount = orderedTrusted.filter((item) =>
+    onlineDevices.some((peer) => peer.id === item.id),
+  ).length
+  const trustedUnreadCount = orderedTrusted.reduce(
+    (total, item) => total + (unread[item.id] ?? 0),
+    0,
+  )
+
   /** 陌生设备：未设信任的在线与离线设备，在线在前、离线在后 */
   const strangerDevices = useMemo<StrangerDevice[]>(() => {
     const online: StrangerDevice[] = filteredOnlineDevices.map((peer) => ({
@@ -588,32 +598,35 @@ export default function SidebarView({
       label: t('sidebar.setAlias'),
       onSelect: () => openAliasEditor(peerId, nickname),
     },
-    { key: 'sep-alias', separator: true },
+    { key: 'sep-trust', separator: true },
+    {
+      key: 'absolute',
+      icon: <ShieldCheck size={14} />,
+      label: t('sidebar.trustAbsolute'),
+      disabled: level >= 2 || !online,
+      onSelect: () => onStartAbsoluteTrust(peerId, nickname),
+    },
     {
       key: 'normal',
-      icon: <ShieldCheck size={14} />,
+      icon: <Shield size={14} />,
       label: t('sidebar.trustNormal'),
       disabled: level === 1,
       onSelect: () => onSetTrust(peerId, nickname, 1),
     },
-    ...(online && level < 2
-      ? [
-          {
-            key: 'absolute',
-            icon: <ShieldCheck size={14} />,
-            label: t('sidebar.trustAbsolute'),
-            onSelect: () => onStartAbsoluteTrust(peerId, nickname),
-          },
-        ]
-      : []),
-    { key: 'sep-trust', separator: true },
     {
-      key: 'cancel',
+      key: 'stranger',
       icon: <ShieldOff size={14} />,
-      label: t('sidebar.trustCancel'),
+      label: t('sidebar.trustStranger'),
       disabled: level === 0,
-      destructive: true,
       onSelect: () => onSetTrust(peerId, nickname, 0),
+    },
+    { key: 'sep-share', separator: true },
+    {
+      key: 'share-files',
+      icon: <FolderOpen size={14} />,
+      label: t('sidebar.shareFiles'),
+      disabled: level < 2 || !online,
+      onSelect: () => onOpenSharedFiles(peerId),
     },
   ]
 
@@ -836,26 +849,28 @@ export default function SidebarView({
                       <div className="peer-info">
                         <div className="peer-name-row">
                           <span className="peer-name">{name}</span>
-                          {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
                         </div>
                       </div>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="peer-more-btn"
-                            onClick={(event) => event.stopPropagation()}
-                            onDoubleClick={(event) => event.stopPropagation()}
-                            onKeyDown={(event) => event.stopPropagation()}
-                          >
-                            <MoreHorizontal size={16} />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {renderMenuActions(actions, DropdownMenuItem, DropdownMenuSeparator)}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <div className={`peer-more-slot${count > 0 ? ' has-unread' : ''}`}>
+                        {count > 0 && <span className="badge peer-unread">{count > 99 ? '99+' : count}</span>}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="peer-more-btn"
+                              onClick={(event) => event.stopPropagation()}
+                              onDoubleClick={(event) => event.stopPropagation()}
+                              onKeyDown={(event) => event.stopPropagation()}
+                            >
+                              <MoreHorizontal size={16} />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {renderMenuActions(actions, DropdownMenuItem, DropdownMenuSeparator)}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     </Reorder.Item>
                   </ContextMenuTrigger>
                   <ContextMenuContent>
@@ -883,8 +898,17 @@ export default function SidebarView({
           >
             <span className="section-head-button">
               <ChevronDown size={14} className={openSection === 'trusted' ? 'open' : ''} />
-              <span>{t('sidebar.trustedDevices', { count: orderedTrusted.length })}</span>
+              <span>
+                {t('sidebar.trustedDevices', {
+                  count: `${trustedOnlineCount}/${orderedTrusted.length}`,
+                })}
+              </span>
             </span>
+            {openSection !== 'trusted' && trustedUnreadCount > 0 && (
+              <span className="section-head-unread">
+                ({trustedUnreadCount > 99 ? '99+' : trustedUnreadCount})
+              </span>
+            )}
           </div>
           {openSection === 'trusted' && (
             <Reorder.Group
@@ -947,7 +971,6 @@ export default function SidebarView({
                           <div className="peer-name-row">
                             <span className="peer-name">{online?.nickname ?? item.nickname}</span>
                             <TrustBadge level={item.level} />
-                            {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
                           </div>
                           {online && (
                             <div className="peer-sub">
@@ -959,23 +982,26 @@ export default function SidebarView({
                             <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
                           </div>
                         </div>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              className="peer-more-btn"
-                              onClick={(event) => event.stopPropagation()}
-                              onDoubleClick={(event) => event.stopPropagation()}
-                              onKeyDown={(event) => event.stopPropagation()}
-                            >
-                              <MoreHorizontal size={16} />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {renderMenuActions(actions, DropdownMenuItem, DropdownMenuSeparator)}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        <div className={`peer-more-slot${count > 0 ? ' has-unread' : ''}`}>
+                          {count > 0 && <span className="badge peer-unread">{count > 99 ? '99+' : count}</span>}
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="peer-more-btn"
+                                onClick={(event) => event.stopPropagation()}
+                                onDoubleClick={(event) => event.stopPropagation()}
+                                onKeyDown={(event) => event.stopPropagation()}
+                              >
+                                <MoreHorizontal size={16} />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {renderMenuActions(actions, DropdownMenuItem, DropdownMenuSeparator)}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
                       </Reorder.Item>
                     </ContextMenuTrigger>
                     <ContextMenuContent>
@@ -1096,7 +1122,6 @@ export default function SidebarView({
                             <div className="peer-name-row">
                               <span className="peer-name">{item.name}</span>
                               {level > 0 && <TrustBadge level={level} />}
-                              {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
                             </div>
                             {item.online && (
                               <div className="peer-sub">
@@ -1108,23 +1133,26 @@ export default function SidebarView({
                               <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
                             </div>
                           </div>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                className="peer-more-btn"
-                                onClick={(event) => event.stopPropagation()}
-                                onDoubleClick={(event) => event.stopPropagation()}
-                                onKeyDown={(event) => event.stopPropagation()}
-                              >
-                                <MoreHorizontal size={16} />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {renderMenuActions(actions, DropdownMenuItem, DropdownMenuSeparator)}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          <div className={`peer-more-slot${count > 0 ? ' has-unread' : ''}`}>
+                            {count > 0 && <span className="badge peer-unread">{count > 99 ? '99+' : count}</span>}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  className="peer-more-btn"
+                                  onClick={(event) => event.stopPropagation()}
+                                  onDoubleClick={(event) => event.stopPropagation()}
+                                  onKeyDown={(event) => event.stopPropagation()}
+                                >
+                                  <MoreHorizontal size={16} />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                {renderMenuActions(actions, DropdownMenuItem, DropdownMenuSeparator)}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
                         </Reorder.Item>
                       </ContextMenuTrigger>
                       <ContextMenuContent>

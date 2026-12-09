@@ -32,6 +32,8 @@ interface FavoriteFilesViewProps {
   /** files：只显示收藏文件；messages：只显示收藏便签 */
   mode: 'files' | 'messages'
   files: ChatMessage[]
+  /** 全部收藏消息（含文本），用于回填补齐历史便签的来源设备名 */
+  favoriteMessages?: ChatMessage[]
   notes: Note[]
   onOpen: (path: string) => void
   onReveal: (path: string) => void
@@ -108,6 +110,7 @@ function LazyGridCell({ children }: { children: ReactNode }) {
 export default function FavoriteFilesView({
   mode,
   files,
+  favoriteMessages,
   notes,
   onOpen,
   onReveal,
@@ -251,6 +254,10 @@ export default function FavoriteFilesView({
     const color = noteColor(note)
     const title = note.title.trim()
     const displayTitle = title || firstLine(text)
+    const sourceName =
+      note.sourceName?.trim() ||
+      favoriteMessages?.find((message) => message.id === note.sourceMessageId)?.peerName?.trim() ||
+      ''
     return (
       <ContextMenu
         key={note.id}
@@ -275,6 +282,11 @@ export default function FavoriteFilesView({
               </span>
               <span className="important-note-star" onClick={(event) => event.stopPropagation()}>
                 <FileActions
+                  className={
+                    note.source === 'message'
+                      ? undefined
+                      : 'file-actions file-actions-icons important-note-delete'
+                  }
                   actions={
                     note.source === 'message'
                       ? [
@@ -325,9 +337,9 @@ export default function FavoriteFilesView({
             </div>
             <div className="important-note-footer">
               <div className="important-note-meta">
-                {note.sourceName ? (
+                {sourceName ? (
                   <>
-                    <span>{t('task.fromPeer', { name: note.sourceName })}</span>
+                    <span title={sourceName}>{t('task.fromPeer', { name: sourceName })}</span>
                     <span className="important-note-dot">·</span>
                   </>
                 ) : null}

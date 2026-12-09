@@ -338,6 +338,16 @@ export default function App() {
         aliases={lan.aliases}
         onSetAlias={lan.setDeviceAlias}
         onStartAbsoluteTrust={(peerId, nickname) => void lan.startAbsoluteTrust(peerId, nickname)}
+        onOpenSharedFiles={(peerId) => {
+          lan.closeChat()
+          setFavoriteMode(null)
+          setRemoteOpen(false)
+          setSharedOpen(false)
+          setTranslationOpen(false)
+          setRemotePeerId(peerId)
+          setRemoteOpen(true)
+          if (!lan.remoteAccess[peerId]) void lan.startRemoteAccess(peerId)
+        }}
         shadowPeers={lan.shadowPeers}
         onCreateShadow={lan.createShadowDevice}
         onDeleteShadow={lan.deleteShadowDevice}
@@ -416,6 +426,7 @@ export default function App() {
             files={lan.favoriteFiles.filter(
               (message) => message.kind !== 'text' && !isRichTextFileName(message.fileName),
             )}
+            favoriteMessages={lan.favoriteFiles}
             notes={lan.notes}
             onOpen={(path) => {
               markFileOpening()
