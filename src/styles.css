@@ -4848,7 +4848,7 @@ a:focus-visible {
 
 .important-notes {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   align-items: stretch;
   gap: 10px;
 }
@@ -4859,7 +4859,7 @@ a:focus-visible {
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 144px;
+  height: 168px;
   overflow: hidden;
   padding: 10px 12px 8px;
   border: 1px solid rgba(0, 0, 0, 0.06);
@@ -4983,6 +4983,9 @@ a:focus-visible {
 }
 
 .important-note-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -4990,6 +4993,11 @@ a:focus-visible {
   text-overflow: ellipsis;
   font-size: 11px;
   color: color-mix(in srgb, var(--note-ink) 62%, transparent);
+  transition: opacity 120ms var(--spring);
+}
+
+.important-note-dot {
+  opacity: 0.55;
 }
 
 .important-note-star {
@@ -5022,7 +5030,7 @@ a:focus-visible {
 .important-note-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 4;
   overflow: hidden;
   white-space: pre-wrap;
   word-break: break-word;
@@ -5036,12 +5044,35 @@ a:focus-visible {
   color: color-mix(in srgb, var(--note-ink) 70%, transparent);
 }
 
-.important-note-actions {
+/* 收藏便签内的富文本预览：只读展示，点击交给外层打开预览 */
+.important-note-rich {
+  max-height: 110px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--note-ink);
+  pointer-events: none;
+}
+
+.important-note-rich img {
+  max-width: 100%;
+  height: auto;
+}
+
+.important-note-footer {
+  position: relative;
   display: flex;
   align-items: center;
   flex: none;
+  min-height: 24px;
   margin-top: auto;
-  padding-top: 4px;
+}
+
+.important-note-actions {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
   opacity: 0;
   pointer-events: none;
   transition: opacity 120ms var(--spring);
@@ -5053,19 +5084,9 @@ a:focus-visible {
   pointer-events: auto;
 }
 
-.important-note-time {
-  position: absolute;
-  right: 12px;
-  bottom: 6px;
-  font-size: 10px;
-  color: color-mix(in srgb, var(--note-ink) 55%, transparent);
+.important-note:hover .important-note-meta,
+.important-note:focus-within .important-note-meta {
   opacity: 0;
-  transition: opacity 120ms var(--spring);
-  pointer-events: none;
-}
-
-.important-note:hover .important-note-time {
-  opacity: 1;
 }
 
 .important-note-fold {
@@ -5093,6 +5114,35 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.note-preview-dialog.is-maximized {
+  width: 90vw;
+  height: 90vh;
+  max-width: none;
+  max-height: none;
+  padding: 24px;
+  border: 0;
+  border-radius: 0;
+}
+
+.note-preview-maximize {
+  position: absolute;
+  top: 12px;
+  right: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--label-3);
+  transition: background 120ms var(--spring), color 120ms var(--spring);
+}
+
+.note-preview-maximize:hover {
+  background: var(--fill);
+  color: var(--label);
 }
 
 .note-preview-stage {
@@ -5150,14 +5200,94 @@ a:focus-visible {
 /* ---------- 新建便签 ---------- */
 
 .note-editor-dialog {
-  width: min(92vw, 560px);
-  max-width: 560px;
+  width: 90vw;
+  height: 90vh;
+  max-width: none;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--system-bg);
+  overflow: hidden;
+}
+
+.note-editor-head {
+  flex: none;
+  padding: 18px 56px 16px 24px;
+  border-bottom: 1px solid var(--separator);
+  text-align: left;
+}
+
+.note-editor-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.note-editor-side {
+  flex: none;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 20px 84px;
+  overflow-y: auto;
+  border-right: 1px solid var(--separator);
+  background: var(--sidebar);
+}
+
+.note-editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.note-editor-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--label-3);
+}
+
+.note-editor-meta {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.note-editor-meta > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.note-editor-meta dt {
+  color: var(--label-3);
+}
+
+.note-editor-meta dd {
+  margin: 0;
+  color: var(--label-2);
+  text-align: right;
+}
+
+.note-editor-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 24px 84px;
 }
 
 .note-editor-toolbar {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -5165,16 +5295,17 @@ a:focus-visible {
 
 .note-editor-colors {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-left: auto;
+  gap: 8px;
 }
 
 .note-editor-body {
-  min-height: 180px;
-  max-height: 46vh;
+  flex: 1;
+  min-height: 0;
+  max-height: none;
   overflow-y: auto;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 1px solid var(--separator);
   border-radius: 10px;
   background: var(--system-bg);
@@ -5186,6 +5317,59 @@ a:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.note-editor-footer {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+}
+
+.note-editor-footer > button {
+  height: 34px;
+  padding: 0 20px;
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.note-editor-save {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.note-editor-save:hover {
+  filter: brightness(1.06);
+}
+
+@media (max-width: 720px) {
+  .note-editor-layout {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .note-editor-side {
+    width: 100%;
+    padding-bottom: 20px;
+    border-right: 0;
+    border-bottom: 1px solid var(--separator);
+  }
+
+  .note-editor-main {
+    flex: none;
+  }
+
+  .note-editor-body {
+    min-height: 240px;
+  }
+}
+
 .note-editor-body:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
@@ -5195,6 +5379,13 @@ a:focus-visible {
   content: attr(data-placeholder);
   color: var(--label-3);
   pointer-events: none;
+}
+
+.note-editor-body a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .important-file-grid {
@@ -11917,4 +12108,21 @@ body.sidebar-resizing .sidebar-resizer::after {
   .translation-grid-row .translation-row-actions {
     justify-content: flex-start;
   }
+}
+
+/* 统一移除表单控件与按钮聚焦时的外层高亮（outline / 光圈） */
+button:focus,
+button:focus-visible,
+input:focus,
+input:focus-visible,
+textarea:focus,
+textarea:focus-visible,
+select:focus,
+select:focus-visible,
+a:focus,
+a:focus-visible,
+[contenteditable='true']:focus,
+[contenteditable='true']:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }

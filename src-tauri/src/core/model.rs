@@ -173,8 +173,11 @@ pub struct Note {
     pub id: String,
     #[serde(default)]
     pub title: String,
-    /// 纯文本，或带 data-lanlink-rich 标记的富文本 HTML
+    /// 纯文本，或带 data-lanlink-rich 标记的富文本 HTML（可编辑）
     pub content: String,
+    /// 收藏时的原始内容快照，只读，编辑不影响它
+    #[serde(default)]
+    pub original_content: String,
     #[serde(default)]
     pub color: String,
     #[serde(default)]
@@ -182,6 +185,9 @@ pub struct Note {
     /// "message"：从聊天消息收藏而来；"manual"：本机新增
     #[serde(default = "default_note_source")]
     pub source: String,
+    /// 收藏来源设备昵称（来自消息时记录）
+    #[serde(default)]
+    pub source_name: String,
     #[serde(default)]
     pub source_message_id: Option<String>,
     #[serde(default)]

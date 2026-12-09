@@ -207,12 +207,16 @@ export interface ChatMessage {
 export interface Note {
   id: string
   title: string
-  /** 纯文本，或带 data-lanlink-rich 标记的富文本 HTML */
+  /** 纯文本，或带 data-lanlink-rich 标记的富文本 HTML（可编辑） */
   content: string
+  /** 收藏时的原始内容快照，只读，编辑不影响它 */
+  originalContent?: string
   color: string
   sortIndex: number
   /** message：从聊天消息收藏而来；manual：本机新增 */
   source: 'message' | 'manual'
+  /** 收藏来源设备昵称，来自消息时记录 */
+  sourceName?: string
   sourceMessageId?: string | null
   createdAt: number
 }

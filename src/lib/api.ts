@@ -50,6 +50,7 @@ export const api = {
     color: string
     source: 'message' | 'manual'
     sourceMessageId?: string | null
+    sourceName?: string | null
   }) =>
     invoke<Note | null>('create_note', {
       title: input.title,
@@ -57,6 +58,7 @@ export const api = {
       color: input.color,
       source: input.source,
       sourceMessageId: input.sourceMessageId ?? null,
+      sourceName: input.sourceName ?? null,
     }),
   deleteNote: (id: string) => invoke<Note | null>('delete_note', { id }),
   deleteNoteByMessage: (messageId: string) =>

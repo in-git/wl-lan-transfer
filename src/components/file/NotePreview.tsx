@@ -1,5 +1,5 @@
-import { useRef } from 'react'
-import { Copy, Download, ExternalLink, Send, Star } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Copy, Download, ExternalLink, Maximize2, Minimize2, PencilLine, Send, Star } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -14,6 +14,9 @@ import { isRichHtmlMessage, sanitizeRichHtml } from '../../lib/richHtml'
 import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
 
+/** 预览窗口最大化状态持久化键 */
+const NOTE_PREVIEW_MAX_KEY = 'lanlink.notePreview.maximized'
+
 interface NotePreviewProps {
   note: ChatMessage | null
   open: boolean
@@ -23,6 +26,7 @@ interface NotePreviewProps {
   /** 便签副标题，默认显示时间与设备名 */
   subtitle?: string
   onCopy?: () => void
+  onEdit?: () => void
   onDownload?: () => void
   onSend?: () => void
   onOpenExternal?: () => void
@@ -37,6 +41,7 @@ export default function NotePreview({
   title,
   subtitle,
   onCopy,
+  onEdit,
   onDownload,
   onSend,
   onOpenExternal,
@@ -45,13 +50,32 @@ export default function NotePreview({
 }: NotePreviewProps) {
   const t = useT()
   const contentRef = useRef<HTMLDivElement>(null)
+  const [maximized, setMaximized] = useState(
+    () => localStorage.getItem(NOTE_PREVIEW_MAX_KEY) === '1',
+  )
   if (!note) return null
+
+  const toggleMaximized = () => {
+    setMaximized((prev) => {
+      const next = !prev
+      localStorage.setItem(NOTE_PREVIEW_MAX_KEY, next ? '1' : '0')
+      return next
+    })
+  }
 
   const rich = isRichHtmlMessage(note.text)
   const html = rich ? sanitizeRichHtml(note.text ?? '') : ''
   const favorited = Boolean(note.favorited)
 
   const actions: FileAction[] = []
+  if (onEdit) {
+    actions.push({
+      icon: PencilLine,
+      label: t('favorite.edit'),
+      tooltip: t('favorite.edit'),
+      onClick: onEdit,
+    })
+  }
   if (onCopy) {
     actions.push({
       icon: Copy,
@@ -82,7 +106,7 @@ export default function NotePreview({
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
       <DialogContent
         ref={contentRef}
-        className="note-preview-dialog"
+        className={`note-preview-dialog${maximized ? ' is-maximized' : ''}`}
         tabIndex={-1}
         onOpenAutoFocus={(event) => {
           // 默认会把焦点放到第一个操作按钮上，触发 tooltip；改为聚焦弹窗本身
@@ -90,6 +114,15 @@ export default function NotePreview({
           contentRef.current?.focus()
         }}
       >
+        <button
+          type="button"
+          className="note-preview-maximize"
+          aria-label={maximized ? t('common.restore') : t('common.maximize')}
+          title={maximized ? t('common.restore') : t('common.maximize')}
+          onClick={toggleMaximized}
+        >
+          {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>
         <DialogHeader>
           <DialogTitle>{title || (rich ? t('file.richNote') : t('file.textNote'))}</DialogTitle>
           <DialogDescription>

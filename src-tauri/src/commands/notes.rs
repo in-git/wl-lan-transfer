@@ -20,13 +20,19 @@ pub fn create_note(
     color: String,
     source: String,
     source_message_id: Option<String>,
+    source_name: Option<String>,
 ) -> Option<Note> {
     if content.trim().is_empty() {
         return None;
     }
-    state
-        .notes
-        .create(title, content, color, source, source_message_id)
+    state.notes.create(
+        title,
+        content,
+        color,
+        source,
+        source_message_id,
+        source_name.unwrap_or_default(),
+    )
 }
 
 /// 删除便签，返回被删除的记录

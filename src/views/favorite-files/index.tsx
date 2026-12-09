@@ -20,6 +20,7 @@ import {
   isRichHtmlMessage,
   plainTextFromRichHtml,
   richMarkupForClipboard,
+  sanitizeRichHtml,
 } from '../../lib/richHtml'
 import { api } from '../../lib/api'
 import { useT } from '../../i18n'
@@ -312,51 +313,62 @@ export default function FavoriteFilesView({
               }}
             >
               {rich ? (
-                <div className="important-note-hint">{t('favorite.richTextHint')}</div>
+                <div
+                  className="important-note-rich rich-text-content"
+                  dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(note.content) }}
+                />
               ) : text ? (
                 <div className="important-note-text">
-                  {text.length > 140 ? `${text.slice(0, 140).trimEnd()}…` : text}
+                  {text.length > 200 ? `${text.slice(0, 200).trimEnd()}…` : text}
                 </div>
               ) : null}
             </div>
-            <div className="important-note-actions">
-              <FileActions
-                actions={[
-                  ...(note.source === 'manual'
-                    ? [
-                        {
-                          icon: PencilLine,
-                          label: t('favorite.edit'),
-                          tooltip: t('favorite.edit'),
-                          onClick: () => {
-                            setEditorNote(note)
-                            setEditorOpen(true)
-                          },
-                        },
-                      ]
-                    : []),
-                  {
-                    icon: Copy,
-                    label: t('favorite.copyNote'),
-                    tooltip: '',
-                    onClick: () => void copyNote(note),
-                  },
-                  {
-                    icon: Download,
-                    label: t('favorite.downloadNote'),
-                    tooltip: t('favorite.downloadNoteHint'),
-                    onClick: () => void downloadNote(note),
-                  },
-                  {
-                    icon: Send,
-                    label: t('favorite.sendNote'),
-                    tooltip: t('favorite.sendNoteHint'),
-                    onClick: () => void sendNote(note),
-                  },
-                ]}
-              />
+            <div className="important-note-footer">
+              <div className="important-note-meta">
+                {note.sourceName ? (
+                  <>
+                    <span>{t('task.fromPeer', { name: note.sourceName })}</span>
+                    <span className="important-note-dot">·</span>
+                  </>
+                ) : null}
+                <span>{formatTime(note.createdAt)}</span>
+                <span className="important-note-dot">·</span>
+                <span>{t('chat.charCount', { count: text.length })}</span>
+              </div>
+              <div className="important-note-actions">
+                <FileActions
+                  actions={[
+                    {
+                      icon: PencilLine,
+                      label: t('favorite.edit'),
+                      tooltip: t('favorite.edit'),
+                      onClick: () => {
+                        setEditorNote(note)
+                        setEditorOpen(true)
+                      },
+                    },
+                    {
+                      icon: Copy,
+                      label: t('favorite.copyNote'),
+                      tooltip: '',
+                      onClick: () => void copyNote(note),
+                    },
+                    {
+                      icon: Download,
+                      label: t('favorite.downloadNote'),
+                      tooltip: t('favorite.downloadNoteHint'),
+                      onClick: () => void downloadNote(note),
+                    },
+                    {
+                      icon: Send,
+                      label: t('favorite.sendNote'),
+                      tooltip: t('favorite.sendNoteHint'),
+                      onClick: () => void sendNote(note),
+                    },
+                  ]}
+                />
+              </div>
             </div>
-            <span className="important-note-time">{formatTime(note.createdAt)}</span>
             <span className="important-note-fold" aria-hidden="true" />
           </Reorder.Item>
         </ContextMenuTrigger>
@@ -546,6 +558,15 @@ export default function FavoriteFilesView({
         }
         subtitle={previewNote ? formatTime(previewNote.createdAt) : undefined}
         onClose={() => setPreviewNote(null)}
+        onEdit={
+          previewNote
+            ? () => {
+                setEditorNote(previewNote)
+                setEditorOpen(true)
+                setPreviewNote(null)
+              }
+            : undefined
+        }
         onCopy={previewNote ? () => void copyNote(previewNote) : undefined}
         onDownload={previewNote ? () => void downloadNote(previewNote) : undefined}
         onSend={previewNote ? () => void sendNote(previewNote) : undefined}

@@ -62,6 +62,7 @@ export function useNotes({
             color: DEFAULT_NOTE_COLOR,
             source: 'message',
             sourceMessageId: message.id,
+            sourceName: message.peerName,
           })
           if (note) {
             list = [...list, note]
@@ -95,6 +96,7 @@ export function useNotes({
         color: DEFAULT_NOTE_COLOR,
         source: 'message',
         sourceMessageId: message.id,
+        sourceName: message.peerName,
       })
       if (note) {
         setNotes((prev) => (prev.some((item) => item.id === note.id) ? prev : [...prev, note]))

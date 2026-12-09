@@ -54,6 +54,7 @@ impl Notes {
         color: String,
         source: String,
         source_message_id: Option<String>,
+        source_name: String,
     ) -> Option<Note> {
         let mut notes = self.notes.lock().unwrap();
         if let Some(message_id) = source_message_id.as_deref() {
@@ -73,10 +74,12 @@ impl Notes {
         let note = Note {
             id: uuid::Uuid::new_v4().to_string(),
             title,
+            original_content: content.clone(),
             content,
             color,
             sort_index,
             source,
+            source_name,
             source_message_id,
             created_at: util::now_ms(),
         };
