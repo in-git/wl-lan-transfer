@@ -4,7 +4,7 @@ import { MotionConfig, Reorder } from 'framer-motion'
 import FileActions from '../../components/file/FileActions'
 import FileTile from '../../components/file/FileTile'
 import NotePreview from '../../components/file/NotePreview'
-import { FavoriteFilesAnimation } from '../../components/animations'
+import { FavoriteFilesAnimation, FavoriteMessagesAnimation } from '../../components/animations'
 import QrCodeModal from '../../components/QrCodeModal'
 import { Button } from '../../components/ui/button'
 import { useDevicePicker } from '../../components/DevicePicker'
@@ -14,7 +14,7 @@ import {
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
 import { fileKind, formatTime } from '../../lib/format'
-import { NOTE_COLORS, type NoteColorId } from '../../lib/noteColors'
+import { DEFAULT_NOTE_COLOR, NOTE_COLORS, type NoteColorId } from '../../lib/noteColors'
 import {
   buildRichHtmlFile,
   isRichHtmlMessage,
@@ -51,7 +51,7 @@ const NOTE_IDS = new Set<string>(NOTE_COLORS.map((color) => color.id))
 const FILE_VIEW_KEY = 'lanlink.favoriteFiles.view'
 
 const noteColor = (note: Note): NoteColorId =>
-  NOTE_IDS.has(note.color) ? (note.color as NoteColorId) : 'yellow'
+  NOTE_IDS.has(note.color) ? (note.color as NoteColorId) : DEFAULT_NOTE_COLOR
 
 const noteText = (note: Note) =>
   isRichHtmlMessage(note.content) ? plainTextFromRichHtml(note.content) : note.content
@@ -131,6 +131,7 @@ export default function FavoriteFilesView({
   const [fileView, setFileView] = useState<'grid' | 'list'>(() =>
     localStorage.getItem(FILE_VIEW_KEY) === 'list' ? 'list' : 'grid',
   )
+  const [colorFilter, setColorFilter] = useState<NoteColorId | 'all'>('all')
   const changeFileView = (next: 'grid' | 'list') => {
     setFileView(next)
     localStorage.setItem(FILE_VIEW_KEY, next)
@@ -159,6 +160,19 @@ export default function FavoriteFilesView({
   }
 
   const colorLabel = (color: NoteColorId) => t(`favorite.color.${color}`)
+
+  const visibleNotes = colorFilter === 'all' ? notes : notes.filter((note) => noteColor(note) === colorFilter)
+
+  /** 筛选状态下的拖拽排序：将筛选结果合并回完整顺序，避免其余便签被丢弃 */
+  const reorderVisibleNotes = (ids: string[]) => {
+    if (colorFilter === 'all') {
+      onReorderNotes(ids)
+      return
+    }
+    const visibleIds = new Set(ids)
+    let cursor = 0
+    onReorderNotes(notes.map((note) => (visibleIds.has(note.id) ? ids[cursor++] : note.id)))
+  }
 
   const copyText = async (value: string) => {
     try {
@@ -443,12 +457,38 @@ export default function FavoriteFilesView({
         )}
       </header>
 
+      {mode === 'messages' && notes.length > 0 ? (
+        <div className="important-color-filter" role="group">
+          <button
+            type="button"
+            className={colorFilter === 'all' ? 'active' : ''}
+            onClick={() => setColorFilter('all')}
+          >
+            {t('favorite.filterAll')}
+          </button>
+          {NOTE_COLORS.map((color) => (
+            <button
+              key={color.id}
+              type="button"
+              className={colorFilter === color.id ? 'active' : ''}
+              title={colorLabel(color.id)}
+              aria-label={colorLabel(color.id)}
+              onClick={() => setColorFilter(color.id)}
+            >
+              <span
+                className="important-color-dot"
+                style={{ background: color.swatch }}
+              />
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       <div className="important-list">
         {mode === 'messages' ? (
-          notes.length === 0 ? (
+          visibleNotes.length === 0 ? (
             <div className="important-empty">
-              <MessageSquare size={36} />
-              <h3>{t('favorite.empty')}</h3>
+              <FavoriteMessagesAnimation />
             </div>
           ) : (
             <MotionConfig reducedMotion="always">
@@ -457,10 +497,10 @@ export default function FavoriteFilesView({
                 axis="xy"
                 layoutScroll
                 className="important-notes"
-                values={notes.map((note) => note.id)}
-                onReorder={onReorderNotes}
+                values={visibleNotes.map((note) => note.id)}
+                onReorder={reorderVisibleNotes}
               >
-                {notes.map((note) => renderNote(note))}
+                {visibleNotes.map((note) => renderNote(note))}
               </Reorder.Group>
             </MotionConfig>
           )

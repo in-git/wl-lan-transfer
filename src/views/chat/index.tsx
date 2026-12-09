@@ -70,7 +70,7 @@ interface ChatViewProps {
   onSetReceivePaused: (id: string, paused: boolean) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onRetrySend: (id: string) => void
-  onClear: (peerId: string) => void
+  onClear: (peerId: string, deleteFiles: boolean) => void
   onShowToast?: (msg: string) => void
   /** 当前设备信任级别，2 为绝对信任 */
   trustLevel: number
@@ -127,6 +127,7 @@ export default function ChatView({
 }: ChatViewProps) {
   const t = useT()
   const [clearOpen, setClearOpen] = useState(false)
+  const [clearFilesChecked, setClearFilesChecked] = useState(false)
   const [unreadMessage, setUnreadMessage] = useState<{ id: string; count: number } | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -436,7 +437,13 @@ export default function ChatView({
         onShowToast={onShowToast}
       />
 
-      <AlertDialog open={clearOpen} onOpenChange={setClearOpen}>
+      <AlertDialog
+        open={clearOpen}
+        onOpenChange={(open) => {
+          setClearOpen(open)
+          if (open) setClearFilesChecked(false)
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('chat.clearHistoryTitle')}</AlertDialogTitle>
@@ -444,11 +451,20 @@ export default function ChatView({
               {t('chat.clearHistoryDesc', { name: peer.name })}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <label className="delete-folder-option">
+            <input
+              type="checkbox"
+              checked={clearFilesChecked}
+              onChange={(event) => setClearFilesChecked(event.target.checked)}
+            />
+            <span>{t('chat.clearFilesOption')}</span>
+          </label>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
+              className="modal-danger-btn"
               onClick={() => {
-                onClear(peer.id)
+                onClear(peer.id, clearFilesChecked)
                 setClearOpen(false)
               }}
             >

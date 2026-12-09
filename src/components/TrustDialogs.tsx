@@ -105,7 +105,7 @@ export function AbsoluteTrustDialog({ state, onCancel, onClose }: AbsoluteTrustD
             </div>
 
             <DialogFooter>
-              <Button variant="default" className="settings-footer-btn" onClick={onClose}>
+              <Button variant="default" className="settings-footer-btn modal-primary-btn" onClick={onClose}>
                 {failed ? t('common.close') : t('common.done')}
               </Button>
             </DialogFooter>
@@ -201,7 +201,7 @@ export function TrustRequestDialog({ request, onSubmit }: TrustRequestDialogProp
           </Button>
           <Button
             variant="default"
-            className="settings-footer-btn"
+            className="settings-footer-btn modal-primary-btn"
             disabled={submitting || code.length !== 4}
             onClick={() => void submit(true)}
           >

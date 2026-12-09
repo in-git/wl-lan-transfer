@@ -1,4 +1,5 @@
 export const NOTE_COLORS = [
+  { id: 'gray', swatch: '#8e8e93' },
   { id: 'blue', swatch: '#007aff' },
   { id: 'green', swatch: '#34c759' },
   { id: 'orange', swatch: '#ff9500' },
@@ -10,6 +11,9 @@ export const NOTE_COLORS = [
 ] as const
 
 export type NoteColorId = (typeof NOTE_COLORS)[number]['id']
+
+/** 新建便签默认配色 */
+export const DEFAULT_NOTE_COLOR: NoteColorId = 'gray'
 
 const STORAGE_PREFIX = 'lanlink.noteColor.'
 const IDS = NOTE_COLORS.map((color) => color.id) as NoteColorId[]

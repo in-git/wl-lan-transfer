@@ -1,6 +1,7 @@
 import { useCallback, useState, type MutableRefObject } from 'react'
 
 import { t } from '../../i18n'
+import { api } from '../../lib/api'
 import {
   createShadowPeer,
   loadShadowMessages,
@@ -55,8 +56,14 @@ export function useShadowDevices({
   )
 
   const createShadowDevice = useCallback(() => {
-    setShadowPeers((prev) => createShadowPeer(prev))
-  }, [])
+    const next = createShadowPeer(shadowPeers)
+    setShadowPeers(next)
+    const created = next[next.length - 1]
+    if (created) {
+      const name = t('sidebar.shadowName', { n: next.length })
+      void api.ensurePeerFolder(created.id, name).catch(() => {})
+    }
+  }, [shadowPeers])
 
   /** 同一分组（置顶/未置顶）内拖拽排序 */
   const reorderShadowDevice = useCallback((fromId: string, toId: string) => {

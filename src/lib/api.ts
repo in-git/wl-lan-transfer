@@ -40,6 +40,8 @@ export const api = {
     invoke<ChatMessage | null>('set_message_favorite', { id, favorited }),
   getFavoriteFiles: () => invoke<ChatMessage[]>('get_favorite_files'),
   peerFolderInfo: (peerId: string) => invoke<string | null>('peer_folder_info', { peerId }),
+  ensurePeerFolder: (peerId: string, name: string) =>
+    invoke<string>('ensure_peer_folder', { peerId, name }),
   deletePeerFolder: (peerId: string) => invoke<void>('delete_peer_folder', { peerId }),
   getNotes: () => invoke<Note[]>('get_notes'),
   createNote: (input: {

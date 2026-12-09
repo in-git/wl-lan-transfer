@@ -1194,6 +1194,7 @@ export default function SidebarView({
             <AlertDialogFooter>
               <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
               <AlertDialogAction
+                className="modal-danger-btn"
                 onClick={() =>
                   onDeleteOffline(deleteTarget.id, Boolean(deleteFolderPath && deleteFolderChecked))
                 }
@@ -1233,7 +1234,7 @@ export default function SidebarView({
               <Button variant="ghost" onClick={() => setAliasTarget(null)}>
                 {t('common.cancel')}
               </Button>
-              <Button className="alias-save-btn" onClick={submitAlias}>{t('common.save')}</Button>
+              <Button className="alias-save-btn modal-primary-btn" onClick={submitAlias}>{t('common.save')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

@@ -246,7 +246,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   )
 
   const clearMessages = useCallback(
-    async (peerId: string) => {
+    async (peerId: string, deleteFiles = false) => {
       if (isShadowPeer(peerId)) {
         saveShadowMessages(peerId, [])
         handleCleared({ peerId, messages: [] })
@@ -255,6 +255,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       }
       try {
         const remaining = await api.clearMessages(peerId, true)
+        if (deleteFiles) await api.deletePeerFolder(peerId)
         handleCleared({ peerId, messages: remaining })
         showToast(t('status.chatCleared'))
       } catch (err) {

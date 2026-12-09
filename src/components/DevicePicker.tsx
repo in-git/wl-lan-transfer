@@ -377,7 +377,7 @@ export function DevicePickerProvider({
                 {t('common.cancel')}
               </Button>
               <Button
-                className="device-picker-send-btn"
+                className="device-picker-send-btn modal-primary-btn"
                 disabled={selectedIds.size === 0}
                 onClick={() => settle([...selectedIds])}
               >

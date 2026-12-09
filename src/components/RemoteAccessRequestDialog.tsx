@@ -252,7 +252,7 @@ export function RemoteAccessRequestDialog({
           </Button>
           <Button
             variant="default"
-            className="settings-footer-btn"
+            className="settings-footer-btn modal-primary-btn"
             disabled={submitting || selectedList.length === 0}
             onClick={() => void submit(true)}
           >

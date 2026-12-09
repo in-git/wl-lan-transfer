@@ -83,7 +83,7 @@ function SendConfirmDialog({
           <AlertDialogCancel onClick={() => onResolve(false, false)}>
             {t('common.cancel')}
           </AlertDialogCancel>
-          <AlertDialogAction variant="default" onClick={() => onResolve(true, trust)}>
+          <AlertDialogAction variant="default" className="modal-primary-btn" onClick={() => onResolve(true, trust)}>
             {t('common.send')}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -125,7 +125,7 @@ function ExecutableConfirmDialog({
           </AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            className="danger-solid"
+            className="modal-danger-btn"
             onClick={() => onResolve(true)}
           >
             {t('security.runAnyway')}

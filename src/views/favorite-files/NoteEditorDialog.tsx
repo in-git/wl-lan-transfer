@@ -9,7 +9,7 @@ import {
 } from '../../components/ui/dialog'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
-import { NOTE_COLORS, randomNoteColor, type NoteColorId } from '../../lib/noteColors'
+import { DEFAULT_NOTE_COLOR, NOTE_COLORS, type NoteColorId } from '../../lib/noteColors'
 import { isRichHtmlMessage, sanitizeRichHtml, serializeRichHtml } from '../../lib/richHtml'
 import { useT } from '../../i18n'
 import type { Note } from '../../types'
@@ -29,7 +29,7 @@ const hasRichFormat = (html: string) =>
 export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEditorDialogProps) {
   const t = useT()
   const [title, setTitle] = useState('')
-  const [color, setColor] = useState<NoteColorId>(randomNoteColor)
+  const [color, setColor] = useState<NoteColorId>(DEFAULT_NOTE_COLOR)
   const bodyRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -38,7 +38,7 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
     setColor(
       note && NOTE_COLORS.some((item) => item.id === note.color)
         ? (note.color as NoteColorId)
-        : randomNoteColor(),
+        : DEFAULT_NOTE_COLOR,
     )
     const el = bodyRef.current
     if (!el) return
@@ -88,7 +88,6 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
         </DialogHeader>
 
         <Input
-          className="note-editor-title"
           value={title}
           placeholder={t('favorite.noteTitle')}
           maxLength={120}
@@ -150,9 +149,9 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
           onPaste={handlePaste}
         />
 
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button onClick={submit}>{note ? t('common.save') : t('favorite.createNote')}</Button>
+        <DialogFooter className="flex-row justify-end">
+          <Button variant="ghost" className="px-6" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button className="px-6" onClick={submit}>{note ? t('common.save') : t('favorite.createNote')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
