@@ -1,9 +1,10 @@
 import type { DragEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Pause, Play } from 'lucide-react'
 import FileActions, { type FileAction } from './FileActions'
 import FileTypeIcon from './FileTypeIcon'
 import TransferFlow from './TransferFlow'
-import { fileExt, formatSize, formatSpeed, formatSpeedFixed, type FileTier } from '../../lib/format'
+import { fileExt, formatDuration, formatSize, formatSpeed, formatSpeedFixed, type FileTier } from '../../lib/format'
 import { useTransferSpeed } from '../../hooks/useTransferSpeed'
 import { useT } from '../../i18n'
 
@@ -17,6 +18,8 @@ interface FileCardProps {
   /** 状态颜色类名，如 failed */
   statusClassName?: string
   transferred?: number
+  /** 后端记录的传输耗时（毫秒），完成态优先使用 */
+  durationMs?: number
   /** 是否处于发送 / 接收中，用于计算速度 */
   active?: boolean
   paused?: boolean
@@ -46,6 +49,7 @@ export default function FileCard({
   statusText,
   statusClassName,
   transferred = 0,
+  durationMs = 0,
   active = false,
   paused = false,
   isOut = true,
@@ -69,6 +73,39 @@ export default function FileCard({
   const showProgress = (active || paused) && size > 0 && percent < 100
   const speed = useTransferSpeed(transferred, active)
   const speedText = active && percent < 100 ? formatSpeed(speed) : ''
+  // 累计传输耗时：仅统计传输中的时段，暂停 / 完成的时长不计入
+  const elapsedRef = useRef({ start: 0, total: 0 })
+  const [elapsedMs, setElapsedMs] = useState(0)
+  useEffect(() => {
+    if (active) {
+      if (!elapsedRef.current.start) elapsedRef.current.start = Date.now()
+      const tick = () => {
+        const record = elapsedRef.current
+        setElapsedMs(record.total + Date.now() - record.start)
+      }
+      tick()
+      const timer = window.setInterval(tick, 500)
+      return () => window.clearInterval(timer)
+    }
+    const record = elapsedRef.current
+    if (record.start) {
+      record.total += Date.now() - record.start
+      record.start = 0
+      setElapsedMs(record.total)
+    }
+  }, [active])
+  // 完成后优先使用后端持久化的总耗时，避免与本地计时重复累加
+  const totalElapsedMs =
+    isDone && durationMs > 0 ? durationMs : elapsedMs + (durationMs ?? 0)
+  const elapsedText =
+    totalElapsedMs > 0
+      ? t('chat.elapsed', {
+          d:
+            totalElapsedMs < 1000
+              ? t('format.seconds', { n: (totalElapsedMs / 1000).toFixed(2) })
+              : formatDuration(Math.ceil(totalElapsedMs / 1000)),
+        })
+      : ''
   const remaining = Math.max(0, size - transferred)
   const etaSeconds = speed > 0 && remaining > 0 ? remaining / speed : 0
   const etaText =
@@ -81,11 +118,15 @@ export default function FileCard({
             ? t('chat.etaHours', { n: Math.ceil(etaSeconds / 3600) })
             : t('chat.etaDays', { n: Math.ceil(etaSeconds / 86400) })
       : ''
-  const transferInfo = paused
-    ? t('chat.paused')
-    : [active && percent < 100 ? formatSpeedFixed(speed) : '', etaText].filter(Boolean).join(' · ')
+  const transferInfo = [
+    paused ? t('chat.paused') : active && percent < 100 ? formatSpeedFixed(speed) : '',
+    etaText,
+    elapsedText,
+  ]
+    .filter(Boolean)
+    .join(' · ')
   // 大文件不展示状态行，只保留底部操作栏
-  const hasStatusLine = !isLarge && Boolean(statusText || speedText || etaText)
+  const hasStatusLine = !isLarge && Boolean(statusText || speedText || etaText || elapsedText)
   const canToggleRing = isLarge && !isDone && Boolean(onTogglePause)
   // 环形进度主题色：传输中蓝、暂停黄、失败红、成功绿
   const ringState = isDone
@@ -184,14 +225,16 @@ export default function FileCard({
       </div>
       <div className="paper-dash" />
       {isLarge ? (
-        (active || paused) && (
+        (active || paused || elapsedText) && (
           <div className={`paper-foot paper-transfer-row${paused ? ' is-paused' : ''}`}>
-            <TransferFlow
-              speed={speed}
-              paused={paused}
-              out={isOut}
-              peerPlatform={peerPlatform}
-            />
+            {(active || paused) && (
+              <TransferFlow
+                speed={speed}
+                paused={paused}
+                out={isOut}
+                peerPlatform={peerPlatform}
+              />
+            )}
             <span className={`paper-transfer-info${paused ? ' is-paused' : ''}`}>
               {transferInfo}
             </span>
@@ -213,6 +256,12 @@ export default function FileCard({
                   <span className="paper-eta">
                     {statusText || speedText ? ' · ' : ''}
                     {etaText}
+                  </span>
+                )}
+                {elapsedText && (
+                  <span className="paper-elapsed">
+                    {statusText || speedText || etaText ? ' · ' : ''}
+                    {elapsedText}
                   </span>
                 )}
               </span>

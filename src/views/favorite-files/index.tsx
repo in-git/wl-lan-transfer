@@ -313,8 +313,10 @@ export default function FavoriteFilesView({
             >
               {rich ? (
                 <div className="important-note-hint">{t('favorite.richTextHint')}</div>
-              ) : title ? (
-                <div className="important-note-text">{text}</div>
+              ) : text ? (
+                <div className="important-note-text">
+                  {text.length > 140 ? `${text.slice(0, 140).trimEnd()}…` : text}
+                </div>
               ) : null}
             </div>
             <div className="important-note-actions">

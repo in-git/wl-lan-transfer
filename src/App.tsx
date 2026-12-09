@@ -275,6 +275,7 @@ export default function App() {
       peers={lan.peers}
       trustedPeers={lan.trustedPeers}
       offline={lan.offline}
+      shadowPeers={lan.shadowPeers}
     >
     <ContextShareBridge
       onSend={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}

@@ -40,6 +40,7 @@ pub async fn send_text(
         favorited: false,
         rich,
         transferred: 0,
+        duration_ms: 0,
     };
 
     deliver_text(app, state, peer, message, text, false).await
@@ -75,6 +76,7 @@ pub fn queue_text(
         favorited: false,
         rich,
         transferred: 0,
+        duration_ms: 0,
     };
 
     let stored = state.history.upsert(message);
@@ -126,6 +128,7 @@ pub fn queue_files(
             favorited: false,
             rich: false,
             transferred: 0,
+            duration_ms: 0,
         };
         let stored = state.history.upsert(message);
         let _ = app.emit("chat-message", &stored);
@@ -275,6 +278,7 @@ pub fn start_send_file(
         favorited: false,
         rich: false,
         transferred: 0,
+        duration_ms: 0,
     };
 
     state.clear_upload_cancel(&message.id);

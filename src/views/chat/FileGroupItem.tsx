@@ -124,6 +124,12 @@ export default function FileGroupItem({
               <span className="msg-time"> · {formatTime(first.senderTs || first.ts)}</span>
             </>
           )}
+          {allFavorited && (
+            <span className="msg-favorite" aria-label={t('chat.favorite')}>
+              {' · '}
+              <Star size={11} fill="currentColor" />
+            </span>
+          )}
         </div>
         <div className="file-grid" role="group" aria-label={t('chat.fileCount', { count: files.length })}>
           {tiles.map((file, index) => {

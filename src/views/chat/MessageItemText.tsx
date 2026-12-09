@@ -133,6 +133,12 @@ export default function MessageItemText({
                   <span className="msg-time"> · {time}</span>
                 </>
               )}
+              {message.favorited && (
+                <span className="msg-favorite" aria-label={t('chat.favorite')}>
+                  {' · '}
+                  <Star size={11} fill="currentColor" />
+                </span>
+              )}
               {isOut && message.status === 'pending' ? ` · ${t('chat.waitingForPeer')}` : ''}
             </div>
             <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>

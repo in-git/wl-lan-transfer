@@ -1,10 +1,17 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::core::model::{ChatMessage, HistoryPage};
+
+/// 传输计时：累计传输中的时间段，暂停时间不计入
+struct TransferClock {
+    last: Option<Instant>,
+    acc: Duration,
+}
 
 /// 聊天记录，持久化到 app_data/history.json
 pub struct History {
@@ -12,6 +19,8 @@ pub struct History {
     messages: Mutex<Vec<ChatMessage>>,
     /// 本机下一条消息的单调序号，仅存在于内存中
     next_seq: AtomicI64,
+    /// 各文件消息的传输计时器，仅在传输期间存在
+    clocks: Mutex<HashMap<String, TransferClock>>,
 }
 
 impl History {
@@ -54,6 +63,7 @@ impl History {
             path,
             messages: Mutex::new(messages),
             next_seq: AtomicI64::new(next_seq),
+            clocks: Mutex::new(HashMap::new()),
         };
         if needs_save {
             let messages = history.messages.lock().unwrap();
@@ -111,8 +121,10 @@ impl History {
     pub fn upsert(&self, message: ChatMessage) -> ChatMessage {
         let mut messages = self.messages.lock().unwrap();
         let mut stored = message.clone();
+        self.apply_transfer_clock(&mut stored);
         if let Some(existing) = messages.iter_mut().find(|m| m.id == message.id) {
             stored.seq = existing.seq;
+            stored.duration_ms = stored.duration_ms.max(existing.duration_ms);
             if stored.sender_ts == 0 && existing.sender_ts != 0 {
                 stored.sender_ts = existing.sender_ts;
             }
@@ -142,6 +154,7 @@ impl History {
         let message = messages.iter_mut().find(|message| message.id == id)?;
         message.transferred = transferred;
         message.status = status.to_string();
+        self.apply_transfer_clock(message);
         let stored = message.clone();
         self.save(&messages);
         Some(stored)
@@ -152,9 +165,47 @@ impl History {
         let mut messages = self.messages.lock().unwrap();
         let message = messages.iter_mut().find(|message| message.id == id)?;
         message.status = status.to_string();
+        self.apply_transfer_clock(message);
         let stored = message.clone();
         self.save(&messages);
         Some(stored)
+    }
+
+    /// 维护文件消息的传输计时：传输中计时，暂停冻结，完成时写入耗时
+    fn apply_transfer_clock(&self, message: &mut ChatMessage) {
+        if message.kind != "file" {
+            return;
+        }
+        let mut clocks = self.clocks.lock().unwrap();
+        match message.status.as_str() {
+            "sending" | "receiving" => {
+                let clock = clocks.entry(message.id.clone()).or_insert(TransferClock {
+                    last: None,
+                    acc: Duration::ZERO,
+                });
+                if clock.last.is_none() {
+                    clock.last = Some(Instant::now());
+                }
+            }
+            "paused" | "pending" | "failed" => {
+                if let Some(clock) = clocks.get_mut(&message.id) {
+                    if let Some(last) = clock.last.take() {
+                        clock.acc += last.elapsed();
+                    }
+                }
+            }
+            "done" => {
+                if let Some(mut clock) = clocks.remove(&message.id) {
+                    if let Some(last) = clock.last.take() {
+                        clock.acc += last.elapsed();
+                    }
+                    message.duration_ms = message
+                        .duration_ms
+                        .max(clock.acc.as_millis().min(u64::MAX as u128) as u64);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// 指定设备待自动发送的文本消息，按写入顺序升序

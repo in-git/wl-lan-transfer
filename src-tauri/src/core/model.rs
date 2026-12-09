@@ -161,6 +161,9 @@ pub struct ChatMessage {
     /// 已传输字节数，用于退出应用后恢复进度展示
     #[serde(default)]
     pub transferred: u64,
+    /// 传输耗时（毫秒），传输完成后写入，暂停时长不计入
+    #[serde(default)]
+    pub duration_ms: u64,
 }
 
 /// 收藏便签：独立于聊天消息收藏状态的便签表

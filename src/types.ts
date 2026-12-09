@@ -199,6 +199,8 @@ export interface ChatMessage {
   rich?: boolean
   /** 仅前端使用：本次传输已完成的字节数 */
   transferred?: number
+  /** 传输耗时（毫秒），传输完成后由后端记录，暂停时长不计入 */
+  durationMs?: number
 }
 
 /** 收藏便签：独立于聊天消息收藏状态的便签 */

@@ -21,7 +21,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { deviceCode } from '../lib/device'
 import { useT } from '../i18n'
-import type { Peer, TrustedPeer } from '../types'
+import type { Peer, ShadowPeer, TrustedPeer } from '../types'
 
 export interface DevicePickerOptions {
   title?: string
@@ -51,10 +51,11 @@ interface DevicePickerProviderProps {
   peers: Peer[]
   trustedPeers: TrustedPeer[]
   offline: { id: string; name: string }[]
+  shadowPeers: ShadowPeer[]
   children: ReactNode
 }
 
-type SectionKey = 'trusted' | 'online' | 'offline'
+type SectionKey = 'shadow' | 'trusted' | 'stranger'
 
 /**
  * 信任徽标分三个层级：
@@ -96,6 +97,8 @@ interface PickerItem {
   level: number
   /** 信任但已离线 */
   trustedOffline?: boolean
+  /** 本机影分身 */
+  shadow?: boolean
 }
 
 /** 全局设备选择器：任意位置通过 useDevicePicker 唤起，返回所选设备 id 列表 */
@@ -103,6 +106,7 @@ export function DevicePickerProvider({
   peers,
   trustedPeers,
   offline,
+  shadowPeers,
   children,
 }: DevicePickerProviderProps) {
   const t = useT()
@@ -110,7 +114,7 @@ export function DevicePickerProvider({
   const requestRef = useRef<DevicePickerRequest | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [openSections, setOpenSections] = useState<Set<SectionKey>>(
-    () => new Set<SectionKey>(['trusted', 'online', 'offline']),
+    () => new Set<SectionKey>(['shadow', 'trusted', 'stranger']),
   )
 
   const pickDevice = useCallback((options: DevicePickerOptions = {}) => {
@@ -152,61 +156,63 @@ export function DevicePickerProvider({
 
   const onlineById = useMemo(() => new Map(peers.map((peer) => [peer.id, peer])), [peers])
   const trustedIds = useMemo(() => new Set(trustedPeers.map((peer) => peer.id)), [trustedPeers])
+  const shadowIds = useMemo(() => new Set(shadowPeers.map((peer) => peer.id)), [shadowPeers])
 
-  const trustedOnline = useMemo<PickerItem[]>(
+  const shadowItems = useMemo<PickerItem[]>(
     () =>
-      trustedPeers
-        .filter((peer) => onlineById.has(peer.id))
-        .sort((a, b) => b.level - a.level)
-        .map((peer) => {
+      shadowPeers.map((peer) => ({
+        id: peer.id,
+        name: peer.name,
+        online: false,
+        level: 0,
+        shadow: true,
+      })),
+    [shadowPeers],
+  )
+
+  const trustedItems = useMemo<PickerItem[]>(
+    () =>
+      [...trustedPeers]
+        .sort(
+          (a, b) =>
+            Number(onlineById.has(b.id)) - Number(onlineById.has(a.id)) || b.level - a.level,
+        )
+        .map<PickerItem>((peer) => {
           const online = onlineById.get(peer.id)
           return {
             id: peer.id,
             name: online?.nickname ?? peer.nickname,
-            online: true,
+            online: Boolean(online),
             platform: online?.platform,
             address: online ? `${online.ip}:${online.port}` : undefined,
             level: peer.level,
+            trustedOffline: !online,
           }
         }),
     [trustedPeers, onlineById],
   )
 
-  const onlineUntrusted = useMemo<PickerItem[]>(
-    () =>
-      peers
-        .filter((peer) => !trustedIds.has(peer.id))
-        .map((peer) => ({
-          id: peer.id,
-          name: peer.nickname,
-          online: true,
-          platform: peer.platform,
-          address: `${peer.ip}:${peer.port}`,
-          level: 0,
-        })),
-    [peers, trustedIds],
-  )
-
-  const offlineList = useMemo<PickerItem[]>(() => {
-    const known = new Set(offline.map((item) => item.id))
-    const trusted = trustedPeers
-      .filter((peer) => !onlineById.has(peer.id) && !known.has(peer.id))
-      .sort((a, b) => b.level - a.level)
+  const strangerItems = useMemo<PickerItem[]>(() => {
+    const online = peers
+      .filter((peer) => !trustedIds.has(peer.id) && !shadowIds.has(peer.id))
       .map<PickerItem>((peer) => ({
         id: peer.id,
         name: peer.nickname,
-        online: false,
-        level: peer.level,
-        trustedOffline: true,
+        online: true,
+        platform: peer.platform,
+        address: `${peer.ip}:${peer.port}`,
+        level: 0,
       }))
-    const others = offline.map<PickerItem>((item) => ({
-      id: item.id,
-      name: item.name,
-      online: false,
-      level: 0,
-    }))
-    return [...others, ...trusted]
-  }, [offline, trustedPeers, onlineById])
+    const offlineItems = offline
+      .filter((item) => !trustedIds.has(item.id) && !shadowIds.has(item.id))
+      .map<PickerItem>((item) => ({
+        id: item.id,
+        name: item.name,
+        online: false,
+        level: 0,
+      }))
+    return [...online, ...offlineItems]
+  }, [peers, offline, trustedIds, shadowIds])
 
   const renderItem = (item: PickerItem) => {
     const isCurrent = request?.options.currentPeerId === item.id
@@ -241,9 +247,11 @@ export function DevicePickerProvider({
           <div className="peer-sub">
             <span className="peer-sub-text">
               {item.address ??
-                (item.trustedOffline
-                  ? t('sidebar.trustedOfflineItem')
-                  : t('sidebar.offline'))}
+                (item.shadow
+                  ? t('sidebar.shadowDevices')
+                  : item.trustedOffline
+                    ? t('sidebar.trustedOfflineItem')
+                    : t('sidebar.offline'))}
             </span>
           </div>
           <div className="peer-code">
@@ -280,7 +288,7 @@ export function DevicePickerProvider({
     </section>
   )
 
-  const total = trustedOnline.length + onlineUntrusted.length + offlineList.length
+  const total = shadowItems.length + trustedItems.length + strangerItems.length
 
   return (
     <DevicePickerContext.Provider value={value}>
@@ -353,20 +361,16 @@ export function DevicePickerProvider({
             )}
             {total > 0 && (
               <>
+                {renderSection('shadow', t('sidebar.shadowDevices'), shadowItems)}
                 {renderSection(
                   'trusted',
-                  t('sidebar.trustedDevices', { count: trustedOnline.length }),
-                  trustedOnline,
+                  t('sidebar.trustedDevices', { count: trustedItems.length }),
+                  trustedItems,
                 )}
                 {renderSection(
-                  'online',
-                  t('sidebar.onlineDevices', { count: onlineUntrusted.length }),
-                  onlineUntrusted,
-                )}
-                {renderSection(
-                  'offline',
-                  t('sidebar.offlineDevices', { count: offlineList.length }),
-                  offlineList,
+                  'stranger',
+                  t('sidebar.strangerDevices', { count: strangerItems.length }),
+                  strangerItems,
                 )}
               </>
             )}

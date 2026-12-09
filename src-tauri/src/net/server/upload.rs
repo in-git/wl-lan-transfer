@@ -193,6 +193,7 @@ pub(super) async fn receive_file(
         favorited: false,
         rich: false,
         transferred: 0,
+        duration_ms: 0,
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -398,6 +399,7 @@ async fn begin_upload(
         favorited: false,
         rich: false,
         transferred: 0,
+        duration_ms: 0,
     };
 
     let stored = ctx.state.history.upsert(message.clone());

@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Copy, Download, ExternalLink, Send, Star } from 'lucide-react'
 import {
   Dialog,
@@ -43,6 +44,7 @@ export default function NotePreview({
   onToggleFavorite,
 }: NotePreviewProps) {
   const t = useT()
+  const contentRef = useRef<HTMLDivElement>(null)
   if (!note) return null
 
   const rich = isRichHtmlMessage(note.text)
@@ -78,7 +80,16 @@ export default function NotePreview({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-      <DialogContent className="note-preview-dialog">
+      <DialogContent
+        ref={contentRef}
+        className="note-preview-dialog"
+        tabIndex={-1}
+        onOpenAutoFocus={(event) => {
+          // 默认会把焦点放到第一个操作按钮上，触发 tooltip；改为聚焦弹窗本身
+          event.preventDefault()
+          contentRef.current?.focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title || (rich ? t('file.richNote') : t('file.textNote'))}</DialogTitle>
           <DialogDescription>

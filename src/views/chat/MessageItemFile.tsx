@@ -308,6 +308,12 @@ export default function MessageItemFile({
                   <span className="msg-time"> · {time}</span>
                 </>
               )}
+              {message.favorited && (
+                <span className="msg-favorite" aria-label={t('chat.favorite')}>
+                  {' · '}
+                  <Star size={11} fill="currentColor" />
+                </span>
+              )}
             </div>
             <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
               {imageOnly ? (
@@ -520,6 +526,7 @@ export default function MessageItemFile({
                   statusText={showStatusText ? statusText : ''}
                   statusClassName={message.status}
                   transferred={transferred}
+                  durationMs={message.durationMs}
                   active={message.status === 'sending' || message.status === 'receiving'}
                   paused={message.status === 'paused'}
                   isOut={isOut}

@@ -4,7 +4,7 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import { t } from '../../i18n'
 import { api } from '../../lib/api'
 import { mergeMessage } from '../../lib/conversations'
-import { DEFAULT_NOTE_COLOR, randomNoteColor } from '../../lib/noteColors'
+import { DEFAULT_NOTE_COLOR } from '../../lib/noteColors'
 import { isRichTextFileName } from '../../lib/richHtml'
 import {
   isShadowPeer,
@@ -59,7 +59,7 @@ export function useNotes({
           const note = await api.createNote({
             title: '',
             content,
-            color: randomNoteColor(),
+            color: DEFAULT_NOTE_COLOR,
             source: 'message',
             sourceMessageId: message.id,
           })
@@ -92,7 +92,7 @@ export function useNotes({
       const note = await api.createNote({
         title: '',
         content,
-        color: randomNoteColor(),
+        color: DEFAULT_NOTE_COLOR,
         source: 'message',
         sourceMessageId: message.id,
       })
