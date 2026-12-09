@@ -21,6 +21,37 @@ pub fn file_size(path: String) -> Option<u64> {
         .and_then(|m| if m.is_file() { Some(m.len()) } else { None })
 }
 
+/// 查询设备对应的接收文件夹，不存在时返回 None
+#[tauri::command]
+pub fn peer_folder_info(state: State<'_, Arc<AppState>>, peer_id: String) -> Option<String> {
+    let root = state.download_dir.read().unwrap().clone();
+    util::find_device_download_dir(&root, &peer_id)
+        .map(|path| path.to_string_lossy().to_string())
+}
+
+/// 确保设备专属接收文件夹存在，用于影分身等本机虚拟设备
+#[tauri::command]
+pub fn ensure_peer_folder(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    name: String,
+) -> Result<String, String> {
+    let root = state.download_dir.read().unwrap().clone();
+    let dir = util::device_download_dir(&root, &name, &peer_id);
+    std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+/// 删除设备对应的接收文件夹
+#[tauri::command]
+pub fn delete_peer_folder(state: State<'_, Arc<AppState>>, peer_id: String) -> Result<(), String> {
+    let root = state.download_dir.read().unwrap().clone();
+    if let Some(dir) = util::find_device_download_dir(&root, &peer_id) {
+        std::fs::remove_dir_all(&dir).map_err(|err| err.to_string())?;
+    }
+    Ok(())
+}
+
 /// 读取纯文本文件头部内容，供聊天文件卡展示正文预览
 #[tauri::command]
 pub fn read_text_preview(path: String, max_bytes: u32) -> Option<String> {

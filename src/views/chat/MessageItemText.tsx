@@ -88,10 +88,10 @@ export default function MessageItemText({
   const textFooterMeta =
     moreButton || textLength > 200 ? (
       <>
-        {moreButton}
         {textLength > 200 && (
           <span className="msg-text-count">{t('chat.charCount', { count: textLength })}</span>
         )}
+        {moreButton}
       </>
     ) : null
 
@@ -191,7 +191,6 @@ export default function MessageItemText({
               )}
               {(textFooterMeta || (!message.rich && textLength > 100)) && (
                 <div className="msg-text-footer">
-                  <span className="msg-text-footer-meta">{textFooterMeta}</span>
                   {!message.rich && textLength > 100 && (
                     <IconActionBar
                       className="msg-text-actions"
@@ -229,6 +228,7 @@ export default function MessageItemText({
                       ]}
                     />
                   )}
+                  <span className="msg-text-footer-meta">{textFooterMeta}</span>
                 </div>
               )}
             </div>

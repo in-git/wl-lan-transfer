@@ -94,7 +94,7 @@ export default function FileTile({
 
   const rootProps = {
     className: `file-tile file-tile-${variant}${isMedia ? ' is-media' : ''}${className ? ` ${className}` : ''}`,
-    style: tint,
+    style: variant === 'list' ? undefined : tint,
     draggable: canOpen && Boolean(onNativeDrag),
     onDragStart: (event: DragEvent<HTMLDivElement>) => {
       if (!canOpen || !file.filePath || !onNativeDrag) return
@@ -156,13 +156,13 @@ export default function FileTile({
                   {meta ? <span className="file-tile-sub-meta"> · {meta}</span> : null}
                 </span>
               </button>
-              {cardActions.length > 0 && (
+              {cardActions.length > 0 || starNode ? (
                 <div className="file-tile-card-actions is-inline">
-                  <FileActions actions={cardActions} />
+                  {cardActions.length > 0 && <FileActions actions={cardActions} />}
+                  {starNode}
                 </div>
-              )}
+              ) : null}
             </div>
-            {starNode}
             {children}
           </div>
         </div>,
@@ -184,12 +184,12 @@ export default function FileTile({
               </span>
             </span>
           </button>
-          {cardActions.length > 0 && (
+          {cardActions.length > 0 || starNode ? (
             <div className="file-tile-card-actions is-under">
-              <FileActions actions={cardActions} />
+              {cardActions.length > 0 && <FileActions actions={cardActions} />}
+              {starNode}
             </div>
-          )}
-          {starNode}
+          ) : null}
           {children}
         </div>
       </div>,

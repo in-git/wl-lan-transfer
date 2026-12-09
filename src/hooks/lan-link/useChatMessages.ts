@@ -265,9 +265,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   )
 
   const deleteOfflineConversation = useCallback(
-    async (peerId: string) => {
+    async (peerId: string, deleteFolder = false) => {
       try {
         const remaining = await api.clearMessages(peerId, false)
+        if (deleteFolder) await api.deletePeerFolder(peerId)
         handleCleared({ peerId, messages: remaining })
         if (activeRef.current === peerId) closeChat()
         showToast(t('status.offlineChatDeleted'))

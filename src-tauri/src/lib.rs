@@ -170,6 +170,8 @@ pub fn run() {
             commands::files::save_clipboard_image,
             commands::files::save_rich_html_file,
             commands::files::save_text_note,
+            commands::files::peer_folder_info,
+            commands::files::delete_peer_folder,
             i18n::i18n_load,
             i18n::i18n_set_lang,
             i18n::i18n_upsert_row,

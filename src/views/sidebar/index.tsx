@@ -3,12 +3,13 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentType,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { ChevronDown, MessageSquare, Monitor, PencilLine, Pin, PinOff, Plus, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
+import { ChevronDown, MessageSquare, Monitor, MoreHorizontal, PencilLine, Pin, PinOff, Plus, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
 import { MotionConfig, Reorder } from 'framer-motion'
 import Avatar from '../../components/Avatar'
 import { PeerTransferAnimation } from '../../components/animations'
@@ -39,8 +40,16 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { deviceCode } from '../../lib/device'
+import { api } from '../../lib/api'
 import { useT } from '../../i18n'
 import type { Peer, SelfInfo, ShadowPeer, TrustedPeer } from '../../types'
 
@@ -108,7 +117,7 @@ interface SidebarViewProps {
   onSetTrust: (peerId: string, nickname: string, level: number) => void
   onSetAlias: (peerId: string, alias: string) => void
   onStartAbsoluteTrust: (peerId: string, nickname: string) => void
-  onDeleteOffline: (peerId: string) => void
+  onDeleteOffline: (peerId: string, deleteFolder: boolean) => void
   onRefresh: () => void
   onOpenSettings: () => void
 }
@@ -153,6 +162,47 @@ function EntryIcon({ tone, children }: { tone: 'favorite' | 'shadow'; children: 
   )
 }
 
+/** 侧边栏菜单项描述：右键菜单与更多按钮共用同一份数据 */
+interface MenuAction {
+  key: string
+  separator?: boolean
+  icon?: ReactNode
+  label?: string
+  disabled?: boolean
+  destructive?: boolean
+  onSelect?: () => void
+}
+
+type MenuItemComponent = ComponentType<{
+  disabled?: boolean
+  destructive?: boolean
+  startContent?: ReactNode
+  onSelect?: (event: Event) => void
+  children?: ReactNode
+}>
+
+function renderMenuActions(
+  actions: MenuAction[],
+  Item: MenuItemComponent,
+  Separator: ComponentType,
+) {
+  return actions.map((action) =>
+    action.separator ? (
+      <Separator key={action.key} />
+    ) : (
+      <Item
+        key={action.key}
+        disabled={action.disabled}
+        destructive={action.destructive}
+        startContent={action.icon}
+        onSelect={action.onSelect}
+      >
+        {action.label}
+      </Item>
+    ),
+  )
+}
+
 export default function SidebarView({
   self,
   onlineDevices,
@@ -187,6 +237,8 @@ export default function SidebarView({
   const t = useT()
   const [keyword, setKeyword] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
+  const [deleteFolderPath, setDeleteFolderPath] = useState<string | null>(null)
+  const [deleteFolderChecked, setDeleteFolderChecked] = useState(false)
   const [aliasTarget, setAliasTarget] = useState<{ id: string; name: string } | null>(null)
   const [aliasValue, setAliasValue] = useState('')
   const [deviceOrder, setDeviceOrder] = useState<string[]>(loadDeviceOrder)
@@ -202,6 +254,29 @@ export default function SidebarView({
   const myCode = deviceCode(self.id)
 
   useEffect(() => () => stopDragRef.current?.(), [])
+
+  /** 删除设备前查询其接收文件夹，存在时才询问是否一并删除 */
+  useEffect(() => {
+    if (!deleteTarget) {
+      setDeleteFolderPath(null)
+      setDeleteFolderChecked(false)
+      return
+    }
+    let alive = true
+    setDeleteFolderPath(null)
+    setDeleteFolderChecked(false)
+    void api
+      .peerFolderInfo(deleteTarget.id)
+      .then((path) => {
+        if (alive) setDeleteFolderPath(path)
+      })
+      .catch(() => {
+        if (alive) setDeleteFolderPath(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [deleteTarget])
 
   /** 拖拽文件悬停分区时自动展开，移出侧边栏后恢复原状 */
   const dragRestoreSection = useRef<DeviceSection | null | undefined>(undefined)
@@ -501,46 +576,73 @@ export default function SidebarView({
     onOpen(result.id)
   }
 
-  const renderTrustMenu = (
+  const trustMenuActions = (
     peerId: string,
     nickname: string,
     level: number,
     online: boolean,
-  ) => (
-    <ContextMenuContent>
-      <ContextMenuItem
-        startContent={<PencilLine size={14} />}
-        onSelect={() => openAliasEditor(peerId, nickname)}
-      >
-        {t('sidebar.setAlias')}
-      </ContextMenuItem>
-      <ContextMenuSeparator />
-      <ContextMenuItem
-        disabled={level === 1}
-        startContent={<ShieldCheck size={14} />}
-        onSelect={() => onSetTrust(peerId, nickname, 1)}
-      >
-        {t('sidebar.trustNormal')}
-      </ContextMenuItem>
-      {online && level < 2 && (
-        <ContextMenuItem
-          startContent={<ShieldCheck size={14} />}
-          onSelect={() => onStartAbsoluteTrust(peerId, nickname)}
-        >
-          {t('sidebar.trustAbsolute')}
-        </ContextMenuItem>
-      )}
-      <ContextMenuSeparator />
-      <ContextMenuItem
-        disabled={level === 0}
-        destructive
-        startContent={<ShieldOff size={14} />}
-        onSelect={() => onSetTrust(peerId, nickname, 0)}
-      >
-        {t('sidebar.trustCancel')}
-      </ContextMenuItem>
-    </ContextMenuContent>
-  )
+  ): MenuAction[] => [
+    {
+      key: 'alias',
+      icon: <PencilLine size={14} />,
+      label: t('sidebar.setAlias'),
+      onSelect: () => openAliasEditor(peerId, nickname),
+    },
+    { key: 'sep-alias', separator: true },
+    {
+      key: 'normal',
+      icon: <ShieldCheck size={14} />,
+      label: t('sidebar.trustNormal'),
+      disabled: level === 1,
+      onSelect: () => onSetTrust(peerId, nickname, 1),
+    },
+    ...(online && level < 2
+      ? [
+          {
+            key: 'absolute',
+            icon: <ShieldCheck size={14} />,
+            label: t('sidebar.trustAbsolute'),
+            onSelect: () => onStartAbsoluteTrust(peerId, nickname),
+          },
+        ]
+      : []),
+    { key: 'sep-trust', separator: true },
+    {
+      key: 'cancel',
+      icon: <ShieldOff size={14} />,
+      label: t('sidebar.trustCancel'),
+      disabled: level === 0,
+      destructive: true,
+      onSelect: () => onSetTrust(peerId, nickname, 0),
+    },
+  ]
+
+  const shadowMenuActions = (item: ShadowPeer, name: string): MenuAction[] => [
+    {
+      key: 'pin',
+      icon: item.pinned ? <PinOff size={14} /> : <Pin size={14} />,
+      label: item.pinned ? t('sidebar.shadowUnpin') : t('sidebar.shadowPin'),
+      onSelect: () => onToggleShadowPin(item.id),
+    },
+    {
+      key: 'alias',
+      icon: <PencilLine size={14} />,
+      label: t('sidebar.setAlias'),
+      onSelect: () => openAliasEditor(item.id, name),
+    },
+    ...(shadowPeers.length > 1
+      ? [
+          { key: 'sep-delete', separator: true },
+          {
+            key: 'delete',
+            icon: <Trash2 size={14} />,
+            label: t('sidebar.shadowDelete'),
+            destructive: true,
+            onSelect: () => onDeleteShadow(item.id),
+          },
+        ]
+      : []),
+  ]
 
   return (
     <aside className="sidebar" style={{ width }}>
@@ -706,6 +808,7 @@ export default function SidebarView({
               const name =
                 aliases[item.id] || item.name || t('sidebar.shadowName', { n: index + 1 })
               const count = unread[item.id] ?? 0
+              const actions = shadowMenuActions(item, name)
               return (
                 <ContextMenu key={item.id}>
                   <ContextMenuTrigger asChild>
@@ -736,54 +839,27 @@ export default function SidebarView({
                           {count > 0 && <span className="badge">{count > 99 ? '99+' : count}</span>}
                         </div>
                       </div>
-                      {shadowPeers.length > 1 && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              className="offline-delete-btn"
-                              aria-label={t('sidebar.shadowDelete')}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                onDeleteShadow(item.id)
-                              }}
-                              onDoubleClick={(event) => event.stopPropagation()}
-                              onKeyDown={(event) => event.stopPropagation()}
-                            >
-                              <Trash2 size={15} />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t('sidebar.shadowDelete')}</TooltipContent>
-                        </Tooltip>
-                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="peer-more-btn"
+                            onClick={(event) => event.stopPropagation()}
+                            onDoubleClick={(event) => event.stopPropagation()}
+                            onKeyDown={(event) => event.stopPropagation()}
+                          >
+                            <MoreHorizontal size={16} />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {renderMenuActions(actions, DropdownMenuItem, DropdownMenuSeparator)}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </Reorder.Item>
                   </ContextMenuTrigger>
                   <ContextMenuContent>
-                    <ContextMenuItem
-                      startContent={item.pinned ? <PinOff size={14} /> : <Pin size={14} />}
-                      onSelect={() => onToggleShadowPin(item.id)}
-                    >
-                      {item.pinned ? t('sidebar.shadowUnpin') : t('sidebar.shadowPin')}
-                    </ContextMenuItem>
-                    <ContextMenuItem
-                      startContent={<PencilLine size={14} />}
-                      onSelect={() => openAliasEditor(item.id, name)}
-                    >
-                      {t('sidebar.setAlias')}
-                    </ContextMenuItem>
-                    {shadowPeers.length > 1 && (
-                      <>
-                        <ContextMenuSeparator />
-                        <ContextMenuItem
-                          destructive
-                          startContent={<Trash2 size={14} />}
-                          onSelect={() => onDeleteShadow(item.id)}
-                        >
-                          {t('sidebar.shadowDelete')}
-                        </ContextMenuItem>
-                      </>
-                    )}
+                    {renderMenuActions(actions, ContextMenuItem, ContextMenuSeparator)}
                   </ContextMenuContent>
                 </ContextMenu>
               )
@@ -822,6 +898,12 @@ export default function SidebarView({
               {orderedTrusted.map((item) => {
                 const online = onlineDevices.find((peer) => peer.id === item.id)
                 const count = unread[item.id] ?? 0
+                const actions = trustMenuActions(
+                  item.id,
+                  item.nickname,
+                  item.level,
+                  Boolean(online),
+                )
                 return (
                   <ContextMenu key={item.id}>
                     <ContextMenuTrigger asChild>
@@ -877,28 +959,28 @@ export default function SidebarView({
                             <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
                           </div>
                         </div>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
                             <Button
                               variant="ghost"
                               size="icon-sm"
-                              className="offline-delete-btn"
-                              aria-label={t('sidebar.trustCancel')}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                onSetTrust(item.id, item.nickname, 0)
-                              }}
+                              className="peer-more-btn"
+                              onClick={(event) => event.stopPropagation()}
                               onDoubleClick={(event) => event.stopPropagation()}
                               onKeyDown={(event) => event.stopPropagation()}
                             >
-                              <ShieldOff size={15} />
+                              <MoreHorizontal size={16} />
                             </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t('sidebar.trustCancel')}</TooltipContent>
-                        </Tooltip>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {renderMenuActions(actions, DropdownMenuItem, DropdownMenuSeparator)}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </Reorder.Item>
                     </ContextMenuTrigger>
-                    {renderTrustMenu(item.id, item.nickname, item.level, Boolean(online))}
+                    <ContextMenuContent>
+                      {renderMenuActions(actions, ContextMenuItem, ContextMenuSeparator)}
+                    </ContextMenuContent>
                   </ContextMenu>
                 )
               })}
@@ -957,6 +1039,22 @@ export default function SidebarView({
                 {orderedStrangerDevices.map((item) => {
                   const count = unread[item.id] ?? 0
                   const level = trustLevelOf(item.id)
+                  const actions: MenuAction[] = [
+                    ...trustMenuActions(item.id, item.name, level, item.online),
+                    ...(!item.online
+                      ? [
+                          { key: 'sep-chat', separator: true },
+                          {
+                            key: 'delete-chat',
+                            icon: <Trash2 size={14} />,
+                            label: t('sidebar.deleteChat'),
+                            destructive: true,
+                            onSelect: () =>
+                              setDeleteTarget({ id: item.id, name: item.name }),
+                          },
+                        ]
+                      : []),
+                  ]
                   return (
                     <ContextMenu key={item.id}>
                       <ContextMenuTrigger asChild>
@@ -1010,30 +1108,28 @@ export default function SidebarView({
                               <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
                             </div>
                           </div>
-                          {!item.online && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  className="offline-delete-btn"
-                                  aria-label={t('sidebar.deleteOfflineChat', { name: item.name })}
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    setDeleteTarget(item)
-                                  }}
-                                  onDoubleClick={(event) => event.stopPropagation()}
-                                  onKeyDown={(event) => event.stopPropagation()}
-                                >
-                                  <Trash2 size={15} />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>{t('sidebar.deleteChat')}</TooltipContent>
-                            </Tooltip>
-                          )}
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="peer-more-btn"
+                                onClick={(event) => event.stopPropagation()}
+                                onDoubleClick={(event) => event.stopPropagation()}
+                                onKeyDown={(event) => event.stopPropagation()}
+                              >
+                                <MoreHorizontal size={16} />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {renderMenuActions(actions, DropdownMenuItem, DropdownMenuSeparator)}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </Reorder.Item>
                       </ContextMenuTrigger>
-                      {renderTrustMenu(item.id, item.name, level, item.online)}
+                      <ContextMenuContent>
+                        {renderMenuActions(actions, ContextMenuItem, ContextMenuSeparator)}
+                      </ContextMenuContent>
                     </ContextMenu>
                   )
                 })}
@@ -1080,9 +1176,28 @@ export default function SidebarView({
                 {t('sidebar.deleteDesc', { name: deleteTarget.name })}
               </AlertDialogDescription>
             </AlertDialogHeader>
+            {deleteFolderPath && (
+              <label className="delete-folder-option">
+                <input
+                  type="checkbox"
+                  checked={deleteFolderChecked}
+                  onChange={(event) => setDeleteFolderChecked(event.target.checked)}
+                />
+                <span>
+                  {t('sidebar.deleteFolderOption')}
+                  <code className="device-chip" title={deleteFolderPath}>
+                    {deleteFolderPath}
+                  </code>
+                </span>
+              </label>
+            )}
             <AlertDialogFooter>
               <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-              <AlertDialogAction onClick={() => onDeleteOffline(deleteTarget.id)}>
+              <AlertDialogAction
+                onClick={() =>
+                  onDeleteOffline(deleteTarget.id, Boolean(deleteFolderPath && deleteFolderChecked))
+                }
+              >
                 {t('common.delete')}
               </AlertDialogAction>
             </AlertDialogFooter>

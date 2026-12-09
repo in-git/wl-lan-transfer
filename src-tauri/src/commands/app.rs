@@ -123,7 +123,7 @@ pub fn exit_app(app: AppHandle) {
 pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
     let inner = state.inner().clone();
     let data_dir = inner.data_dir.clone();
-    for name in ["config.json", "history.json", "trust.json"] {
+    for name in ["config.json", "history.json", "trust.json", "notes.json"] {
         let _ = std::fs::remove_file(data_dir.join(name));
     }
     let _ = std::fs::remove_dir_all(data_dir.join("share"));

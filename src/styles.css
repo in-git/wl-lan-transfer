@@ -936,6 +936,77 @@ a:focus-visible {
   background: var(--danger-soft, rgb(255 59 48 / 10%));
 }
 
+.peer-more-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  margin-left: auto;
+  color: var(--label-3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--spring), color 160ms var(--spring), background 160ms var(--spring);
+}
+
+.peer-item:hover .peer-more-btn,
+.peer-item:focus-within .peer-more-btn,
+.peer-more-btn[data-state='open'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.peer-more-btn:hover,
+.peer-more-btn:focus-visible,
+.peer-more-btn[data-state='open'] {
+  color: var(--label);
+  background: var(--fill-strong);
+}
+
+.peer-item.offline .peer-more-btn:hover,
+.peer-item.offline .peer-more-btn:focus-visible,
+.peer-item.offline .peer-more-btn[data-state='open'] {
+  background: var(--fill-strong);
+}
+
+@media (hover: none) {
+  .peer-more-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    opacity: 0.75;
+    pointer-events: auto;
+  }
+}
+
+.delete-folder-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--label-2);
+  cursor: pointer;
+}
+
+.delete-folder-option input {
+  flex: none;
+  margin-top: 2px;
+}
+
+.delete-folder-option span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.delete-folder-option .device-chip {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (hover: none) {
   .offline-delete-btn {
     width: 44px;
@@ -1882,6 +1953,8 @@ a:focus-visible {
 }
 
 .file-group-modal .file-group-list {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   border-top: 0;
   padding: 8px 2px;
@@ -1890,6 +1963,7 @@ a:focus-visible {
 .file-group-list.grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  align-content: start;
   gap: 10px;
 }
 
@@ -2059,6 +2133,7 @@ a:focus-visible {
   inset: auto;
   width: 100%;
   height: auto;
+  min-height: 140px;
   aspect-ratio: 4 / 3;
   border-radius: 0;
 }
@@ -2341,6 +2416,7 @@ a:focus-visible {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  container-type: inline-size;
 }
 
 .file-tile-card-cover {
@@ -2364,11 +2440,16 @@ a:focus-visible {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 72px;
-  height: 72px;
-  border-radius: 18px;
+  width: clamp(34px, 30cqw, 72px);
+  height: clamp(34px, 30cqw, 72px);
+  border-radius: clamp(9px, 8cqw, 18px);
   background: var(--fill);
   border: 1px solid var(--separator);
+}
+
+.file-tile-card-badge svg {
+  width: 50%;
+  height: 50%;
 }
 
 .file-tile-card-caption {
@@ -2541,6 +2622,7 @@ a:focus-visible {
 
 .file-tile-card-actions.is-under {
   justify-content: center;
+  gap: 8px;
   margin-top: 0;
   padding: 4px 12px 12px;
   opacity: 0;
@@ -2562,6 +2644,28 @@ a:focus-visible {
 .file-tile-card .file-tile-star {
   z-index: 3;
   background: color-mix(in srgb, var(--panel) 94%, transparent);
+}
+
+.file-tile-card-actions .file-tile-star {
+  position: static;
+  flex: none;
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline .file-tile-star {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline .file-tile-star:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline .file-tile-star.is-on {
+  background: rgba(255, 255, 255, 0.28);
+  color: var(--favorite);
 }
 
 
@@ -2740,15 +2844,13 @@ a:focus-visible {
   margin: 0;
   padding: 0;
   border: 0;
-  font-size: 20px;
+  font-size: 26px;
   font-weight: 600;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.55);
+  color: #1d1d1f;
+  background: rgba(255, 255, 255, 0.4);
+  backdrop-filter: blur(1px);
+  -webkit-backdrop-filter: blur(1px);
   cursor: pointer;
-}
-
-.file-grid-more:hover {
-  background: rgba(0, 0, 0, 0.66);
 }
 
 .file-group-badges {
@@ -2952,6 +3054,11 @@ a:focus-visible {
 
 .file-group-preview {
   min-height: 140px;
+}
+
+.file-preview-tile.file-group-preview.file-preview-card {
+  min-height: 140px;
+  overflow-y: auto;
 }
 
 .file-card-preview {
@@ -5034,7 +5141,6 @@ a:focus-visible {
 .important-file-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
 /* 列表模式文件行 */
@@ -5043,11 +5149,19 @@ a:focus-visible {
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  border-color: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--separator);
+  border-radius: 0;
+  background: transparent;
 }
 
 .file-tile.file-tile-list:hover {
+  border-color: var(--separator);
   box-shadow: none;
+}
+
+.important-file-list > div:last-child .file-tile-list {
+  border-bottom: 0;
 }
 
 .file-tile-list-main {
@@ -5887,6 +6001,7 @@ body.composer-resizing .composer {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  margin-left: auto;
 }
 
 .msg-text-count {
@@ -8754,6 +8869,11 @@ body.sidebar-resizing .sidebar-resizer::after {
   font-size: 12.5px;
   text-align: center;
   color: var(--label-3);
+}
+
+.trust-dialog-footer {
+  display: flex;
+  justify-content: center;
 }
 
 /* ---------- 配对结果（紧凑确认） ---------- */

@@ -36,30 +36,10 @@ interface AbsoluteTrustDialogProps {
 /** 本机发起绝对信任：展示验证码并等待对方确认 */
 export function AbsoluteTrustDialog({ state, onCancel, onClose }: AbsoluteTrustDialogProps) {
   const t = useT()
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    setCopied(false)
-  }, [state?.requestId])
-
-  useEffect(() => {
-    if (!copied) return
-    const timer = window.setTimeout(() => setCopied(false), 1500)
-    return () => window.clearTimeout(timer)
-  }, [copied])
 
   if (!state) return null
   const waiting = state.status === 'waiting'
   const failed = state.status === 'failed'
-
-  const copyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(state.code)
-      setCopied(true)
-    } catch {
-      /* 忽略剪贴板失败 */
-    }
-  }
 
   return (
     <Dialog
@@ -78,9 +58,6 @@ export function AbsoluteTrustDialog({ state, onCancel, onClose }: AbsoluteTrustD
                 <ShieldCheck size={16} />
                 {t('trust.pairingTitle')}
               </DialogTitle>
-              <DialogDescription>
-                {t('trust.waitingDesc', { name: state.peerName })}
-              </DialogDescription>
             </DialogHeader>
 
             <TrustSteps stage="verify" />
@@ -91,14 +68,15 @@ export function AbsoluteTrustDialog({ state, onCancel, onClose }: AbsoluteTrustD
             </div>
             <div className="trust-pair-status waiting">{t('trust.waiting')}</div>
 
-            <DialogFooter>
-              <Button variant="outline" className="settings-footer-btn" onClick={() => void copyCode()}>
-                {copied ? t('common.copied') : t('trust.copyCode')}
-              </Button>
-              <Button variant="outline" className="settings-footer-btn" onClick={onCancel}>
+            <div className="trust-dialog-footer">
+              <Button
+                variant="error"
+                className="settings-footer-btn"
+                onClick={onCancel}
+              >
                 {t('common.cancel')}
               </Button>
-            </DialogFooter>
+            </div>
           </>
         ) : (
           <>

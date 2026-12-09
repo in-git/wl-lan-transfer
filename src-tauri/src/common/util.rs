@@ -180,6 +180,36 @@ pub fn device_download_dir(root: &Path, peer_name: &str, peer_id: &str) -> PathB
     }
 }
 
+/// 在接收目录中查找设备专属文件夹（按设备 ID 后 6 位匹配）
+pub fn find_device_download_dir(root: &Path, peer_id: &str) -> Option<PathBuf> {
+    let suffix: String = peer_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .chars()
+        .rev()
+        .take(6)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
+    if suffix.is_empty() {
+        return None;
+    }
+    let marker = format!("-{suffix}");
+    std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.is_dir()
+                && path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().ends_with(&marker))
+                    .unwrap_or(false)
+        })
+}
+
 /// 在目录中生成不重名的文件路径
 pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {    let name = sanitize_file_name(file_name);
 
