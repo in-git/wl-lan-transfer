@@ -16,6 +16,8 @@ pub fn get_config(state: State<'_, Arc<AppState>>) -> ConfigOut {
         nickname: state.nickname(),
         download_dir: state.download_dir.read().unwrap().to_string_lossy().to_string(),
         context_menu_enabled: state.context_menu.load(Ordering::SeqCst),
+        screenshot_hotkey: state.screenshot_hotkey.read().unwrap().clone(),
+        screenshot_enabled: state.screenshot_enabled.load(Ordering::SeqCst),
     }
 }
 

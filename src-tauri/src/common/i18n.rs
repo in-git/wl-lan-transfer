@@ -297,8 +297,104 @@ fn migrate_concise_text(conn: &Connection, template: &[I18nRow]) -> Result<(), S
         [],
     )
     .map_err(|err| format!("更新翻译条目失败：{err}"))?;
+    // 应用更名：仅在仍为旧默认值时更新
+    conn.execute(
+        "UPDATE messages SET zh = '文龙文件传输' WHERE key = 'app.name' AND zh = '文龙局域网传输'",
+        [],
+    )
+    .map_err(|err| format!("更新翻译条目失败：{err}"))?;
+    conn.execute(
+        "UPDATE messages SET en = 'Wenlong File Transfer' WHERE key = 'app.name' AND en = 'Wenlong LAN Transfer'",
+        [],
+    )
+    .map_err(|err| format!("更新翻译条目失败：{err}"))?;
     Ok(())
 }
+
+/// 代码内新增的翻译条目，避免改动内置 Excel 模板
+const EXTRA_ROWS: &[(&str, &str, &str, &str)] = &[
+    ("settings", "settings.nav.shortcuts", "快捷键", "Shortcuts"),
+    ("settings", "settings.title.shortcuts", "快捷键", "Shortcuts"),
+    ("settings", "settings.section.shortcuts", "快捷键", "Shortcuts"),
+    (
+        "settings",
+        "settings.hotkey.screenshot",
+        "截图快捷键",
+        "Screenshot shortcut",
+    ),
+    (
+        "settings",
+        "settings.hotkey.screenshotHint",
+        "全局按下即可截图",
+        "Press anywhere to capture",
+    ),
+    (
+        "settings",
+        "settings.hotkey.global",
+        "全局截屏",
+        "Global capture",
+    ),
+    (
+        "settings",
+        "settings.hotkey.globalHint",
+        "关闭后快捷键不生效",
+        "Shortcut is inactive when off",
+    ),
+    (
+        "settings",
+        "settings.hotkey.disabledHint",
+        "全局截屏已关闭",
+        "Global capture is off",
+    ),
+    (
+        "settings",
+        "settings.hotkey.tooManyKeys",
+        "最多支持三键组合",
+        "Up to 3 keys",
+    ),
+    (
+        "settings",
+        "settings.hotkey.recording",
+        "请按下快捷键，Esc 取消",
+        "Press a shortcut, Esc to cancel",
+    ),
+    (
+        "settings",
+        "settings.hotkey.rerecord",
+        "重设快捷键",
+        "Press new shortcut",
+    ),
+    (
+        "settings",
+        "settings.hotkey.reset",
+        "恢复默认",
+        "Reset",
+    ),
+    (
+        "backend",
+        "backend.hotkey.invalid",
+        "不支持的快捷键",
+        "Unsupported shortcut",
+    ),
+    (
+        "backend",
+        "backend.hotkey.tooManyKeys",
+        "最多支持三键组合",
+        "Up to 3 keys",
+    ),
+    (
+        "backend",
+        "backend.hotkey.registerFailed",
+        "快捷键已被占用或不可用",
+        "Shortcut is taken or unavailable",
+    ),
+    (
+        "backend",
+        "backend.hotkey.notReady",
+        "快捷键服务未就绪",
+        "Shortcut service not ready",
+    ),
+];
 
 /// 初始化翻译数据库：首次运行时从旧版 Excel（若存在）或内置模板导入，
 /// 之后每次启动补齐内置模板新增的 key，保留用户已有翻译。
@@ -328,6 +424,17 @@ pub fn initialize(data_dir: &Path) -> Result<(), String> {
         }
         migrate_concise_text(&conn, &template)?;
         migrate_share_notices(&conn, &template)?;
+    }
+    for (module, key, zh, en) in EXTRA_ROWS {
+        insert_missing(
+            &conn,
+            &I18nRow {
+                key: (*key).to_string(),
+                zh: (*zh).to_string(),
+                en: (*en).to_string(),
+                module: (*module).to_string(),
+            },
+        )?;
     }
     install_rows(read_all(&conn)?);
     Ok(())

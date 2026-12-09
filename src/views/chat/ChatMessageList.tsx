@@ -117,7 +117,7 @@ export default function ChatMessageList({
           <div className="chat-load-more">
             <button
               type="button"
-              className="qq-outline-btn"
+              className="settings-outline-btn"
               disabled={loadingMore}
               onClick={onLoadClick}
             >

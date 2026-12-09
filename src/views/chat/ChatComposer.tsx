@@ -7,9 +7,10 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { AlignLeft, ChevronDown, ChevronUp, Type, X } from 'lucide-react'
+import { AlignLeft, Camera, ChevronDown, ChevronUp, Type, X } from 'lucide-react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import FileTypeIcon from '../../components/file/FileTypeIcon'
 import { IconPaperclip, IconSend } from '../../components/Icons'
 import { Button } from '../../components/ui/button'
@@ -421,7 +422,6 @@ export default function ChatComposer({
   }, [dropRequest, peer.id, onShowToast, buildPending, appendPending])
 
   const pickAndPreview = async () => {
-    if (!peer.online) return
     const expectedPeerId = peer.id
     beginPaste()
     try {
@@ -436,6 +436,36 @@ export default function ChatComposer({
       endPaste()
     }
   }
+
+  const takeScreenshot = async () => {
+    try {
+      await api.startScreenshot()
+    } catch (err) {
+      onShowToast?.(String(err))
+    }
+  }
+
+  const screenshotHandlerRef = useRef<(path: string) => void>(() => {})
+  screenshotHandlerRef.current = (path: string) => {
+    void (async () => {
+      const added = await buildPending([path])
+      appendPending(added, peerIdRef.current)
+    })()
+  }
+
+  // 框选截图完成后由后端通知主窗口，加入待发送预览
+  useEffect(() => {
+    let unlisten: (() => void) | undefined
+    void listen<{ path: string }>('screenshot-captured', (event) => {
+      const path = event.payload?.path
+      if (path) screenshotHandlerRef.current(path)
+    })
+      .then((fn) => {
+        unlisten = fn
+      })
+      .catch(() => {})
+    return () => unlisten?.()
+  }, [])
 
   const submit = async () => {
     const hasRichImages = richMode && Boolean(richInputRef.current?.querySelector('.composer-image-item'))
@@ -554,7 +584,7 @@ export default function ChatComposer({
   const canSend = !pastePreparing && (
     text.trim().length > 0 || Boolean(richMode && richInputRef.current?.querySelector('.composer-image-item'))
   )
-  const canSendPending = peer.online && !pastePreparing && pendingFiles.length > 0
+  const canSendPending = !pastePreparing && pendingFiles.length > 0
 
   return (
     <footer className="composer" style={{ height: composerHeight, minHeight: MIN_HEIGHT }}>
@@ -616,12 +646,24 @@ export default function ChatComposer({
               size="icon"
               aria-label={t('chat.sendFiles')}
               onClick={pickAndPreview}
-              disabled={!peer.online}
             >
               <IconPaperclip size={17} />
             </Button>
           </TooltipTrigger>
           <TooltipContent>{t('chat.sendFiles')}</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              className="composer-tool-btn screenshot-btn"
+              size="icon"
+              aria-label={t('chat.screenshot')}
+              onClick={takeScreenshot}
+            >
+              <Camera size={17} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t('chat.screenshot')}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>

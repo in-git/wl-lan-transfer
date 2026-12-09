@@ -1,6 +1,8 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import App from './App'
+import ScreenshotOverlay from './views/screenshot'
 import { initI18n } from './i18n'
 import '@fontsource/dm-sans/latin-400.css'
 import '@fontsource/dm-sans/latin-500.css'
@@ -10,6 +12,14 @@ import '@fontsource/jetbrains-mono/latin-400.css'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import './styles.css'
 
+const windowLabel = (() => {
+  try {
+    return getCurrentWindow().label
+  } catch {
+    return 'main'
+  }
+})()
+
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
 const syncTheme = () => {
   document.documentElement.classList.toggle('dark', darkQuery.matches)
@@ -17,10 +27,22 @@ const syncTheme = () => {
 syncTheme()
 darkQuery.addEventListener('change', syncTheme)
 
-void initI18n().finally(() => {
-  ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement)
+
+if (windowLabel === 'screenshot') {
+  // 截图浮层先渲染，翻译就绪后再补文案，避免等待 i18n 阻塞首帧
+  root.render(
     <React.StrictMode>
-      <App />
+      <ScreenshotOverlay />
     </React.StrictMode>,
   )
-})
+  void initI18n()
+} else {
+  void initI18n().finally(() => {
+    root.render(
+      <React.StrictMode>
+        <App />
+      </React.StrictMode>,
+    )
+  })
+}

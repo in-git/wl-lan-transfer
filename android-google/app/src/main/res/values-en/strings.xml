@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wenlong LAN Transfer</string>
-    <string name="onboarding_title">Wenlong LAN Transfer</string>
+    <string name="app_name">Wenlong File Transfer</string>
+    <string name="onboarding_title">Wenlong File Transfer</string>
     <string name="onboarding_nickname_label">Nickname</string>
     <string name="onboarding_device_code_label">Device code</string>
     <string name="onboarding_start_button">Get Started</string>
@@ -271,8 +271,8 @@
     <string name="preview_image">[Image] %1$s</string>
     <string name="preview_video">[Video] %1$s</string>
     <string name="preview_file">[File] %1$s</string>
-    <string name="notification_title_with_nickname">Wenlong LAN Transfer · %1$s</string>
-    <string name="notification_service_running">Wenlong LAN Transfer background service running</string>
+    <string name="notification_title_with_nickname">Wenlong File Transfer · %1$s</string>
+    <string name="notification_service_running">Wenlong File Transfer background service running</string>
     <string name="service_notification_text">Device code %1$s · %2$s devices online · Receiving messages and files</string>
     <string name="notification_channel_messages_silent">%1$s · Silent</string>
     <string name="notification_channel_service_quiet">%1$s · Quiet</string>

@@ -1,9 +1,9 @@
 {
   "name": "lanlink",
   "private": true,
-  "version": "0.1.149",
+  "version": "0.1.150",
   "type": "module",
-  "description": "文龙局域网传输 - 局域网文件传输桌面应用",
+  "description": "文龙文件传输 - 局域网文件传输桌面应用",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

@@ -124,7 +124,7 @@ export function buildRichHtmlFile(html: string): string {
     'body{margin:0;padding:12px;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;word-break:break-word;overflow-wrap:anywhere;}',
     '.composer-image-item{display:inline-flex;max-width:100%;margin:4px 6px 4px 0;padding:2px;vertical-align:bottom;border:1px solid #d0d0d0;border-radius:8px;line-height:0;}',
     '.composer-image{display:block;max-width:100%;max-height:480px;width:auto;height:auto;border-radius:5px;object-fit:contain;}',
-    'a{color:inherit;}',
+    'a{color:#007aff;text-decoration:underline;text-underline-offset:2px;word-break:break-all;}',
     '</style>',
     '</head>',
     `<body><div ${RICH_MARKER}>${body}</div></body>`,

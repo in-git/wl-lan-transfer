@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">文龙局域网传输</string>
-    <string name="onboarding_title">文龙局域网传输</string>
+    <string name="app_name">文龙文件传输</string>
+    <string name="onboarding_title">文龙文件传输</string>
     <string name="onboarding_nickname_label">昵称</string>
     <string name="onboarding_device_code_label">设备码</string>
     <string name="onboarding_start_button">开始使用</string>
@@ -271,8 +271,8 @@
     <string name="preview_image">[图片] %1$s</string>
     <string name="preview_video">[视频] %1$s</string>
     <string name="preview_file">[文件] %1$s</string>
-    <string name="notification_title_with_nickname">文龙局域网传输 · %1$s</string>
-    <string name="notification_service_running">文龙局域网传输后台服务运行中</string>
+    <string name="notification_title_with_nickname">文龙文件传输 · %1$s</string>
+    <string name="notification_service_running">文龙文件传输后台服务运行中</string>
     <string name="service_notification_text">设备码 %1$s · 在线设备 %2$s 台 · 持续接收消息与文件</string>
     <string name="notification_channel_messages_silent">%1$s · 静音</string>
     <string name="notification_channel_service_quiet">%1$s · 静默</string>

@@ -27,10 +27,20 @@ pub struct Config {
     /// 是否在文件右键菜单中注册「分享到其他设备」
     #[serde(default = "default_true")]
     pub context_menu: bool,
+    /// 全局截图快捷键，形如 "F3"、"Ctrl+Shift+A"
+    #[serde(default = "default_hotkey")]
+    pub screenshot_hotkey: String,
+    /// 是否启用全局截图快捷键
+    #[serde(default = "default_true")]
+    pub screenshot_enabled: bool,
 }
 
 fn default_true() -> bool {
     true
+}
+
+fn default_hotkey() -> String {
+    "F3".to_string()
 }
 
 #[derive(Serialize)]
@@ -40,6 +50,8 @@ pub struct ConfigOut {
     pub nickname: String,
     pub download_dir: String,
     pub context_menu_enabled: bool,
+    pub screenshot_hotkey: String,
+    pub screenshot_enabled: bool,
 }
 
 /// Windows canonicalize() 会返回 \\?\ 前缀路径，界面显示和配置文件都不需要它。
@@ -73,6 +85,8 @@ pub fn load_config(data_dir: &Path) -> Config {
         nickname: String::new(),
         download_dir: None,
         context_menu: true,
+        screenshot_hotkey: default_hotkey(),
+        screenshot_enabled: true,
     }
 }
 
@@ -83,6 +97,10 @@ pub fn save_config(state: &AppState, nickname: &str) {
         download_dir: Some(state.download_dir.read().unwrap().to_string_lossy().to_string()),
         context_menu: state
             .context_menu
+            .load(std::sync::atomic::Ordering::SeqCst),
+        screenshot_hotkey: state.screenshot_hotkey.read().unwrap().clone(),
+        screenshot_enabled: state
+            .screenshot_enabled
             .load(std::sync::atomic::Ordering::SeqCst),
     };
     if let Ok(raw) = serde_json::to_string_pretty(&cfg) {

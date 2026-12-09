@@ -251,6 +251,8 @@ export interface ConfigOut {
   nickname: string
   downloadDir: string
   contextMenuEnabled: boolean
+  screenshotHotkey: string
+  screenshotEnabled: boolean
 }
 
 /** 右键菜单「分享到其他设备」待处理请求 */

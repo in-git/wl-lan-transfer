@@ -59,6 +59,8 @@ pub fn run() {
             std::fs::create_dir_all(&download_dir)?;
             download_dir = util::clean_windows_path(download_dir);
             config.download_dir = Some(download_dir.to_string_lossy().to_string());
+            let screenshot_hotkey = config.screenshot_hotkey.clone();
+            let screenshot_enabled = config.screenshot_enabled;
 
             let history = History::load(data_dir.join("history.json"));
             let notes = crate::core::notes::Notes::load(data_dir.join("notes.json"));
@@ -88,10 +90,30 @@ pub fn run() {
             crate::platform::tray::setup(&handle);
             #[cfg(target_os = "windows")]
             crate::platform::drop_target::install(app.handle().clone());
+
+            // 预热截图框选窗口，避免首次点击截图时等待窗口创建
+            let prewarm = handle.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1200));
+                let _ = crate::commands::screenshot::ensure_overlay(&prewarm);
+            });
+            // 默认全局快捷键触发截图，可在设置中重新录制
+            crate::commands::screenshot::spawn_screenshot_hotkey(
+                handle.clone(),
+                data_dir.clone(),
+                screenshot_hotkey,
+                screenshot_enabled,
+            );
             Ok(())
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "screenshot" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    crate::commands::screenshot::handle_overlay_closed(window.app_handle());
+                    return;
+                }
                 // 关闭窗口时收到托盘，而不是退出程序；通过托盘菜单"退出程序"真正退出
                 api.prevent_close();
                 let _ = window.hide();
@@ -173,6 +195,14 @@ pub fn run() {
             commands::files::peer_folder_info,
             commands::files::ensure_peer_folder,
             commands::files::delete_peer_folder,
+            commands::screenshot::start_screenshot,
+            commands::screenshot::screenshot_capture,
+            commands::screenshot::finish_screenshot,
+            commands::screenshot::cancel_screenshot,
+            commands::screenshot::favorite_screenshot,
+            commands::screenshot::set_screenshot_hotkey,
+            commands::screenshot::set_screenshot_enabled,
+            commands::screenshot::set_screenshot_hotkey_recording,
             i18n::i18n_load,
             i18n::i18n_set_lang,
             i18n::i18n_upsert_row,

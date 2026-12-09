@@ -30,6 +30,11 @@ export const api = {
   setDownloadDir: (path: string) => invoke<SelfInfo>('set_download_dir', { path }),
   setNickname: (nickname: string) => invoke<SelfInfo>('set_nickname', { nickname }),
   setContextMenu: (enabled: boolean) => invoke<void>('set_context_menu', { enabled }),
+  setScreenshotHotkey: (hotkey: string) => invoke<void>('set_screenshot_hotkey', { hotkey }),
+  setScreenshotEnabled: (enabled: boolean) =>
+    invoke<void>('set_screenshot_enabled', { enabled }),
+  setScreenshotHotkeyRecording: (recording: boolean) =>
+    invoke<void>('set_screenshot_hotkey_recording', { recording }),
   openImages: (paths: string[], start: string) => invoke<void>('open_images', { paths, start }),
   takePendingShare: () => invoke<ShareRequest | null>('take_pending_share'),
   deleteMessage: (id: string, peerId: string, recall: boolean) =>
@@ -124,6 +129,17 @@ export const api = {
     invoke<string>('save_file_as', { source, target }),
   saveClipboardImage: (dataUrl: string) =>
     invoke<string>('save_clipboard_image', { dataUrl }),
+  startScreenshot: () =>
+    invoke<{ path: string; width: number; height: number }>('start_screenshot'),
+  screenshotCapture: () =>
+    invoke<{ path: string; width: number; height: number } | null>('screenshot_capture'),
+  finishScreenshot: (rect: { x: number; y: number; width: number; height: number }) =>
+    invoke<string>('finish_screenshot', { rect }),
+  cancelScreenshot: () => invoke<void>('cancel_screenshot'),
+  favoriteScreenshot: (
+    rect: { x: number; y: number; width: number; height: number },
+    title: string,
+  ) => invoke<void>('favorite_screenshot', { rect, title }),
   saveRichHtmlFile: (html: string) =>
     invoke<string>('save_rich_html_file', { html }),
   saveTextNote: (text: string) =>

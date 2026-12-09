@@ -223,7 +223,7 @@ kbd,
 pre,
 samp,
 .device-chip,
-.qq-code,
+.settings-code,
 .badge,
 .msg-time {
   font-family: var(--ui-font-mono);
@@ -1440,7 +1440,7 @@ a:focus-visible {
   padding: 4px 0 12px;
 }
 
-.chat-load-more .qq-outline-btn {
+.chat-load-more .settings-outline-btn {
   font-size: 12px;
   padding: 4px 12px;
 }
@@ -1517,9 +1517,9 @@ a:focus-visible {
   z-index: 5;
   transform: translateX(-50%);
   padding: 6px 14px;
-  border: 1px solid color-mix(in srgb, var(--app-color-primary) 35%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   border-radius: 999px;
-  background: var(--app-color-primary);
+  background: var(--accent);
   color: #fff;
   font-size: 12px;
   font-weight: 500;
@@ -1775,7 +1775,15 @@ a:focus-visible {
   line-height: 1.6;
   color: var(--label);
   white-space: pre-wrap;
-  word-break: break-word;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.rich-text-content a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
   overflow-wrap: anywhere;
 }
 
@@ -3971,6 +3979,9 @@ a:focus-visible {
 
 .rich-note-preview a {
   color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .rich-note-preview .composer-image-item {
@@ -4697,6 +4708,13 @@ a:focus-visible {
 .composer-rich-input[aria-disabled='true'] {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.composer-rich-input a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .send-btn {
@@ -7189,10 +7207,10 @@ body.sidebar-resizing .sidebar-resizer::after {
 /* ---------- QQ 风格设置页 ---------- */
 
 :root {
-  --qq-blue: #0099ff;
+  --settings-blue: #0099ff;
 }
 
-.qq-backdrop {
+.settings-backdrop {
   position: fixed;
   inset: 0;
   z-index: 65;
@@ -7204,7 +7222,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   backdrop-filter: blur(3px);
 }
 
-.qq-page {
+.settings-page {
   position: relative;
   display: flex;
   align-items: stretch;
@@ -7217,7 +7235,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 
-.qq-nav {
+.settings-nav {
   width: 200px;
   flex: none;
   height: 100%;
@@ -7227,13 +7245,13 @@ body.sidebar-resizing .sidebar-resizer::after {
   border-right: 1px solid #ededed;
 }
 
-.qq-nav-list {
+.settings-nav-list {
   display: flex;
   flex-direction: column;
   gap: 9px;
 }
 
-.qq-nav-item {
+.settings-nav-item {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -7247,15 +7265,15 @@ body.sidebar-resizing .sidebar-resizer::after {
   transition: background 140ms ease;
 }
 
-.qq-nav-item:hover {
+.settings-nav-item:hover {
   background: #ebebeb;
 }
 
-.qq-nav-item.active {
+.settings-nav-item.active {
   background: rgba(0, 0, 0, 0.06);
 }
 
-.qq-nav-icon {
+.settings-nav-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -7265,13 +7283,13 @@ body.sidebar-resizing .sidebar-resizer::after {
   color: #555;
 }
 
-.qq-nav-label {
+.settings-nav-label {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.qq-main {
+.settings-main {
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -7279,7 +7297,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   flex-direction: column;
 }
 
-.qq-head {
+.settings-head {
   flex: none;
   height: 70px;
   display: flex;
@@ -7289,7 +7307,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   background: #f5f5f5;
 }
 
-.qq-head h1 {
+.settings-head h1 {
   margin: 0;
   font-size: 19px;
   font-weight: 700;
@@ -7297,7 +7315,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   color: #1f1f1f;
 }
 
-.qq-window-controls {
+.settings-window-controls {
   position: absolute;
   top: 0;
   right: 0;
@@ -7306,7 +7324,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   height: 32px;
 }
 
-.qq-window-btn {
+.settings-window-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -7316,16 +7334,16 @@ body.sidebar-resizing .sidebar-resizer::after {
   transition: background 140ms ease, color 140ms ease;
 }
 
-.qq-window-btn:hover {
+.settings-window-btn:hover {
   background: rgba(0, 0, 0, 0.06);
 }
 
-.qq-window-btn.close:hover {
+.settings-window-btn.close:hover {
   background: #e81123;
   color: #fff;
 }
 
-.qq-body {
+.settings-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -7333,14 +7351,14 @@ body.sidebar-resizing .sidebar-resizer::after {
   background: #f5f5f5;
 }
 
-.qq-section-title {
+.settings-section-title {
   margin: 0 0 9px 14px;
   font-size: 14px;
   font-weight: 700;
   color: #222;
 }
 
-.qq-card {
+.settings-card {
   margin-bottom: 21px;
   padding: 10px 12px;
   border: 1px solid #ededed;
@@ -7349,18 +7367,18 @@ body.sidebar-resizing .sidebar-resizer::after {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
 }
 
-.qq-card:has(.qq-row) {
+.settings-card:has(.settings-row) {
   padding: 5px 12px;
 }
 
-.qq-choice-row {
+.settings-choice-row {
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
   padding: 2px;
 }
 
-.qq-preview-choice {
+.settings-preview-choice {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -7370,13 +7388,13 @@ body.sidebar-resizing .sidebar-resizer::after {
   background: none;
 }
 
-.qq-preview-choice-label {
+.settings-preview-choice-label {
   font-size: 12px;
   color: #333;
   white-space: nowrap;
 }
 
-.qq-preview {
+.settings-preview {
   position: relative;
   display: flex;
   width: 100%;
@@ -7390,11 +7408,11 @@ body.sidebar-resizing .sidebar-resizer::after {
   transition: outline-color 140ms ease;
 }
 
-.qq-preview-choice.selected .qq-preview {
-  outline-color: var(--qq-blue);
+.settings-preview-choice.selected .settings-preview {
+  outline-color: var(--settings-blue);
 }
 
-.qq-preview-side {
+.settings-preview-side {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -7404,7 +7422,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   background: #f6f6f6;
 }
 
-.qq-preview-side-title {
+.settings-preview-side-title {
   width: 62%;
   height: 4px;
   margin-bottom: 2px;
@@ -7412,17 +7430,17 @@ body.sidebar-resizing .sidebar-resizer::after {
   background: #c8c8c8;
 }
 
-.qq-preview-side-item {
+.settings-preview-side-item {
   height: 5px;
   border-radius: 2px;
   background: #dedede;
 }
 
-.qq-preview-side-item.active {
+.settings-preview-side-item.active {
   background: #bcd7f8;
 }
 
-.qq-preview-chat {
+.settings-preview-chat {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -7431,25 +7449,25 @@ body.sidebar-resizing .sidebar-resizer::after {
   background: #fff;
 }
 
-.qq-preview-top {
+.settings-preview-top {
   width: 50%;
   height: 5px;
   border-radius: 2px;
   background: #d8d8d8;
 }
 
-.qq-preview-line {
+.settings-preview-line {
   width: 70%;
   height: 4px;
   border-radius: 2px;
   background: #ededed;
 }
 
-.qq-preview-line.short {
+.settings-preview-line.short {
   width: 45%;
 }
 
-.qq-preview-bubble {
+.settings-preview-bubble {
   width: 62%;
   height: 8px;
   align-self: flex-end;
@@ -7457,78 +7475,78 @@ body.sidebar-resizing .sidebar-resizer::after {
   background: #cfe3ff;
 }
 
-.qq-preview-bubble.short {
+.settings-preview-bubble.short {
   width: 40%;
 }
 
-.qq-preview-bottom {
+.settings-preview-bottom {
   height: 8px;
   margin-top: auto;
   border: 1px solid #ededed;
   border-radius: 2px;
 }
 
-.qq-preview-classic {
+.settings-preview-classic {
   background: #e9e9e9;
 }
 
-.qq-preview-classic .qq-preview-side {
+.settings-preview-classic .settings-preview-side {
   width: 100%;
   padding: 7px 9px;
   gap: 5px;
   background: #e9e9e9;
 }
 
-.qq-preview-classic .qq-preview-side-title {
+.settings-preview-classic .settings-preview-side-title {
   background: #c9c9c9;
 }
 
-.qq-preview-classic .qq-preview-side-item {
+.settings-preview-classic .settings-preview-side-item {
   height: 6px;
   background: #d7d7d7;
 }
 
-.qq-preview-classic .qq-preview-side-item.active {
+.settings-preview-classic .settings-preview-side-item.active {
   background: #d7d7d7;
 }
 
-.qq-preview-night .qq-preview-side {
+.settings-preview-night .settings-preview-side {
   background: #2d2d2d;
 }
 
-.qq-preview-night .qq-preview-side-title {
+.settings-preview-night .settings-preview-side-title {
   background: #555;
 }
 
-.qq-preview-night .qq-preview-side-item {
+.settings-preview-night .settings-preview-side-item {
   background: #3d3d3d;
 }
 
-.qq-preview-night .qq-preview-side-item.active {
+.settings-preview-night .settings-preview-side-item.active {
   background: #3e6ea8;
 }
 
-.qq-preview-night .qq-preview-chat,
-.qq-preview-system .qq-preview-chat {
+.settings-preview-night .settings-preview-chat,
+.settings-preview-system .settings-preview-chat {
   background: #202020;
 }
 
-.qq-preview-night .qq-preview-top,
-.qq-preview-system .qq-preview-top {
+.settings-preview-night .settings-preview-top,
+.settings-preview-system .settings-preview-top {
   background: #454545;
 }
 
-.qq-preview-night .qq-preview-line,
-.qq-preview-system .qq-preview-line {
+.settings-preview-night .settings-preview-line,
+.settings-preview-system .settings-preview-line {
   background: #383838;
 }
 
-.qq-preview-night .qq-preview-bottom,
-.qq-preview-system .qq-preview-bottom {
+.settings-preview-night .settings-preview-bottom,
+.settings-preview-system .settings-preview-bottom {
   border-color: #383838;
 }
 
-.qq-row {
+.settings-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -7538,38 +7556,38 @@ body.sidebar-resizing .sidebar-resizer::after {
   border-bottom: 1px solid #f1f1f1;
 }
 
-.qq-row:last-child {
+.settings-row:last-child {
   border-bottom: 0;
 }
 
-.qq-row-copy {
+.settings-row-copy {
   min-width: 0;
 }
 
-.qq-row-title {
+.settings-row-title {
   font-size: 14px;
   color: #2b2b2b;
 }
 
-.qq-row-hint {
+.settings-row-hint {
   margin-top: 3px;
   font-size: 12px;
   color: #9a9a9a;
 }
 
-.qq-row-control {
+.settings-row-control {
   flex: none;
   display: flex;
   align-items: center;
 }
 
-.qq-inline {
+.settings-inline {
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
 
-.qq-input {
+.settings-input {
   width: 260px;
   height: 30px;
   padding: 0 9px;
@@ -7581,11 +7599,11 @@ body.sidebar-resizing .sidebar-resizer::after {
   outline: none;
 }
 
-.qq-input:focus {
-  border-color: var(--qq-blue);
+.settings-input:focus {
+  border-color: var(--settings-blue);
 }
 
-.qq-outline-btn {
+.settings-outline-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -7600,11 +7618,11 @@ body.sidebar-resizing .sidebar-resizer::after {
   white-space: nowrap;
 }
 
-.qq-outline-btn:hover {
+.settings-outline-btn:hover {
   background: #f7f7f7;
 }
 
-.qq-danger-btn {
+.settings-danger-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -7619,46 +7637,46 @@ body.sidebar-resizing .sidebar-resizer::after {
   white-space: nowrap;
 }
 
-.qq-danger-btn:hover {
+.settings-danger-btn:hover {
   background: #fff1f1;
   border-color: #e7a6aa;
 }
 
-.qq-readonly {
+.settings-readonly {
   font-size: 13px;
   color: #777;
 }
 
 /* 多行只读内容（如更新说明）纵向排列 */
-.qq-readonly.qq-stack {
+.settings-readonly.settings-stack {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
 }
 
-.qq-stack .qq-row-hint {
+.settings-stack .settings-row-hint {
   margin-top: 0;
 }
 
-.qq-input:disabled,
-.qq-outline-btn:disabled {
+.settings-input:disabled,
+.settings-outline-btn:disabled {
   opacity: 0.55;
   cursor: default;
 }
 
-.qq-code {
+.settings-code {
   font-size: 13px;
   letter-spacing: 0.6px;
   color: #333;
 }
 
-.qq-select-wrap {
+.settings-select-wrap {
   position: relative;
   display: inline-flex;
 }
 
-.qq-select {
+.settings-select {
   width: 150px;
   height: 30px;
   padding: 0 28px 0 10px;
@@ -7673,11 +7691,11 @@ body.sidebar-resizing .sidebar-resizer::after {
   outline: none;
 }
 
-.qq-select:focus {
-  border-color: var(--qq-blue);
+.settings-select:focus {
+  border-color: var(--settings-blue);
 }
 
-.qq-select-chevron {
+.settings-select-chevron {
   position: absolute;
   top: 50%;
   right: 9px;
@@ -7686,7 +7704,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   pointer-events: none;
 }
 
-.qq-switch {
+.settings-switch {
   position: relative;
   width: 30px;
   height: 17px;
@@ -7696,11 +7714,11 @@ body.sidebar-resizing .sidebar-resizer::after {
   transition: background 160ms ease;
 }
 
-.qq-switch.on {
-  background: var(--qq-blue);
+.settings-switch.on {
+  background: var(--settings-blue);
 }
 
-.qq-switch span {
+.settings-switch span {
   position: absolute;
   top: 2px;
   left: 2px;
@@ -7712,11 +7730,11 @@ body.sidebar-resizing .sidebar-resizer::after {
   transition: transform 160ms ease;
 }
 
-.qq-switch.on span {
+.settings-switch.on span {
   transform: translateX(13px);
 }
 
-.qq-link {
+.settings-link {
   margin: -8px 0 10px 14px;
   padding: 0;
   background: none;
@@ -7724,11 +7742,11 @@ body.sidebar-resizing .sidebar-resizer::after {
   font-size: 12px;
 }
 
-.qq-link:hover {
+.settings-link:hover {
   text-decoration: underline;
 }
 
-.qq-error {
+.settings-error {
   margin: 0 0 14px 14px;
   padding: 8px 12px;
   border-radius: 6px;
@@ -7737,7 +7755,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   font-size: 12px;
 }
 
-.qq-swatch {
+.settings-swatch {
   width: 22px;
   height: 22px;
   border: 2px solid #fff;
@@ -7745,55 +7763,55 @@ body.sidebar-resizing .sidebar-resizer::after {
   box-shadow: 0 0 0 1px #ddd;
 }
 
-.qq-swatch.selected {
-  box-shadow: 0 0 0 2px var(--qq-blue);
+.settings-swatch.selected {
+  box-shadow: 0 0 0 2px var(--settings-blue);
 }
 
 @media (max-width: 768px) {
-  .qq-backdrop {
+  .settings-backdrop {
     padding: 12px;
   }
 
-  .qq-nav {
+  .settings-nav {
     width: 150px;
     padding: 12px 6px;
   }
 
-  .qq-nav-item {
+  .settings-nav-item {
     gap: 8px;
     padding: 0 8px;
     font-size: 13px;
   }
 
-  .qq-head {
+  .settings-head {
     height: 60px;
     padding: 26px 16px 0;
   }
 
-  .qq-body {
+  .settings-body {
     padding: 16px 12px 40px;
   }
 
-  .qq-section-title {
+  .settings-section-title {
     margin-left: 8px;
   }
 
-  .qq-card {
+  .settings-card {
     padding: 10px;
   }
 
-  .qq-row {
+  .settings-row {
     flex-direction: column;
     align-items: flex-start;
     gap: 10px;
   }
 
-  .qq-row-control {
+  .settings-row-control {
     width: 100%;
     justify-content: flex-start;
   }
 
-  .qq-preview-choice {
+  .settings-preview-choice {
     width: 88px;
   }
 }
@@ -7801,125 +7819,125 @@ body.sidebar-resizing .sidebar-resizer::after {
 /* ---------- 设置页深色模式 ---------- */
 
 @media (prefers-color-scheme: dark) {
-  .qq-backdrop {
+  .settings-backdrop {
     background: rgba(0, 0, 0, 0.5);
   }
 
-  .qq-page {
+  .settings-page {
     background: #1c1c1e;
     color: #f5f5f7;
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
   }
 
-  .qq-nav {
+  .settings-nav {
     background: linear-gradient(180deg, #2a2a2c 0%, #262628 12%, #222224 36%, #222224 100%);
     border-right-color: #3a3a3c;
   }
 
-  .qq-nav-item {
+  .settings-nav-item {
     color: #e5e5ea;
   }
 
-  .qq-nav-item:hover {
+  .settings-nav-item:hover {
     background: rgba(255, 255, 255, 0.08);
   }
 
-  .qq-nav-item.active {
+  .settings-nav-item.active {
     background: rgba(255, 255, 255, 0.12);
   }
 
-  .qq-nav-icon {
+  .settings-nav-icon {
     color: #a1a1a6;
   }
 
-  .qq-head {
+  .settings-head {
     border-bottom-color: #3a3a3c;
     background: #1f1f22;
   }
 
-  .qq-head h1 {
+  .settings-head h1 {
     color: #f5f5f7;
   }
 
-  .qq-window-btn {
+  .settings-window-btn {
     color: #a1a1a6;
   }
 
-  .qq-window-btn:hover {
+  .settings-window-btn:hover {
     background: rgba(255, 255, 255, 0.1);
   }
 
-  .qq-body {
+  .settings-body {
     background: #1f1f22;
   }
 
-  .qq-section-title {
+  .settings-section-title {
     color: #f5f5f7;
   }
 
-  .qq-card {
+  .settings-card {
     border-color: #3a3a3c;
     background: #1c1c1e;
     box-shadow: none;
   }
 
-  .qq-row {
+  .settings-row {
     border-bottom-color: #2f2f31;
   }
 
-  .qq-row-title {
+  .settings-row-title {
     color: #e5e5ea;
   }
 
-  .qq-row-hint {
+  .settings-row-hint {
     color: #8e8e93;
   }
 
-  .qq-input,
-  .qq-select {
+  .settings-input,
+  .settings-select {
     border-color: #3a3a3c;
     background: #2c2c2e;
     color: #f5f5f7;
   }
 
-  .qq-outline-btn {
+  .settings-outline-btn {
     border-color: #3a3a3c;
     background: #2c2c2e;
     color: #e5e5ea;
   }
 
-  .qq-outline-btn:hover {
+  .settings-outline-btn:hover {
     background: #3a3a3c;
   }
 
-  .qq-danger-btn {
+  .settings-danger-btn {
     border-color: #5c2b2b;
     background: transparent;
     color: #ff6961;
   }
 
-  .qq-danger-btn:hover {
+  .settings-danger-btn:hover {
     border-color: #7a3a3a;
     background: rgba(255, 59, 48, 0.12);
   }
 
-  .qq-readonly {
+  .settings-readonly {
     color: #a1a1a6;
   }
 
-  .qq-code {
+  .settings-code {
     color: #e5e5ea;
   }
 
-  .qq-switch {
+  .settings-switch {
     background: #3a3a3c;
   }
 
-  .qq-select-chevron {
+  .settings-select-chevron {
     color: #8e8e93;
   }
 
-  .qq-error {
+  .settings-error {
     background: rgba(255, 69, 58, 0.14);
     color: #ff8a80;
   }
@@ -8301,7 +8319,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   font-size: 12px;
 }
 
-.chat-load-more .qq-outline-btn {
+.chat-load-more .settings-outline-btn {
   height: 28px;
   font-size: 12px;
 }
@@ -8334,6 +8352,7 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 .composer-toolbar .send-attach-btn,
+.composer-toolbar .screenshot-btn,
 .composer-toolbar .composer-mode-btn {
   width: 28px;
   height: 28px;
@@ -8345,6 +8364,7 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 .composer-toolbar .send-attach-btn:hover:not(:disabled),
+.composer-toolbar .screenshot-btn:hover:not(:disabled),
 .composer-toolbar .composer-mode-btn:hover:not(:disabled) {
   transform: none;
   background: var(--fill);
@@ -8355,6 +8375,148 @@ body.sidebar-resizing .sidebar-resizer::after {
   border: none;
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+/* ---------- 截图框选 ---------- */
+
+.screenshot-overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  background: #000;
+}
+
+.screenshot-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+}
+
+.screenshot-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.screenshot-selection {
+  position: absolute;
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+
+.screenshot-selection.is-hover {
+  pointer-events: none;
+}
+
+.screenshot-handle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.screenshot-handle.handle-nw { left: -5px; top: -5px; cursor: nwse-resize; }
+.screenshot-handle.handle-n { left: 50%; top: -5px; transform: translateX(-50%); cursor: ns-resize; }
+.screenshot-handle.handle-ne { right: -5px; top: -5px; cursor: nesw-resize; }
+.screenshot-handle.handle-e { right: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+.screenshot-handle.handle-se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.screenshot-handle.handle-s { left: 50%; bottom: -5px; transform: translateX(-50%); cursor: ns-resize; }
+.screenshot-handle.handle-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+.screenshot-handle.handle-w { left: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+
+.screenshot-actions {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9px;
+  background: rgba(30, 30, 30, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.screenshot-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.screenshot-action:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.screenshot-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.screenshot-action.favorite.is-active {
+  color: #f5c542;
+}
+
+.screenshot-action.confirm {
+  background: var(--accent);
+}
+
+.screenshot-action.confirm:hover {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+
+.screenshot-size {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.screenshot-hint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.screenshot-hint.screenshot-error {
+  background: rgba(120, 24, 24, 0.82);
+  color: #ffe3e3;
 }
 
 .composer-row .composer-input {
@@ -8602,18 +8764,18 @@ body.sidebar-resizing .sidebar-resizer::after {
 
 /* ---------- 设置（macOS 分组式） ---------- */
 
-.qq-backdrop {
+.settings-backdrop {
   padding: 24px;
   background: rgba(0, 0, 0, 0.18);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
 
-.dark .qq-backdrop {
+.dark .settings-backdrop {
   background: rgba(0, 0, 0, 0.45);
 }
 
-.qq-page {
+.settings-page {
   width: min(880px, 100%);
   height: min(620px, 100%);
   border: 1px solid var(--separator);
@@ -8623,18 +8785,18 @@ body.sidebar-resizing .sidebar-resizer::after {
   box-shadow: var(--shadow-overlay);
 }
 
-.qq-nav {
+.settings-nav {
   width: 196px;
   padding: 16px 10px;
   background: var(--sidebar);
   border-right: 1px solid var(--separator);
 }
 
-.qq-nav-list {
+.settings-nav-list {
   gap: 2px;
 }
 
-.qq-nav-item {
+.settings-nav-item {
   height: 32px;
   padding: 0 10px;
   gap: 10px;
@@ -8646,32 +8808,32 @@ body.sidebar-resizing .sidebar-resizer::after {
   transition: background 150ms var(--spring), opacity 150ms var(--spring);
 }
 
-.qq-nav-item:hover {
+.settings-nav-item:hover {
   background: var(--sidebar-accent);
   opacity: 1;
 }
 
-.qq-nav-item.active {
+.settings-nav-item.active {
   background: var(--sidebar-accent);
   opacity: 1;
   font-weight: 500;
 }
 
-.qq-nav-icon {
+.settings-nav-icon {
   width: 16px;
   height: 16px;
   color: var(--label-2);
 }
 
-.qq-main {
+.settings-main {
   background: #f5f5f7;
 }
 
-.dark .qq-main {
+.dark .settings-main {
   background: var(--system-bg);
 }
 
-.qq-head {
+.settings-head {
   height: 54px;
   padding: 0 20px;
   align-items: center;
@@ -8679,7 +8841,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   border-bottom: 1px solid var(--separator);
 }
 
-.qq-head h1 {
+.settings-head h1 {
   font-family: var(--ui-font-heading);
   font-size: 17px;
   font-weight: 600;
@@ -8688,13 +8850,13 @@ body.sidebar-resizing .sidebar-resizer::after {
   color: var(--label);
 }
 
-.qq-window-controls {
+.settings-window-controls {
   top: 8px;
   right: 8px;
   height: 30px;
 }
 
-.qq-window-btn {
+.settings-window-btn {
   width: 30px;
   height: 30px;
   border-radius: 8px;
@@ -8702,21 +8864,21 @@ body.sidebar-resizing .sidebar-resizer::after {
   transition: background 150ms var(--spring), color 150ms var(--spring);
 }
 
-.qq-window-btn:hover {
+.settings-window-btn:hover {
   background: var(--fill-strong);
   color: var(--label);
 }
 
-.qq-body {
+.settings-body {
   padding: 20px 20px 32px;
   background: #f5f5f7;
 }
 
-.dark .qq-body {
+.dark .settings-body {
   background: var(--system-bg);
 }
 
-.qq-section-title {
+.settings-section-title {
   margin: 0 0 8px 10px;
   font-size: 11px;
   font-weight: 600;
@@ -8724,7 +8886,7 @@ body.sidebar-resizing .sidebar-resizer::after {
   color: var(--label-2);
 }
 
-.qq-card {
+.settings-card {
   margin: 0 0 20px;
   padding: 0;
   overflow: hidden;
@@ -8734,34 +8896,34 @@ body.sidebar-resizing .sidebar-resizer::after {
   box-shadow: none;
 }
 
-.qq-card:has(.qq-row) {
+.settings-card:has(.settings-row) {
   padding: 0;
 }
 
-.qq-row {
+.settings-row {
   min-height: 48px;
   padding: 10px 14px;
   gap: 20px;
   border-bottom: 1px solid var(--separator);
 }
 
-.qq-row-title {
+.settings-row-title {
   font-size: 13px;
   color: var(--label);
 }
 
-.qq-row-hint {
+.settings-row-hint {
   margin-top: 2px;
   font-size: 11px;
   line-height: 1.45;
   color: var(--label-3);
 }
 
-.qq-inline {
+.settings-inline {
   gap: 8px;
 }
 
-.qq-input {
+.settings-input {
   width: 250px;
   height: 32px;
   padding: 0 10px;
@@ -8773,12 +8935,12 @@ body.sidebar-resizing .sidebar-resizer::after {
   transition: border-color 150ms var(--spring), box-shadow 150ms var(--spring);
 }
 
-.qq-input:focus {
+.settings-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.qq-outline-btn {
+.settings-outline-btn {
   height: 30px;
   padding: 0 12px;
   border: 1px solid var(--separator);
@@ -8790,11 +8952,80 @@ body.sidebar-resizing .sidebar-resizer::after {
   transition: background 150ms var(--spring);
 }
 
-.qq-outline-btn:hover {
+.settings-outline-btn:hover {
   background: var(--fill);
 }
 
-.qq-danger-btn {
+.settings-hotkey-field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 200px;
+}
+
+.settings-hotkey-input {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 30px;
+  padding: 0 28px 0 10px;
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--label);
+  text-align: center;
+  outline: none;
+  cursor: pointer;
+  user-select: none;
+  transition: background 150ms var(--spring), border-color 150ms var(--spring);
+}
+
+.settings-hotkey-input:focus,
+.settings-hotkey-field.recording .settings-hotkey-input {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.settings-hotkey-input.disabled {
+  color: var(--label-3);
+  cursor: default;
+}
+
+.settings-hotkey-input.disabled:focus {
+  border-color: var(--separator);
+  background: var(--panel);
+  color: var(--label-3);
+}
+
+.settings-hotkey-input.is-placeholder {
+  font-weight: 400;
+  color: var(--label-3);
+}
+
+.settings-hotkey-clear {
+  position: absolute;
+  right: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--fill-strong);
+  color: var(--label-2);
+}
+
+.settings-hotkey-clear:hover {
+  background: var(--fill);
+  color: var(--label);
+}
+
+.settings-danger-btn {
   height: 30px;
   padding: 0 12px;
   border: 1px solid transparent;
@@ -8806,35 +9037,35 @@ body.sidebar-resizing .sidebar-resizer::after {
   transition: background 150ms var(--spring);
 }
 
-.qq-danger-btn:hover {
+.settings-danger-btn:hover {
   border-color: transparent;
   background: rgba(255, 59, 48, 0.2);
 }
 
-.qq-readonly {
+.settings-readonly {
   font-size: 13px;
   color: var(--label-2);
 }
 
-.qq-code {
+.settings-code {
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--label);
 }
 
-.qq-switch {
+.settings-switch {
   width: 32px;
   height: 18px;
   border-radius: 9999px;
   background: var(--fill-strong);
 }
 
-.qq-switch.on {
+.settings-switch.on {
   background: var(--accent);
 }
 
-.qq-switch span {
+.settings-switch span {
   top: 2px;
   left: 2px;
   width: 14px;
@@ -8842,11 +9073,11 @@ body.sidebar-resizing .sidebar-resizer::after {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 
-.qq-switch.on span {
+.settings-switch.on span {
   transform: translateX(14px);
 }
 
-.qq-error {
+.settings-error {
   margin: 0 0 16px 10px;
   padding: 8px 12px;
   border-radius: 8px;
@@ -8856,22 +9087,22 @@ body.sidebar-resizing .sidebar-resizer::after {
 }
 
 @media (max-width: 768px) {
-  .qq-nav {
+  .settings-nav {
     width: 150px;
     padding: 12px 8px;
   }
 
-  .qq-row {
+  .settings-row {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
   }
 
-  .qq-row-control {
+  .settings-row-control {
     justify-content: flex-start;
   }
 
-  .qq-input {
+  .settings-input {
     width: 100%;
   }
 }

@@ -216,6 +216,10 @@ pub struct AppState {
     pub download_dir: RwLock<PathBuf>,
     pub started: AtomicBool,
     pub context_menu: AtomicBool,
+    /// 全局截图快捷键
+    pub screenshot_hotkey: RwLock<String>,
+    /// 是否启用全局截图快捷键
+    pub screenshot_enabled: AtomicBool,
     pub pending_share: Mutex<Option<PendingShare>>,
     pub history: History,
     pub notes: Notes,
@@ -287,6 +291,8 @@ impl AppState {
             download_dir: RwLock::new(download_dir),
             started: AtomicBool::new(false),
             context_menu: AtomicBool::new(config.context_menu),
+            screenshot_hotkey: RwLock::new(config.screenshot_hotkey),
+            screenshot_enabled: AtomicBool::new(config.screenshot_enabled),
             pending_share: Mutex::new(None),
             history,
             notes,
