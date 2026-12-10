@@ -14,6 +14,7 @@ import com.example.data.model.AccessEndedPayload
 import com.example.data.model.AccessRequestPayload
 import com.example.data.model.AccessRespondPayload
 import com.example.data.model.AccessRevokePayload
+import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
 import com.example.data.model.RemoteEntry
 import com.example.data.model.RemoteListing
@@ -23,9 +24,11 @@ import com.example.data.model.TrustRequestPayload
 import com.example.data.model.TrustRespondPayload
 import com.example.data.model.TrustRevokePayload
 import com.example.data.model.TrustedPeerRecord
+import com.example.data.model.TransferStatus
 import com.example.data.prefs.UserPreferencesRepository
 import com.example.data.prefs.UserProfile
 import com.example.util.AccessRootsHelper
+import com.example.util.FileHelper
 import com.example.util.SafAccessHelper
 import java.io.File
 import java.security.SecureRandom
@@ -375,16 +378,46 @@ class LanEngine(context: Context) {
         }
     }
 
+    fun retrySendFile(message: MessageEntity) {
+        if (message.direction != MessageDirection.OUTGOING.name) return
+        engineScope.launch {
+            val peer = peerDao.getPeer(message.peerDeviceCode) ?: return@launch
+            transferClient.resendFile(peer, message)
+        }
+    }
+
     fun forwardMessage(peer: PeerEntity, message: MessageEntity) {
         engineScope.launch {
             transferClient.forwardMessage(peer, message)
         }
     }
 
-    fun deleteMessage(peerDeviceCode: String, messageId: String) {
+    fun deleteMessage(peerDeviceCode: String, messageId: String, deleteFile: Boolean = false) {
         engineScope.launch {
+            val message = if (deleteFile) messageDao.getMessage(messageId) else null
             messageDao.deleteMessage(messageId)
             refreshPeerLastMessage(peerDeviceCode)
+            if (deleteFile && message != null) {
+                FileHelper.deleteManagedLocalFile(appContext, message.localPath)
+            }
+        }
+    }
+
+    /** 暂停正在发送的大文件：上传线程检测到标记后中止当前请求，进度保留。 */
+    fun pauseTransfer(message: MessageEntity) {
+        if (message.direction != MessageDirection.OUTGOING.name) return
+        if (message.transferStatus != TransferStatus.SENDING.name) return
+        transferClient.pauseTransfer(message.messageId)
+        engineScope.launch {
+            val current = messageDao.getMessage(message.messageId) ?: return@launch
+            if (current.transferStatus != TransferStatus.SENDING.name) return@launch
+            messageDao.finishTransfer(
+                messageId = message.messageId,
+                status = TransferStatus.PAUSED.name,
+                bytesTransferred = current.bytesTransferred,
+                completedChunks = current.completedChunks,
+                errorMessage = AppStrings.get(R.string.status_transfer_paused),
+            )
         }
     }
 
@@ -402,10 +435,14 @@ class LanEngine(context: Context) {
     }
 
     /** 清空全部消息（所有会话），并重置各会话的最后一条消息预览。 */
-    fun clearAllMessages() {
+    fun clearAllMessages(deleteFiles: Boolean = false) {
         engineScope.launch {
+            val files = if (deleteFiles) messageDao.getAllFileMessages() else emptyList()
             messageDao.clearAllMessages()
             peerDao.resetAllPeersLastMessage()
+            files.forEach { message ->
+                FileHelper.deleteManagedLocalFile(appContext, message.localPath)
+            }
         }
     }
 

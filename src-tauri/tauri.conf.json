@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "wenlong-lan-taransfer",
+  "productName": "文龙文件传输",
   "version": "0.1.169",
   "identifier": "com.wuwenlong.lanlink",
   "build": {

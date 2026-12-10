@@ -74,9 +74,6 @@ import kotlinx.serialization.Serializable
 data object HomeRoute
 
 @Serializable
-data object SettingsRoute
-
-@Serializable
 data class ChatRoute(val deviceCode: String)
 
 @Serializable
@@ -118,16 +115,6 @@ class MainActivity : ComponentActivity() {
                 val incomingTrust by viewModel.incomingTrustRequest.collectAsStateWithLifecycle()
                 val absoluteTrust by viewModel.absoluteTrustState.collectAsStateWithLifecycle()
                 val incomingAccess by viewModel.incomingAccessRequest.collectAsStateWithLifecycle()
-                val shareShortcutPeers by viewModel.allPeers.collectAsStateWithLifecycle()
-                val shareShortcutSignature = shareShortcutPeers.joinToString("|") {
-                    "${it.deviceCode}:${it.nickname}:${it.lastMessageTime}"
-                }
-
-                LaunchedEffect(profile.isOnboarded, shareShortcutSignature) {
-                    if (profile.isOnboarded) {
-                        ShareShortcuts.sync(this@MainActivity, shareShortcutPeers)
-                    }
-                }
 
                 var notificationRequested by remember { mutableStateOf(false) }
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -215,12 +202,6 @@ class MainActivity : ComponentActivity() {
                                             launchSingleTop = true
                                         }
                                     },
-                                )
-                            }
-                            composable<SettingsRoute> {
-                                SettingsScreen(
-                                    viewModel = viewModel,
-                                    onBack = { navController.popBackStack() },
                                 )
                             }
                             composable<ChatRoute> { backStackEntry ->

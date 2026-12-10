@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/icon.png" width="96" alt="Wenlong LAN Transfer icon" />
+  <img src="assets/icon.png" width="96" alt="Wenlong File Transfer icon" />
 </p>
 
-<h1 align="center">Wenlong LAN Transfer</h1>
+<h1 align="center">Wenlong File Transfer</h1>
 
 <p align="center">
   LAN transfer tool · Open source & free · Peer-to-peer · No sign-up required
@@ -84,7 +84,7 @@ Devices on the same Wi-Fi are discovered automatically. Files, photos, videos an
 1. Install and open the app on both your Windows and Android devices
 2. Make sure both devices are on the same Wi-Fi or LAN
 3. Select the other device from the device list to send text, photos, videos or any file
-4. Received files are saved by default to the "Wenlong LAN Transfer" folder inside the system's Downloads directory
+4. Received files are saved by default to the "Wenlong File Transfer" folder inside the system's Downloads directory
 
 ## Auto Update
 
@@ -104,7 +104,7 @@ No. Both devices only need to be on the same LAN; transfers work even with the i
 
 **Where are received files saved?**
 
-By default in the "Wenlong LAN Transfer" folder inside the system's Downloads directory. You can change the destination folder in the desktop app settings.
+By default in the "Wenlong File Transfer" folder inside the system's Downloads directory. You can change the destination folder in the desktop app settings.
 
 ## Contributing
 

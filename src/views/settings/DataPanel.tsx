@@ -123,8 +123,8 @@ export default function DataPanel({ onReset }: DataPanelProps) {
         now.getDate(),
       ).padStart(2, '0')}`
       const target = await save({
-        defaultPath: `LanLink-${stamp}.lanlink.zip`,
-        filters: [{ name: 'LanLink backup', extensions: ['zip'] }],
+        defaultPath: `WenlongFileTransfer-${stamp}.lanlink.zip`,
+        filters: [{ name: 'Wenlong File Transfer backup', extensions: ['zip'] }],
       })
       if (typeof target !== 'string') return
       setBusy('export')
@@ -156,7 +156,7 @@ export default function DataPanel({ onReset }: DataPanelProps) {
     try {
       const selected = await open({
         multiple: false,
-        filters: [{ name: 'LanLink backup', extensions: ['zip'] }],
+        filters: [{ name: 'Wenlong File Transfer backup', extensions: ['zip'] }],
       })
       if (typeof selected !== 'string') return
       const info = await api.previewImport(selected)

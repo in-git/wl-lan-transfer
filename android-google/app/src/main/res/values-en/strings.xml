@@ -388,4 +388,11 @@
 
     <string name="action_ignore_battery_optimization">Battery optimization</string>
     <string name="status_battery_optimization_ignored">Battery optimization ignored, background stays connected</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="status_transfer_paused">Paused</string>
+    <string name="dialog_delete_message">Delete message</string>
+    <string name="label_delete_file_too">Delete local file too</string>
+    <string name="label_clear_files_too">Clear all files too</string>
+    <string name="status_clear_countdown">Available in %1$d s</string>
 </resources>

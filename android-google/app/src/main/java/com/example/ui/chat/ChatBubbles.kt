@@ -140,6 +140,8 @@ internal fun MessageRow(
     onDeleteMessage: (MessageEntity) -> Unit,
     onToggleImportant: (MessageEntity) -> Unit,
     onForwardMessage: (MessageEntity) -> Unit,
+    onRetrySend: (MessageEntity) -> Unit,
+    onPauseTransfer: (MessageEntity) -> Unit,
 ) {
     val isOutgoing = message.direction == MessageDirection.OUTGOING.name
     val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: AppStrings.get(R.string.label_device)
@@ -249,6 +251,36 @@ internal fun MessageRow(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     modifier = Modifier.padding(top = 4.dp, end = 4.dp),
+                )
+            }
+
+            val canPause = isOutgoing && message.messageType != MessageType.TEXT.name &&
+                message.chunkCount > 1 && message.transferStatus == TransferStatus.SENDING.name
+            val canResume = isOutgoing && message.messageType != MessageType.TEXT.name &&
+                (message.transferStatus == TransferStatus.PAUSED.name ||
+                    message.transferStatus == TransferStatus.FAILED.name)
+            if (canPause || canResume) {
+                Text(
+                    text = AppStrings.get(
+                        when {
+                            canPause -> R.string.action_pause
+                            message.transferStatus == TransferStatus.PAUSED.name -> R.string.action_resume
+                            else -> R.string.action_retry
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .testTag("transfer_action_${message.messageId}")
+                        .clickable {
+                            if (canPause) {
+                                onPauseTransfer(message)
+                            } else {
+                                onRetrySend(message)
+                            }
+                        }
+                        .padding(top = 6.dp, end = 8.dp, bottom = 2.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }

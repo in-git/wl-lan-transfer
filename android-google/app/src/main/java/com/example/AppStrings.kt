@@ -12,9 +12,14 @@ object AppLocale {
     const val ENGLISH = "en"
     const val CHINESE = "zh"
 
+    /** 未手动选择语言时跟随系统：中文环境显示中文，其余显示英文。 */
+    private fun systemDefault(): String =
+        if (Locale.getDefault().language.lowercase(Locale.ROOT).startsWith("zh")) CHINESE else ENGLISH
+
     fun current(context: Context): String =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_LANGUAGE, ENGLISH) ?: ENGLISH
+            .getString(KEY_LANGUAGE, null)
+            ?: systemDefault()
 
     fun set(context: Context, language: String) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

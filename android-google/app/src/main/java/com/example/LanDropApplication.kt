@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import com.example.network.LanEngine
+import com.example.share.ShareShortcuts
 
 class LanDropApplication : Application() {
 
@@ -18,6 +19,8 @@ class LanDropApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AppStrings.init(this)
+        // 旧版本会把最近会话发布成桌面长按快捷方式，升级后统一清理一次。
+        ShareShortcuts.clear(this)
         createNotificationChannels()
     }
 

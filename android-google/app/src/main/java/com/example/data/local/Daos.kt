@@ -102,6 +102,9 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE isImportant = 1 ORDER BY timestamp DESC")
     fun observeImportantMessages(): Flow<List<MessageEntity>>
 
+    @Query("SELECT * FROM messages WHERE messageType IN ('IMAGE', 'VIDEO', 'FILE')")
+    suspend fun getAllFileMessages(): List<MessageEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMessage(message: MessageEntity)
 

@@ -8,7 +8,22 @@ import type { LinkPreview, Note } from '../../types'
 
 /** 便签视频预览缓存，同一条链接只请求一次 */
 const previewCache = new Map<string, LinkPreview>()
-const requested = new Set<string>()
+/** 进行中的预览请求：StrictMode 会清理首个副作用，新挂载必须复用同一个 Promise 才能拿到结果 */
+const pendingPreviews = new Map<string, Promise<LinkPreview | null>>()
+
+function requestPreview(url: string): Promise<LinkPreview | null> {
+  const pending = pendingPreviews.get(url)
+  if (pending) return pending
+  const request = api
+    .fetchLinkPreview(url)
+    .then((preview) => {
+      if (preview) previewCache.set(url, preview)
+      return preview
+    })
+    .finally(() => pendingPreviews.delete(url))
+  pendingPreviews.set(url, request)
+  return request
+}
 
 interface ImportantNoteMediaProps {
   note: Note
@@ -41,18 +56,12 @@ export default function ImportantNoteMedia({
       setPreview(cached)
       return
     }
-    if (requested.has(url)) return
-    requested.add(url)
     let alive = true
-    void api
-      .fetchLinkPreview(url)
+    void requestPreview(url)
       .then((result) => {
-        requested.delete(url)
-        if (!result) return
-        previewCache.set(url, result)
-        if (alive) setPreview(result)
+        if (alive && result) setPreview(result)
       })
-      .catch(() => requested.delete(url))
+      .catch(() => {})
     return () => {
       alive = false
     }

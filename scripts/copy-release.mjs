@@ -33,7 +33,7 @@ const version = JSON.parse(
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   await (await import('node:fs/promises')).readFile(join(root, 'package.json'), 'utf8'),
 ).version
-const destination = join(releaseDir, `wenlong-lan-taransfer-${version}.exe`)
+const destination = join(releaseDir, `wenlong-file-transfer-${version}.exe`)
 
 if (!source) {
   throw new Error('未找到构建产物 lanlink.exe')

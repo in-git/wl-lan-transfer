@@ -1,0 +1,91 @@
+package com.example.ui.chat
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.example.AppStrings
+import com.example.R
+import com.example.data.local.MessageEntity
+import com.example.ui.components.HigAlertDialog
+import com.example.util.FileHelper
+
+/**
+ * 删除消息确认框：文件消息可勾选同时删除本机副本。
+ * 仅应用私有目录内的副本会被删除，用户相册/外部原文件不会被动到。
+ */
+@Composable
+internal fun DeleteMessageDialog(
+    message: MessageEntity,
+    onDismiss: () -> Unit,
+    onConfirm: (deleteFile: Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val hasLocalCopy = remember(message.messageId, message.localPath) {
+        FileHelper.isManagedLocalFile(context, message.localPath)
+    }
+    var deleteFile by remember(message.messageId) { mutableStateOf(hasLocalCopy) }
+
+    HigAlertDialog(
+        title = AppStrings.get(R.string.dialog_delete_message),
+        onDismiss = onDismiss,
+        confirmText = AppStrings.get(R.string.action_delete),
+        onConfirm = { onConfirm(hasLocalCopy && deleteFile) },
+        content = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = AppStrings.get(R.string.dialog_delete_irreversible),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (hasLocalCopy) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { deleteFile = !deleteFile },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = deleteFile,
+                            onCheckedChange = { deleteFile = it },
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = AppStrings.get(R.string.label_delete_file_too),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (message.fileName.isNotBlank()) {
+                                Text(
+                                    text = message.fileName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    )
+}

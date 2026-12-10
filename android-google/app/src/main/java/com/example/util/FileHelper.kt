@@ -66,6 +66,33 @@ object FileHelper {
         return dir
     }
 
+    /** 只允许删除应用私有目录内的副本，避免误删用户相册或外部原文件。 */
+    fun isManagedLocalFile(context: Context, path: String): Boolean {
+        val raw = localPathOf(path)
+        if (raw.isBlank() || raw.startsWith("content://")) return false
+        val target = runCatching { File(raw).canonicalFile }.getOrNull() ?: return false
+        if (!target.isFile) return false
+        val roots = listOfNotNull(
+            context.filesDir,
+            context.cacheDir,
+            context.getExternalFilesDir(null),
+            context.externalCacheDir,
+        )
+        val targetPath = target.path
+        return roots.any { root ->
+            val rootPath = runCatching { root.canonicalPath }.getOrNull() ?: return@any false
+            targetPath.startsWith(rootPath + File.separator)
+        }
+    }
+
+    fun deleteManagedLocalFile(context: Context, path: String): Boolean {
+        if (!isManagedLocalFile(context, path)) return false
+        return runCatching { File(localPathOf(path)).delete() }.getOrDefault(false)
+    }
+
+    private fun localPathOf(path: String): String =
+        if (path.startsWith("file://")) Uri.parse(path).path.orEmpty() else path
+
     fun sanitizeFileName(rawName: String): String {
         val base = rawName.substringAfterLast('/').substringAfterLast('\\').trim()
         val cleaned = base.replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1F]"), "_")

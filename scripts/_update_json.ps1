@@ -141,7 +141,7 @@ function Update-PCRelease {
   $exe = Get-ChildItem $Dir -Filter '*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
   if (-not $exe) { Write-Host '  [SKIP] No EXE found'; return }
   Write-Host "  EXE: $($exe.Name)"
-  if ($exe.Name -match '^wenlong-lan-taransfer-([\d.]+)\.exe$') {
+  if ($exe.Name -match '^wenlong-file-transfer-([\d.]+)\.exe$') {
     $ver = $matches[1]
   } else { Write-Host '  [SKIP] Cannot parse EXE name'; return }
   $sha = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()

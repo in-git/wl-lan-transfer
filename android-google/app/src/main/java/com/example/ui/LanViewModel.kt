@@ -388,16 +388,24 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         engine.forwardMessage(peer, message)
     }
 
-    fun deleteMessage(message: MessageEntity) {
-        engine.deleteMessage(message.peerDeviceCode, message.messageId)
+    fun retrySendFile(message: MessageEntity) {
+        engine.retrySendFile(message)
+    }
+
+    fun deleteMessage(message: MessageEntity, deleteFile: Boolean = false) {
+        engine.deleteMessage(message.peerDeviceCode, message.messageId, deleteFile)
+    }
+
+    fun pauseTransfer(message: MessageEntity) {
+        engine.pauseTransfer(message)
     }
 
     fun recallMessage(message: MessageEntity) {
         engine.recallMessage(message.peerDeviceCode, message.messageId)
     }
 
-    fun clearAllMessages() {
-        engine.clearAllMessages()
+    fun clearAllMessages(deleteFiles: Boolean = false) {
+        engine.clearAllMessages(deleteFiles)
     }
 
     fun clearChat(peerDeviceCode: String) {

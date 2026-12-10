@@ -13,9 +13,21 @@ use crate::common::util::app_version;
 const MANIFEST_NAME: &str = "pc-update.json";
 const UPDATE_EVENT: &str = "update-progress";
 
+/// MSIX 商店版运行在 WindowsApps 下，更新由 Microsoft Store 负责，
+/// 不能在应用内下载并替换包内 exe。
+pub(crate) fn is_store_packaged() -> bool {
+    std::env::current_exe()
+        .map(|path| path.to_string_lossy().to_ascii_lowercase().contains("\\windowsapps\\"))
+        .unwrap_or(false)
+}
+
 /// 从在线的局域网 PC 中查找更新清单，返回比当前版本更新的信息
 /// 如果扫不到其他 peer，回退从本机 127.0.0.1 拉取（支持单台 PC 自更新）
 pub async fn check_for_updates(state: &Arc<AppState>) -> Result<Option<PcUpdateInfo>, String> {
+    if is_store_packaged() {
+        return Ok(None);
+    }
+
     let peers: Vec<Peer> = {
         let guard = state
             .peers
@@ -97,6 +109,9 @@ pub async fn install_update(
     state: &Arc<AppState>,
     info: PcUpdateInfo,
 ) -> Result<(), String> {
+    if is_store_packaged() {
+        return Err("Microsoft Store 版本由商店更新，应用内不再安装更新。".to_string());
+    }
     let parsed = reqwest::Url::parse(&info.download_url)
         .map_err(|_| t!("backend.updater.installerUrlInvalid"))?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {

@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @config "../tailwind.config.js";
+/* 安卓工程不参与前端样式扫描，避免扫描 Kotlin/Gradle 文件拖慢构建 */
+@source not "../android-google";
 
 @theme inline {
   --font-sans: var(--ui-font-sans);

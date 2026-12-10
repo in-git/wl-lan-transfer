@@ -50,6 +50,7 @@ import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.components.hig.HigToolbar
 import com.example.ui.settings.AppSection
+import com.example.ui.settings.ClearAllMessagesDialog
 import com.example.ui.settings.EditNicknameDialog
 import com.example.ui.settings.LanguageSection
 import com.example.ui.settings.MessageSection
@@ -191,22 +192,12 @@ fun SettingsScreen(
     }
 
     if (showClearConfirm) {
-        HigAlertDialog(
-            title = AppStrings.get(R.string.label_clear_all_messages),
+        ClearAllMessagesDialog(
             onDismiss = { showClearConfirm = false },
-            confirmText = AppStrings.get(R.string.action_clear),
-            onConfirm = {
+            onConfirm = { deleteFiles ->
                 showClearConfirm = false
-                viewModel.clearAllMessages()
+                viewModel.clearAllMessages(deleteFiles)
                 Toast.makeText(context, AppStrings.get(R.string.status_all_messages_cleared), Toast.LENGTH_SHORT).show()
-            },
-            dismissText = AppStrings.get(R.string.action_cancel),
-            content = {
-                Text(
-                    text = AppStrings.get(R.string.dialog_delete_irreversible),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             },
         )
     }

@@ -1,11 +1,11 @@
 @echo off
 chcp 65001 >nul
 setlocal
-title LanLink 桌面调试
+title 文龙文件传输 桌面调试
 cd /d "%~dp0"
 
 echo ============================================
-echo   LanLink 桌面端调试
+echo   文龙文件传输 桌面端调试
 echo ============================================
 echo.
 
@@ -21,7 +21,7 @@ if errorlevel 1 (
   goto :fail
 )
 
-echo 正在关闭旧的 LanLink 进程...
+echo 正在关闭旧的 文龙文件传输 进程...
 taskkill /IM lanlink.exe /F >nul 2>nul
 
 echo 正在启动 Tauri 开发模式...

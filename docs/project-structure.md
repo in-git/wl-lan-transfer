@@ -1,6 +1,6 @@
-# LanLink 项目结构
+# 文龙文件传输 项目结构
 
-LanLink（文龙文件传输）是基于 **Tauri 2** 的局域网互传桌面应用：前端用 Vite + React 18 渲染界面，Rust 后端负责设备发现、HTTP 传输、信任关系、远程访问与本地持久化。仓库同时存放 Android 客户端与官网静态页。约定性内容见 [coding-standards.md](./coding-standards.md)。
+文龙文件传输是基于 **Tauri 2** 的局域网互传桌面应用：前端用 Vite + React 18 渲染界面，Rust 后端负责设备发现、HTTP 传输、信任关系、远程访问与本地持久化。仓库同时存放 Android 客户端与官网静态页。约定性内容见 [coding-standards.md](./coding-standards.md)。
 
 ---
 
@@ -151,7 +151,7 @@ src-tauri/src/
 | 位置 | 内容 |
 | --- | --- |
 | 应用数据目录 | `config.json`、`history.json`、`notes.json`、`trust.json`、`pending_trust_revocations.json`、`i18n/messages.db`（SQLite 词条）、`screenshots/`、`share/` |
-| 下载目录 | 默认「下载/文龙局域网传输」，可在设置中修改；启动时校验失败会回退到默认目录 |
+| 下载目录 | 默认「下载/文龙文件传输」，可在设置中修改；启动时校验失败会回退到默认目录 |
 
 ---
 

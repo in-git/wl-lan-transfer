@@ -388,4 +388,11 @@
 
     <string name="action_ignore_battery_optimization">忽略电池优化</string>
     <string name="status_battery_optimization_ignored">已忽略电池优化，后台连接更稳定</string>
+    <string name="action_pause">暂停</string>
+    <string name="action_resume">继续</string>
+    <string name="status_transfer_paused">已暂停</string>
+    <string name="dialog_delete_message">删除消息</string>
+    <string name="label_delete_file_too">同时删除本地文件</string>
+    <string name="label_clear_files_too">同时清空全部文件</string>
+    <string name="status_clear_countdown">%1$d 秒后可清空</string>
 </resources>

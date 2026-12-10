@@ -210,6 +210,7 @@ export const api = {
     ),
   checkUpdate: () => invoke<PcUpdateInfo | null>('check_update'),
   installUpdate: (info: PcUpdateInfo) => invoke<void>('install_update', { info }),
+  isStoreBuild: () => invoke<boolean>('is_store_build'),
   i18nLoad: () => invoke<I18nPayload>('i18n_load'),
   i18nSetLang: (lang: string) => invoke<void>('i18n_set_lang', { lang }),
   i18nUpsertRow: (row: I18nRow) => invoke<void>('i18n_upsert_row', { row }),

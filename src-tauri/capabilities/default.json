@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "文龙局域网传输主窗口默认权限",
+  "description": "文龙文件传输主窗口默认权限",
   "windows": ["main", "screenshot"],
   "permissions": [
     "core:default",

@@ -29,7 +29,7 @@ pub fn run() {
         .plugin(tauri_plugin_drag::init())
         .plugin(
             tauri_plugin_autostart::Builder::new()
-                .app_name("LanLink")
+                .app_name("文龙文件传输")
                 .build(),
         )
         .setup(|app| {
@@ -46,7 +46,7 @@ pub fn run() {
             let mut config = util::load_config(&data_dir);
             let fallback_dir = dirs::download_dir()
                 .unwrap_or_else(|| data_dir.clone())
-                .join("文龙局域网传输");
+                .join("文龙文件传输");
             let mut download_dir = config
                 .download_dir
                 .as_deref()
@@ -77,11 +77,14 @@ pub fn run() {
             app.manage(state.clone());
 
             // 文件右键菜单：按当前设置注册，并处理由菜单启动时的分享参数
-            crate::platform::shell_menu::sync(&state);
-            if let Some((peer_id, paths)) =
-                crate::platform::shell_menu::parse_launch_args(&std::env::args().collect::<Vec<_>>())
-            {
-                crate::platform::shell_menu::queue_share(&handle, &state, peer_id, paths);
+            // MSIX 商店版的注册表写入会被虚拟化，不注册右键菜单。
+            if !crate::common::updater::is_store_packaged() {
+                crate::platform::shell_menu::sync(&state);
+                if let Some((peer_id, paths)) = crate::platform::shell_menu::parse_launch_args(
+                    &std::env::args().collect::<Vec<_>>(),
+                ) {
+                    crate::platform::shell_menu::queue_share(&handle, &state, peer_id, paths);
+                }
             }
 
             // 把 exe 旁边的 pc-update.json + exe 发布到 share 目录，
@@ -204,6 +207,7 @@ pub fn run() {
             commands::files::open_images,
             commands::app::check_update,
             commands::app::install_update,
+            commands::app::is_store_build,
             commands::files::start_native_drag,
             commands::files::clipboard_files,
             commands::files::save_clipboard_image,

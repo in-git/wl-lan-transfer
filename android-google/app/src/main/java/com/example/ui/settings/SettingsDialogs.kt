@@ -4,6 +4,7 @@ import com.example.R
 
 import com.example.AppStrings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -19,8 +21,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +38,7 @@ import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.hig.HigTextField
 import com.example.update.AppUpdateInfo
 import com.example.util.randomNickname
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun EditNicknameDialog(
@@ -67,6 +72,66 @@ internal fun EditNicknameDialog(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
+        },
+    )
+}
+
+@Composable
+internal fun ClearAllMessagesDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (deleteFiles: Boolean) -> Unit,
+) {
+    var deleteFiles by rememberSaveable { mutableStateOf(true) }
+    var remaining by remember { mutableStateOf(3) }
+
+    LaunchedEffect(Unit) {
+        for (seconds in 2 downTo 0) {
+            delay(1000)
+            remaining = seconds
+        }
+    }
+
+    HigAlertDialog(
+        title = AppStrings.get(R.string.label_clear_all_messages),
+        onDismiss = onDismiss,
+        confirmText = AppStrings.get(R.string.action_clear),
+        confirmEnabled = remaining == 0,
+        onConfirm = { onConfirm(deleteFiles) },
+        dismissText = AppStrings.get(R.string.action_cancel),
+        content = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = AppStrings.get(R.string.dialog_delete_irreversible),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { deleteFiles = !deleteFiles },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = deleteFiles,
+                        onCheckedChange = { deleteFiles = it },
+                    )
+                    Text(
+                        text = AppStrings.get(R.string.label_clear_files_too),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                if (remaining > 0) {
+                    Text(
+                        text = AppStrings.get(R.string.status_clear_countdown, remaining),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         },
     )
 }

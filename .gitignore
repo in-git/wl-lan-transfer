@@ -10,3 +10,5 @@ src-tauri/gen
 release/
 .playwright-cli/
 .trae-html-share-packages/
+packaging/msix/layout/
+packaging/msix/out/

@@ -91,7 +91,7 @@ class AppUpdateManager(private val context: Context) {
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         val updatesDir = File(context.filesDir, "downloads/updates").apply { mkdirs() }
-        val target = File(updatesDir, "LanLink-${info.manifest.versionCode}.apk")
+        val target = File(updatesDir, "WenlongFileTransfer-${info.manifest.versionCode}.apk")
         if (target.isFile && sha256(target).equals(info.manifest.sha256, ignoreCase = true)) {
             return@withContext target
         }

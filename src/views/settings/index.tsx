@@ -80,6 +80,7 @@ export default function SettingsView({
   const [accessAlert, setAccessAlert] = useState(isAccessAlertEnabled)
   const [autoStart, setAutoStart] = useState(false)
   const [contextMenu, setContextMenu] = useState(true)
+  const [storeBuild, setStoreBuild] = useState(false)
 
   const {
     hotkey,
@@ -101,7 +102,7 @@ export default function SettingsView({
     updateMessage,
     handleCheckUpdate,
     handleInstallUpdate,
-  } = useAppUpdate({ open })
+  } = useAppUpdate({ open: open && !storeBuild })
 
   useEffect(() => {
     if (!open) {
@@ -115,6 +116,10 @@ export default function SettingsView({
     setSound(isSoundEnabled())
     setAccessAlert(isAccessAlertEnabled())
     setRecording(false)
+    api
+      .isStoreBuild()
+      .then(setStoreBuild)
+      .catch(() => setStoreBuild(false))
     isAutostartEnabled()
       .then(setAutoStart)
       .catch(() => setAutoStart(false))
@@ -293,7 +298,7 @@ export default function SettingsView({
             onBlur={(event) => void saveSettings(path, event.currentTarget.value)}
           />
         </QqRow>
-        {!isAndroid && (
+        {!isAndroid && !storeBuild && (
           <QqRow label={t('settings.contextMenu')}>
             <QqSwitch
               label={t('settings.contextMenu')}
@@ -302,7 +307,7 @@ export default function SettingsView({
             />
           </QqRow>
         )}
-        {!isAndroid && (
+        {!isAndroid && !storeBuild && (
           <QqRow label={t('settings.autostart')}>
             <QqSwitch
               label={t('settings.autostart')}
@@ -413,7 +418,7 @@ export default function SettingsView({
         <QqRow label={t('settings.about.version')}>
           <span className="settings-readonly">{APP_VERSION}</span>
         </QqRow>
-        {!isAndroid && (
+        {!isAndroid && !storeBuild && (
           <QqRow label={t('settings.about.softwareUpdate')}>
             <span className="settings-inline">
               <button
@@ -438,7 +443,7 @@ export default function SettingsView({
             </span>
           </QqRow>
         )}
-        {updateInfo && (
+        {!storeBuild && updateInfo && (
           <QqRow label={t('settings.about.releaseNotes')}>
             <span className="settings-readonly settings-stack">
               <span>{t('settings.about.versionLine', { version: updateInfo.version })}</span>
@@ -448,12 +453,12 @@ export default function SettingsView({
             </span>
           </QqRow>
         )}
-        {updateMessage && (
+        {!storeBuild && updateMessage && (
           <QqRow label={t('settings.about.status')}>
             <span className="settings-row-hint">{updateMessage}</span>
           </QqRow>
         )}
-        {!updateInfo && updateChecked && !updateMessage && (
+        {!storeBuild && !updateInfo && updateChecked && !updateMessage && (
           <QqRow label={t('settings.about.status')}>
             <span className="settings-readonly">{t('settings.about.upToDate')}</span>
           </QqRow>

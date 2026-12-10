@@ -40,6 +40,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.net.URLEncoder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -80,6 +81,18 @@ class LanTransferClient(
         .build()
 
     private val remoteSessions = ConcurrentHashMap<String, RemoteAccessSession>()
+
+    /** 正在重试的消息，避免重复点击并发上传同一条消息。 */
+    private val resending = ConcurrentHashMap<String, Boolean>()
+
+    /** 用户主动暂停的消息；上传线程检测到后立即中止当前请求，进度保留在数据库。 */
+    private val pausedTransfers = ConcurrentHashMap<String, Boolean>()
+
+    fun pauseTransfer(messageId: String) {
+        if (messageId.isNotBlank()) pausedTransfers[messageId] = true
+    }
+
+    private fun isPaused(messageId: String): Boolean = pausedTransfers.containsKey(messageId)
 
     suspend fun sendTextMessage(peer: PeerEntity, content: String): Result<Unit> = withContext(Dispatchers.IO) {
         val profile = profileProvider()
@@ -503,15 +516,141 @@ class LanTransferClient(
                     )
                 }
             } catch (e: Exception) {
-                val sent = runCatching { messageDao.getMessage(msgId)?.bytesTransferred ?: 0L }.getOrDefault(0L)
+                val current = runCatching { messageDao.getMessage(msgId) }.getOrNull()
+                val paused = isPaused(msgId)
                 messageDao.finishTransfer(
                     messageId = msgId,
                     status = TransferStatus.PAUSED.name,
-                    bytesTransferred = sent,
-                    completedChunks = 0,
-                    errorMessage = AppStrings.get(R.string.status_transfer_interrupted),
+                    bytesTransferred = current?.bytesTransferred ?: 0L,
+                    completedChunks = current?.completedChunks ?: 0,
+                    errorMessage = AppStrings.get(
+                        if (paused) R.string.status_transfer_paused else R.string.status_transfer_interrupted,
+                    ),
                 )
                 Result.failure(e)
+            } finally {
+                pausedTransfers.remove(msgId)
+            }
+        }
+
+    /**
+     * 重试一条中断的出站文件消息：沿用原 messageId，
+     * 接收端可复用 cache/chunk_tmp 下已完整落盘的分片。
+     */
+    suspend fun resendFile(peer: PeerEntity, message: MessageEntity): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            if (resending.putIfAbsent(message.messageId, true) != null) {
+                return@withContext Result.failure(IllegalStateException("Transfer already running"))
+            }
+            pausedTransfers.remove(message.messageId)
+            try {
+                val localPath = message.localPath
+                val localFile = if (localPath.startsWith("content://")) {
+                    null
+                } else {
+                    File(localPath).takeIf { it.isFile }
+                }
+                val missingSource = localFile == null && !localPath.startsWith("content://")
+                val fileSize = localFile?.length()?.takeIf { it > 0L } ?: message.fileSizeBytes
+                if (missingSource || fileSize <= 0L) {
+                    val error = AppStrings.get(R.string.status_cannot_read_source)
+                    messageDao.finishTransfer(
+                        messageId = message.messageId,
+                        status = TransferStatus.PAUSED.name,
+                        bytesTransferred = message.bytesTransferred,
+                        completedChunks = message.completedChunks,
+                        errorMessage = error,
+                    )
+                    return@withContext Result.failure(IllegalStateException(error))
+                }
+
+                val sourceUri = localFile?.let { Uri.fromFile(it) } ?: Uri.parse(localPath)
+                val fileName = message.fileName.ifBlank { "file" }
+                val mimeType = message.mimeType.ifBlank { FileHelper.guessMimeType(fileName) }
+                val chunked = fileSize > TransferConstants.WHOLE_UPLOAD_THRESHOLD_BYTES
+                val totalChunks = if (chunked) {
+                    ((fileSize + TransferConstants.CHUNK_SIZE_BYTES - 1L) / TransferConstants.CHUNK_SIZE_BYTES).toInt()
+                } else {
+                    1
+                }
+                val startChunk = if (chunked && localFile != null) {
+                    // content:// 源不保证可定位，只能从头重发，避免把错误分片写给接收端。
+                    message.completedChunks.coerceIn(0, (totalChunks - 1).coerceAtLeast(0))
+                } else {
+                    0
+                }
+
+                messageDao.finishTransfer(
+                    messageId = message.messageId,
+                    status = TransferStatus.SENDING.name,
+                    bytesTransferred = startChunk.toLong() * TransferConstants.CHUNK_SIZE_BYTES,
+                    completedChunks = startChunk,
+                    errorMessage = null,
+                )
+
+                try {
+                    if (chunked) {
+                        var result = uploadChunkedFile(
+                            peer = peer,
+                            messageId = message.messageId,
+                            fileName = fileName,
+                            fileSize = fileSize,
+                            totalChunks = totalChunks,
+                            mimeType = mimeType,
+                            uri = sourceUri,
+                            localFile = localFile,
+                            startChunk = startChunk,
+                        )
+                        // 续传位置与接收端分片不一致时，回退到从头重发一次。
+                        if (result.isFailure && startChunk > 0 && !isPaused(message.messageId)) {
+                            messageDao.finishTransfer(
+                                messageId = message.messageId,
+                                status = TransferStatus.SENDING.name,
+                                bytesTransferred = 0L,
+                                completedChunks = 0,
+                                errorMessage = null,
+                            )
+                            result = uploadChunkedFile(
+                                peer = peer,
+                                messageId = message.messageId,
+                                fileName = fileName,
+                                fileSize = fileSize,
+                                totalChunks = totalChunks,
+                                mimeType = mimeType,
+                                uri = sourceUri,
+                                localFile = localFile,
+                                startChunk = 0,
+                            )
+                        }
+                        result
+                    } else {
+                        uploadWholeFile(
+                            peer = peer,
+                            messageId = message.messageId,
+                            fileName = fileName,
+                            fileSize = fileSize,
+                            mimeType = mimeType,
+                            uri = sourceUri,
+                            localFile = localFile,
+                        )
+                    }
+                } catch (e: Exception) {
+                    val current = runCatching { messageDao.getMessage(message.messageId) }.getOrNull()
+                    val paused = isPaused(message.messageId)
+                    messageDao.finishTransfer(
+                        messageId = message.messageId,
+                        status = TransferStatus.PAUSED.name,
+                        bytesTransferred = current?.bytesTransferred ?: 0L,
+                        completedChunks = current?.completedChunks ?: 0,
+                        errorMessage = AppStrings.get(
+                            if (paused) R.string.status_transfer_paused else R.string.status_transfer_interrupted,
+                        ),
+                    )
+                    Result.failure(e)
+                }
+            } finally {
+                resending.remove(message.messageId)
+                pausedTransfers.remove(message.messageId)
             }
         }
 
@@ -541,6 +680,7 @@ class LanTransferClient(
                     val buf = ByteArray(TransferConstants.IO_BUFFER_SIZE)
                     var sent = 0L
                     while (true) {
+                        if (isPaused(messageId)) throw IOException("Transfer paused")
                         val read = input.read(buf)
                         if (read == -1) break
                         sink.write(buf, 0, read)
@@ -604,6 +744,7 @@ class LanTransferClient(
         mimeType: String,
         uri: Uri,
         localFile: File?,
+        startChunk: Int = 0,
     ): Result<Unit> {
         val profile = profileProvider()
         val fileId = messageId
@@ -616,8 +757,9 @@ class LanTransferClient(
         val sequentialStream = if (fis == null) context.contentResolver.openInputStream(uri) else null
 
         try {
-            var totalSentBeforeChunk = 0L
-            for (chunkIndex in 0 until totalChunks) {
+            var totalSentBeforeChunk = startChunk.toLong() * chunkSize
+            for (chunkIndex in startChunk until totalChunks) {
+                if (isPaused(messageId)) throw IOException("Transfer paused")
                 val offset = chunkIndex.toLong() * chunkSize
                 val currentChunkLen = minOf(chunkSize, fileSize - offset)
 
@@ -626,6 +768,7 @@ class LanTransferClient(
                     val arr = ByteArray(currentChunkLen.toInt())
                     var readTotal = 0
                     while (readTotal < arr.size) {
+                        if (isPaused(messageId)) throw IOException("Transfer paused")
                         val r = sequentialStream.read(arr, readTotal, arr.size - readTotal)
                         if (r == -1) break
                         readTotal += r
@@ -640,6 +783,7 @@ class LanTransferClient(
                 var lastErr: Exception? = null
 
                 while (attempt < 3 && !chunkOk) {
+                    if (isPaused(messageId)) throw IOException("Transfer paused")
                     attempt++
                     try {
                         var lastTick = 0L
@@ -651,6 +795,7 @@ class LanTransferClient(
                                 if (fallbackBytes != null) {
                                     var pos = 0
                                     while (pos < fallbackBytes.size) {
+                                        if (isPaused(messageId)) throw IOException("Transfer paused")
                                         val step = minOf(TransferConstants.IO_BUFFER_SIZE, fallbackBytes.size - pos)
                                         sink.write(fallbackBytes, pos, step)
                                         pos += step
@@ -674,6 +819,7 @@ class LanTransferClient(
                                     val bb = java.nio.ByteBuffer.wrap(buf)
                                     var chunkSent = 0L
                                     while (chunkSent < currentChunkLen) {
+                                        if (isPaused(messageId)) throw IOException("Transfer paused")
                                         bb.clear()
                                         val maxToRead = minOf(buf.size.toLong(), currentChunkLen - chunkSent).toInt()
                                         bb.limit(maxToRead)
@@ -724,6 +870,7 @@ class LanTransferClient(
                             }
                         }
                     } catch (e: Exception) {
+                        if (isPaused(messageId)) throw e
                         lastErr = e
                     }
                 }
@@ -747,6 +894,8 @@ class LanTransferClient(
                     completedChunks = chunkIndex + 1,
                 )
             }
+
+            if (isPaused(messageId)) throw IOException("Transfer paused")
 
             messageDao.finishTransfer(
                 messageId = messageId,

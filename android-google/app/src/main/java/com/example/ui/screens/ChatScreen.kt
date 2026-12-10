@@ -59,12 +59,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerEntity
 import com.example.data.model.MessageDirection
+import com.example.data.model.MessageType
 import com.example.data.model.TransferStatus
 import com.example.network.NetworkUtils
 import com.example.ui.LanViewModel
 import com.example.ui.chat.ChatDisplayItem
 import com.example.ui.chat.ChatInputBar
 import com.example.ui.chat.ChatTimeHeader
+import com.example.ui.chat.DeleteMessageDialog
 import com.example.ui.chat.FileGroupDialog
 import com.example.ui.chat.FileGroupRow
 import com.example.ui.chat.ForwardTargetDialog
@@ -118,6 +120,7 @@ fun ChatScreen(
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var openedFileGroup by remember { mutableStateOf<List<MessageEntity>?>(null) }
+    var pendingDelete by remember { mutableStateOf<MessageEntity?>(null) }
     var pendingSaveMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var forwardSource by remember { mutableStateOf<MessageEntity?>(null) }
     val scope = rememberCoroutineScope()
@@ -143,6 +146,20 @@ fun ChatScreen(
 
     val listState = rememberLazyListState()
     val inputFocusRequester = remember { FocusRequester() }
+
+    val deleteMessageNow: (MessageEntity, Boolean) -> Unit = { message, deleteFile ->
+        viewModel.deleteMessage(message, deleteFile)
+        openedFileGroup = openedFileGroup?.filterNot { it.messageId == message.messageId }
+        Toast.makeText(context, AppStrings.get(R.string.status_deleted), Toast.LENGTH_SHORT).show()
+    }
+    val requestDeleteMessage: (MessageEntity) -> Unit = { message ->
+        val plainText = message.messageType == MessageType.TEXT.name && message.localPath.isBlank()
+        if (plainText) {
+            deleteMessageNow(message, false)
+        } else {
+            pendingDelete = message
+        }
+    }
 
     DisposableEffect(peerDeviceCode) {
         viewModel.setActiveChatPeer(peerDeviceCode)
@@ -400,14 +417,19 @@ fun ChatScreen(
                                         Toast.makeText(context, AppStrings.get(R.string.status_recalled), Toast.LENGTH_SHORT).show()
                                     },
                                     onDeleteMessage = { message ->
-                                        viewModel.deleteMessage(message)
-                                        Toast.makeText(context, AppStrings.get(R.string.status_deleted), Toast.LENGTH_SHORT).show()
+                                        requestDeleteMessage(message)
                                     },
                                     onToggleImportant = { message ->
                                         viewModel.toggleMessageImportant(message)
                                     },
                                     onForwardMessage = { message ->
                                         forwardSource = message
+                                    },
+                                    onRetrySend = { message ->
+                                        viewModel.retrySendFile(message)
+                                    },
+                                    onPauseTransfer = { message ->
+                                        viewModel.pauseTransfer(message)
                                     },
                                 )
 
@@ -421,8 +443,7 @@ fun ChatScreen(
                                         viewModel.toggleMessageImportant(message)
                                     },
                                     onDelete = { message ->
-                                        viewModel.deleteMessage(message)
-                                        Toast.makeText(context, AppStrings.get(R.string.status_deleted), Toast.LENGTH_SHORT).show()
+                                        requestDeleteMessage(message)
                                     },
                                     onForward = { message ->
                                         forwardSource = message
@@ -438,8 +459,7 @@ fun ChatScreen(
                                         viewModel.toggleMessageImportant(message)
                                     },
                                     onDelete = { message ->
-                                        viewModel.deleteMessage(message)
-                                        Toast.makeText(context, AppStrings.get(R.string.status_deleted), Toast.LENGTH_SHORT).show()
+                                        requestDeleteMessage(message)
                                     },
                                     onForward = { message ->
                                         forwardSource = message
@@ -600,13 +620,22 @@ fun ChatScreen(
                 }
             },
             onDelete = { message ->
-                viewModel.deleteMessage(message)
-                openedFileGroup = openedFileGroup?.filterNot { it.messageId == message.messageId }
-                Toast.makeText(context, AppStrings.get(R.string.status_deleted), Toast.LENGTH_SHORT).show()
+                requestDeleteMessage(message)
             },
             onForward = { message ->
                 openedFileGroup = null
                 forwardSource = message
+            },
+        )
+    }
+
+    pendingDelete?.let { message ->
+        DeleteMessageDialog(
+            message = message,
+            onDismiss = { pendingDelete = null },
+            onConfirm = { deleteFile ->
+                pendingDelete = null
+                deleteMessageNow(message, deleteFile)
             },
         )
     }

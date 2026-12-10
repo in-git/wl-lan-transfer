@@ -284,6 +284,22 @@ export default function ChatComposer({
     const html = clipboard?.getData('text/html') ?? ''
     const plain = clipboard?.getData('text/plain') ?? ''
     const images = readClipboardImageFiles(clipboard)
+    if (el && images.length === 0) {
+      // 富文本模式同样支持粘贴文件：非图片文件进入待发送附件区，图片仍内联到正文
+      const handled = handlePasteFiles({
+        clipboard,
+        expectedPeerId: peer.id,
+        beginPaste,
+        endPaste,
+        buildPending,
+        appendPending,
+        showToast: onShowToast,
+      })
+      if (handled) {
+        event.preventDefault()
+        return
+      }
+    }
     if (el && images.length === 0 && looksLikeMarkdown(plain)) {
       event.preventDefault()
       focusRichInputAt(el)
@@ -299,7 +315,7 @@ export default function ChatComposer({
       return
     }
     if (!el || images.length === 0) {
-      // 富文本模式只处理文本与内联图片，不再把文件转成待发送附件
+      // 没有可内联的图片时按纯文本插入
       event.preventDefault()
       if (plain) document.execCommand('insertText', false, plain)
       return
@@ -387,9 +403,8 @@ export default function ChatComposer({
     return () => unlisten?.()
   }, [])
 
-  const submit = async () => {
-    if (pastePreparing) return
-
+  /** 发送输入区内容：富文本按 HTML 发送，纯文本按普通消息发送 */
+  const sendComposerText = () => {
     if (richMode) {
       const html = richHtmlRef.current || richInputRef.current?.innerHTML || ''
       if (!richNonEmpty || !html.trim()) return
@@ -397,11 +412,27 @@ export default function ChatComposer({
       onSendText(serializeRichHtml(html), true)
       return
     }
-
     const value = text.trim()
     if (!value) return
     setText('')
     onSendText(value, false)
+  }
+
+  /** 清空待发送附件并批量发出 */
+  const sendPendingFiles = () => {
+    const files = pendingFilesRef.current
+    if (files.length === 0) return
+    const paths = files.map((f) => f.path)
+    pendingFilesRef.current = []
+    setPendingFiles([])
+    onSendFiles(peer.id, paths)
+  }
+
+  /** 统一发送：输入内容与待发送附件一次性发出，附件为空时只发文本 */
+  const submit = () => {
+    if (pastePreparing) return
+    sendComposerText()
+    sendPendingFiles()
   }
 
   // 富文本与普通文本互相独立：切回富文本时只恢复富文本自身内容
@@ -417,20 +448,6 @@ export default function ChatComposer({
     // 仅需在模式切换时同步一次，输入过程中不回写 DOM，避免光标跳动
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [richMode])
-
-  const submitPending = () => {
-    if (richMode || pastePreparing || !canSendPending) return
-    const paths = pendingFiles.map((f) => f.path)
-    setPendingFiles([])
-    pendingFilesRef.current = []
-    // 文本框模式下输入内容与待发送文件一起发出；消息为空时仅发送文件
-    if (!richMode) {
-      const value = text.trim()
-      setText('')
-      if (value) onSendText(value, false)
-    }
-    onSendFiles(peer.id, paths)
-  }
 
   const removePending = (path: string) => {
     setPendingFiles((prev) => {
@@ -464,8 +481,7 @@ export default function ChatComposer({
         onShowToast?.(t('chat.imagePreparing'))
         return
       }
-      if (pendingFiles.length > 0) submitPending()
-      else submit()
+      submit()
     }
   }
 
@@ -484,13 +500,8 @@ export default function ChatComposer({
 
   const toggleMode = () => {
     const next = !richMode
-    if (next) {
-      // 普通文本与附加文件属于文本模式，切到富文本时清空
-      setText('')
-      setPendingFiles([])
-      pendingFilesRef.current = []
-      setFailedThumbs(new Set())
-    }
+    // 待发送附件在两种模式间共享，切换时保留
+    if (next) setText('')
     setRichMode(next)
   }
 
@@ -499,11 +510,11 @@ export default function ChatComposer({
   }
 
   const canSend = !pastePreparing && (richMode ? richNonEmpty : text.trim().length > 0)
-  const canSendPending = !richMode && !pastePreparing && pendingFiles.length > 0
+  const canSendPending = !pastePreparing && pendingFiles.length > 0
 
   return (
     <footer className="composer" style={{ height: composerHeight, minHeight: MIN_HEIGHT }}>
-      {!richMode && pendingFiles.length > 0 && (
+      {pendingFiles.length > 0 && (
         <ComposerPreviews
           files={pendingFiles}
           collapsed={previewsCollapsed}
@@ -552,10 +563,7 @@ export default function ChatComposer({
         canSend={canSend}
         canSendPending={canSendPending}
         pendingCount={pendingFiles.length}
-        onSendClick={() => {
-          if (canSendPending) submitPending()
-          else submit()
-        }}
+        onSendClick={submit}
       />
     </footer>
   )

@@ -161,6 +161,12 @@ pub async fn set_nickname(
     Ok(util::self_info(&inner))
 }
 
+/// 是否运行在 Microsoft Store 的 MSIX 包内
+#[tauri::command]
+pub fn is_store_build() -> bool {
+    crate::common::updater::is_store_packaged()
+}
+
 /// 检查局域网内其他电脑是否提供了更新版本
 #[tauri::command]
 pub async fn check_update(state: State<'_, Arc<AppState>>) -> Result<Option<PcUpdateInfo>, String> {

@@ -16,7 +16,13 @@ export default defineConfig({
     strictPort: true,
     host: '127.0.0.1',
     watch: {
-      ignored: ['**/src-tauri/**', '**/android-google/**', '**/release/**'],
+      // 安卓工程与本机构建产物不参与前端热更新，避免 Gradle 写入触发页面刷新
+      ignored: [
+        '**/src-tauri/**',
+        '**/android-google',
+        '**/android-google/**',
+        '**/release/**',
+      ],
     },
   },
   envPrefix: ['VITE_', 'TAURI_'],

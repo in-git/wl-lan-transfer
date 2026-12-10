@@ -56,6 +56,12 @@ export default function ComposerInput({
 }: ComposerInputProps) {
   const t = useT()
   const sendLabel = peer.online ? t('chat.sendTo', { name: peer.name }) : t('chat.sendToOffline', { name: peer.name })
+  // 有文本时按钮统一表示“发送”（同时带上附件），只有附件时显示文件数量
+  const sendTip = canSend
+    ? t('common.send')
+    : canSendPending
+      ? t('chat.sendFileCount', { count: pendingCount })
+      : t('chat.cannotSend')
 
   return (
     <div className="composer-row">
@@ -116,15 +122,13 @@ export default function ComposerInput({
                 className="send-btn"
                 size="icon"
                 disabled={!(canSend || canSendPending)}
-                aria-label={canSendPending ? t('chat.sendFileCount', { count: pendingCount }) : t('common.send')}
+                aria-label={sendTip}
                 onClick={onSendClick}
               >
                 <IconSend size={19} />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>
-              {canSendPending ? t('chat.sendFileCount', { count: pendingCount }) : canSend ? t('common.send') : t('chat.cannotSend')}
-            </TooltipContent>
+            <TooltipContent>{sendTip}</TooltipContent>
           </Tooltip>
         </div>
       </div>

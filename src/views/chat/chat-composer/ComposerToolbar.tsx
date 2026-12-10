@@ -44,7 +44,6 @@ export default function ComposerToolbar({
             className="composer-tool-btn send-attach-btn"
             size="icon"
             aria-label={t('chat.sendFiles')}
-            disabled={richMode}
             onClick={onPickFiles}
           >
             <IconPaperclip size={17} />
@@ -58,7 +57,6 @@ export default function ComposerToolbar({
             className="composer-tool-btn screenshot-btn"
             size="icon"
             aria-label={t('chat.screenshot')}
-            disabled={richMode}
             onClick={onTakeScreenshot}
           >
             <Camera size={17} />
