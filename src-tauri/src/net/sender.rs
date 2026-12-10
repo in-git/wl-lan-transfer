@@ -93,7 +93,7 @@ pub fn queue_files(
     peer_id: &str,
     paths: Vec<String>,
 ) -> Result<Vec<ChatMessage>, String> {
-    let mut messages = Vec::new();
+    let mut queued = Vec::new();
     // 同一批离线排队文件共享批次 ID，上线补发时接收端只提醒一次
     let batch_id = Some(uuid::Uuid::new_v4().to_string());
     for path in paths {
@@ -111,7 +111,7 @@ pub fn queue_files(
             .unwrap_or(&t!("common.unnamedFile"))
             .to_string();
         let ts = now_ms();
-        let message = ChatMessage {
+        queued.push(ChatMessage {
             id: uuid::Uuid::new_v4().to_string(),
             peer_id: peer_id.to_string(),
             peer_name: state
@@ -134,10 +134,12 @@ pub fn queue_files(
             transferred: 0,
             duration_ms: 0,
             batch_id: batch_id.clone(),
-        };
-        let stored = state.history.upsert(message);
-        let _ = app.emit("chat-message", &stored);
-        messages.push(stored);
+        });
+    }
+    // 一次性写入内存并标脏，避免逐条重写整份历史
+    let messages = state.history.upsert_many(queued);
+    for message in &messages {
+        let _ = app.emit("chat-message", message);
     }
     Ok(messages)
 }
@@ -304,6 +306,80 @@ pub fn start_send_file(
         control,
     );
 
+    Ok(stored)
+}
+
+/// 批量发送文件：一次性写入历史、只发一条批次事件，避免上万文件逐条事件把界面打爆。
+/// 无效文件会被跳过，全部无效时返回错误。
+pub fn start_send_files(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    paths: Vec<PathBuf>,
+    batch_id: Option<String>,
+) -> Result<Vec<ChatMessage>, String> {
+    if peer.port == 0 {
+        return Err(t!("common.peerPortPending"));
+    }
+    let mut prepared = Vec::with_capacity(paths.len());
+    for path in paths {
+        let Ok(meta) = std::fs::metadata(&path) else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let size = meta.len();
+        let file_name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(&t!("common.unnamedFile"))
+            .to_string();
+        let ts = now_ms();
+        prepared.push(ChatMessage {
+            id: uuid::Uuid::new_v4().to_string(),
+            peer_id: peer.id.clone(),
+            peer_name: peer.nickname.clone(),
+            direction: "out".to_string(),
+            kind: "file".to_string(),
+            text: None,
+            file_name: Some(file_name),
+            file_size: Some(size),
+            file_path: Some(path.to_string_lossy().to_string()),
+            status: "sending".to_string(),
+            ts,
+            seq: 0,
+            sender_ts: ts,
+            error_message: None,
+            favorited: false,
+            rich: false,
+            transferred: 0,
+            duration_ms: 0,
+            batch_id: batch_id.clone(),
+        });
+    }
+    if prepared.is_empty() {
+        return Err(t!("backend.sender.filesOnly"));
+    }
+    let stored = state.history.upsert_many(prepared);
+    // 只发一条批次事件，前端一次 setState 合并整批
+    let _ = app.emit("chat-messages", &stored);
+    for message in &stored {
+        let Some(path) = message.file_path.clone().map(PathBuf::from) else {
+            continue;
+        };
+        state.clear_upload_cancel(&message.id);
+        let control = state.register_send_control(&message.id);
+        spawn_upload(
+            app.clone(),
+            state.clone(),
+            peer.clone(),
+            path,
+            message.clone(),
+            message.file_size.unwrap_or(0),
+            control,
+        );
+    }
     Ok(stored)
 }
 

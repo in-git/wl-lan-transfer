@@ -287,6 +287,14 @@ export interface HistoryPage {
   hasMore: boolean
 }
 
+/** 批量读取的文件元信息 */
+export interface FileMeta {
+  path: string
+  name: string
+  size: number
+  exists: boolean
+}
+
 /** 外部拖入文件后，交给聊天输入框加入待发送区的请求 */
 export interface DropRequest {
   id: number

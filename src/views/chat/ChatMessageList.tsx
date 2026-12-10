@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
 import { Loader2 } from 'lucide-react'
 import FileGroupItem from './FileGroupItem'
 import MessageItem from './MessageItem'
 import { EmptyChatAnimation } from '../../components/animations'
 import { IconPaperclip } from '../../components/Icons'
+import { useMissingFiles } from '../../hooks/useMissingFiles'
 import { useT } from '../../i18n'
 import type { ChatMessage, ConversationTarget, SystemNotice } from '../../types'
 
@@ -92,6 +93,22 @@ export default function ChatMessageList({
   const t = useT()
   const wrapRef = useRef<HTMLDivElement>(null)
 
+  // 列表层统一批量检测文件是否失效，避免每条消息/分组各发一次 inspect_files
+  const filePaths = useMemo(() => {
+    const paths: string[] = []
+    for (const entry of streamEntries) {
+      if ('notice' in entry) continue
+      const group = entry.group
+      if (Array.isArray(group)) {
+        for (const file of group) if (file.filePath) paths.push(file.filePath)
+      } else if (group.filePath) {
+        paths.push(group.filePath)
+      }
+    }
+    return paths
+  }, [streamEntries])
+  const missingFiles = useMissingFiles(filePaths)
+
   useEffect(() => {
     const el = wrapRef.current
     if (!el) return
@@ -161,6 +178,7 @@ export default function ChatMessageList({
                 key={entry.key}
                 files={entry.group}
                 selfName={selfName}
+                missingFiles={missingFiles}
                 onOpen={onOpen}
                 onOpenImage={onOpenImage}
                 onDownload={onDownload}
@@ -179,6 +197,7 @@ export default function ChatMessageList({
                 selfName={selfName}
                 peerPlatform={peer.platform}
                 peerOnline={peer.online}
+                missingFiles={missingFiles}
                 onOpen={onOpen}
                 onOpenImage={onOpenImage}
                 onReveal={onReveal}

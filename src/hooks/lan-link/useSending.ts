@@ -18,6 +18,7 @@ interface SendingDeps {
   byPeerRef: MutableRefObject<Record<string, ChatMessage[]>>
   upsertMessage: (message: ChatMessage) => void
   upsertSnapshot: (message: ChatMessage) => void
+  upsertSnapshots: (messages: ChatMessage[]) => void
   appendShadowMessage: (message: ChatMessage) => void
   shadowName: (peerId: string) => string
   trustLevelOf: (peerId: string) => number
@@ -33,6 +34,7 @@ export function useSending({
   byPeerRef,
   upsertMessage,
   upsertSnapshot,
+  upsertSnapshots,
   appendShadowMessage,
   shadowName,
   trustLevelOf,
@@ -78,22 +80,16 @@ export function useSending({
       if (paths.length === 0) return false
       if (isShadowPeer(peerId)) {
         const name = shadowName(peerId)
-        const checks = await Promise.all(
-          paths.map(async (path) => {
-            const exists = await api.fileExists(path).catch(() => false)
-            const size = exists ? await api.fileSize(path).catch(() => null) : null
-            return { path, exists, size }
-          }),
-        )
-        const valid = checks.filter((item) => item.exists)
+        const metas = await api.inspectFiles(paths)
+        const valid = metas.filter((item) => item.exists)
         if (valid.length < paths.length) showToast(t('status.fileInvalid'))
         if (valid.length === 0) return false
         for (const item of valid) {
           appendShadowMessage(
             shadowMessage(peerId, name, {
               kind: 'file',
-              fileName: item.path.split(/[\\/]/).pop() ?? item.path,
-              fileSize: item.size ?? 0,
+              fileName: item.name,
+              fileSize: item.size,
               filePath: item.path,
             }),
           )
@@ -109,16 +105,14 @@ export function useSending({
         if (!approved) return false
       }
       try {
-        const checks = await Promise.all(
-          paths.map(async (path) => [path, await api.fileExists(path).catch(() => false)] as const),
-        )
-        const valid = checks.filter(([, exists]) => exists).map(([path]) => path)
+        const metas = await api.inspectFiles(paths)
+        const valid = metas.filter((item) => item.exists).map((item) => item.path)
         if (valid.length < paths.length) showToast(t('status.fileInvalid'))
         if (valid.length === 0) return false
         const messages = await api.sendFiles(peerId, valid)
         // 返回的是创建时快照（状态固定为 sending）；小文件可能在 invoke 返回前就已传完，
         // 用快照合并时不能把本地 done/failed 覆盖回 sending。
-        messages.forEach(upsertSnapshot)
+        upsertSnapshots(messages)
         // 对方离线时后端直接排队（状态 pending），上线后自动上传
         if (messages.length > 0 && messages.every((message) => message.status === 'pending')) {
           showToast(t('status.peerOfflineQueued'))
@@ -134,6 +128,7 @@ export function useSending({
       showToast,
       trustLevelOf,
       upsertSnapshot,
+      upsertSnapshots,
       shadowName,
       appendShadowMessage,
       peersRef,

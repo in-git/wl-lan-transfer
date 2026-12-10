@@ -222,15 +222,14 @@ pub async fn send_files(
     let mut messages = Vec::new();
     // 一次多文件发送归为同一批，接收端只提醒一次
     let batch_id = Some(uuid::Uuid::new_v4().to_string());
-    for path in paths {
-        messages.push(sender::start_send_file(
-            &app,
-            &inner,
-            &peer,
-            PathBuf::from(path),
-            batch_id.clone(),
-        )?);
-    }
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    messages.extend(sender::start_send_files(
+        &app,
+        &inner,
+        &peer,
+        paths,
+        batch_id,
+    )?);
     Ok(messages)
 }
 

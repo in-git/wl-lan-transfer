@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button } from '../ui/button'
+import { useEffect, useState, type ReactNode, type UIEvent } from 'react'
+import { ChevronDown } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -31,24 +31,20 @@ export default function FileGridDialog({
 }: FileGridDialogProps) {
   const t = useT()
   const [visibleCount, setVisibleCount] = useState(pageSize)
-  const scrollRef = useRef<HTMLDivElement>(null)
 
-  // 打开时重置分页，滚动接近底部时自动加载下一批
+  // 打开时重置分页
   useEffect(() => {
-    if (!open) return
-    setVisibleCount(pageSize)
-    const el = scrollRef.current
-    if (!el) return
-    const onScroll = () => {
-      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 160) {
-        setVisibleCount((count) =>
-          count >= files.length ? count : Math.min(count + pageSize, files.length),
-        )
-      }
-    }
-    el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
-  }, [open, files.length, pageSize])
+    if (open) setVisibleCount(pageSize)
+  }, [open, pageSize])
+
+  // 滚动接近底部时自动加载下一批
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
+    const el = event.currentTarget
+    if (el.scrollTop + el.clientHeight < el.scrollHeight - 120) return
+    setVisibleCount((count) =>
+      count >= files.length ? count : Math.min(count + pageSize, files.length),
+    )
+  }
 
   const visibleFiles = files.slice(0, visibleCount)
   const hasMore = visibleCount < files.length
@@ -61,18 +57,21 @@ export default function FileGridDialog({
             <DialogTitle>{title}</DialogTitle>
             {description ? <DialogDescription>{description}</DialogDescription> : null}
           </DialogHeader>
-          <div className="file-group-list grid" ref={scrollRef}>
+          <div className="file-group-list grid" onScroll={handleScroll}>
             {children(visibleFiles)}
             {hasMore && (
               <div className="file-group-load-more">
-                <Button
-                  variant="ghost"
+                <button
+                  type="button"
+                  className="file-group-load-more-btn"
+                  aria-label={t('chat.loadMore', { count: files.length - visibleCount })}
+                  title={t('chat.loadMore', { count: files.length - visibleCount })}
                   onClick={() =>
                     setVisibleCount((count) => Math.min(count + pageSize, files.length))
                   }
                 >
-                  {t('chat.loadMore', { count: files.length - visibleCount })}
-                </Button>
+                  <ChevronDown size={16} />
+                </button>
               </div>
             )}
           </div>

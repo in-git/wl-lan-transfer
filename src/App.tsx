@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { listen } from '@tauri-apps/api/event'
+import { listenShared as listen } from './lib/tauriEvents'
 import { ShieldAlert } from 'lucide-react'
 import ChatView from './views/chat'
 import EmptyStateView from './views/empty-state'
@@ -173,10 +173,16 @@ function ContextShareBridge({
     }
 
     take()
-    void listen('context-share-pick', take).then((stop) => stops.push(stop))
-    void listen<{ peerId: string }>('context-share-sent', (event) =>
-      sentRef.current(event.payload.peerId),
-    ).then((stop) => stops.push(stop))
+    // 右键分享事件已并入 lan-event，复用同一个底层监听，减少一次事件注册
+    void listen<{ event: string; payload: unknown }>('lan-event', (event) => {
+      const name = event.payload?.event
+      if (name === 'context-share-pick') {
+        take()
+      } else if (name === 'context-share-sent') {
+        const payload = event.payload.payload as { peerId?: string } | null
+        if (payload?.peerId) sentRef.current(payload.peerId)
+      }
+    }).then((stop) => stops.push(stop))
 
     return () => {
       alive = false
@@ -423,6 +429,10 @@ export default function App() {
               setSharedPeerId(peerId)
               setSharedOpen(true)
             }}
+            favoriteFiles={lan.favoriteFiles.filter(
+              (message) => message.kind !== 'text' && !isRichTextFileName(message.fileName),
+            )}
+            favoriteNotes={lan.notes}
           />
         ) : favoriteMode ? (
           <FavoriteFilesView

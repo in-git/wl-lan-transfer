@@ -19,9 +19,25 @@ export function mergeMessage(
   return list
 }
 
+/** 批量合并消息：一次建索引、一次排序，避免逐条 mergeMessage 的重复扫描 */
+export function mergeMessages(
+  existing: ChatMessage[] | undefined,
+  incoming: ChatMessage[],
+): ChatMessage[] {
+  if (incoming.length === 0) return existing ?? []
+  const map = new Map<string, ChatMessage>()
+  for (const message of existing ?? []) map.set(message.id, message)
+  for (const message of incoming) {
+    const current = map.get(message.id)
+    map.set(message.id, current ? { ...current, ...message } : message)
+  }
+  const list = Array.from(map.values())
+  list.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
+  return list
+}
+
 /** 将历史消息按设备分组 */
-export function groupHistory(history: ChatMessage[]): Record<string, ChatMessage[]> {
-  const grouped: Record<string, ChatMessage[]> = {}
+export function groupHistory(history: ChatMessage[]): Record<string, ChatMessage[]> {  const grouped: Record<string, ChatMessage[]> = {}
   for (const message of history) {
     if (!grouped[message.peerId]) grouped[message.peerId] = []
     grouped[message.peerId].push(message)

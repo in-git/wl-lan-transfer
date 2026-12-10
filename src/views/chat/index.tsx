@@ -22,6 +22,7 @@ import type {
   ChatMessage,
   ConversationTarget,
   DropRequest,
+  Note,
   RemoteAccessSessionState,
   SelfInfo,
   SystemNotice,
@@ -85,6 +86,10 @@ interface ChatViewProps {
   onOpenSharedAccess: (peerId: string) => void
   /** 共享流程系统提示，居中插入到消息流 */
   notices?: SystemNotice[]
+  /** 收藏文件（输入框收藏弹层使用） */
+  favoriteFiles: ChatMessage[]
+  /** 收藏消息（输入框收藏弹层使用） */
+  favoriteNotes: Note[]
 }
 
 export default function ChatView({
@@ -128,6 +133,8 @@ export default function ChatView({
   sharedAccess,
   onOpenSharedAccess,
   notices = [],
+  favoriteFiles,
+  favoriteNotes,
 }: ChatViewProps) {
   const t = useT()
   const [clearOpen, setClearOpen] = useState(false)
@@ -215,9 +222,16 @@ export default function ChatView({
       atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
     } else if (lastTailRef.current?.peerId === peer.id && lastTailRef.current.id !== tailId) {
       const previousTailId = lastTailRef.current.id
-      const previousIndex = previousTailId
-        ? messages.findIndex((message) => message.id === previousTailId)
-        : -1
+      // 从尾部向前找上一条消息，新增量通常很小，避免每次全表 findIndex
+      let previousIndex = -1
+      if (previousTailId) {
+        for (let i = messages.length - 1; i >= 0; i -= 1) {
+          if (messages[i].id === previousTailId) {
+            previousIndex = i
+            break
+          }
+        }
+      }
       const added = messages.slice(previousIndex + 1)
       const incoming = added.filter((message) => message.direction === 'in')
       const outgoing = added.some((message) => message.direction === 'out')
@@ -438,8 +452,11 @@ export default function ChatView({
         peer={peer}
         dropOverComposer={dropOverComposer}
         dropRequest={dropRequest}
+        favoriteFiles={favoriteFiles}
+        favoriteNotes={favoriteNotes}
         onSendText={onSendText}
         onSendFiles={onSendFiles}
+        onSendMessages={onSendMessages}
         onShowToast={onShowToast}
       />
 

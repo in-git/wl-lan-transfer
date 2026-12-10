@@ -116,7 +116,9 @@ pub fn prepare_file_share(
 
 /// 从界面退出整个应用
 #[tauri::command]
-pub fn exit_app(app: AppHandle) {
+pub fn exit_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
+    // 退出前把合并写还没落盘的修改刷入磁盘
+    state.history.persist_now();
     app.exit(0);
 }
 

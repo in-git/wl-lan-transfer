@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { listen } from '@tauri-apps/api/event'
+import { listenShared as listen } from '../../lib/tauriEvents'
 import { confirm, open, save } from '@tauri-apps/plugin-dialog'
 import { api } from '../../lib/api'
 import { useT } from '../../i18n'

@@ -32,29 +32,46 @@ export default function TransferFlow({
   const leftMobile = !out && peerMobile
   const rightMobile = out && peerMobile
 
+  // 暂停时设备屏幕内的文件图标
+  const deviceFiles = (xs: number[], y: number, width: number, height: number) => (
+    <g className="transfer-device-files">
+      {xs.map((x) => (
+        <g key={x}>
+          <rect x={x} y={y} width={width} height={height} rx={1.5} />
+          <path
+            d={`M${x + width * 0.25} ${y + height * 0.4}h${width * 0.5}M${x + width * 0.25} ${y + height * 0.65}h${width * 0.5}`}
+          />
+        </g>
+      ))}
+    </g>
+  )
+
   return (
     <svg className={className} viewBox="0 0 240 40" fill="none" aria-hidden="true">
       {leftMobile ? (
         <g className="transfer-device">
           <rect x="14" y="7" width="24" height="26" rx="4" />
           <path d="M23 30h6" />
+          {deviceFiles([15, 23, 31], 15, 6, 10)}
         </g>
       ) : (
         <g className="transfer-device">
           <rect x="6" y="8" width="38" height="24" rx="4" />
           <path d="M20 32v4h10v-4" />
+          {deviceFiles([10, 20, 30], 14, 8, 11)}
         </g>
       )}
-      <path className="transfer-track" d="M50 20h140" strokeDasharray="3 4" />
       {rightMobile ? (
         <g className="transfer-device">
           <rect x="196" y="7" width="24" height="26" rx="4" />
           <path d="M205 30h6" />
+          {deviceFiles([202, 209], 15, 6, 10)}
         </g>
       ) : (
         <g className="transfer-device">
           <rect x="196" y="8" width="38" height="24" rx="4" />
           <path d="M210 32v4h10v-4" />
+          {deviceFiles([205, 216], 14, 8, 11)}
         </g>
       )}
       <g transform="translate(50 20)">

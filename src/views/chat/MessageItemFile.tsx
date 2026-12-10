@@ -13,7 +13,6 @@ import {
   Save,
   Send,
   Star,
-  Trash2,
   Undo2,
 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
@@ -161,12 +160,14 @@ export default function MessageItemFile({
     </div>
   ) : null
   const isLargeCard = tier === 'large'
-  // 接收方在传输中 / 暂停时可控制暂停与继续
+  // 接收方在传输中 / 暂停时可控制暂停与继续；资源已失效时不显示继续
   const canPauseReceive =
-    !isOut && (message.status === 'receiving' || message.status === 'paused')
-  // 中文件传输中保留发送方暂停、继续按钮
+    !isOut && (message.status === 'receiving' || (message.status === 'paused' && !missing))
+  // 中文件传输中保留发送方暂停、继续按钮；资源已失效时不显示继续
   const canTogglePause =
-    isOut && tier === 'medium' && (message.status === 'sending' || message.status === 'paused')
+    isOut &&
+    tier === 'medium' &&
+    (message.status === 'sending' || (message.status === 'paused' && !missing))
   const canRetry =
     isOut && message.status === 'failed' && Boolean(message.filePath) && !missing
   // 大文件中断后已落盘断点，重试即从断点继续
@@ -265,19 +266,23 @@ export default function MessageItemFile({
   const transferActions: FileAction[] =
     isLargeCard && inProgress
       ? [
-          {
-            icon: message.status === 'paused' ? Play : Pause,
-            label: largePauseLabel,
-            tooltip: largePauseLabel,
-            disabled: !peerOnline,
-            onClick: () => {
-              if (isOut) {
-                onSetSendPaused(message.id, message.status !== 'paused')
-              } else {
-                onSetReceivePaused(message.id, message.status !== 'paused')
-              }
-            },
-          },
+          ...(message.status === 'paused' && missing
+            ? []
+            : [
+                {
+                  icon: message.status === 'paused' ? Play : Pause,
+                  label: largePauseLabel,
+                  tooltip: largePauseLabel,
+                  disabled: !peerOnline,
+                  onClick: () => {
+                    if (isOut) {
+                      onSetSendPaused(message.id, message.status !== 'paused')
+                    } else {
+                      onSetReceivePaused(message.id, message.status !== 'paused')
+                    }
+                  },
+                } satisfies FileAction,
+              ]),
           {
             icon: RotateCcw,
             label: t('chat.resend'),
@@ -291,12 +296,6 @@ export default function MessageItemFile({
             tooltip: isOut ? t('chat.cancelSend') : t('chat.cancelReceive'),
             onClick: () => onCancelReceive(message.id, message.peerId),
             className: 'destructive',
-          },
-          {
-            icon: Trash2,
-            label: t('common.delete'),
-            tooltip: t('common.delete'),
-            onClick: () => onDelete(message.id, message.peerId, false),
           },
         ]
       : []

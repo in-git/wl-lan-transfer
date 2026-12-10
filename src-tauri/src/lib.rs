@@ -89,6 +89,8 @@ pub fn run() {
             publish_update_files(&data_dir);
 
             crate::platform::tray::setup(&handle);
+            // 把分散的业务事件桥接成单一 lan-event，减少前端监听器数量
+            crate::core::events::bridge_lan_events(app.handle());
             #[cfg(target_os = "windows")]
             crate::platform::drop_target::install(app.handle().clone());
 
@@ -176,6 +178,7 @@ pub fn run() {
             commands::files::save_file_as,
             commands::files::file_exists,
             commands::files::file_size,
+            commands::files::inspect_files,
             commands::files::read_text_preview,
             commands::link_preview::fetch_link_preview,
             commands::app::prepare_file_share,

@@ -70,6 +70,12 @@ pub(crate) fn spawn_upload(
         ),
     );
     tauri::async_runtime::spawn(async move {
+        // 全局并发闸门：批量发送大量文件时只允许固定数量同时上传，其余排队
+        let gate = state.upload_gate.clone();
+        let _permit = match gate.acquire_owned().await {
+            Ok(permit) => permit,
+            Err(_) => return,
+        };
         run_upload(app, state, peer, path, message, size, control).await;
     });
 }

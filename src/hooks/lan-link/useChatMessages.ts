@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { t } from '../../i18n'
 import { api } from '../../lib/api'
-import { mergeMessage } from '../../lib/conversations'
+import { mergeMessage, mergeMessages } from '../../lib/conversations'
 import {
   isShadowPeer,
   loadShadowMessages,
@@ -73,6 +73,41 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     }
   }, [])
 
+  /** 批量合并创建时的消息快照：一次 setState 处理整批，避免上千文件逐条更新 */
+  const upsertSnapshots = useCallback((messages: ChatMessage[]) => {
+    if (messages.length === 0) return
+    const groups = new Map<string, ChatMessage[]>()
+    for (const message of messages) {
+      const list = groups.get(message.peerId)
+      if (list) list.push(message)
+      else groups.set(message.peerId, [message])
+    }
+    setByPeer((prev) => {
+      let next = prev
+      for (const [peerId, batch] of groups) {
+        const current = next[peerId]
+        const statusById = new Map(current?.map((item) => [item.id, item.status]) ?? [])
+        const eligible = batch.filter(
+          (item) => statusById.get(item.id) !== 'done' && statusById.get(item.id) !== 'failed',
+        )
+        if (eligible.length === 0) continue
+        next = { ...next, [peerId]: mergeMessages(current, eligible) }
+      }
+      return next
+    })
+    const active = activeRef.current
+    const activeBatch = active ? groups.get(active) : undefined
+    if (activeBatch) {
+      setChatMessages((prev) => {
+        const statusById = new Map(prev.map((item) => [item.id, item.status]))
+        const eligible = activeBatch.filter(
+          (item) => statusById.get(item.id) !== 'done' && statusById.get(item.id) !== 'failed',
+        )
+        return eligible.length ? mergeMessages(prev, eligible) : prev
+      })
+    }
+  }, [])
+
   const handleIncoming = useCallback(
     (message: ChatMessage) => {
       upsertMessage(message)
@@ -85,39 +120,92 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     [upsertMessage],
   )
 
-  const handleTransfer = useCallback((transfer: TransferEvent) => {
-    const newStatus = transfer.status as ChatMessage['status']
+  /** 批量入站/出站消息：一次 setState 合并整批，避免上万文件逐条触发重渲染 */
+  const handleIncomingBatch = useCallback(
+    (batch: ChatMessage[]) => {
+      if (batch.length === 0) return
+      upsertSnapshots(batch)
+      const active = activeRef.current
+      const counts: Record<string, number> = {}
+      for (const message of batch) {
+        const isFinal =
+          message.kind === 'text' || message.status === 'done' || message.status === 'failed'
+        if (message.direction === 'in' && isFinal && active !== message.peerId) {
+          counts[message.peerId] = (counts[message.peerId] ?? 0) + 1
+        }
+      }
+      if (Object.keys(counts).length === 0) return
+      setUnread((prev) => {
+        const next = { ...prev }
+        for (const [peerId, count] of Object.entries(counts)) {
+          next[peerId] = (next[peerId] ?? 0) + count
+        }
+        return next
+      })
+    },
+    [upsertSnapshots],
+  )
+
+  const pendingTransfersRef = useRef(new Map<string, TransferEvent>())
+  const transferFrameRef = useRef<number | null>(null)
+
+  /** 把一帧内累积的进度事件合并成一次状态更新 */
+  const flushTransfers = useCallback(() => {
+    transferFrameRef.current = null
+    const pending = pendingTransfersRef.current
+    if (pending.size === 0) return
+    pendingTransfersRef.current = new Map()
+    const updates = Array.from(pending.values())
     setByPeer((prev) => {
-      const list = prev[transfer.peerId]
-      if (!list) return prev
+      let next = prev
+      for (const transfer of updates) {
+        const list = next[transfer.peerId]
+        if (!list) continue
+        let changed = false
+        const updated = list.map((item) => {
+          if (item.id !== transfer.id) return item
+          changed = true
+          return {
+            ...item,
+            transferred: transfer.transferred,
+            fileSize: item.fileSize ?? transfer.size,
+            status: transfer.status as ChatMessage['status'],
+          }
+        })
+        if (changed) next = { ...next, [transfer.peerId]: updated }
+      }
+      return next
+    })
+    const active = activeRef.current
+    if (!active) return
+    const activeUpdates = updates.filter((transfer) => transfer.peerId === active)
+    if (activeUpdates.length === 0) return
+    setChatMessages((prev) => {
+      const byId = new Map(activeUpdates.map((transfer) => [transfer.id, transfer]))
       let changed = false
-      const next = list.map((item) => {
-        if (item.id !== transfer.id) return item
+      const updated = prev.map((item) => {
+        const transfer = byId.get(item.id)
+        if (!transfer) return item
         changed = true
         return {
           ...item,
           transferred: transfer.transferred,
           fileSize: item.fileSize ?? transfer.size,
-          status: newStatus,
+          status: transfer.status as ChatMessage['status'],
         }
       })
-      return changed ? { ...prev, [transfer.peerId]: next } : prev
+      return changed ? updated : prev
     })
-    if (transfer.peerId === activeRef.current) {
-      setChatMessages((prev) =>
-        prev.map((item) =>
-          item.id === transfer.id
-            ? {
-                ...item,
-                transferred: transfer.transferred,
-                fileSize: item.fileSize ?? transfer.size,
-                status: newStatus,
-              }
-            : item,
-        ),
-      )
-    }
   }, [])
+
+  const handleTransfer = useCallback(
+    (transfer: TransferEvent) => {
+      pendingTransfersRef.current.set(transfer.id, transfer)
+      if (transferFrameRef.current !== null) return
+      transferFrameRef.current = requestAnimationFrame(() => flushTransfers())
+    },
+    [flushTransfers],
+  )
 
   const handleRemoved = useCallback((id: string) => {
     setByPeer((prev) => {
@@ -321,7 +409,9 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     setFavoriteFiles,
     upsertMessage,
     upsertSnapshot,
+    upsertSnapshots,
     handleIncoming,
+    handleIncomingBatch,
     handleTransfer,
     handleRemoved,
     handleCleared,

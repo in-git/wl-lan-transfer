@@ -19,7 +19,6 @@ import {
 } from '../../components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { fileExt, fileKind, formatSize, formatTime } from '../../lib/format'
-import { useMissingFiles } from '../../hooks/useMissingFiles'
 import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
 
@@ -76,6 +75,8 @@ function LazyPreview({
 interface FileGroupItemProps {
   files: ChatMessage[]
   selfName: string
+  /** 列表层统一批量检测出的失效文件路径，避免每个分组各发一次 IPC */
+  missingFiles: Set<string>
   onOpen: (path: string) => void
   onOpenImage: (path: string) => void
   onDownload: (path: string) => void
@@ -96,6 +97,7 @@ const GRID_MAX_RATIO = 0.5
 export default function FileGroupItem({
   files,
   selfName,
+  missingFiles,
   onOpen,
   onOpenImage,
   onDownload,
@@ -166,7 +168,6 @@ export default function FileGroupItem({
   const extra = files.length - 9
   const total = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
   const done = files.filter((file) => file.status === 'done').length
-  const missingFiles = useMissingFiles(files.map((file) => file.filePath ?? ''))
   const missingCount = files.filter(
     (file) => file.filePath && missingFiles.has(file.filePath),
   ).length
@@ -181,6 +182,11 @@ export default function FileGroupItem({
     files
       .filter((file) => file.direction === 'out')
       .forEach((file) => onDelete(file.id, file.peerId, true))
+  }
+  const deleteAll = () => {
+    files
+      .filter((file) => !file.favorited)
+      .forEach((file) => onDelete(file.id, file.peerId, false))
   }
   // 打开文件列表前先扫描状态，避免显示卡住的旧传输进度
   const openModal = () => {
@@ -381,6 +387,12 @@ export default function FileGroupItem({
                   },
                 ]
               : []),
+            {
+              icon: Trash2,
+              label: t('common.delete'),
+              tooltip: t('common.delete'),
+              onClick: deleteAll,
+            },
             {
               icon: Send,
               label: t('common.send'),

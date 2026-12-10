@@ -7,6 +7,7 @@ import type {
   DataUsage,
   ExportOptions,
   ExportResult,
+  FileMeta,
   HistoryPage,
   I18nImportResult,
   I18nPayload,
@@ -28,8 +29,19 @@ import type {
 
 const isAndroid = /Android/i.test(navigator.userAgent)
 
+/** 同一时刻的配置读取合并为一次 IPC，避免启动阶段重复请求 */
+let configRequest: Promise<ConfigOut> | null = null
+const fetchConfig = (): Promise<ConfigOut> => {
+  if (!configRequest) {
+    configRequest = invoke<ConfigOut>('get_config').finally(() => {
+      configRequest = null
+    })
+  }
+  return configRequest
+}
+
 export const api = {
-  getConfig: () => invoke<ConfigOut>('get_config'),
+  getConfig: fetchConfig,
   exitApp: () => invoke<void>('exit_app'),
   resetApp: () => invoke<void>('reset_app'),
   startApp: (nickname: string, downloadDir?: string) =>
@@ -154,6 +166,7 @@ export const api = {
   fileExists: (path: string) =>
     invoke<boolean>('file_exists', { path }).catch(() => false),
   fileSize: (path: string) => invoke<number | null>('file_size', { path }),
+  inspectFiles: (paths: string[]) => invoke<FileMeta[]>('inspect_files', { paths }),
   prepareFileShare: (path: string) => invoke<string>('prepare_file_share', { path }),
   openUrl: (url: string) =>
     isAndroid

@@ -3,7 +3,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { listen } from '@tauri-apps/api/event'
+import { listenShared as listen } from '../../lib/tauriEvents'
 import { confirm, open as pickDirectory } from '@tauri-apps/plugin-dialog'
 import {
   disable as disableAutostart,

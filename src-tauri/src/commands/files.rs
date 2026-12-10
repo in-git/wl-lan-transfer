@@ -21,6 +21,46 @@ pub fn file_size(path: String) -> Option<u64> {
         .and_then(|m| if m.is_file() { Some(m.len()) } else { None })
 }
 
+#[derive(serde::Serialize)]
+pub struct FileMeta {
+    path: String,
+    name: String,
+    size: u64,
+    exists: bool,
+}
+
+/// 批量读取文件元信息，避免前端逐个 invoke 造成大量 IPC 往返
+#[tauri::command]
+pub async fn inspect_files(paths: Vec<String>) -> Vec<FileMeta> {
+    tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .map(|path| {
+                let source = PathBuf::from(&path);
+                let meta = std::fs::metadata(&source).ok();
+                let exists = meta.as_ref().map(|m| m.is_file()).unwrap_or(false);
+                let size = if exists {
+                    meta.as_ref().map(|m| m.len()).unwrap_or(0)
+                } else {
+                    0
+                };
+                let name = source
+                    .file_name()
+                    .map(|value| value.to_string_lossy().to_string())
+                    .unwrap_or_else(|| path.clone());
+                FileMeta {
+                    path,
+                    name,
+                    size,
+                    exists,
+                }
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// 查询设备对应的接收文件夹，不存在时返回 None
 #[tauri::command]
 pub fn peer_folder_info(state: State<'_, Arc<AppState>>, peer_id: String) -> Option<String> {

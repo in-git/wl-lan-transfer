@@ -113,7 +113,11 @@ export default function FileCard({
             : t('chat.etaDays', { n: Math.ceil(etaSeconds / 86400) })
       : ''
   const transferInfo = [
-    paused ? t('chat.paused') : active && percent < 100 ? formatSpeedFixed(speed) : '',
+    paused
+      ? `${t('chat.paused')} · ${formatSize(transferred)} / ${formatSize(size)}`
+      : active && percent < 100
+        ? formatSpeedFixed(speed)
+        : '',
     etaText,
     elapsedText,
   ]

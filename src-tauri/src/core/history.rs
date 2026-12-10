@@ -1,6 +1,6 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use std::collections::{BTreeMap, HashMap};
@@ -16,11 +16,13 @@ struct TransferClock {
 /// 聊天记录，持久化到 app_data/history.json
 pub struct History {
     path: PathBuf,
-    messages: Mutex<Vec<ChatMessage>>,
+    messages: Arc<Mutex<Vec<ChatMessage>>>,
     /// 本机下一条消息的单调序号，仅存在于内存中
     next_seq: AtomicI64,
     /// 各文件消息的传输计时器，仅在传输期间存在
     clocks: Mutex<HashMap<String, TransferClock>>,
+    /// 有未落盘的修改；后台线程按固定间隔合并写入，避免每次变更都重写整份历史
+    dirty: Arc<AtomicBool>,
 }
 
 impl History {
@@ -61,15 +63,64 @@ impl History {
         }
         let history = Self {
             path,
-            messages: Mutex::new(messages),
+            messages: Arc::new(Mutex::new(messages)),
             next_seq: AtomicI64::new(next_seq),
             clocks: Mutex::new(HashMap::new()),
+            dirty: Arc::new(AtomicBool::new(false)),
         };
         if needs_save {
-            let messages = history.messages.lock().unwrap();
-            history.save(&messages);
+            history.persist_now();
         }
+        history.spawn_flush_worker();
         history
+    }
+
+    /// 后台合并写：每 400ms 检查脏标记，一次性序列化写入，避免逐条 upsert 重写整份历史
+    fn spawn_flush_worker(&self) {
+        let messages = self.messages.clone();
+        let path = self.path.clone();
+        let dirty = self.dirty.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_millis(400));
+            if !dirty.swap(false, Ordering::SeqCst) {
+                continue;
+            }
+            let raw = {
+                let guard = messages.lock().unwrap();
+                match serde_json::to_string(&*guard) {
+                    Ok(raw) => raw,
+                    Err(_) => continue,
+                }
+            };
+            let tmp = path.with_extension("json.tmp");
+            if std::fs::write(&tmp, raw).is_ok() {
+                let _ = std::fs::rename(&tmp, &path);
+            }
+        });
+    }
+
+    fn mark_dirty(&self) {
+        self.dirty.store(true, Ordering::SeqCst);
+    }
+
+    /// 立即把内存中的历史落盘（退出前或加载修正时使用）
+    pub fn persist_now(&self) {
+        // 先清脏再取快照：快照之后的新修改会重新标脏，下次继续写，避免丢更新
+        self.dirty.store(false, Ordering::SeqCst);
+        let raw = {
+            let guard = self.messages.lock().unwrap();
+            match serde_json::to_string(&*guard) {
+                Ok(raw) => raw,
+                Err(_) => {
+                    self.dirty.store(true, Ordering::SeqCst);
+                    return;
+                }
+            }
+        };
+        let tmp = self.path.with_extension("json.tmp");
+        if std::fs::write(&tmp, raw).is_ok() {
+            let _ = std::fs::rename(&tmp, &self.path);
+        }
     }
 
     pub fn all(&self) -> Vec<ChatMessage> {
@@ -120,6 +171,37 @@ impl History {
     /// 返回实际写入的消息副本（seq 已正确赋值）。
     pub fn upsert(&self, message: ChatMessage) -> ChatMessage {
         let mut messages = self.messages.lock().unwrap();
+        let before = messages.len();
+        let stored = self.upsert_locked(&mut messages, message);
+        // 仅新增且尾部乱序时才全量排序；更新已有消息或顺序追加都不需要
+        if messages.len() != before && messages.len() > 1 {
+            let n = messages.len();
+            let prev = (messages[n - 2].seq, messages[n - 2].ts);
+            let last = (messages[n - 1].seq, messages[n - 1].ts);
+            if last < prev {
+                messages.sort_by_key(|m| (m.seq, m.ts));
+            }
+        }
+        self.mark_dirty();
+        stored
+    }
+
+    /// 批量写入：一次加锁、一次排序、一次标脏，用于批量发送/离线排队
+    pub fn upsert_many(&self, items: Vec<ChatMessage>) -> Vec<ChatMessage> {
+        if items.is_empty() {
+            return Vec::new();
+        }
+        let mut messages = self.messages.lock().unwrap();
+        let stored: Vec<ChatMessage> = items
+            .into_iter()
+            .map(|message| self.upsert_locked(&mut messages, message))
+            .collect();
+        messages.sort_by_key(|m| (m.seq, m.ts));
+        self.mark_dirty();
+        stored
+    }
+
+    fn upsert_locked(&self, messages: &mut Vec<ChatMessage>, message: ChatMessage) -> ChatMessage {
         let mut stored = message.clone();
         self.apply_transfer_clock(&mut stored);
         if let Some(existing) = messages.iter_mut().find(|m| m.id == message.id) {
@@ -143,8 +225,6 @@ impl History {
             }
             messages.push(stored.clone());
         }
-        messages.sort_by_key(|m| (m.seq, m.ts));
-        self.save(&messages);
         stored
     }
 
@@ -156,7 +236,7 @@ impl History {
         message.status = status.to_string();
         self.apply_transfer_clock(message);
         let stored = message.clone();
-        self.save(&messages);
+        self.mark_dirty();
         Some(stored)
     }
 
@@ -167,7 +247,7 @@ impl History {
         message.status = status.to_string();
         self.apply_transfer_clock(message);
         let stored = message.clone();
-        self.save(&messages);
+        self.mark_dirty();
         Some(stored)
     }
 
@@ -272,7 +352,7 @@ impl History {
             return false;
         }
         message.favorited = favorited;
-        self.save(&messages);
+        self.mark_dirty();
         true
     }
 
@@ -295,7 +375,7 @@ impl History {
         let before = messages.len();
         messages.retain(|message| message.id != id);
         if messages.len() != before {
-            self.save(&messages);
+            self.mark_dirty();
         }
     }
 
@@ -305,17 +385,7 @@ impl History {
         let before = messages.len();
         messages.retain(|message| message.peer_id != peer_id || (keep_favorite && message.favorited));
         if messages.len() != before {
-            self.save(&messages);
-        }
-    }
-
-    fn save(&self, messages: &[ChatMessage]) {
-        let Ok(raw) = serde_json::to_string(messages) else {
-            return;
-        };
-        let tmp = self.path.with_extension("json.tmp");
-        if std::fs::write(&tmp, raw).is_ok() {
-            let _ = std::fs::rename(&tmp, &self.path);
+            self.mark_dirty();
         }
     }
 }

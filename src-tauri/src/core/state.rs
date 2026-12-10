@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use tokio::sync::Notify;
+use tokio::sync::{Notify, Semaphore};
 
 use crate::net::access::{
     AccessGrant, AccessSession, IncomingAccessRequest, OutgoingAccessRequest, SharedActivityEvent,
@@ -15,6 +15,9 @@ use crate::core::notes::Notes;
 use crate::platform::shell_menu::PendingShare;
 use crate::core::trust::{IncomingTrustRequest, OutgoingTrustRequest, TrustStore};
 use crate::common::util::Config;
+
+/// 全局上传并发上限：批量发送上千文件时只放行固定数量的上传，其余排队等待
+pub const MAX_CONCURRENT_UPLOADS: usize = 4;
 
 struct SendControlState {
     paused: bool,
@@ -250,6 +253,8 @@ pub struct AppState {
     /// 入站传输最近一次收到数据的时间，用于扫描长时间无进展的接收任务
     receive_activity: Mutex<HashMap<String, Instant>>,
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
+    /// 上传并发闸门，限制同时在传的文件数
+    pub upload_gate: Arc<Semaphore>,
     /// 正在补发待发消息的设备，避免重复并发补发
     flushing: Mutex<HashSet<String>>,
     /// 已提醒过的文件批次，同一批多文件只提醒一次
@@ -317,6 +322,7 @@ impl AppState {
             upload_pauses: Mutex::new(HashSet::new()),
             receive_activity: Mutex::new(HashMap::new()),
             send_controls: Mutex::new(HashMap::new()),
+            upload_gate: Arc::new(Semaphore::new(MAX_CONCURRENT_UPLOADS)),
             flushing: Mutex::new(HashSet::new()),
             notified_batches: Mutex::new(HashMap::new()),
         }

@@ -4,133 +4,47 @@ import {
   useState,
   type ClipboardEvent as ReactClipboardEvent,
   type DragEvent as ReactDragEvent,
+  type FormEvent as ReactFormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { AlignLeft, Camera, ChevronDown, ChevronUp, Type, X } from 'lucide-react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
-import FileTypeIcon from '../../components/file/FileTypeIcon'
-import { IconPaperclip, IconSend } from '../../components/Icons'
-import { Button } from '../../components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
-import { t as translate, useT } from '../../i18n'
+import { listenShared as listen } from '../../lib/tauriEvents'
+import { useT } from '../../i18n'
 import { api } from '../../lib/api'
-import { fileExt, fileKind, formatSize } from '../../lib/format'
+import { fileExt, fileKind } from '../../lib/format'
 import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
 import { sanitizeRichHtml, serializeRichHtml } from '../../lib/richHtml'
 import { handlePasteFiles, type PendingFile } from './paste-files'
-import type { ConversationTarget, DropRequest } from '../../types'
-
-const HEIGHT_KEY = 'lanlink.composerHeight'
-const MIN_HEIGHT = 120
-// 输入框本体默认 200px，加上工具栏与内边距后容器约 262px
-const DEFAULT_HEIGHT = 262
-
-// 输入框级拖拽开关：PC 端富文本模式不需要接管 H5 拖拽事件。
-// 关闭后拖拽交给窗口级 drop target 处理，避免在富文本输入框内直接内联图片。
-const ENABLE_RICH_COMPOSER_DRAG_DROP = false
-
-const readImageAsDataUrl = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(file)
-  })
-
-const readClipboardImageFiles = (clipboard: DataTransfer | null): File[] => {
-  if (!clipboard) return []
-  const fromItems = Array.from(clipboard.items)
-    .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
-    .map((item) => item.getAsFile())
-    .filter((file): file is File => Boolean(file))
-  if (fromItems.length) return fromItems
-  return Array.from(clipboard.files).filter((file) => file.type.startsWith('image/'))
-}
-
-const focusRichInputAt = (el: HTMLDivElement, x?: number, y?: number) => {
-  const selection = document.getSelection()
-  if (x !== undefined && y !== undefined) {
-    const range = document.caretRangeFromPoint?.(x, y)
-    if (range && selection) {
-      selection.removeAllRanges()
-      selection.addRange(range)
-    }
-  }
-  el.focus()
-  if (selection?.anchorNode && !el.contains(selection.anchorNode)) {
-    const end = document.createRange()
-    end.selectNodeContents(el)
-    end.collapse(false)
-    selection.removeAllRanges()
-    selection.addRange(end)
-  }
-}
-
-const createComposerImage = (src: string): HTMLElement => {
-  const wrapper = document.createElement('span')
-  wrapper.className = 'composer-image-item'
-  wrapper.contentEditable = 'false'
-
-  const image = document.createElement('img')
-  image.className = 'composer-image'
-  image.src = src
-  image.alt = translate('chat.imageAlt')
-  image.draggable = false
-
-  const remove = document.createElement('button')
-  remove.type = 'button'
-  remove.className = 'composer-image-remove'
-  remove.contentEditable = 'false'
-  remove.setAttribute('aria-label', translate('chat.removeImage'))
-
-  wrapper.append(image, remove)
-  return wrapper
-}
-
-const insertRichNode = (el: HTMLDivElement, node: Node, x?: number, y?: number) => {
-  focusRichInputAt(el, x, y)
-  const selection = document.getSelection()
-  if (!selection || selection.rangeCount === 0) {
-    el.append(node)
-    return
-  }
-  const range = selection.getRangeAt(0)
-  if (!el.contains(range.commonAncestorContainer)) {
-    const end = document.createRange()
-    end.selectNodeContents(el)
-    end.collapse(false)
-    selection.removeAllRanges()
-    selection.addRange(end)
-  }
-  const target = selection.getRangeAt(0)
-  target.deleteContents()
-  target.insertNode(node)
-  const after = document.createRange()
-  after.setStartAfter(node)
-  after.collapse(true)
-  selection.removeAllRanges()
-  selection.addRange(after)
-}
-
-const normalizeLocalPath = (value: string): string => {
-  if (!value.toLowerCase().startsWith('file:///')) return value
-  try {
-    return decodeURIComponent(value.slice(8)).replace(/^\/([A-Za-z]:)/, '$1')
-  } catch {
-    return value.slice(8)
-  }
-}
+import ComposerInput from './chat-composer/ComposerInput'
+import ComposerPreviews from './chat-composer/ComposerPreviews'
+import ComposerToolbar from './chat-composer/ComposerToolbar'
+import {
+  ENABLE_RICH_COMPOSER_DRAG_DROP,
+  MIN_HEIGHT,
+  createComposerImage,
+  focusRichInputAt,
+  insertRichNode,
+  normalizeLocalPath,
+  readClipboardImageFiles,
+  readImageAsDataUrl,
+} from './chat-composer/helpers'
+import { useComposerHeight } from './chat-composer/useComposerHeight'
+import type { ChatMessage, ConversationTarget, DropRequest, Note } from '../../types'
 
 interface ChatComposerProps {
   peer: ConversationTarget
   /** 外部文件是否悬停在输入框（composer）拖放区域 */
   dropOverComposer: boolean
   dropRequest?: DropRequest | null
+  /** 收藏文件（可点击发送或拖到输入框） */
+  favoriteFiles: ChatMessage[]
+  /** 收藏消息（便签，可复制） */
+  favoriteNotes: Note[]
   onSendText: (text: string, rich?: boolean) => void
   onSendFiles: (peerId: string, paths: string[]) => void
+  onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onShowToast?: (msg: string) => void
 }
 
@@ -138,26 +52,24 @@ export default function ChatComposer({
   peer,
   dropOverComposer,
   dropRequest,
+  favoriteFiles,
+  favoriteNotes,
   onSendText,
   onSendFiles,
+  onSendMessages,
   onShowToast,
 }: ChatComposerProps) {
   const t = useT()
   const [text, setText] = useState('')
   const [richMode, setRichMode] = useState(false)
   const [richNonEmpty, setRichNonEmpty] = useState(false)
+  const [favoritesSection, setFavoritesSection] = useState<'files' | 'messages' | null>(null)
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([])
   const [failedThumbs, setFailedThumbs] = useState<Set<string>>(new Set())
   const [pastePreparing, setPastePreparing] = useState(false)
   const [previewsCollapsed, setPreviewsCollapsed] = useState(false)
-  const [composerHeight, setComposerHeight] = useState(() => {
-    const saved = Number(localStorage.getItem(HEIGHT_KEY))
-    return Number.isFinite(saved) && saved >= MIN_HEIGHT ? Math.min(saved, 360) : DEFAULT_HEIGHT
-  })
+  const { composerHeight, beginResize, resetComposerHeight } = useComposerHeight()
   const richInputRef = useRef<HTMLDivElement>(null)
-  const heightRef = useRef(composerHeight)
-  const drag = useRef<{ y: number; height: number } | null>(null)
-  const stopDragRef = useRef<(() => void) | null>(null)
   const pendingFilesRef = useRef<PendingFile[]>([])
   const peerIdRef = useRef(peer.id)
   const pastePreparingRef = useRef(0)
@@ -187,35 +99,34 @@ export default function ChatComposer({
     setFailedThumbs(new Set())
     pastePreparingRef.current = 0
     setPastePreparing(false)
+    setFavoritesSection(null)
   }, [peer.id])
 
   const buildPending = async (paths: string[]): Promise<PendingFile[]> => {
     const seen = new Set(pendingFilesRef.current.map((f) => f.path))
-    const added: PendingFile[] = []
+    const unique: string[] = []
     for (const rawPath of paths) {
       const p = normalizeLocalPath(rawPath)
       if (seen.has(p)) continue
       seen.add(p)
-      const name = p.split(/[\\/]/).pop() ?? p
-      const ext = fileExt(name).toLowerCase()
-      const kind = fileKind(name)
-      const isImage = kind === 'image'
-      let size: number | undefined
-      try {
-        const s = await api.fileSize(p)
-        if (s != null) size = s
-      } catch { /* ignore */ }
-      added.push({
-        path: p,
-        name,
-        size,
+      unique.push(p)
+    }
+    if (unique.length === 0) return []
+    // 批量读取元信息，避免上千文件逐个 IPC 往返
+    const metas = await api.inspectFiles(unique).catch(() => [])
+    return metas.map((meta) => {
+      const ext = fileExt(meta.name).toLowerCase()
+      const kind = fileKind(meta.name)
+      return {
+        path: meta.path,
+        name: meta.name,
+        size: meta.exists ? meta.size : undefined,
         kind,
         ext,
-        isImage,
-        thumbSrc: isImage ? convertFileSrc(p) : undefined,
-      })
-    }
-    return added
+        isImage: kind === 'image',
+        thumbSrc: kind === 'image' ? convertFileSrc(meta.path) : undefined,
+      }
+    })
   }
 
   const beginPaste = () => {
@@ -405,6 +316,20 @@ export default function ChatComposer({
     })()
   }
 
+  const handleRichInput = (event: ReactFormEvent<HTMLDivElement>) => {
+    const el = event.currentTarget
+    const value = el.innerText.replace(/\n$/, '')
+    const hasMedia = Boolean(el.querySelector('img,hr,table,video,iframe'))
+    const onlyBreaks = /^(?:<br\s*\/?>|<div><br\s*\/?><\/div>)*$/i.test(el.innerHTML.trim())
+    // 只有真正空内容（仅剩 <br>）才清空；图片或样式节点不能按 innerText 判空
+    if (!value && !hasMedia && onlyBreaks) {
+      clearRichComposer()
+    } else {
+      richHtmlRef.current = el.innerHTML
+      setRichNonEmpty(Boolean(value || hasMedia))
+    }
+  }
+
   useEffect(() => {
     if (!dropRequest || dropRequest.id === handledDropIdRef.current) return
     if (dropRequest.peerId !== peer.id) return
@@ -521,58 +446,56 @@ export default function ChatComposer({
     })
   }
 
-  useEffect(() => {
-    const onResize = () => {
-      const limit = Math.min(360, Math.max(MIN_HEIGHT, window.innerHeight * 0.6))
-      if (heightRef.current > limit) {
-        heightRef.current = limit
-        setComposerHeight(limit)
+  const handleRichKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      if (pastePreparing) {
+        onShowToast?.(t('chat.imagePreparing'))
+        return
       }
+      submit()
     }
-    window.addEventListener('resize', onResize)
-    return () => {
-      window.removeEventListener('resize', onResize)
-      stopDragRef.current?.()
-    }
-  }, [])
-
-  const resetComposerHeight = () => {
-    const limit = Math.min(360, Math.max(MIN_HEIGHT, window.innerHeight * 0.6))
-    const next = Math.min(DEFAULT_HEIGHT, limit)
-    heightRef.current = next
-    setComposerHeight(next)
-    localStorage.setItem(HEIGHT_KEY, String(Math.round(next)))
   }
 
-  const beginResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.stopPropagation()
-    drag.current = { y: event.clientY, height: heightRef.current }
-    document.body.classList.add('composer-resizing')
+  const handleTextKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      if (pastePreparing) {
+        onShowToast?.(t('chat.imagePreparing'))
+        return
+      }
+      if (pendingFiles.length > 0) submitPending()
+      else submit()
+    }
+  }
 
-    const move = (nativeEvent: PointerEvent) => {
-      if (!drag.current) return
-      const limit = Math.min(360, Math.max(MIN_HEIGHT, window.innerHeight * 0.6))
-      const next = Math.max(
-        MIN_HEIGHT,
-        Math.min(limit, drag.current.height + drag.current.y - nativeEvent.clientY),
-      )
-      heightRef.current = next
-      setComposerHeight(next)
+  const handleTextPaste = (event: ReactClipboardEvent<HTMLTextAreaElement>) => {
+    const handled = handlePasteFiles({
+      clipboard: event.clipboardData,
+      expectedPeerId: peer.id,
+      beginPaste,
+      endPaste,
+      buildPending,
+      appendPending,
+      showToast: onShowToast,
+    })
+    if (handled) event.preventDefault()
+  }
+
+  const toggleMode = () => {
+    const next = !richMode
+    if (next) {
+      // 普通文本与附加文件属于文本模式，切到富文本时清空
+      setText('')
+      setPendingFiles([])
+      pendingFilesRef.current = []
+      setFailedThumbs(new Set())
     }
-    const stop = () => {
-      if (!drag.current) return
-      drag.current = null
-      document.body.classList.remove('composer-resizing')
-      localStorage.setItem(HEIGHT_KEY, String(Math.round(heightRef.current)))
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', stop)
-      window.removeEventListener('pointercancel', stop)
-      stopDragRef.current = null
-    }
-    stopDragRef.current = stop
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', stop)
-    window.addEventListener('pointercancel', stop)
+    setRichMode(next)
+  }
+
+  const toggleFavorites = (section: 'files' | 'messages') => {
+    setFavoritesSection((current) => (current === section ? null : section))
   }
 
   const canSend = !pastePreparing && (richMode ? richNonEmpty : text.trim().length > 0)
@@ -581,46 +504,14 @@ export default function ChatComposer({
   return (
     <footer className="composer" style={{ height: composerHeight, minHeight: MIN_HEIGHT }}>
       {!richMode && pendingFiles.length > 0 && (
-        <div className="composer-previews" role="list" aria-label={t('chat.pendingPreview')}>
-          <button
-            type="button"
-            className="previews-collapse-btn"
-            aria-label={previewsCollapsed ? t('chat.expandPreview') : t('chat.collapsePreview')}
-            onClick={() => setPreviewsCollapsed((v) => !v)}
-            title={previewsCollapsed ? t('chat.expandPreview') : t('chat.collapsePreview')}
-          >
-            {previewsCollapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          </button>
-          {!previewsCollapsed && pendingFiles.map((pf) => (
-            <div key={pf.path} className="pending-item pending-thumb-item" role="listitem" title={pf.name}>
-              {pf.isImage && pf.thumbSrc && !failedThumbs.has(pf.path) ? (
-                <img
-                  className="pending-thumb-img"
-                  src={pf.thumbSrc}
-                  alt={pf.name}
-                  draggable={false}
-                  onError={() => setFailedThumbs((prev) => new Set(prev).add(pf.path))}
-                />
-              ) : (
-                <div className="pending-file-tile">
-                  {pf.size != null && (
-                    <span className="pending-file-size">{formatSize(pf.size)}</span>
-                  )}
-                  <FileTypeIcon fileName={pf.name} size={30} />
-                </div>
-              )}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="pending-remove-abs"
-                aria-label={t('chat.remove')}
-                onClick={() => removePending(pf.path)}
-              >
-                <X size={12} />
-              </Button>
-            </div>
-          ))}
-        </div>
+        <ComposerPreviews
+          files={pendingFiles}
+          collapsed={previewsCollapsed}
+          failedThumbs={failedThumbs}
+          onToggleCollapsed={() => setPreviewsCollapsed((v) => !v)}
+          onThumbError={(path) => setFailedThumbs((prev) => new Set(prev).add(path))}
+          onRemove={removePending}
+        />
       )}
       <div
         className="composer-resizer"
@@ -630,178 +521,42 @@ export default function ChatComposer({
       >
         <span />
       </div>
-      <div className="composer-toolbar">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              className="composer-tool-btn send-attach-btn"
-              size="icon"
-              aria-label={t('chat.sendFiles')}
-              disabled={richMode}
-              onClick={pickAndPreview}
-            >
-              <IconPaperclip size={17} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t('chat.sendFiles')}</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              className="composer-tool-btn screenshot-btn"
-              size="icon"
-              aria-label={t('chat.screenshot')}
-              disabled={richMode}
-              onClick={takeScreenshot}
-            >
-              <Camera size={17} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t('chat.screenshot')}</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              className={`composer-tool-btn composer-mode-btn${richMode ? ' active' : ''}`}
-              size="icon"
-              aria-label={richMode ? t('chat.switchToText') : t('chat.switchToRich')}
-              aria-pressed={richMode}
-              onClick={() => {
-                const next = !richMode
-                if (next) {
-                  // 普通文本与附加文件属于文本模式，切到富文本时清空
-                  setText('')
-                  setPendingFiles([])
-                  pendingFilesRef.current = []
-                  setFailedThumbs(new Set())
-                }
-                setRichMode(next)
-              }}
-            >
-              {richMode ? <AlignLeft size={17} /> : <Type size={17} />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {richMode ? t('chat.switchToText') : t('chat.switchToRich')}
-          </TooltipContent>
-        </Tooltip>
-      </div>
-      <div className="composer-row">
-        <div className="textarea-wrap">
-          {dropOverComposer && (
-            <div className="drop-overlay composer-drop-overlay">
-              <div>
-                <IconPaperclip size={22} />
-                <span>{t('chat.dropToSend')}</span>
-              </div>
-            </div>
-          )}
-          {richMode ? (
-            <div
-              ref={richInputRef}
-              className="composer-input composer-rich-input"
-              role="textbox"
-              aria-multiline="true"
-              aria-label={peer.online ? t('chat.sendTo', { name: peer.name }) : t('chat.sendToOffline', { name: peer.name })}
-              contentEditable
-              suppressContentEditableWarning
-              onDragOver={handleComposerDragOver}
-              onDrop={handleComposerDrop}
-              onClick={handleRichClick}
-              data-placeholder={
-                peer.online
-                  ? t('chat.composerPlaceholder', { name: peer.name })
-                  : t('chat.composerOffline')
-              }
-              onInput={(event) => {
-                const el = event.currentTarget
-                const value = el.innerText.replace(/\n$/, '')
-                const hasMedia = Boolean(el.querySelector('img,hr,table,video,iframe'))
-                const onlyBreaks = /^(?:<br\s*\/?>|<div><br\s*\/?><\/div>)*$/i.test(el.innerHTML.trim())
-                // 只有真正空内容（仅剩 <br>）才清空；图片或样式节点不能按 innerText 判空
-                if (!value && !hasMedia && onlyBreaks) {
-                  clearRichComposer()
-                } else {
-                  richHtmlRef.current = el.innerHTML
-                  setRichNonEmpty(Boolean(value || hasMedia))
-                }
-              }}
-              onPaste={handleRichPaste}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault()
-                  if (pastePreparing) {
-                    onShowToast?.(t('chat.imagePreparing'))
-                    return
-                  }
-                  submit()
-                }
-              }}
-            />
-          ) : (
-            <textarea
-              className="composer-input"
-              value={text}
-              rows={1}
-              aria-label={peer.online ? t('chat.sendTo', { name: peer.name }) : t('chat.sendToOffline', { name: peer.name })}
-              placeholder={
-                peer.online
-                  ? t('chat.composerPlaceholder', { name: peer.name })
-                  : t('chat.composerOffline')
-              }
-              onChange={(event) => {
-                setText(event.target.value)
-              }}
-              onDragOver={handleComposerDragOver}
-              onDrop={handleComposerDrop}
-              onPaste={(event) => {
-                const handled = handlePasteFiles({
-                  clipboard: event.clipboardData,
-                  expectedPeerId: peer.id,
-                  beginPaste,
-                  endPaste,
-                  buildPending,
-                  appendPending,
-                  showToast: onShowToast,
-                })
-                if (handled) event.preventDefault()
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault()
-                  if (pastePreparing) {
-                    onShowToast?.(t('chat.imagePreparing'))
-                    return
-                  }
-                  if (pendingFiles.length > 0) submitPending()
-                  else submit()
-                }
-              }}
-            />
-          )}
-          <div className="composer-actions">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  className="send-btn"
-                  size="icon"
-                  disabled={!(canSend || canSendPending)}
-                  aria-label={canSendPending ? t('chat.sendFileCount', { count: pendingFiles.length }) : t('common.send')}
-                  onClick={() => {
-                    if (canSendPending) submitPending()
-                    else submit()
-                  }}
-                >
-                  <IconSend size={19} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {canSendPending ? t('chat.sendFileCount', { count: pendingFiles.length }) : canSend ? t('common.send') : t('chat.cannotSend')}
-              </TooltipContent>
-            </Tooltip>
-          </div>
-        </div>
-      </div>
+      <ComposerToolbar
+        richMode={richMode}
+        favoritesSection={favoritesSection}
+        favoriteFiles={favoriteFiles}
+        favoriteNotes={favoriteNotes}
+        onPickFiles={pickAndPreview}
+        onTakeScreenshot={takeScreenshot}
+        onToggleMode={toggleMode}
+        onToggleFavorites={toggleFavorites}
+        onFavoritesSendFiles={(paths) => onSendFiles(peer.id, paths)}
+        onFavoritesSendMessages={(messages) => onSendMessages(peer.id, messages)}
+        onCloseFavorites={() => setFavoritesSection(null)}
+      />
+      <ComposerInput
+        richMode={richMode}
+        peer={peer}
+        text={text}
+        onTextChange={setText}
+        richInputRef={richInputRef}
+        dropOverComposer={dropOverComposer}
+        onDragOver={handleComposerDragOver}
+        onDrop={handleComposerDrop}
+        onRichClick={handleRichClick}
+        onRichPaste={handleRichPaste}
+        onRichInput={handleRichInput}
+        onRichKeyDown={handleRichKeyDown}
+        onTextPaste={handleTextPaste}
+        onTextKeyDown={handleTextKeyDown}
+        canSend={canSend}
+        canSendPending={canSendPending}
+        pendingCount={pendingFiles.length}
+        onSendClick={() => {
+          if (canSendPending) submitPending()
+          else submit()
+        }}
+      />
     </footer>
   )
 }

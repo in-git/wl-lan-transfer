@@ -80,6 +80,7 @@ export function useLanLink() {
     byPeerRef: messages.byPeerRef,
     upsertMessage: messages.upsertMessage,
     upsertSnapshot: messages.upsertSnapshot,
+    upsertSnapshots: messages.upsertSnapshots,
     appendShadowMessage: shadow.appendShadowMessage,
     shadowName: shadow.shadowName,
     trustLevelOf: trust.trustLevelOf,
@@ -121,6 +122,7 @@ export function useLanLink() {
   const dragging = useLanEvents({
     onPeers: setPeers,
     onMessage: messages.handleIncoming,
+    onMessages: messages.handleIncomingBatch,
     onRemoved: messages.handleRemoved,
     onCleared: messages.handleCleared,
     onTransfer: messages.handleTransfer,

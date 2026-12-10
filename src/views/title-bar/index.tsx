@@ -8,6 +8,16 @@ function safeWindow(): Window | null {
     return null
   }
 }
+
+// 多个窗口视图/重挂载共用同一次置顶状态读取，避免重复 IPC
+let pinnedRequest: Promise<boolean> | null = null
+function readPinned(): Promise<boolean> {
+  if (!pinnedRequest) {
+    const win = safeWindow()
+    pinnedRequest = win ? win.isAlwaysOnTop().catch(() => false) : Promise.resolve(false)
+  }
+  return pinnedRequest
+}
 import { Minus, Pin, PinOff, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { useT } from '../../i18n'
@@ -18,9 +28,7 @@ export default function TitleBar({ extraActions }: { extraActions?: ReactNode })
 
   useEffect(() => {
     let alive = true
-    const win = safeWindow()
-    win
-      ?.isAlwaysOnTop()
+    readPinned()
       .then((value) => {
         if (alive) setPinned(value)
       })
@@ -36,6 +44,7 @@ export default function TitleBar({ extraActions }: { extraActions?: ReactNode })
     const next = !pinned
     try {
       await win.setAlwaysOnTop(next)
+      pinnedRequest = Promise.resolve(next)
       setPinned(next)
     } catch {
       // 权限不可用时保持原状态

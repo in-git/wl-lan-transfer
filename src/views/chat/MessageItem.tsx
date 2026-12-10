@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import QrCodeModal from '../../components/QrCodeModal'
-import { useMissingFiles } from '../../hooks/useMissingFiles'
 import { useT } from '../../i18n'
 import { formatTime } from '../../lib/format'
 import MessageContextMenu from './MessageContextMenu'
@@ -14,6 +13,8 @@ interface MessageItemProps {
   selfName: string
   peerPlatform?: string
   peerOnline?: boolean
+  /** 列表层统一批量检测出的失效文件路径，避免每条消息各发一次 IPC */
+  missingFiles: Set<string>
   onOpen: (path: string) => void
   onOpenImage: (path: string) => void
   onReveal: (path: string) => void
@@ -36,6 +37,7 @@ export default function MessageItem({
   selfName,
   peerPlatform,
   peerOnline,
+  missingFiles,
   onOpen,
   onOpenImage,
   onReveal,
@@ -59,7 +61,6 @@ export default function MessageItem({
   const [qrOpen, setQrOpen] = useState(false)
   const { isFile, richHtml, copyValue, copy } = useMessageClipboard(message)
   const isReceiving = isFile && !isOut && (message.status === 'receiving' || message.status === 'sending')
-  const missingFiles = useMissingFiles(message.filePath ? [message.filePath] : [])
   const missing = Boolean(message.filePath && missingFiles.has(message.filePath))
 
   const menu = (

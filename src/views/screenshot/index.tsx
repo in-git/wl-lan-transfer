@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
+import { listenShared as listen } from '../../lib/tauriEvents'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Check, Star, X } from 'lucide-react'
 import { api } from '../../lib/api'
