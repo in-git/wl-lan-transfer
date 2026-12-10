@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { Copy, Download, ExternalLink, Maximize2, Minimize2, PencilLine, Send, Star } from 'lucide-react'
 import {
   Dialog,
@@ -6,6 +6,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  focusDialogContent,
 } from '../ui/dialog'
 import FileActions, { type FileAction } from './FileActions'
 import { formatTime } from '../../lib/format'
@@ -50,18 +51,15 @@ export default function NotePreview({
   onToggleFavorite,
 }: NotePreviewProps) {
   const t = useT()
-  const contentRef = useRef<HTMLDivElement>(null)
   const [maximized, setMaximized] = useState(
     () => localStorage.getItem(NOTE_PREVIEW_MAX_KEY) === '1',
   )
   if (!note) return null
 
   const toggleMaximized = () => {
-    setMaximized((prev) => {
-      const next = !prev
-      localStorage.setItem(NOTE_PREVIEW_MAX_KEY, next ? '1' : '0')
-      return next
-    })
+    const next = !maximized
+    setMaximized(next)
+    localStorage.setItem(NOTE_PREVIEW_MAX_KEY, next ? '1' : '0')
   }
 
   const rich = isRichHtmlMessage(note.text)
@@ -72,6 +70,8 @@ export default function NotePreview({
       ? markdownToHtml(note.text ?? '')
       : ''
   const favorited = Boolean(note.favorited)
+  const contentLabel =
+    title || (rich || markdown ? t('file.richNote') : t('file.textNote'))
 
   const openLink = (event: MouseEvent<HTMLDivElement>) => {
     if (!onOpenUrl) return
@@ -119,26 +119,25 @@ export default function NotePreview({
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
       <DialogContent
-        ref={contentRef}
-        className={`note-preview-dialog${maximized ? ' is-maximized' : ''}`}
+        className={`flex flex-col gap-3 max-w-none ${
+          maximized ? 'h-[90vh] w-[90vw] p-6' : 'w-[min(92vw,760px)] max-h-[84vh]'
+        }`}
         tabIndex={-1}
-        onOpenAutoFocus={(event) => {
-          // 默认会把焦点放到第一个操作按钮上，触发 tooltip；改为聚焦弹窗本身
-          event.preventDefault()
-          contentRef.current?.focus()
-        }}
+        onOpenAutoFocus={focusDialogContent}
+        closeActions={
+          <button
+            type="button"
+            className="note-preview-maximize"
+            aria-label={maximized ? t('common.restore') : t('common.maximize')}
+            title={maximized ? t('common.restore') : t('common.maximize')}
+            onClick={toggleMaximized}
+          >
+            {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </button>
+        }
       >
-        <button
-          type="button"
-          className="note-preview-maximize"
-          aria-label={maximized ? t('common.restore') : t('common.maximize')}
-          title={maximized ? t('common.restore') : t('common.maximize')}
-          onClick={toggleMaximized}
-        >
-          {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-        </button>
-        <DialogHeader>
-          <DialogTitle>{title || (rich || markdown ? t('file.richNote') : t('file.textNote'))}</DialogTitle>
+        <DialogHeader className="pr-[60px]">
+          <DialogTitle>{contentLabel}</DialogTitle>
           <DialogDescription>
             {subtitle ?? (
               <>
@@ -149,7 +148,12 @@ export default function NotePreview({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="note-preview-stage">
+        <div
+          className="note-preview-stage"
+          role="region"
+          aria-label={contentLabel}
+          tabIndex={0}
+        >
           {rich || markdown ? (
             <div
               className={`rich-text-content${markdown ? ' markdown-body' : ''}`}

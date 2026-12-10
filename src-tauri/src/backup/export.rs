@@ -7,7 +7,7 @@ use std::time::Instant;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
 use zip::write::SimpleFileOptions;
-use zip::{AesMode, CompressionMethod, ZipWriter};
+use zip::{CompressionMethod, ZipWriter};
 
 use super::manifest::*;
 use crate::common::util;
@@ -126,13 +126,9 @@ pub fn export_data(
     app: &AppHandle,
     state: &AppState,
     target: &Path,
-    password: &str,
     options: &ExportOptions,
     local_storage: BTreeMap<String, String>,
 ) -> Result<ExportResult, String> {
-    if password.chars().count() < PASSWORD_MIN {
-        return Err(t!("backend.backup.passwordTooShort", count = PASSWORD_MIN));
-    }
     let Some(parent) = target.parent() else {
         return Err(t!("backend.backup.targetInvalid"));
     };
@@ -193,7 +189,6 @@ pub fn export_data(
     let result = write_archive(
         app,
         target,
-        password,
         sources,
         files,
         local_storage,
@@ -215,7 +210,6 @@ pub fn export_data(
 fn write_archive(
     app: &AppHandle,
     target: &Path,
-    password: &str,
     sources: Vec<(String, PathBuf)>,
     files: Vec<(String, PathBuf, u64)>,
     local_storage: BTreeMap<String, String>,
@@ -229,11 +223,8 @@ fn write_archive(
 ) -> Result<ExportResult, String> {
     let file = File::create(target).map_err(|err| t!("backend.backup.exportFailed", err = err))?;
     let mut zip = ZipWriter::new(BufWriter::new(file));
-    let plain = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    let deflated = plain.with_aes_encryption(AesMode::Aes256, password);
-    let stored = SimpleFileOptions::default()
-        .compression_method(CompressionMethod::Stored)
-        .with_aes_encryption(AesMode::Aes256, password);
+    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
 
     let mut entries: Vec<Entry> = Vec::new();
     let mut done = 0u64;
@@ -303,13 +294,8 @@ fn write_archive(
             nickname: state.nickname(),
         },
         download_root: download_dir.to_string_lossy().to_string(),
-        encrypted: true,
-        encryption: Some(EncryptionInfo {
-            algorithm: "AES-256".to_string(),
-            mode: "AE-2".to_string(),
-            kdf: "PBKDF2-HMAC-SHA1".to_string(),
-            iterations: 1000,
-        }),
+        encrypted: false,
+        encryption: None,
         local_storage,
         stats: Stats {
             messages,
@@ -322,7 +308,7 @@ fn write_archive(
     };
     let raw = serde_json::to_vec(&manifest)
         .map_err(|err| t!("backend.backup.exportFailed", err = err))?;
-    zip.start_file("manifest.json", plain)
+    zip.start_file("manifest.json", deflated)
         .map_err(|err| t!("backend.backup.exportFailed", err = err))?;
     zip.write_all(&raw)
         .map_err(|err| t!("backend.backup.exportFailed", err = err))?;

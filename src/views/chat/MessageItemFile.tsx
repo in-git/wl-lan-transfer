@@ -262,7 +262,7 @@ export default function MessageItemFile({
       onClick: () => onSetSendPaused(message.id, message.status !== 'paused'),
     })
   }
-  // 大文件传输中：暂停 / 重传 / 取消 / 删除统一放在传输信息下方一排
+  // 大文件传输中：暂停 / 重传 / 取消并入卡片底部操作栏，与打开、定位、收藏同排
   const transferActions: FileAction[] =
     isLargeCard && inProgress
       ? [

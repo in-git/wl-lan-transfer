@@ -36,6 +36,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const [batchFiles, setBatchFiles] = useState<Record<string, BatchSummary>>({})
   const [activePeerId, setActivePeerId] = useState<string | null>(null)
   const [unread, setUnread] = useState<Record<string, number>>({})
+  /** 未读只看本次运行期间到达的消息：早于此刻的消息属于历史（启动恢复/状态扫描重播），不再计未读 */
+  const sessionStartedAt = useRef(Date.now())
+  /** 已处理过的入站消息 id：同一条消息的创建 / 完成 / 恢复 / 失败广播只处理一次 */
+  const unreadSeenRef = useRef<Set<string>>(new Set())
 
   const activeRef = useRef<string | null>(null)
   const byPeerRef = useRef<Record<string, ChatMessage[]>>({})
@@ -160,16 +164,27 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     noteBatchMessages(messages)
   }, [noteBatchMessages])
 
+  /**
+   * 入站消息是否计未读：
+   * - 同一条消息只处理一次，完成 / 恢复 / 扫描重播等状态更新不重复计数
+   * - 本次运行开始前创建的历史消息不计（启动恢复、扫描把旧消息改失败等）
+   * - 当前正停留在该会话时不计（进入会话即视为已读）
+   */
+  const shouldCountUnread = useCallback((message: ChatMessage) => {
+    if (message.direction !== 'in') return false
+    if (unreadSeenRef.current.has(message.id)) return false
+    unreadSeenRef.current.add(message.id)
+    if (message.ts < sessionStartedAt.current) return false
+    return activeRef.current !== message.peerId
+  }, [])
+
   const handleIncoming = useCallback(
     (message: ChatMessage) => {
       upsertMessage(message)
-      const isFinal =
-        message.kind === 'text' || message.status === 'done' || message.status === 'failed'
-      if (message.direction === 'in' && isFinal && activeRef.current !== message.peerId) {
-        setUnread((prev) => ({ ...prev, [message.peerId]: (prev[message.peerId] ?? 0) + 1 }))
-      }
+      if (!shouldCountUnread(message)) return
+      setUnread((prev) => ({ ...prev, [message.peerId]: (prev[message.peerId] ?? 0) + 1 }))
     },
-    [upsertMessage],
+    [upsertMessage, shouldCountUnread],
   )
 
   /** 批量入站/出站消息：一次 setState 合并整批，避免上万文件逐条触发重渲染 */
@@ -177,14 +192,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     (batch: ChatMessage[]) => {
       if (batch.length === 0) return
       upsertSnapshots(batch)
-      const active = activeRef.current
       const counts: Record<string, number> = {}
       for (const message of batch) {
-        const isFinal =
-          message.kind === 'text' || message.status === 'done' || message.status === 'failed'
-        if (message.direction === 'in' && isFinal && active !== message.peerId) {
-          counts[message.peerId] = (counts[message.peerId] ?? 0) + 1
-        }
+        if (!shouldCountUnread(message)) continue
+        counts[message.peerId] = (counts[message.peerId] ?? 0) + 1
       }
       if (Object.keys(counts).length === 0) return
       setUnread((prev) => {
@@ -195,7 +206,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         return next
       })
     },
-    [upsertSnapshots],
+    [upsertSnapshots, shouldCountUnread],
   )
 
   const pendingTransfersRef = useRef(new Map<string, TransferEvent>())
@@ -396,9 +407,12 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
 
   const openChat = useCallback(
     (peerId: string) => {
-      if (activeRef.current === peerId) return
-      setActivePeerId(peerId)
+      // 进入会话即视为已读：即使当前已停留在这个会话也要清零一次，避免残留未读
       setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
+      if (activeRef.current === peerId) return
+      // 立即同步活动会话，避免切换瞬间到达的消息仍按"不在会话中"计未读
+      activeRef.current = peerId
+      setActivePeerId(peerId)
       pagePeerRef.current = peerId
       setDropRequest(null)
       batchMessagesRef.current.clear()

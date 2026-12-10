@@ -29,7 +29,7 @@ interface FileCardProps {
   peerPlatform?: string
   /** 卡片操作：大文件渲染在底部栏，小 / 中文件渲染在页脚 */
   actions?: FileAction[]
-  /** 大文件传输中：暂停 / 重传 / 取消 / 删除，统一渲染在传输信息下方 */
+  /** 大文件传输中：暂停 / 重传 / 取消 / 删除，统一并入底部操作栏 */
   transferActions?: FileAction[]
   className?: string
   onClick?: () => void
@@ -123,6 +123,10 @@ export default function FileCard({
   ]
     .filter(Boolean)
     .join(' · ')
+  // 大文件底部操作栏：左侧文字（完成态显示总耗时，其余显示速度 / 剩余时间），右侧按钮
+  const bottomText = isDone ? elapsedText : transferInfo
+  const showBottomBar =
+    isLarge && Boolean(bottomText || transferActions.length > 0 || actions.length > 0)
   // 大文件不展示状态行，只保留底部操作栏
   const hasStatusLine = !isLarge && Boolean(statusText || speedText || etaText || elapsedText)
   // 环形进度主题色：传输中蓝、暂停黄、失败红、成功绿
@@ -198,24 +202,14 @@ export default function FileCard({
       </div>
       <div className="paper-dash" />
       {isLarge ? (
-        !isDone && (active || paused || elapsedText || transferActions.length > 0) && (
+        (active || paused) && (
           <div className={`paper-foot paper-transfer-row${paused ? ' is-paused' : ''}`}>
-            {(active || paused) && (
-              <TransferFlow
-                speed={speed}
-                paused={paused}
-                out={isOut}
-                peerPlatform={peerPlatform}
-              />
-            )}
-            <span className={`paper-transfer-info${paused ? ' is-paused' : ''}`}>
-              {transferInfo}
-            </span>
-            {transferActions.length > 0 && (
-              <div className="paper-transfer-actions">
-                <FileActions className="file-actions file-actions-icons" actions={transferActions} />
-              </div>
-            )}
+            <TransferFlow
+              speed={speed}
+              paused={paused}
+              out={isOut}
+              peerPlatform={peerPlatform}
+            />
           </div>
         )
       ) : (
@@ -252,11 +246,21 @@ export default function FileCard({
           )}
         </div>
       )}
-      {isLarge && (actions.length > 0 || (isDone && elapsedText)) && (
+      {showBottomBar && (
         <div className="paper-bottom-actions">
-          {isDone && elapsedText && <span className="paper-bottom-time">{elapsedText}</span>}
-          {actions.length > 0 && (
-            <FileActions className="file-actions file-actions-icons" actions={actions} />
+          {bottomText &&
+            (isDone ? (
+              <span className="paper-bottom-time">{bottomText}</span>
+            ) : (
+              <span className={`paper-transfer-info${paused ? ' is-paused' : ''}`}>
+                {bottomText}
+              </span>
+            ))}
+          {(transferActions.length > 0 || actions.length > 0) && (
+            <FileActions
+              className="file-actions file-actions-icons"
+              actions={[...transferActions, ...actions]}
+            />
           )}
         </div>
       )}

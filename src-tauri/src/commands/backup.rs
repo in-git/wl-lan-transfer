@@ -19,7 +19,6 @@ pub async fn export_data(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     target: String,
-    password: String,
     options: ExportOptions,
     local_storage: BTreeMap<String, String>,
 ) -> Result<ExportResult, String> {
@@ -29,7 +28,6 @@ pub async fn export_data(
             &app,
             &inner,
             std::path::Path::new(&target),
-            &password,
             &options,
             local_storage,
         )

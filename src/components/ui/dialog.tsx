@@ -5,6 +5,15 @@ import { X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useT } from "../../i18n"
 
+/**
+ * 弹窗打开时把焦点交给弹窗根节点，而不是第一个操作按钮，
+ * 避免自动聚焦触发按钮上的 tooltip。使用方需同时给 DialogContent 传 tabIndex={-1}。
+ */
+export function focusDialogContent(event: Event) {
+  event.preventDefault()
+  if (event.target instanceof HTMLElement) event.target.focus()
+}
+
 const Dialog = DialogPrimitive.Root
 
 const DialogTrigger = DialogPrimitive.Trigger
@@ -20,7 +29,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-[80] bg-black/15 backdrop-blur-sm",
+      "fixed inset-0 z-[79] bg-black/15 backdrop-blur-sm",
       className
     )}
     {...props}
@@ -28,10 +37,16 @@ const DialogOverlay = React.forwardRef<
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
+interface DialogContentProps
+  extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
+  /** 渲染在右上角关闭按钮左侧的额外操作按钮 */
+  closeActions?: React.ReactNode
+}
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => {
+  DialogContentProps
+>(({ className, children, closeActions, ...props }, ref) => {
   const t = useT()
   return (
   <DialogPortal>
@@ -39,16 +54,19 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed left-[50%] top-[50%] z-[80] grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-3 rounded-2xl border border-border bg-popover p-5 text-popover-foreground shadow-2xl",
+        "fixed left-[50%] top-[50%] z-[80] grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-3 rounded-2xl border border-border bg-popover p-5 text-popover-foreground shadow-2xl outline-none",
         className
       )}
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-3 top-3 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none">
-        <X className="size-4" />
-        <span className="sr-only">{t('common.close')}</span>
-      </DialogPrimitive.Close>
+      <div className="absolute right-3 top-3 flex items-center gap-1">
+        {closeActions}
+        <DialogPrimitive.Close className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none">
+          <X className="size-4" />
+          <span className="sr-only">{t('common.close')}</span>
+        </DialogPrimitive.Close>
+      </div>
     </DialogPrimitive.Content>
   </DialogPortal>
   )
@@ -90,7 +108,7 @@ const DialogTitle = React.forwardRef<
   <DialogPrimitive.Title
     ref={ref}
     className={cn(
-      "font-heading text-[15px] font-semibold leading-none tracking-[-0.01em]",
+      "font-heading text-[15px] font-semibold leading-none tracking-[-0.01em] truncate",
       className
     )}
     {...props}

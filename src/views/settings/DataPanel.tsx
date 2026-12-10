@@ -70,8 +70,6 @@ export default function DataPanel({ onReset }: DataPanelProps) {
     trust: true,
     files: true,
   })
-  const [password, setPassword] = useState('')
-  const [passwordConfirm, setPasswordConfirm] = useState('')
   const [busy, setBusy] = useState<'' | 'export' | 'import' | 'restore'>('')
   const [percent, setPercent] = useState(0)
   const [notice, setNotice] = useState('')
@@ -82,7 +80,6 @@ export default function DataPanel({ onReset }: DataPanelProps) {
   const [importPassword, setImportPassword] = useState('')
   const [mode, setMode] = useState<'replace' | 'merge'>('replace')
   const [restartMessage, setRestartMessage] = useState('')
-  const [advancedOpen, setAdvancedOpen] = useState(false)
 
   const refresh = useCallback(() => {
     api
@@ -120,14 +117,6 @@ export default function DataPanel({ onReset }: DataPanelProps) {
     setError('')
     setNotice('')
     setRestartMessage('')
-    if (password.length < 8) {
-      setError(t('settings.data.passwordShort'))
-      return
-    }
-    if (password !== passwordConfirm) {
-      setError(t('settings.data.passwordMismatch'))
-      return
-    }
     try {
       const now = new Date()
       const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
@@ -142,7 +131,6 @@ export default function DataPanel({ onReset }: DataPanelProps) {
       setPercent(0)
       const result = await api.exportData(
         target,
-        password,
         {
           includeHistory: include.history,
           includeNotes: include.notes,
@@ -266,15 +254,11 @@ export default function DataPanel({ onReset }: DataPanelProps) {
         <div className="settings-row">
           <div className="settings-row-copy">
             <div className="settings-row-title">{t('settings.data.export')}</div>
-            <div className="settings-row-hint">{t('settings.data.exportHint')}</div>
           </div>
         </div>
         <div className="settings-row">
           <div className="settings-row-copy">
             <div className="settings-row-title">{t('settings.data.range')}</div>
-            {include.files && (
-              <div className="settings-row-hint">{t('settings.data.includeFilesHint')}</div>
-            )}
           </div>
           <div className="settings-row-control data-checks">
             {INCLUDE_KEYS.map(({ key, label }) => (
@@ -294,56 +278,6 @@ export default function DataPanel({ onReset }: DataPanelProps) {
         </div>
         <div className="settings-row">
           <div className="settings-row-copy">
-            <div className="settings-row-title">{t('settings.data.advancedOptions')}</div>
-            <div className="settings-row-hint">{t('settings.data.passwordHint')}</div>
-          </div>
-          <div className="settings-row-control">
-            <button
-              type="button"
-              className="settings-outline-btn"
-              disabled={!!busy}
-              onClick={() => setAdvancedOpen((open) => !open)}
-            >
-              {advancedOpen ? t('settings.data.collapse') : t('settings.data.expand')}
-            </button>
-          </div>
-        </div>
-        {advancedOpen && (
-          <>
-            <div className="settings-row">
-              <div className="settings-row-copy">
-                <div className="settings-row-title">{t('settings.data.password')}</div>
-              </div>
-              <div className="settings-row-control">
-                <input
-                  className="settings-input data-password-input"
-                  type="password"
-                  autoComplete="new-password"
-                  value={password}
-                  disabled={!!busy}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-              </div>
-            </div>
-            <div className="settings-row">
-              <div className="settings-row-copy">
-                <div className="settings-row-title">{t('settings.data.passwordConfirm')}</div>
-              </div>
-              <div className="settings-row-control">
-                <input
-                  className="settings-input data-password-input"
-                  type="password"
-                  autoComplete="new-password"
-                  value={passwordConfirm}
-                  disabled={!!busy}
-                  onChange={(event) => setPasswordConfirm(event.target.value)}
-                />
-              </div>
-            </div>
-          </>
-        )}
-        <div className="settings-row">
-          <div className="settings-row-copy">
             <div className="settings-row-hint">
               {t('settings.data.estimate', { size: formatSize(estimate) })}
             </div>
@@ -359,13 +293,9 @@ export default function DataPanel({ onReset }: DataPanelProps) {
             </button>
           </div>
         </div>
-      </div>
-
-      <h2 className="settings-section-title">{t('settings.data.import')}</h2>
-      <div className="settings-card">
         <div className="settings-row">
           <div className="settings-row-copy">
-            <div className="settings-row-hint">{t('settings.data.importHint')}</div>
+            <div className="settings-row-title">{t('settings.data.import')}</div>
           </div>
           <div className="settings-row-control">
             <button
@@ -382,11 +312,6 @@ export default function DataPanel({ onReset }: DataPanelProps) {
 
       <h2 className="settings-section-title">{t('settings.data.backups')}</h2>
       <div className="settings-card">
-        <div className="settings-row">
-          <div className="settings-row-copy">
-            <div className="settings-row-hint">{t('settings.data.backupsHint')}</div>
-          </div>
-        </div>
         {backups.length === 0 ? (
           <div className="settings-row">
             <span className="settings-readonly">{t('settings.data.empty')}</span>
@@ -418,7 +343,6 @@ export default function DataPanel({ onReset }: DataPanelProps) {
         <div className="settings-row">
           <div className="settings-row-copy">
             <div className="settings-row-title">{t('settings.resetApp')}</div>
-            <div className="settings-row-hint">{t('settings.resetConfirm')}</div>
           </div>
           <div className="settings-row-control">
             <button

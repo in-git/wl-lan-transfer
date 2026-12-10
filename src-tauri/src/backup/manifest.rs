@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 pub const FORMAT_VERSION: u32 = 1;
-pub const PASSWORD_MIN: usize = 8;
 pub const MAX_ENTRIES: usize = 200_000;
 pub const MAX_UNCOMPRESSED: u64 = 200 * 1024 * 1024 * 1024;
 

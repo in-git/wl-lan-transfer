@@ -6,6 +6,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  focusDialogContent,
 } from '../ui/dialog'
 import { useT } from '../../i18n'
 import { api } from '../../lib/api'
@@ -99,7 +100,8 @@ export default function FileGridDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="file-group-modal"
-        onOpenAutoFocus={(event) => event.preventDefault()}
+        tabIndex={-1}
+        onOpenAutoFocus={focusDialogContent}
       >
         <div className="file-group-body">
           <DialogHeader>

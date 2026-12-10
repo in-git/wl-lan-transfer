@@ -220,10 +220,9 @@ export const api = {
   dataUsage: () => invoke<DataUsage>('data_usage'),
   exportData: (
     target: string,
-    password: string,
     options: ExportOptions,
     localStorage: Record<string, string>,
-  ) => invoke<ExportResult>('export_data', { target, password, options, localStorage }),
+  ) => invoke<ExportResult>('export_data', { target, options, localStorage }),
   previewImport: (path: string) => invoke<ImportPreview>('preview_import', { path }),
   importData: (
     path: string,

@@ -1172,6 +1172,13 @@ a:focus-visible {
   justify-content: space-between;
 }
 
+/* 侧边栏三个设备分区标题固定同一高度：右侧是否带按钮都不再影响行高 */
+.sidebar .section-head.section-head-toggle {
+  height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 .section-head-toggle[role='button'] {
   cursor: pointer;
 }
@@ -4083,11 +4090,15 @@ a:focus-visible {
   white-space: nowrap;
 }
 
+/* 底部操作栏：左侧传输信息 / 耗时，右侧操作按钮，与上方动画用横线隔开 */
 .paper-file-card.tier-large .paper-bottom-actions {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--separator);
 }
 
 .paper-bottom-time {
@@ -4098,12 +4109,17 @@ a:focus-visible {
   white-space: nowrap;
 }
 
+.paper-file-card.tier-large .paper-bottom-actions .paper-transfer-info {
+  min-width: 0;
+  margin-right: auto;
+}
+
 .paper-bottom-actions .file-actions {
   margin-top: 0;
 }
 
 /* 大文件传输动画：设备之间飞行的文件，速度随网速变化 */
-/* 传输动画下方：实时速度与预计剩余时间，灰色常规字重 */
+/* 传输动画下方：实时速度与预计剩余时间，灰色常规字重；操作按钮统一放在 paper-bottom-actions */
 .paper-transfer-row {
   display: flex;
   flex-direction: column;
@@ -4113,19 +4129,6 @@ a:focus-visible {
 
 .paper-transfer-row .transfer-flow {
   width: 100%;
-}
-
-.paper-transfer-actions {
-  align-self: stretch;
-  display: flex;
-  justify-content: center;
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--separator);
-}
-
-.paper-transfer-actions .file-actions {
-  margin-top: 0;
 }
 
 .paper-transfer-row.is-paused .transfer-flow {
@@ -5798,36 +5801,15 @@ a:focus-visible {
 }
 
 /* ---------- 便签预览 ---------- */
-
-.note-preview-dialog {
-  width: min(92vw, 760px);
-  max-width: 760px;
-  max-height: 84vh;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.note-preview-dialog.is-maximized {
-  width: 90vw;
-  height: 90vh;
-  max-width: none;
-  max-height: none;
-  padding: 24px;
-  border: 0;
-  border-radius: 0;
-}
+/* 弹窗尺寸完全由 NotePreview.tsx 的类名决定，这里只保留内容区与图标按钮样式 */
 
 .note-preview-maximize {
-  position: absolute;
-  top: 12px;
-  right: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--label-3);
   transition: background 120ms var(--spring), color 120ms var(--spring);
 }
@@ -5845,6 +5827,12 @@ a:focus-visible {
   border: 1px solid var(--separator);
   border-radius: 12px;
   background: #fff;
+}
+
+/* 内容区可聚焦滚动，键盘用户需要能看到焦点 */
+.note-preview-stage:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .note-preview-stage :is(.note-preview-text, .rich-text-content) {
@@ -13537,10 +13525,6 @@ a:focus-visible,
 
 .data-check input {
   accent-color: var(--accent);
-}
-
-.data-password-input {
-  width: 220px;
 }
 
 .data-notice {
