@@ -1,0 +1,806 @@
+/* ---------- 通用文件卡片（聊天宫格 + 收藏消息） ---------- */
+
+.file-tile {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--panel);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.file-tile:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.file-tile-grid {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+}
+
+.file-tile.file-tile-grid.is-media {
+  background: #fff;
+}
+
+.file-tile-grid .file-tile-main {
+  gap: 6px;
+  padding: 6px;
+}
+
+.file-tile-grid .file-tile-media {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+.file-tile-grid .file-tile-media .file-preview-media {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+}
+
+.file-tile-grid .file-preview-media {
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.file-tile-grid:hover .file-preview-media {
+  transform: scale(1.06);
+}
+
+.file-tile-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  cursor: pointer;
+  text-align: center;
+}
+
+.file-tile-main svg {
+  flex: none;
+  transition: transform 0.2s ease;
+}
+
+.file-tile:hover .file-tile-main svg {
+  transform: scale(1.08);
+}
+
+.file-tile-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--label);
+  word-break: break-all;
+}
+
+.file-tile-size {
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--label-2);
+}
+
+.file-tile-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--label-2);
+  cursor: pointer;
+}
+
+.file-tile.file-tile-grid.is-media .file-tile-fallback svg {
+  color: #8e8e93 !important;
+}
+
+.file-tile-tools {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 6px;
+  color: #e5e5ea;
+  background: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.file-tile-grid:hover .file-tile-tools,
+.file-tile-grid:focus-within .file-tile-tools {
+  opacity: 1;
+}
+
+.file-tile-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #e5e5ea;
+  cursor: pointer;
+}
+
+.file-tile-tool-btn:hover {
+  background: rgba(0, 0, 0, 0.75);
+}
+
+.file-tile-tools .file-tile-tool-btn svg {
+  color: #e5e5ea;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+}
+
+/* 卡片缩略图上的操作按钮：浅色图片上也要清晰可见 */
+.file-tile-card-actions.is-under .file-icon-btn {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  border-radius: 7px;
+  background: rgba(20, 20, 22, 0.58);
+  color: #f2f2f7;
+}
+
+.file-tile-card-actions.is-under .file-icon-btn:hover {
+  background: rgba(20, 20, 22, 0.78);
+  color: #fff;
+}
+
+.file-tile-card {
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 1 / 1;
+  gap: 0;
+  padding: 0;
+  border-radius: 10px;
+}
+
+.file-tile-card:hover {
+  border-color: var(--accent-strong-soft);
+  box-shadow: none;
+}
+
+/* 统一方形卡片：媒体铺满封面，非媒体用类型图标占位 */
+.file-tile-card.is-media {
+  border-radius: 10px;
+  padding: 8px;
+  background: #f8f8f8;
+}
+
+.file-tile-card-media {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.file-tile-card-cover {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 0;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--label-2);
+  cursor: pointer;
+}
+
+.file-tile-card-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: clamp(34px, 30cqw, 72px);
+  height: clamp(34px, 30cqw, 72px);
+  border-radius: clamp(9px, 8cqw, 18px);
+  background: var(--fill);
+  border: 1px solid var(--separator);
+}
+
+.file-tile-card-badge svg {
+  width: 50%;
+  height: 50%;
+}
+
+.file-tile-card-caption {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.file-tile-card-cover .file-tile-name {
+  max-width: 100%;
+  text-align: left;
+}
+
+.file-tile-card-cover .file-tile-sub {
+  text-align: left;
+}
+
+.file-tile-card.is-media .file-tile-card-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 8px;
+  background: var(--fill);
+}
+
+.file-tile-card.is-media .file-preview-media {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.file-tile-card.is-media:hover .file-preview-media {
+  transform: scale(1.04);
+}
+
+.file-tile-card-media-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--label-3);
+  background: var(--fill);
+}
+
+.file-tile-card-overlay {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  z-index: 2;
+}
+
+.file-tile-card-overlay .file-tile-card-info {
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+}
+
+.file-tile-card .file-tile-name {
+  -webkit-line-clamp: 1;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.file-tile-sub {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  color: var(--label-2);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.file-tile-sub-meta {
+  color: var(--label-3);
+}
+
+/* 媒体卡：顶部通栏信息条 + 悬停操作 */
+.file-tile-card.is-media .file-tile-card-overlay {
+  top: 0;
+  right: 0;
+  bottom: auto;
+  left: 0;
+  border-radius: 8px 8px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: rgba(20, 20, 22, 0.58);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.file-tile-card.is-media:hover .file-tile-card-overlay,
+.file-tile-card.is-media:focus-within .file-tile-card-overlay {
+  opacity: 1;
+}
+
+.file-tile-card.is-media .file-tile-card-overlay .file-tile-card-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 1px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.file-tile-card.is-media .file-tile-name {
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.file-tile-card.is-media .file-tile-sub {
+  width: 100%;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 10px;
+  line-height: 13px;
+}
+
+.file-tile-card.is-media .file-tile-sub-meta {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 0;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 0 0 8px 8px;
+  background: rgba(20, 20, 22, 0.58);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.file-tile-card.is-media:hover .file-tile-card-actions.is-inline,
+.file-tile-card.is-media:focus-within .file-tile-card-actions.is-inline {
+  opacity: 1;
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline .file-actions {
+  flex: 1 1 auto;
+  justify-content: space-evenly;
+  gap: 0;
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline .file-icon-btn {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline .file-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.file-tile-card-actions.is-under {
+  justify-content: center;
+  gap: 8px;
+  margin-top: 0;
+  padding: 4px 12px 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.file-tile-card:hover .file-tile-card-actions.is-under,
+.file-tile-card:focus-within .file-tile-card-actions.is-under {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.file-tile-card-actions.is-under .file-actions {
+  margin-top: 0;
+  gap: 8px;
+}
+
+.file-tile-card .file-tile-star {
+  z-index: 3;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+}
+
+.file-tile-card-actions .file-tile-star {
+  position: static;
+  flex: none;
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline .file-tile-star {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline .file-tile-star:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.file-tile-card.is-media .file-tile-card-actions.is-inline .file-tile-star.is-on {
+  background: rgba(255, 255, 255, 0.28);
+  color: var(--favorite);
+}
+
+
+.file-tile-card-preview {
+  width: 100%;
+  height: 88px;
+  min-height: 0;
+  border-radius: 8px;
+}
+
+.file-tile-card-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  text-align: left;
+  cursor: pointer;
+}
+
+.file-tile-card .file-tile-name {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.file-tile-card .file-tile-size {
+  font-size: 11px;
+}
+
+.file-tile-meta {
+  width: 100%;
+  padding-top: 6px;
+  border-top: 1px solid var(--separator);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--label-2);
+}
+
+.file-tile-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.file-tile-star {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--label-3);
+  cursor: pointer;
+}
+
+.file-tile-star.is-on {
+  background: var(--favorite-soft);
+  color: var(--favorite);
+}
+
+.file-grid-cell[draggable='true'] {
+  cursor: grab;
+}
+
+.file-grid-cell[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.file-grid-cell .file-preview-tile {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 0;
+}
+
+.file-grid-cell .file-preview-media {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+}
+
+.file-grid-cell .file-preview-doc,
+.file-grid-cell .file-preview-audio {
+  gap: 0;
+  padding: 0;
+  height: 100%;
+}
+
+.file-grid-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--label-2);
+  cursor: pointer;
+}
+
+.file-grid-file {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  cursor: pointer;
+  text-align: center;
+}
+
+.file-grid-file svg {
+  flex: none;
+  transition: transform 0.2s ease;
+}
+
+.file-grid-cell:hover .file-grid-file svg {
+  transform: scale(1.08);
+}
+
+.file-grid-file-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--label);
+  word-break: break-all;
+}
+
+.file-grid-file-size {
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--label-2);
+}
+
+.file-grid-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 16px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.file-grid-badge.is-failed {
+  background: rgba(255, 59, 48, 0.92);
+}
+
+/* ---------- 宫格第 9 格：未展示文件汇总块（2×2） ---------- */
+.file-grid-more {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  aspect-ratio: 1 / 1;
+  padding: 3px;
+  box-sizing: border-box;
+}
+
+.file-grid-more-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--separator);
+  border-radius: 4px;
+  background: var(--panel);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.file-grid-more-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.file-grid-more-cell.is-empty {
+  background: transparent;
+  border-style: dashed;
+  cursor: default;
+}
+
+.file-grid-more-cell.is-missing {
+  opacity: 0.5;
+}
+
+.file-grid-more-cell.is-more {
+  border: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.file-group-badges {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  right: 4px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.file-group-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: calc(100% - 4px);
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.58);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-group-badge.size {
+  background: rgba(0, 0, 0, 0.58);
+}
+
+.file-group-badge.status.done {
+  background: rgba(52, 199, 89, 0.9);
+}
+
+.file-group-badge.status.failed {
+  background: rgba(255, 59, 48, 0.92);
+}
+
+.file-group-badge.status.missing {
+  background: rgba(255, 59, 48, 0.92);
+}
+
+.file-group-badge.status.sending,
+.file-group-badge.status.receiving,
+.file-group-badge.status.paused {
+  background: rgba(0, 153, 255, 0.9);
+}
+
+.file-group-actions .file-group-retry {
+  color: var(--red);
+}
+
+.file-group-actions .file-group-retry:hover {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+}
+
+.file-group-preview-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  background: var(--file-group-bg);
+}
+
+.file-group-preview-fallback svg {
+  color: #8e8e93 !important;
+}
+
+.file-group-ext-label {
+  color: var(--label-2);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.file-group-detail {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.file-group-name {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-group-meta {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--label-2);
+}
+
+.file-group-path {
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--label-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-group-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+

@@ -1,0 +1,233 @@
+/* ---------- 输入区 ---------- */
+
+.composer {
+  padding: 8px 20px 14px;
+  background: var(--glass);
+  border-top: 1px solid var(--separator);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+.composer-toolbar {
+  gap: 4px;
+  padding-bottom: 8px;
+}
+
+.composer-toolbar .composer-tool-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 7px;
+}
+
+.composer-toolbar .composer-tool-btn:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--label);
+}
+
+.composer-toolbar .send-attach-btn,
+.composer-toolbar .screenshot-btn,
+.composer-toolbar .composer-mode-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--label-2);
+}
+
+.composer-toolbar .send-attach-btn:hover:not(:disabled),
+.composer-toolbar .screenshot-btn:hover:not(:disabled),
+.composer-toolbar .composer-mode-btn:hover:not(:disabled) {
+  transform: none;
+  background: var(--fill);
+  color: var(--accent);
+}
+
+.composer-toolbar .composer-mode-btn.active {
+  border: none;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.composer-toolbar-right {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.composer-toolbar .composer-fav-btn.active {
+  border: none;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.composer-fav-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  min-height: 240px;
+  max-height: 340px;
+  padding: 6px;
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow-menu);
+  overflow: hidden;
+}
+
+.composer-fav-head {
+  padding: 6px 10px 8px;
+  font-size: 12px;
+  color: var(--label-3);
+}
+
+.composer-fav-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--label-3);
+}
+
+.composer-fav-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--label);
+  font-size: 12.5px;
+}
+
+.composer-fav-search input::placeholder {
+  color: var(--label-3);
+}
+
+.composer-fav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.composer-fav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--label);
+  text-align: left;
+  cursor: pointer;
+}
+
+.composer-fav-item:hover {
+  background: var(--fill);
+}
+
+.composer-fav-item.is-selected {
+  background: var(--accent-soft);
+}
+
+.composer-fav-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--separator);
+  border-radius: 4px;
+  color: #fff;
+}
+
+.composer-fav-check.is-checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.composer-fav-icon {
+  display: inline-flex;
+  flex: none;
+  width: 24px;
+  justify-content: center;
+  color: var(--label-2);
+}
+
+.composer-fav-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.composer-fav-name {
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-fav-meta {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--label-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-fav-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 8px 8px 4px;
+  border-top: 1px solid var(--separator);
+}
+
+.composer-fav-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.composer-fav-send:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.composer-fav-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.composer-fav-empty {
+  padding: 20px 10px;
+  font-size: 12px;
+  color: var(--label-3);
+  text-align: center;
+}
+

@@ -1,0 +1,40 @@
+/* 样式入口：只放指令与 @import，不写任何规则。
+   模块文件按原 styles.css 的物理顺序引入，层叠关系与拆分前一致；
+   新增样式请落到对应模块，不要加回本文件。 */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './tokens.css';
+@import './base.css';
+@import './pages/nickname.css';
+@import './layout/titlebar.css';
+@import './layout/app-shell.css';
+@import './chat/messages.css';
+@import './chat/rich-cards.css';
+@import './chat/file-cards.css';
+@import './chat/preview.css';
+@import './chat/paper-cards.css';
+@import './chat/text-file-card.css';
+@import './chat/composer.css';
+@import './chat/favorites.css';
+@import './notes/notes.css';
+@import './common/empty-state.css';
+@import './settings/legacy.css';
+@import './common/avatar-toast.css';
+@import './settings/controls.css';
+@import './settings/page.css';
+@import './hig/titlebar.css';
+@import './hig/shell.css';
+@import './hig/composer.css';
+@import './hig/views.css';
+@import './hig/settings.css';
+@import './remote/devices.css';
+@import './remote/access.css';
+@import './remote/explorer.css';
+@import './transfer/tasks.css';
+@import './transfer/shared-monitor.css';
+@import './i18n/i18n.css';
+@import './data/data.css';
+
+@config "../../tailwind.config.js";
+/* 安卓工程不参与前端样式扫描，避免扫描 Kotlin/Gradle 文件拖慢构建 */
+@source not "../../android-google";

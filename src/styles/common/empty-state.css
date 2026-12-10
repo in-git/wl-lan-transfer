@@ -1,0 +1,135 @@
+/* ---------- 空状态 ---------- */
+
+.empty-state {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 40px;
+  background: radial-gradient(760px 420px at 50% 20%, var(--accent-soft) 0%, transparent 62%),
+    var(--system-bg);
+}
+
+.lan-devices-anim {
+  width: 208px;
+  height: auto;
+  display: block;
+  margin-bottom: 18px;
+  overflow: visible;
+}
+
+.ld-packet {
+  opacity: 0;
+  --ld-x: 0px;
+  --ld-y: 0px;
+}
+
+.ld-p1 {
+  --ld-x: 44px;
+}
+
+.ld-p2 {
+  --ld-x: -44px;
+}
+
+.ld-p3 {
+  --ld-x: 48px;
+  --ld-y: 34px;
+}
+
+.ld-p4 {
+  --ld-x: -48px;
+  --ld-y: -34px;
+}
+
+.ld-p5 {
+  --ld-x: -48px;
+  --ld-y: 34px;
+}
+
+.ld-p6 {
+  --ld-x: 48px;
+  --ld-y: -34px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ld-packet {
+    animation: ld-packet-move 2.8s ease-in-out infinite;
+  }
+
+  .ld-p1 {
+    animation-delay: 0s;
+  }
+
+  .ld-p2 {
+    animation-delay: 0.7s;
+  }
+
+  .ld-p3 {
+    animation-delay: 1.4s;
+  }
+
+  .ld-p4 {
+    animation-delay: 0.35s;
+  }
+
+  .ld-p5 {
+    animation-delay: 1.05s;
+  }
+
+  .ld-p6 {
+    animation-delay: 1.75s;
+  }
+}
+
+@keyframes ld-packet-move {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--ld-x), var(--ld-y));
+    opacity: 0;
+  }
+}
+
+.empty-state h2 {
+  margin: 4px 0 8px;
+  font-size: 20px;
+  letter-spacing: -0.3px;
+}
+
+.empty-state p {
+  margin: 0;
+  max-width: 432px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--label-2);
+}
+
+.empty-tips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.empty-tips span {
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: var(--panel);
+  border: 1px solid var(--separator);
+  font-size: 12px;
+  color: var(--label-2);
+}
+

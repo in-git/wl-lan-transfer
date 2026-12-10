@@ -1,0 +1,339 @@
+/* ---------- 侧边栏 ---------- */
+
+.sidebar {
+  background: rgba(245, 245, 247, 0.82);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  border-right: 1px solid var(--separator);
+}
+
+.dark .sidebar {
+  background: rgba(34, 34, 36, 0.86);
+}
+
+.profile {
+  padding: 16px 14px 12px;
+  gap: 11px;
+}
+
+.profile-name {
+  font-family: var(--ui-font-heading);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+}
+
+.profile-sub {
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.profile-code {
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.device-chip {
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--label-2);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.online-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.14);
+}
+
+.search-box {
+  height: 34px;
+  margin: 0 14px 10px;
+  padding: 0 10px;
+  gap: 7px;
+  border: 1px solid var(--separator);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--label-3);
+}
+
+.search-box:focus-within {
+  background: var(--panel);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.search-box input {
+  font-size: 12.5px;
+}
+
+.search-box input::placeholder {
+  color: var(--label-3);
+}
+
+.section-head,
+.section-sub {
+  padding: 10px 12px 6px 16px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--label-2);
+}
+
+.section-head em,
+.section-sub-toggle em {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.mini-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+
+.mini-btn:hover {
+  background: var(--fill);
+  color: var(--label);
+}
+
+.peer-list {
+  padding: 2px 8px 10px;
+}
+
+.peer-list.device-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-x: hidden;
+}
+
+/* 侧边栏列表：关闭所有过渡与动画 */
+.sidebar .peer-list,
+.sidebar .peer-list * {
+  transition: none !important;
+  animation: none !important;
+}
+
+.peer-item {
+  height: 74px;
+  border-radius: 10px;
+  transition: background 150ms var(--spring);
+}
+
+.peer-item:hover {
+  background: var(--fill);
+}
+
+.peer-item:active {
+  transform: none;
+}
+
+.peer-item.active {
+  background: #ebebeb;
+}
+
+.peer-item.drop-target {
+  background: var(--accent-soft);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.peer-name {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.peer-sub {
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--label-3);
+}
+
+.peer-code {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--label-3);
+}
+
+.badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  font-size: 10px;
+  line-height: 18px;
+  font-weight: 500;
+  background: var(--red);
+}
+
+.important-entry-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--favorite-soft);
+  color: var(--favorite);
+}
+
+.important-entry.active {
+  background: #ebebeb;
+}
+
+/* 收藏消息入口使用与收藏文件不同的强调色 */
+.important-entry.entry-messages .important-entry-icon {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.peer-item.important-entry {
+  height: 48px;
+}
+
+.peer-item.shadow-item {
+  height: 48px;
+}
+
+.important-entry-list {
+  border-bottom: 1px solid var(--separator);
+}
+
+.starred {
+  color: var(--favorite) !important;
+}
+
+.sidebar-footer {
+  border-top: 1px solid var(--separator);
+}
+
+.sidebar-settings {
+  min-height: 56px;
+  padding: 8px 14px;
+  gap: 10px;
+}
+
+.sidebar-settings:hover {
+  background: var(--fill);
+}
+
+.sidebar-settings-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--label-2);
+}
+
+.sidebar-settings-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* ---------- 聊天区 ---------- */
+
+.chat-area {
+  background: var(--system-bg);
+}
+
+.chat-header {
+  height: 60px;
+  padding: 0 20px;
+  background: var(--glass-strong);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--separator);
+}
+
+.chat-peer-name {
+  font-family: var(--ui-font-heading);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.chat-peer-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--label-3);
+}
+
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  transition: background 150ms var(--spring), color 150ms var(--spring);
+}
+
+.icon-btn:hover {
+  background: var(--fill);
+  color: var(--label);
+}
+
+.icon-btn:active {
+  transform: none;
+}
+
+.messages {
+  padding: 20px 24px 24px;
+  background: var(--system-bg);
+}
+
+.msg-row {
+  gap: 8px;
+  margin-bottom: 14px;
+  animation: spring-in 160ms var(--spring) both;
+}
+
+.msg-meta {
+  margin: 0 2px 4px;
+  font-size: 11px;
+  color: var(--label-3);
+}
+
+/* 时间默认隐藏，悬停消息行时显示 */
+.msg-meta .msg-time {
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.msg-row:hover .msg-meta .msg-time {
+  opacity: 1;
+}
+
+.bubble {
+  padding: 8px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  background: var(--panel);
+  border: 1px solid var(--separator);
+}
+
+.msg-row.out .bubble {
+  background: var(--bubble-out);
+  border-color: transparent;
+}
+
+.chat-empty p {
+  font-family: var(--ui-font-heading);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.chat-empty span {
+  font-size: 12px;
+}
+
+.chat-load-more .settings-outline-btn {
+  height: 28px;
+  font-size: 12px;
+}
+

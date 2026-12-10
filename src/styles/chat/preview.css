@@ -1,0 +1,445 @@
+/* ---------- 文件预览 ---------- */
+
+.file-preview-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 120px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--file-group-bg);
+  cursor: pointer;
+}
+
+.file-preview-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.file-preview-tile.file-tile-media {
+  background: #fff;
+  padding: 8px;
+}
+
+/* 通用媒体预览卡片：铺满容器，悬停压暗 */
+.file-preview-card {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 0;
+}
+
+.file-preview-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgba(0, 0, 0, 0.24);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  pointer-events: none;
+}
+
+.file-preview-card:hover::after {
+  opacity: 1;
+}
+
+.file-preview-media {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+}
+
+.file-preview-play {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.52);
+  color: #fff;
+  pointer-events: none;
+}
+
+.file-preview-audio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  color: var(--label-2);
+  font-size: 12px;
+}
+
+.file-preview-doc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 50%;
+  height: 50%;
+  color: var(--label-2);
+  font-size: 12px;
+}
+
+.file-preview-doc svg {
+  width: 100%;
+  height: 100%;
+}
+
+.file-preview-fallback {
+  flex-direction: column;
+  gap: 8px;
+  color: var(--label-3);
+  font-size: 12px;
+}
+
+.file-group-preview {
+  min-height: 0;
+}
+
+.file-preview-tile.file-group-preview.file-preview-card {
+  height: 100%;
+  min-height: 0;
+}
+
+.file-card-preview {
+  min-height: 200px;
+}
+
+.file-card.with-preview {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.file-card.with-preview .file-main {
+  width: 100%;
+  padding-right: 0;
+}
+
+.file-card.with-preview .file-ext {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  background: rgba(0, 0, 0, 0.42);
+  color: #fff;
+}
+
+/* ---------- preview-card：FilePreviewTile 主体 + overlay 悬浮层（所有可预览类型共用） ---------- */
+
+.file-card.preview-card {
+  position: relative;
+  padding: 0;
+  gap: 0;
+}
+
+.file-card.preview-card .file-card-preview {
+  width: 100%;
+  flex: 1;
+  min-height: 200px;
+  border-radius: 12px;
+  background: var(--separator);
+}
+
+.file-card.preview-card .preview-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.file-card.preview-card .file-size-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.file-card.preview-card .progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  margin-top: 0;
+  height: 3px;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.3);
+  z-index: 4;
+}
+
+.file-card.preview-card .progress span {
+  border-radius: 0;
+  height: 100%;
+}
+
+.file-card.preview-card .preview-actions {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  z-index: 5;
+  pointer-events: auto;
+}
+
+.file-card.preview-card .file-ext {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  background: rgba(0, 0, 0, 0.42);
+  color: #fff;
+}
+
+/* ---------- 视频消息卡：无内层卡片，外层只负责 padding，视频铺满卡片 ---------- */
+
+.video-card {
+  position: relative;
+  width: 340px;
+  max-width: 100%;
+  padding: 8px;
+}
+
+.video-card-media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 420px;
+  border-radius: 10px;
+  background: #000;
+  object-fit: contain;
+}
+
+.video-card-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 160px;
+  border-radius: 10px;
+  background: var(--file-group-bg);
+  color: var(--label-2);
+  font-size: 12px;
+}
+
+/* 暂停时的整块点击播放层，播放后自动让位给原生控制条 */
+.video-card-play {
+  position: absolute;
+  inset: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.24);
+  color: #fff;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.video-card-play:hover {
+  background: rgba(0, 0, 0, 0.36);
+}
+
+.video-card-play span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.video-card .file-size-badge {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 4;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.video-card .file-ext {
+  top: 16px;
+  right: 16px;
+  z-index: 4;
+  background: rgba(0, 0, 0, 0.42);
+  color: #fff;
+}
+
+.video-card .progress {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  margin-top: 0;
+  height: 3px;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.3);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.video-card .progress span {
+  height: 100%;
+  border-radius: 0;
+}
+
+.video-card .video-card-actions {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 5;
+  pointer-events: auto;
+}
+
+/* image 特化：图片填满容器 + cover 裁切 */
+
+.file-card.preview-card.kind-image .file-card-preview {
+  overflow: hidden; /* 裁切图片但不影响外层拖拽源 */
+  max-height: 480px;
+}
+
+.file-card.preview-card.kind-image .file-preview-media {
+  width: 100%;
+  height: auto;
+  max-height: 480px;
+  object-fit: contain; /* 完整展示整张图片，不裁切 */
+}
+
+/* 一定要保证图片能被拖拽，解决h5图片拖拽的问题 */
+.chat-image-only {
+  position: relative;
+  display: inline-block;
+  max-width: min(376px, 100%);
+  line-height: 0;
+  background: transparent;
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+  padding: 8px;
+  box-shadow: none;
+  cursor: pointer;
+  user-select: none;
+  overflow: hidden;
+}
+
+.chat-image-only[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.chat-image-size {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.chat-image-only:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.chat-image {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  border-radius: 0;
+}
+
+.chat-image-only .chat-image {
+  border-radius: 4px;
+}
+
+.chat-image-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: min(360px, 100%);
+}
+
+.icon-action-bar {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.msg-row:hover .icon-action-bar,
+.msg-row:focus-within .icon-action-bar {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.chat-image-stack .icon-action-bar {
+  align-self: center;
+}
+
+.icon-action {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--label-2);
+}
+
+.icon-action:hover {
+  background: var(--fill-2);
+  color: var(--text);
+}
+
+/* ---------- 文件消息卡 ---------- */
+
+.file-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 340px;
+  max-width: 100%;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--file-item-bg);
+  border: 1px solid var(--separator);
+}
+
+.msg-row.out .file-card {
+  background: var(--file-item-bg);
+}
+

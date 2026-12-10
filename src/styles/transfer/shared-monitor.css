@@ -1,0 +1,574 @@
+/* ---------- 共享监控 ---------- */
+
+.shared-monitor-head {
+  align-items: center;
+}
+
+.remote-module-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.remote-module-heading {
+  min-width: 0;
+}
+
+.remote-module-heading h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-module-heading p {
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: var(--label-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-module-head-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.remote-module-back,
+.remote-module-head .remote-module-action,
+.remote-module-head .shared-access-close,
+.remote-module-head .remote-module-stop {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.remote-module-back,
+.remote-module-head .remote-module-action {
+  border: 1px solid var(--separator);
+  background: transparent;
+  color: var(--label-2);
+}
+
+.remote-module-back:hover,
+.remote-module-head .remote-module-action:hover {
+  background: color-mix(in srgb, var(--label) 7%, transparent);
+  color: var(--label);
+}
+
+.remote-module-head .shared-access-close,
+.remote-module-head .remote-module-stop {
+  border: 1px solid color-mix(in srgb, var(--red) 26%, var(--separator));
+  background: color-mix(in srgb, var(--red) 8%, transparent);
+  color: var(--red);
+}
+
+.remote-module-head .shared-access-close:hover,
+.remote-module-head .remote-module-stop:hover {
+  background: color-mix(in srgb, var(--red) 18%, transparent);
+}
+
+.shared-monitor-badge {
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+  color: var(--red);
+}
+
+.shared-monitor-roots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.shared-monitor-root {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--label-2);
+  font-size: 11.5px;
+}
+
+.shared-monitor-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.shared-kpi-row {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.shared-kpi {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.shared-kpi-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.shared-kpi-icon.green {
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+  color: var(--green);
+}
+
+.shared-kpi-icon.orange {
+  background: color-mix(in srgb, var(--system-orange) 14%, transparent);
+  color: var(--system-orange);
+}
+
+.shared-kpi-icon.purple {
+  background: color-mix(in srgb, var(--system-purple) 14%, transparent);
+  color: var(--system-purple);
+}
+
+.shared-kpi-text {
+  min-width: 0;
+}
+
+.shared-kpi-text em {
+  display: block;
+  color: var(--label);
+  font-family: var(--ui-font-heading);
+  font-size: 22px;
+  font-weight: 700;
+  font-style: normal;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.shared-kpi-text span {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--label-3);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-monitor-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 356px;
+  gap: 14px;
+  min-height: 0;
+}
+
+.shared-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+  border-radius: 16px;
+  background: var(--panel);
+}
+
+.shared-panel-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 14px;
+}
+
+.shared-panel-head h3 {
+  margin: 0;
+  color: var(--label);
+  font-family: var(--ui-font-heading);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.shared-panel-head p {
+  margin: 3px 0 0;
+  color: var(--label-3);
+  font-size: 11.5px;
+}
+
+.shared-panel-badge {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.shared-timeline {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin-top: 12px;
+  padding: 4px 20px 12px;
+  overflow: auto;
+}
+
+.shared-timeline::before {
+  content: '';
+  position: absolute;
+  top: 28px;
+  bottom: 20px;
+  left: 40px;
+  width: 1.5px;
+  background: var(--separator);
+}
+
+.shared-activity-batch + .shared-activity-batch {
+  margin-top: 12px;
+}
+
+.shared-activity-batch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px 5px 0;
+  color: var(--label-3);
+  font-size: 11px;
+}
+
+.shared-activity-batch-head span {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--fill);
+  font-weight: 550;
+}
+
+.shared-activity-batch-head em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-activity-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-radius: 8px;
+}
+
+.shared-activity-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 3px solid var(--panel);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  box-sizing: content-box;
+}
+
+.shared-activity-row.download .shared-activity-icon,
+.shared-activity-row.download-done .shared-activity-icon {
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+  color: var(--green);
+}
+
+.shared-activity-row.revoke .shared-activity-icon,
+.shared-activity-row.ended .shared-activity-icon,
+.shared-activity-row.deny .shared-activity-icon {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+
+.shared-activity-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.shared-activity-detail {
+  overflow: hidden;
+  color: var(--label);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-activity-time {
+  margin-top: 2px;
+  color: var(--label-3);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-activity-tag {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--label-3);
+  font-size: 10px;
+}
+
+.shared-panel-empty {
+  padding: 24px 10px;
+  color: var(--label-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+.shared-queue-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 16px 16px;
+  overflow: auto;
+}
+
+.shared-task {
+  padding: 14px;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  background: var(--fill);
+}
+
+.shared-task + .shared-task,
+.shared-task + .shared-finished-row,
+.shared-finished-row + .shared-task,
+.shared-finished-row + .shared-finished-row {
+  margin-top: 8px;
+}
+
+.shared-task-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shared-ring {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 46px;
+}
+
+.shared-ring svg {
+  display: block;
+  transform: rotate(-90deg);
+}
+
+.shared-ring-track {
+  fill: none;
+  stroke: var(--separator);
+  stroke-width: 4;
+}
+
+.shared-ring-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 113;
+  transition: stroke-dashoffset 220ms ease;
+}
+
+.shared-ring.paused .shared-ring-fill {
+  stroke: var(--system-orange);
+}
+
+.shared-ring b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--label);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-task-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.shared-task-info strong {
+  display: block;
+  overflow: hidden;
+  color: var(--label);
+  font-size: 12.5px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-task-info span {
+  display: block;
+  margin-top: 3px;
+  color: var(--label-3);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-task-state {
+  flex: none;
+  color: var(--accent);
+  font-size: 10.5px;
+}
+
+.shared-task.paused .shared-task-state {
+  color: var(--system-orange);
+}
+
+.shared-task-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--separator);
+  color: var(--label-3);
+  font-size: 10.5px;
+}
+
+.shared-task-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.shared-task-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--label-2);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.shared-task-action:hover {
+  background: var(--fill-strong);
+  color: var(--label);
+}
+
+.shared-finished-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--fill);
+}
+
+.shared-finished-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+  color: var(--green);
+}
+
+.shared-finished-row.failed .shared-finished-icon,
+.shared-finished-row.canceled .shared-finished-icon {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+
+.shared-finished-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.shared-finished-main strong {
+  display: block;
+  overflow: hidden;
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-finished-main span {
+  display: block;
+  margin-top: 2px;
+  color: var(--label-3);
+  font-size: 10.5px;
+}
+
+.shared-finished-remove {
+  flex: none;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-3);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.shared-finished-remove:hover {
+  background: color-mix(in srgb, var(--label) 8%, transparent);
+  color: var(--label);
+}
+
+.chat-remote-icon.shared-active {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+}
+
+@media (max-width: 860px) {
+  .task-dock-popover {
+    right: 8px;
+    width: min(340px, calc(100vw - 24px));
+  }
+
+  .shared-kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .shared-monitor-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shared-queue-panel {
+    min-height: 280px;
+  }
+}
+

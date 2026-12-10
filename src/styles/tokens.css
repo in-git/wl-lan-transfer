@@ -1,0 +1,174 @@
+@theme inline {
+  --font-sans: var(--ui-font-sans);
+  --font-heading: var(--ui-font-heading);
+  --font-mono: var(--ui-font-mono);
+  --color-background: var(--system-bg);
+  --color-foreground: var(--label);
+  --color-card: var(--panel);
+  --color-card-foreground: var(--label);
+  --color-popover: var(--panel);
+  --color-popover-foreground: var(--label);
+  --color-muted: var(--fill);
+  --color-muted-foreground: var(--label-2);
+  --color-accent: var(--fill-strong);
+  --color-accent-foreground: var(--label);
+  --color-border: var(--separator);
+  --color-input: var(--separator);
+  --color-ring: var(--accent);
+  --color-primary: var(--accent);
+  --color-primary-foreground: #fff;
+  --color-destructive: var(--red);
+  --color-destructive-foreground: #fff;
+  --color-warning: var(--system-orange);
+  --color-warning-foreground: #fff;
+  --color-error: var(--red);
+  --color-error-foreground: #fff;
+  --color-secondary: var(--fill-strong);
+  --color-secondary-foreground: var(--label);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+}
+
+:root {
+  color-scheme: light;
+
+  --ui-font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
+  --ui-font-heading: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --ui-font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --label: #1d1d1f;
+  --label-2: #48484a;
+  --label-3: #6e6e73;
+  --system-bg: #ffffff;
+  --panel: #ffffff;
+  --file-group-bg: #f5f5f7;
+  --file-item-bg: #ffffff;
+  --header-bg: rgba(255, 255, 255, 0.82);
+  --sidebar: #f5f5f7;
+  --sidebar-accent: rgba(0, 0, 0, 0.055);
+  --fill: rgba(0, 0, 0, 0.045);
+  --fill-strong: rgba(0, 0, 0, 0.08);
+  --separator: rgba(0, 0, 0, 0.08);
+  --settings-bg: #ffffff;
+  --settings-sidebar: #f5f5f7;
+  --settings-selected: rgba(0, 0, 0, 0.055);
+  --settings-card: #ffffff;
+  --settings-divider: rgba(0, 0, 0, 0.08);
+  --accent: #007aff;
+  --accent-soft: rgba(0, 122, 255, 0.12);
+  --accent-strong-soft: rgba(0, 122, 255, 0.2);
+  --green: #34c759;
+  --red: #ff3b30;
+  --system-purple: #af52de;
+  --system-orange: #ff9500;
+  --system-pink: #ff2d55;
+  --system-indigo: #5856d6;
+  --system-brown: #a2845e;
+  /* 经典金色星标 */
+  --favorite: #f0a500;
+  --favorite-soft: rgba(240, 165, 0, 0.16);
+  --tone-blue: var(--accent);
+  --tone-blue-soft: rgba(0, 122, 255, 0.12);
+  --tone-purple: var(--system-purple);
+  --tone-purple-soft: rgba(175, 82, 222, 0.12);
+  --tone-green: var(--green);
+  --tone-green-soft: rgba(52, 199, 89, 0.12);
+  --tone-orange: var(--system-orange);
+  --tone-orange-soft: rgba(255, 149, 0, 0.12);
+  --tone-pink: var(--system-pink);
+  --tone-pink-soft: rgba(255, 45, 85, 0.12);
+  /* 文件档位色：小 / 中 / 大 */
+  --file-tier-small: var(--accent);
+  --file-tier-small-soft: rgba(0, 122, 255, 0.1);
+  --file-tier-small-text: #0057b8;
+  --file-tier-medium: var(--system-orange);
+  --file-tier-medium-soft: rgba(255, 149, 0, 0.14);
+  --file-tier-medium-text: #9a5b00;
+  --file-tier-large: var(--system-purple);
+  --file-tier-large-soft: rgba(175, 82, 222, 0.13);
+  --file-tier-large-text: #7a2fa8;
+  --avatar-offline-bg: #e5e5ea;
+  --avatar-offline-fg: #8e8e93;
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-strong: rgba(255, 255, 255, 0.88);
+  --bubble-out: #007aff;
+  --scrollbar-thumb: rgba(128, 128, 134, 0.28);
+  --scrollbar-thumb-hover: rgba(128, 128, 134, 0.45);
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.1);
+  --shadow-overlay: 0 24px 80px rgba(0, 0, 0, 0.18);
+  --spring: cubic-bezier(0.25, 0.1, 0.25, 1);
+
+  --bg: var(--system-bg);
+  --text: var(--label);
+  --text-2: var(--label-2);
+  --text-3: var(--label-3);
+  --border: var(--separator);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --label: #f5f5f7;
+  --label-2: #b0b0b6;
+  --label-3: #98989d;
+  --system-bg: #1c1c1e;
+  --panel: #242426;
+  --file-group-bg: #2c2c2e;
+  --file-item-bg: #242426;
+  --header-bg: rgba(28, 28, 30, 0.86);
+  --sidebar: #222224;
+  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --fill: rgba(255, 255, 255, 0.06);
+  --fill-strong: rgba(255, 255, 255, 0.12);
+  --separator: rgba(255, 255, 255, 0.1);
+  --settings-bg: #1c1c1e;
+  --settings-sidebar: #222224;
+  --settings-selected: rgba(255, 255, 255, 0.08);
+  --settings-card: #242426;
+  --settings-divider: rgba(255, 255, 255, 0.1);
+  --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, 0.18);
+  --accent-strong-soft: rgba(10, 132, 255, 0.28);
+  --green: #30d158;
+  --red: #ff453a;
+  --system-purple: #bf5af2;
+  --system-orange: #ff9f0a;
+  --system-pink: #ff375f;
+  --favorite: #ffd60a;
+  --favorite-soft: rgba(255, 214, 10, 0.18);
+  --tone-blue: var(--accent);
+  --tone-blue-soft: rgba(10, 132, 255, 0.18);
+  --tone-purple: var(--system-purple);
+  --tone-purple-soft: rgba(191, 90, 242, 0.18);
+  --tone-green: var(--green);
+  --tone-green-soft: rgba(48, 209, 88, 0.18);
+  --tone-orange: var(--system-orange);
+  --tone-orange-soft: rgba(255, 159, 10, 0.18);
+  --tone-pink: var(--system-pink);
+  --tone-pink-soft: rgba(255, 55, 95, 0.18);
+  --file-tier-small: var(--accent);
+  --file-tier-small-soft: rgba(10, 132, 255, 0.22);
+  --file-tier-small-text: #7fc4ff;
+  --file-tier-medium: var(--system-orange);
+  --file-tier-medium-soft: rgba(255, 159, 10, 0.2);
+  --file-tier-medium-text: #ffc46b;
+  --file-tier-large: var(--system-purple);
+  --file-tier-large-soft: rgba(191, 90, 242, 0.22);
+  --file-tier-large-text: #dfa6ff;
+  --avatar-offline-bg: #3a3a3c;
+  --avatar-offline-fg: #8e8e93;
+  --glass: rgba(28, 28, 30, 0.78);
+  --glass-strong: rgba(28, 28, 30, 0.9);
+  --bubble-out: #0a84ff;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.28);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.45);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-menu: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --shadow-overlay: 0 24px 80px rgba(0, 0, 0, 0.6);
+}

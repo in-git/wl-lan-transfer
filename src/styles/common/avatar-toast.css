@@ -1,0 +1,135 @@
+/* ---------- 头像 & Toast ---------- */
+
+.avatar {
+  position: relative;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 700;
+  flex: none;
+  user-select: none;
+  box-shadow: inset 0 0 0 1px var(--separator);
+  letter-spacing: 0.5px;
+  background: var(--tone-blue-soft);
+  color: var(--tone-blue);
+}
+
+.avatar[data-tone='1'] {
+  background: var(--tone-purple-soft);
+  color: var(--tone-purple);
+}
+
+.avatar[data-tone='2'] {
+  background: var(--tone-green-soft);
+  color: var(--tone-green);
+}
+
+.avatar[data-tone='3'] {
+  background: var(--tone-orange-soft);
+  color: var(--tone-orange);
+}
+
+.avatar[data-tone='4'] {
+  background: var(--tone-pink-soft);
+  color: var(--tone-pink);
+}
+
+.avatar[data-status='online'] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.avatar[data-status='online'] svg {
+  color: #fff;
+}
+
+.avatar[data-status='offline'] {
+  background: var(--avatar-offline-bg);
+  color: var(--avatar-offline-fg);
+  box-shadow: inset 0 0 0 1px var(--avatar-offline-fg);
+}
+
+.avatar-status {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--panel);
+}
+
+.avatar-status.online {
+  background: var(--accent);
+}
+
+.avatar-status.offline {
+  background: var(--avatar-offline-fg);
+}
+
+/* 设备列表头像位：传输文件动画 */
+.peer-transfer-avatar {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.peer-transfer-art {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .peer-transfer-file {
+    animation: peer-transfer-move 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes peer-transfer-move {
+  0% {
+    transform: translateX(-8px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(12px);
+    opacity: 0;
+  }
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: var(--glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--separator);
+  color: var(--label);
+  font-size: 13px;
+  box-shadow: var(--shadow);
+  animation: toast-in 320ms var(--spring) both;
+  max-width: min(560px, 80vw);
+  text-align: center;
+}
+
+/* ---------- 移动端 ---------- */
+

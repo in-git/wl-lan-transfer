@@ -1,0 +1,394 @@
+/* ---------- 顶部传输任务入口 ---------- */
+
+.task-dock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.task-dock-trigger {
+  position: relative;
+}
+
+.task-dock-trigger.active {
+  background: var(--fill-strong);
+  color: var(--accent);
+}
+
+.task-dock-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.task-dock-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 6px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  max-height: 360px;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
+  backdrop-filter: saturate(180%) blur(24px);
+  animation: toast-in 220ms var(--spring) both;
+}
+
+.task-dock-popover.up {
+  transform-origin: bottom center;
+  animation: task-pop-up 180ms var(--spring) both;
+}
+
+@keyframes task-pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.task-dock-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--separator) 70%, transparent);
+  color: var(--label-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.task-dock-head em {
+  color: var(--label-3);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-dock-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px;
+}
+
+.task-dock-empty {
+  padding: 26px 12px;
+  color: var(--label-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+.task-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 4px;
+}
+
+.task-row + .task-row {
+  border-top: 1px solid color-mix(in srgb, var(--separator) 60%, transparent);
+}
+
+.task-row-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.task-row-icon.error {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+
+.task-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-row-title {
+  overflow: hidden;
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-row-sub {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 1px;
+  color: var(--label-3);
+  font-size: 10.5px;
+}
+
+.task-row-meta {
+  font-variant-numeric: tabular-nums;
+}
+
+.task-progress {
+  overflow: hidden;
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--label) 10%, transparent);
+}
+
+.task-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 180ms ease;
+}
+
+.task-row-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding-top: 2px;
+}
+
+.task-row-actions button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-2);
+  cursor: pointer;
+}
+
+.task-row-actions button:hover {
+  background: color-mix(in srgb, var(--label) 8%, transparent);
+  color: var(--label);
+}
+
+.task-row.finished .task-row-title {
+  color: var(--label-2);
+}
+
+/* 远程文件画布式网格 */
+.remote-module .explorer-view-toggle {
+  padding: 2px;
+  border-radius: 9px;
+}
+
+.remote-module .explorer-view-toggle button {
+  width: 30px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.remote-module .explorer-select-all {
+  height: 32px;
+  border-radius: 9px;
+}
+
+.remote-module .explorer-grid {
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 18px;
+  padding: 20px;
+}
+
+.remote-module .explorer-card {
+  align-items: stretch;
+  gap: 9px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.remote-module .explorer-card:hover {
+  background: transparent;
+}
+
+.remote-module .explorer-card.selected {
+  border-color: transparent;
+  background: transparent;
+}
+
+.remote-module .explorer-card.selected .explorer-card-preview {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.remote-module .explorer-card.selected .explorer-card-name {
+  color: var(--label);
+}
+
+.remote-module .explorer-card-preview {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  background: var(--fill);
+}
+
+.remote-module .explorer-card-preview.is-dir {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.remote-module .explorer-card-preview.is-media {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--label) 6%, transparent);
+}
+
+.remote-module .explorer-card-preview.is-media img,
+.remote-module .explorer-card-preview.is-media video {
+  border-radius: 13px;
+}
+
+.material-file-icon {
+  display: block;
+  object-fit: contain;
+}
+
+.remote-module .explorer-card-preview .material-file-icon {
+  border-radius: 0;
+  background: transparent;
+  object-fit: contain;
+}
+
+.remote-module .explorer-card-info {
+  align-items: center;
+  gap: 3px;
+  padding: 0 3px;
+  text-align: center;
+}
+
+.remote-module .explorer-card-name {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-module .explorer-card-meta {
+  font-size: 10.5px;
+}
+
+.remote-module .explorer-card-check {
+  top: 0;
+  right: 0;
+  left: auto;
+  width: 20px;
+  height: 20px;
+  transform: translate(50%, -50%);
+}
+
+.remote-module .explorer-video-play {
+  right: 10px;
+  bottom: 10px;
+  width: 26px;
+  height: 26px;
+}
+
+.remote-module .explorer-footer {
+  height: 38px;
+  padding: 0 18px;
+  border-top: 1px solid var(--separator);
+  background: color-mix(in srgb, var(--fill) 45%, transparent);
+}
+
+.remote-module .explorer-count {
+  font-size: 11px;
+}
+
+.explorer-columns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--separator);
+  border-radius: 7px;
+  color: var(--label-2);
+}
+
+.explorer-columns input[type='range'] {
+  width: 84px;
+  height: 4px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.explorer-columns span {
+  min-width: 10px;
+  color: var(--label-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.explorer-queue {
+  display: flex;
+  align-items: center;
+  height: 28px;
+}
+
+.explorer-queue .task-dock {
+  height: 28px;
+}
+
+.explorer-queue .task-dock-trigger {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.explorer-queue .task-dock-trigger:hover {
+  background: var(--fill-strong);
+  color: var(--label);
+}
+
+.explorer-queue .task-dock-badge {
+  top: -4px;
+  right: -4px;
+}
+
+@media (max-width: 720px) {
+  .remote-module .explorer-tree {
+    display: none;
+  }
+}
+

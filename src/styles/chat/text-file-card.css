@@ -1,0 +1,398 @@
+/* ---------- 纯文本文件卡：纸页式正文预览 ---------- */
+
+.file-card.text-file-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.text-file-preview {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 96px;
+  padding: 12px 16px;
+  background: var(--fill);
+  border-bottom: 1px solid var(--separator);
+}
+
+.text-file-line {
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.text-file-line:first-child {
+  color: var(--label);
+  font-weight: 500;
+}
+
+.text-file-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.text-file-skeleton span {
+  height: 10px;
+  border-radius: 4px;
+  background: var(--fill-2);
+}
+
+.text-file-skeleton span:nth-child(1) {
+  width: 52%;
+}
+
+.text-file-skeleton span:nth-child(2) {
+  width: 88%;
+}
+
+.text-file-skeleton span:nth-child(3) {
+  width: 68%;
+}
+
+.text-file-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.text-file-foot .file-icon.text-file-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--fill);
+}
+
+.text-file-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.text-file-foot .file-sub {
+  margin-top: 2px;
+}
+
+.text-file-foot .file-actions {
+  flex: none;
+  margin-top: 0;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.file-card.text-file-card:hover .text-file-foot .file-actions,
+.file-card.text-file-card:focus-within .text-file-foot .file-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.file-card.text-file-card .file-ext,
+.text-file-ext {
+  position: static;
+  flex: none;
+  padding: 0;
+  background: transparent;
+  color: var(--label-3);
+  font-size: 10px;
+}
+
+.text-file-card > .progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin-top: 0;
+  height: 3px;
+  border-radius: 0;
+}
+
+.file-sub.failed {
+  color: var(--red);
+}
+
+.file-sub.done {
+  color: var(--label-2);
+}
+
+/* 自己发送的文件：完成后在状态下方显示完整本地路径（超长单行省略，悬停看全文） */
+.file-path {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--label-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.progress {
+  margin-top: 8px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--fill-strong);
+  overflow: hidden;
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+  transition: width 200ms var(--spring);
+}
+
+.file-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.file-actions .file-text-btn {
+  min-height: 28px;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 600;
+  background: transparent;
+}
+
+.file-actions .file-text-btn.destructive {
+  color: var(--red);
+}
+
+.file-actions .file-text-btn:hover {
+  opacity: 0.8;
+}
+
+/* file-card 迷你图标模式 */
+.file-icon.file-icon-mini {
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  flex: none;
+}
+
+/* 迷你卡片版式与 file-group 一致：文字区占满、无右侧扩展名角标 */
+.file-card:not(.with-preview) .file-main {
+  padding-right: 0;
+}
+
+.file-card:not(.with-preview):not(.text-file-card) .file-ext {
+  display: none;
+}
+
+.file-card:not(.with-preview) .file-sub {
+  font-size: 11px;
+}
+
+/* icon 按钮替换文字按钮 */
+.file-actions-icons {
+  gap: 4px;
+  margin-top: 0;
+}
+.file-icon-btn {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
+  color: var(--label-2);
+}
+.file-icon-btn:hover {
+  color: var(--accent);
+  background: var(--fill);
+}
+.file-icon-btn.starred {
+  color: var(--favorite);
+}
+.file-icon-btn.destructive {
+  color: var(--red);
+}
+.file-icon-btn.destructive:hover {
+  background: rgba(255, 59, 48, 0.1);
+}
+
+/* composer 待发送预览区 —— 悬浮在 composer 顶部，无卡片外壳 */
+.composer-previews {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: calc(100% + 2px);
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 4px 6px;
+  z-index: 10;
+  overflow-x: auto;
+  max-width: calc(100% - 8px);
+}
+
+/* 收起按钮 */
+.previews-collapse-btn {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--separator);
+  background: var(--surface);
+  color: var(--label-2);
+  cursor: pointer;
+  padding: 0;
+  transition: background 120ms, color 120ms;
+  align-self: center;
+}
+.previews-collapse-btn:hover {
+  background: var(--fill);
+  color: var(--label-1);
+}
+
+/* 悬浮缩略图项 */
+.pending-thumb-item {
+  position: relative;
+  flex: none;
+  width: 84px;
+  height: 84px;
+  border-radius: 8px;
+  overflow: visible;
+  cursor: default;
+  box-shadow: none;
+}
+
+.pending-thumb-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  object-fit: cover;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  background: var(--surface-variant);
+  border: 1px solid var(--separator);
+  box-shadow: none;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 文件类型预览：极简图标，大小置底，文件名走 tooltip */
+.pending-file-tile {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  background: var(--fill);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px 13px;
+  position: relative;
+  overflow: hidden;
+}
+.pending-file-size {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7px;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--label-3);
+  line-height: 1;
+}
+
+/* 绝对定位的删除按钮 */
+.pending-remove-abs {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--red, #FF3B30);
+  color: #fff;
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  z-index: 11;
+}
+.pending-remove-abs:hover {
+  opacity: 0.9;
+  background: var(--red, #FF3B30);
+}
+
+/* 旧版 pending 样式 —— 已废弃，保留防闪 */
+.pending-item {
+  display: none;
+  background: #fff;
+  border: 1px solid #eee;
+  padding: 8px;
+}
+/* 当前待发送缩略图同时带 pending-item，需恢复显示并横向并排 */
+.pending-item.pending-thumb-item {
+  display: block;
+}
+
+.file-ext {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--fill);
+  color: var(--label-3);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.drop-overlay {
+  position: absolute;
+  inset: 12px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  border-radius: 16px;
+  background: var(--glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  pointer-events: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.drop-overlay > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+/* 输入框区域的拖放提示：与消息区一致，但适配更小的输入框尺寸 */
+.drop-overlay.composer-drop-overlay {
+  inset: 4px;
+  border-radius: 14px;
+}
+
+.drop-overlay.composer-drop-overlay > div {
+  gap: 6px;
+  font-size: 13px;
+}
+

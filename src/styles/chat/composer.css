@@ -1,0 +1,374 @@
+/* ---------- 输入区 ---------- */
+
+.composer {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  padding: 8px 20px 16px;
+  background: var(--glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.composer-toolbar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+
+.composer-toolbar .composer-tool-btn {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  border-radius: 9px;
+  color: var(--label-2);
+}
+
+.composer-toolbar .composer-tool-btn:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--fill-strong);
+}
+
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--label-2);
+  transition: background 160ms var(--spring), color 160ms var(--spring);
+}
+
+.tool-btn:hover:not(:disabled) {
+  background: var(--fill-strong);
+  color: var(--accent);
+}
+
+.tool-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.offline-tip {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--label-3);
+}
+
+.composer-row {
+  display: flex;
+  align-items: stretch;
+  flex: 1 1 0%;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.textarea-wrap {
+  position: relative;
+  flex: 1 1 0%;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.composer-row .composer-input {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  margin: 0;
+  padding: 12px 64px 12px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  background: var(--fill);
+  color: var(--label);
+  font-size: 14px;
+  line-height: 1.5;
+  resize: none;
+  appearance: none;
+  outline: none;
+  box-shadow: none;
+  transition: border-color 160ms var(--spring), background 160ms var(--spring),
+    box-shadow 160ms var(--spring);
+}
+
+.composer-row .composer-input:hover:not(:disabled):not(:focus) {
+  background: var(--fill-strong);
+}
+
+.composer-row .composer-input:focus {
+  border-color: var(--accent);
+  background: var(--panel);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.composer-row .composer-input::placeholder {
+  color: var(--label-3);
+}
+
+.composer-row .composer-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.composer-actions {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  height: max-content;
+}
+
+.composer-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--label-2);
+  transition: transform 200ms var(--spring), background 160ms var(--spring),
+    color 160ms var(--spring), border-color 160ms var(--spring);
+}
+
+.composer-mode-btn:hover:not(:disabled) {
+  transform: scale(1.06);
+  background: var(--fill-strong);
+  color: var(--accent);
+}
+
+.composer-mode-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.composer-mode-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 富文本输入：contentEditable div，绑定与 textarea 一致的基础样式 */
+.composer-row .composer-rich-input {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.composer-image-item {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  padding: 8px;
+  vertical-align: bottom;
+  border-radius: 8px;
+  line-height: 0;
+}
+
+.composer-image {
+  display: block;
+  max-width: 320px;
+  max-height: 240px;
+  width: auto;
+  height: auto;
+  border-radius: 5px;
+  object-fit: contain;
+}
+
+/* 富文本输入框内粘贴的图片固定 128×128 容器，图片按比例自适应 */
+.composer-rich-input .composer-image-item {
+  width: 128px;
+  height: 128px;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--separator);
+  /* 行高与输入框普通文本保持一致（正文 1.5） */
+  line-height: 1.5;
+}
+
+.composer-rich-input .composer-image {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  cursor: grab;
+}
+
+/* 拖动换位时原图淡显，松手后插到落点位置 */
+.composer-rich-input .composer-image-item.is-dragging {
+  opacity: 0.45;
+}
+
+body.is-moving-image,
+body.is-moving-image * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+.composer-image-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--red, #ff3b30);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.composer-image-item:hover .composer-image-remove {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.composer-image-remove::before {
+  content: '×';
+}
+
+/* 图片容器右侧的宽度拖拽手柄：左右拖动调整宽度，高度保持 128 */
+.composer-image-resize {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: 5px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 999px;
+  background: var(--label-3);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
+  cursor: ew-resize;
+  opacity: 0.7;
+  touch-action: none;
+  transition: opacity 0.12s ease;
+}
+
+.composer-image-item:hover .composer-image-resize {
+  opacity: 1;
+}
+
+body.is-resizing-image,
+body.is-resizing-image * {
+  cursor: ew-resize !important;
+  user-select: none !important;
+}
+
+.composer-rich-input:empty::before {
+  content: attr(data-placeholder);
+  color: var(--label-3);
+  pointer-events: none;
+}
+
+.composer-rich-input[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.composer-rich-input a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 5px 14px rgb(0 113 227 / 20%);
+  transition: transform 200ms var(--spring), opacity 160ms var(--spring), box-shadow 160ms var(--spring);
+}
+
+.send-btn:hover:not(:disabled) {
+  transform: scale(1.06);
+}
+
+.send-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.send-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* 富文本模式的发送按钮：Ctrl + 回车 快捷键图标 */
+.send-btn-shortcut {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  line-height: 1;
+}
+
+.send-btn-key {
+  padding: 0 2px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-size: 7px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.2px;
+}
+
+.send-attach-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: #1d1d1f;
+  color: #fff;
+  transition: transform 200ms var(--spring), opacity 160ms var(--spring), background 160ms var(--spring), color 160ms var(--spring);
+}
+
+.send-attach-btn:hover:not(:disabled) {
+  transform: scale(1.06);
+  background: #333;
+  color: #fff;
+}
+
+.send-attach-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.send-attach-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+

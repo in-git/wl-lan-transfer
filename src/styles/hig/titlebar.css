@@ -1,0 +1,42 @@
+/* ============================================================
+   macOS / Apple HIG 视觉层
+   半透明表面、1px 细边框、低对比阴影、克制的动效
+   ============================================================ */
+
+/* ---------- 标题栏 ---------- */
+
+.app-titlebar {
+  flex-basis: 38px;
+  height: 38px;
+  padding-left: 16px;
+  background: var(--glass-strong);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--separator);
+}
+
+.titlebar-mark {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.titlebar-title {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--label-2);
+}
+
+.titlebar-btn {
+  width: 46px;
+  color: var(--label-2);
+  transition: background 150ms var(--spring), color 150ms var(--spring);
+}
+
+.titlebar-btn:hover {
+  background: var(--fill);
+  color: var(--label);
+}
+

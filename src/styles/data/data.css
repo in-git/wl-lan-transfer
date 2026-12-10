@@ -1,0 +1,157 @@
+/* ---------- 数据管理 ---------- */
+
+.data-checks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 16px;
+  max-width: 420px;
+}
+
+.data-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--label);
+  cursor: pointer;
+  user-select: none;
+}
+
+.data-check input {
+  accent-color: var(--accent);
+}
+
+.data-notice {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 13px;
+  color: var(--label);
+  word-break: break-all;
+}
+
+.data-restart {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 12px 16px;
+  border: 1px solid var(--settings-divider);
+  border-radius: 10px;
+  background: var(--settings-card);
+}
+
+.data-restart .settings-row-hint {
+  margin: 0;
+}
+
+.data-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.data-modal {
+  width: 420px;
+  max-width: calc(100vw - 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--settings-card);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.28);
+}
+
+.data-modal h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.data-modal-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--label);
+}
+
+.data-modal-summary .settings-row-hint {
+  margin: 0;
+}
+
+.data-modal-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.data-mode-group {
+  display: flex;
+  gap: 10px;
+}
+
+.data-mode {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid var(--settings-divider);
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.data-mode.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.data-mode:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.data-mode-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label);
+}
+
+.data-mode-hint {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--label-2);
+}
+
+.data-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.data-primary-btn {
+  min-height: 32px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.data-primary-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
