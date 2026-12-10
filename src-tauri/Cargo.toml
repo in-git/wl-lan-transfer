@@ -45,6 +45,10 @@ windows-core = "0.62"
 winreg = "0.56"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 
+# 拖拽过程中右键取消（原版仅支持 Esc）
+[patch.crates-io]
+drag = { path = "vendor/drag" }
+
 [profile.dev]
 debug = 0
 

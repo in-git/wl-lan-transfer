@@ -1,6 +1,7 @@
 pub mod app;
 pub mod backup;
 pub mod files;
+pub mod link_preview;
 pub mod messages;
 pub mod notes;
 pub mod remote_access;

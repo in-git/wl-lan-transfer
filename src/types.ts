@@ -205,6 +205,16 @@ export interface ChatMessage {
   batchId?: string | null
 }
 
+/** 视频分享链接预览信息 */
+export interface LinkPreview {
+  url: string
+  title: string
+  cover?: string | null
+  author?: string | null
+  duration?: number | null
+  site: string
+}
+
 /** 收藏便签：独立于聊天消息收藏状态的便签 */
 export interface Note {
   id: string

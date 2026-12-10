@@ -145,6 +145,7 @@ export default function ChatComposer({
   const t = useT()
   const [text, setText] = useState('')
   const [richMode, setRichMode] = useState(false)
+  const [richNonEmpty, setRichNonEmpty] = useState(false)
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([])
   const [failedThumbs, setFailedThumbs] = useState<Set<string>>(new Set())
   const [pastePreparing, setPastePreparing] = useState(false)
@@ -169,12 +170,13 @@ export default function ChatComposer({
     const el = richInputRef.current
     if (!el) return
     richHtmlRef.current = el.innerHTML
-    setText(el.innerText.replace(/\n$/, ''))
+    setRichNonEmpty(Boolean(el.innerText.trim() || el.querySelector('img,hr,table,video,iframe')))
   }
 
   const clearRichComposer = () => {
     richHtmlRef.current = ''
     if (richInputRef.current) richInputRef.current.innerHTML = ''
+    setRichNonEmpty(false)
   }
 
   useEffect(() => {
@@ -386,19 +388,7 @@ export default function ChatComposer({
       return
     }
     if (!el || images.length === 0) {
-      const handled = handlePasteFiles({
-        clipboard,
-        expectedPeerId: peer.id,
-        beginPaste,
-        endPaste,
-        buildPending,
-        appendPending,
-        showToast: onShowToast,
-      })
-      if (handled) {
-        event.preventDefault()
-        return
-      }
+      // 富文本模式只处理文本与内联图片，不再把文件转成待发送附件
       event.preventDefault()
       if (plain) document.execCommand('insertText', false, plain)
       return
@@ -473,39 +463,38 @@ export default function ChatComposer({
   }, [])
 
   const submit = async () => {
-    const hasRichImages = richMode && Boolean(richInputRef.current?.querySelector('.composer-image-item'))
-    const value = text.trim()
-    if (pastePreparing || (!value && !hasRichImages)) return
+    if (pastePreparing) return
 
     if (richMode) {
       const html = richHtmlRef.current || richInputRef.current?.innerHTML || ''
-      if (!html.trim()) return
-      setText('')
+      if (!richNonEmpty || !html.trim()) return
       clearRichComposer()
       onSendText(serializeRichHtml(html), true)
       return
     }
 
+    const value = text.trim()
+    if (!value) return
     setText('')
     onSendText(value, false)
   }
 
-  // 切换回富文本时优先恢复 HTML；从文本模式编辑过则用纯文本重建
+  // 富文本与普通文本互相独立：切回富文本时只恢复富文本自身内容
   useEffect(() => {
     if (!richMode) return
     const el = richInputRef.current
     if (!el) return
-    if (richHtmlRef.current) {
-      if (el.innerHTML !== richHtmlRef.current) el.innerHTML = richHtmlRef.current
-    } else if (el.innerText.replace(/\n$/, '') !== text) {
-      el.innerText = text
+    if (richHtmlRef.current && el.innerHTML !== richHtmlRef.current) {
+      el.innerHTML = richHtmlRef.current
     }
+    const hasMedia = Boolean(el.querySelector('img,hr,table,video,iframe'))
+    setRichNonEmpty(Boolean(el.innerText.trim() || hasMedia))
     // 仅需在模式切换时同步一次，输入过程中不回写 DOM，避免光标跳动
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [richMode])
 
   const submitPending = () => {
-    if (pastePreparing || !canSendPending) return
+    if (richMode || pastePreparing || !canSendPending) return
     const paths = pendingFiles.map((f) => f.path)
     setPendingFiles([])
     pendingFilesRef.current = []
@@ -586,14 +575,12 @@ export default function ChatComposer({
     window.addEventListener('pointercancel', stop)
   }
 
-  const canSend = !pastePreparing && (
-    text.trim().length > 0 || Boolean(richMode && richInputRef.current?.querySelector('.composer-image-item'))
-  )
-  const canSendPending = !pastePreparing && pendingFiles.length > 0
+  const canSend = !pastePreparing && (richMode ? richNonEmpty : text.trim().length > 0)
+  const canSendPending = !richMode && !pastePreparing && pendingFiles.length > 0
 
   return (
     <footer className="composer" style={{ height: composerHeight, minHeight: MIN_HEIGHT }}>
-      {pendingFiles.length > 0 && (
+      {!richMode && pendingFiles.length > 0 && (
         <div className="composer-previews" role="list" aria-label={t('chat.pendingPreview')}>
           <button
             type="button"
@@ -650,6 +637,7 @@ export default function ChatComposer({
               className="composer-tool-btn send-attach-btn"
               size="icon"
               aria-label={t('chat.sendFiles')}
+              disabled={richMode}
               onClick={pickAndPreview}
             >
               <IconPaperclip size={17} />
@@ -663,6 +651,7 @@ export default function ChatComposer({
               className="composer-tool-btn screenshot-btn"
               size="icon"
               aria-label={t('chat.screenshot')}
+              disabled={richMode}
               onClick={takeScreenshot}
             >
               <Camera size={17} />
@@ -677,7 +666,17 @@ export default function ChatComposer({
               size="icon"
               aria-label={richMode ? t('chat.switchToText') : t('chat.switchToRich')}
               aria-pressed={richMode}
-              onClick={() => setRichMode((prev) => !prev)}
+              onClick={() => {
+                const next = !richMode
+                if (next) {
+                  // 普通文本与附加文件属于文本模式，切到富文本时清空
+                  setText('')
+                  setPendingFiles([])
+                  pendingFilesRef.current = []
+                  setFailedThumbs(new Set())
+                }
+                setRichMode(next)
+              }}
             >
               {richMode ? <AlignLeft size={17} /> : <Type size={17} />}
             </Button>
@@ -724,8 +723,8 @@ export default function ChatComposer({
                   clearRichComposer()
                 } else {
                   richHtmlRef.current = el.innerHTML
+                  setRichNonEmpty(Boolean(value || hasMedia))
                 }
-                setText(value)
               }}
               onPaste={handleRichPaste}
               onKeyDown={(event) => {
@@ -735,8 +734,7 @@ export default function ChatComposer({
                     onShowToast?.(t('chat.imagePreparing'))
                     return
                   }
-                  if (pendingFiles.length > 0) submitPending()
-                  else submit()
+                  submit()
                 }
               }}
             />
@@ -752,7 +750,6 @@ export default function ChatComposer({
                   : t('chat.composerOffline')
               }
               onChange={(event) => {
-                richHtmlRef.current = ''
                 setText(event.target.value)
               }}
               onDragOver={handleComposerDragOver}

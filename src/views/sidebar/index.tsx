@@ -9,7 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { ChevronDown, FolderOpen, MessageSquare, Monitor, MoreHorizontal, PencilLine, Pin, PinOff, Plus, Shield, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, Copy, FolderOpen, MessageSquare, Monitor, MoreHorizontal, PencilLine, Pin, PinOff, Plus, Shield, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
 import { MotionConfig, Reorder } from 'framer-motion'
 import Avatar from '../../components/Avatar'
 import { PeerTransferAnimation } from '../../components/animations'
@@ -92,7 +92,7 @@ interface SidebarViewProps {
   /** 影分身：虚拟设备，消息仅存本地 */
   shadowPeers: ShadowPeer[]
   onCreateShadow: () => void
-  onDeleteShadow: (peerId: string) => void
+  onDeleteShadow: (peerId: string, deleteFolder?: boolean) => void
   onReorderShadow: (fromId: string, toId: string) => void
   onToggleShadowPin: (peerId: string) => void
   offline: { id: string; name: string }[]
@@ -261,13 +261,45 @@ export default function SidebarView({
   const drag = useRef<{ x: number; width: number } | null>(null)
   const stopDragRef = useRef<(() => void) | null>(null)
   const myCode = deviceCode(self.id)
+  const prevShadowCount = useRef(shadowPeers.length)
+  const [copiedField, setCopiedField] = useState<'name' | 'addr' | 'code' | null>(null)
+  const copyTimerRef = useRef<number | null>(null)
 
   useEffect(() => () => stopDragRef.current?.(), [])
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
+  }, [])
+
+  const copyProfileField = async (field: 'name' | 'addr' | 'code', value: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+    } catch {
+      return
+    }
+    setCopiedField(field)
+    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = window.setTimeout(() => setCopiedField(null), 1500)
+  }
+
+  // 新增影分身时自动展开影分身分组
+  useEffect(() => {
+    if (shadowPeers.length > prevShadowCount.current) setOpenSection('shadow')
+    prevShadowCount.current = shadowPeers.length
+  }, [shadowPeers.length])
+
+  /**
+   * 等右键 / 更多菜单完全关闭后再打开确认框。
+   * 菜单与模态框同时挂载时，Radix 菜单可能把 body 的 pointer-events 留在 none，导致界面点不动。
+   */
+  const openDeleteTarget = (target: { id: string; name: string; level: number; shadow?: boolean }) => {
+    window.setTimeout(() => setDeleteTarget(target), 0)
+  }
 
   /** 删除设备前查询其接收文件夹，存在时才询问是否一并删除 */
   useEffect(() => {
     setDeleteTrustChecked(false)
-    if (!deleteTarget || deleteTarget.shadow) {
+    if (!deleteTarget) {
       setDeleteFolderPath(null)
       setDeleteFolderChecked(false)
       return
@@ -645,7 +677,7 @@ export default function SidebarView({
             icon: <Trash2 size={14} />,
             label: t('sidebar.deleteDevice'),
             destructive: true,
-            onSelect: () => setDeleteTarget({ id: peerId, name: nickname, level }),
+            onSelect: () => openDeleteTarget({ id: peerId, name: nickname, level }),
           },
         ]
       : []),
@@ -673,7 +705,7 @@ export default function SidebarView({
             label: t('sidebar.shadowDelete'),
             destructive: true,
             onSelect: () =>
-              setDeleteTarget({ id: item.id, name, level: 0, shadow: true }),
+              openDeleteTarget({ id: item.id, name, level: 0, shadow: true }),
           },
         ]
       : []),
@@ -689,16 +721,42 @@ export default function SidebarView({
       <div className="profile">
         <Avatar name={self.nickname} size={48} status="online" platform="windows" />
         <div className="profile-main">
-          <div className="profile-name" title={self.nickname}>{self.nickname}</div>
-          <div className="profile-sub" title={`${self.ip}:${self.httpPort}`}>
+          <button
+            type="button"
+            className="profile-name profile-copyable"
+            title={copiedField === 'name' ? t('common.copied') : self.nickname}
+            onClick={() => void copyProfileField('name', self.nickname)}
+          >
+            <span className="profile-copy-text">{self.nickname}</span>
+            <span className={`profile-copy-icon${copiedField === 'name' ? ' copied' : ''}`}>
+              {copiedField === 'name' ? <Check size={12} /> : <Copy size={12} />}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="profile-sub profile-copyable"
+            title={copiedField === 'addr' ? t('common.copied') : `${self.ip}:${self.httpPort}`}
+            onClick={() => void copyProfileField('addr', `${self.ip}:${self.httpPort}`)}
+          >
             <span className="profile-sub-text">
               {t('sidebar.onlineStatus', { address: `${self.ip}:${self.httpPort}` })}
             </span>
-          </div>
-          <div className="profile-code">
+            <span className={`profile-copy-icon${copiedField === 'addr' ? ' copied' : ''}`}>
+              {copiedField === 'addr' ? <Check size={12} /> : <Copy size={12} />}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="profile-code profile-copyable"
+            title={copiedField === 'code' ? t('common.copied') : myCode}
+            onClick={() => void copyProfileField('code', myCode)}
+          >
             <span className="profile-code-label">{t('sidebar.deviceCode')}</span>
-            <code className="device-chip" title={self.id}>{myCode}</code>
-          </div>
+            <code className="device-chip">{myCode}</code>
+            <span className={`profile-copy-icon${copiedField === 'code' ? ' copied' : ''}`}>
+              {copiedField === 'code' ? <Check size={12} /> : <Copy size={12} />}
+            </span>
+          </button>
         </div>
       </div>
 
@@ -820,6 +878,7 @@ export default function SidebarView({
                   aria-label={t('sidebar.shadowCreate')}
                   onClick={(event) => {
                     event.stopPropagation()
+                    setOpenSection('shadow')
                     onCreateShadow()
                   }}
                   onKeyDown={(event) => event.stopPropagation()}
@@ -1248,7 +1307,7 @@ export default function SidebarView({
                 disabled={deleteTarget.level === 2 && !deleteTrustChecked}
                 onClick={() => {
                   if (deleteTarget.shadow) {
-                    onDeleteShadow(deleteTarget.id)
+                    onDeleteShadow(deleteTarget.id, Boolean(deleteFolderPath && deleteFolderChecked))
                     return
                   }
                   if (deleteTarget.level > 0) {

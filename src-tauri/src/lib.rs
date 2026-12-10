@@ -177,6 +177,7 @@ pub fn run() {
             commands::files::file_exists,
             commands::files::file_size,
             commands::files::read_text_preview,
+            commands::link_preview::fetch_link_preview,
             commands::app::prepare_file_share,
             commands::files::open_url,
             commands::app::get_self,

@@ -13,6 +13,7 @@ import type {
   I18nRow,
   ImportPreview,
   ImportResult,
+  LinkPreview,
   Note,
   PcUpdateInfo,
   Peer,
@@ -164,6 +165,7 @@ export const api = {
   getHistorySummaries: () => invoke<ChatMessage[]>('get_history_summaries'),
   getHistoryPage: (peerId: string, beforeId: string | null, limit: number) =>
     invoke<HistoryPage>('get_history_page', { peerId, beforeId, limit }),
+  fetchLinkPreview: (url: string) => invoke<LinkPreview | null>('fetch_link_preview', { url }),
   sendText: (peerId: string, text: string, rich = false) =>
     invoke<ChatMessage>('send_text', { peerId, text, rich }),
   sendFiles: (peerId: string, paths: string[]) =>

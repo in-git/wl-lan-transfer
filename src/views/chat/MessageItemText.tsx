@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Copy, Send, Star, Undo2 } from 'lucide-react'
+import { Copy, Play, Send, Star, Undo2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import NotePreview from '../../components/file/NotePreview'
 import FileActions from '../../components/file/FileActions'
@@ -8,11 +8,12 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
-import { parseLinkText } from '../../lib/linkPreview'
+import { isVideoLinkUrl, parseLinkText } from '../../lib/linkPreview'
 import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
 import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
 import { useT } from '../../i18n'
-import type { ChatMessage } from '../../types'
+import { api } from '../../lib/api'
+import type { ChatMessage, LinkPreview } from '../../types'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 
 /** 文本消息超过该高度时折叠，并显示「展开全文」 */
@@ -21,6 +22,19 @@ const TEXT_CLAMP_HEIGHT = 200
 const CARD_MIN_WIDTH = 240
 /** 拖拽宽度上限占消息行宽度的比例 */
 const CARD_MAX_RATIO = 0.8
+/** 视频链接预览缓存，避免同一条链接重复请求 */
+const linkPreviewCache = new Map<string, LinkPreview>()
+
+const formatDuration = (seconds?: number | null): string => {
+  if (!seconds || seconds <= 0) return ''
+  const total = Math.round(seconds)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const mm = String(m).padStart(2, '0')
+  const ss = String(s).padStart(2, '0')
+  return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`
+}
 
 interface MessageItemTextProps {
   message: ChatMessage
@@ -54,6 +68,7 @@ export default function MessageItemText({
   const [textHeight, setTextHeight] = useState(0)
   const [textExpanded, setTextExpanded] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [linkPreview, setLinkPreview] = useState<LinkPreview | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const [contentWidth, setContentWidth] = useState<number | null>(null)
   const [resizing, setResizing] = useState(false)
@@ -111,6 +126,31 @@ export default function MessageItemText({
         : '',
     [message.kind, message.rich, message.text],
   )
+  const videoUrl =
+    message.kind === 'text' && !message.rich && !markdownHtml
+      ? (parts.find((part) => part.url && isVideoLinkUrl(part.url))?.url ?? null)
+      : null
+
+  // 命中 B 站 / 抖音链接时拉取封面与标题，成功后用卡片替代原始链接
+  useEffect(() => {
+    setLinkPreview(videoUrl ? (linkPreviewCache.get(videoUrl) ?? null) : null)
+    if (!videoUrl || linkPreviewCache.has(videoUrl)) return
+    let alive = true
+    void api
+      .fetchLinkPreview(videoUrl)
+      .then((preview) => {
+        if (!preview) return
+        linkPreviewCache.set(videoUrl, preview)
+        if (alive) setLinkPreview(preview)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [videoUrl])
+
+  const visibleParts =
+    linkPreview && videoUrl ? parts.filter((part) => part.url !== videoUrl) : parts
 
   const openLink = (event: ReactMouseEvent<HTMLDivElement>) => {
     const link = (event.target as HTMLElement).closest('a[href]')
@@ -152,7 +192,7 @@ export default function MessageItemText({
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
   }
-  const renderedParts = parts.map((part, index) =>
+  const renderedParts = visibleParts.map((part, index) =>
     part.url ? (
       <a
         key={index}
@@ -304,7 +344,7 @@ export default function MessageItemText({
                     dangerouslySetInnerHTML={{ __html: markdownHtml }}
                   />
                 </div>
-              ) : (
+              ) : linkPreview ? null : (
                 <div
                   className={`bubble text-bubble${textClamped ? ' is-clamped' : ''}${resizing ? ' is-resizing' : ''}`}
                   style={contentWidth ? { width: contentWidth } : undefined}
@@ -328,7 +368,36 @@ export default function MessageItemText({
                   </div>
                 </div>
               )}
-              {(textFooterMeta || (!message.rich && textLength > 100)) && (
+              {linkPreview && (
+                <button
+                  type="button"
+                  className="link-card link-video-card"
+                  title={linkPreview.title}
+                  onClick={() => onOpenUrl(linkPreview.url)}
+                >
+                  <span className="link-thumb has-image">
+                    {linkPreview.cover ? (
+                      <img src={linkPreview.cover} alt="" draggable={false} />
+                    ) : (
+                      <Play size={20} />
+                    )}
+                  </span>
+                  <span className="link-main">
+                    <span className="link-site">
+                      {linkPreview.site === 'bilibili' ? 'Bilibili' : '抖音'}
+                    </span>
+                    <span className="link-title">{linkPreview.title}</span>
+                    {(linkPreview.author || formatDuration(linkPreview.duration)) && (
+                      <span className="link-desc">
+                        {linkPreview.author ?? ''}
+                        {linkPreview.author && formatDuration(linkPreview.duration) ? ' · ' : ''}
+                        {formatDuration(linkPreview.duration)}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              )}
+              {!linkPreview && (textFooterMeta || (!message.rich && textLength > 100)) && (
                 <div className="msg-text-footer">
                   {!message.rich && textLength > 100 && (
                     <IconActionBar

@@ -669,6 +669,44 @@ a:focus-visible {
   flex: none;
 }
 
+.profile-copyable {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.profile-copy-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-copy-icon {
+  display: inline-flex;
+  flex: none;
+  opacity: 0;
+  color: var(--label-3);
+  transition: opacity 0.15s ease;
+}
+
+.profile-copyable:hover .profile-copy-icon {
+  opacity: 1;
+}
+
+.profile-copy-icon.copied {
+  opacity: 1;
+  color: var(--accent);
+}
+
 .peer-code {
   display: flex;
   align-items: center;
@@ -2144,6 +2182,20 @@ a:focus-visible {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.link-video-card {
+  font-family: inherit;
+}
+
+.link-video-card .link-thumb {
+  width: 108px;
+  height: 68px;
+  border-radius: 8px;
+}
+
+.link-video-card .link-title {
+  font-weight: 500;
 }
 
 .link-main {
@@ -3832,6 +3884,10 @@ a:focus-visible {
   max-height: 360px;
   object-fit: contain;
   border-radius: 0;
+}
+
+.chat-image-only .chat-image {
+  border-radius: 4px;
 }
 
 .chat-image-stack {
@@ -5523,6 +5579,77 @@ a:focus-visible {
   cursor: pointer;
 }
 
+.important-note-body .note-video-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  outline: none;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.note-video-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border-radius: 6px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--note-ink) 10%, transparent);
+  color: color-mix(in srgb, var(--note-ink) 55%, transparent);
+}
+
+.note-video-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.note-video-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+
+.note-video-meta {
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--note-ink) 60%, transparent);
+}
+
+.note-video-star {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 1;
+  display: inline-flex;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--note-paper) 82%, transparent);
+  opacity: 0;
+  transition: opacity 0.12s var(--spring);
+}
+
+.important-note:hover .note-video-star,
+.important-note:focus-within .note-video-star,
+.note-video-star:focus-within {
+  opacity: 1;
+}
+
 .important-note-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -7069,7 +7196,7 @@ body.composer-resizing .composer {
 .msg-text-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
   align-self: stretch;
   margin-top: 4px;
@@ -7080,7 +7207,6 @@ body.composer-resizing .composer {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  margin-left: auto;
   opacity: 0;
   visibility: hidden;
 }
@@ -9963,6 +10089,12 @@ body.sidebar-resizing .sidebar-resizer::after {
   border-radius: 0;
   background: none;
   color: var(--accent);
+  transition: opacity 0.15s ease;
+}
+
+.peer-item:hover .trust-shield,
+.peer-item:focus-within .trust-shield {
+  opacity: 0;
 }
 
 .peer-item.offline .trust-shield {

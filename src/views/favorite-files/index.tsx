@@ -19,6 +19,7 @@ import { fileKind, formatSize, formatTime } from '../../lib/format'
 import { groupFilesByBatch } from '../../lib/conversations'
 import { DEFAULT_NOTE_COLOR, NOTE_COLORS, type NoteColorId } from '../../lib/noteColors'
 import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
+import { findVideoLinkUrl } from '../../lib/linkPreview'
 import {
   buildRichHtmlFile,
   isRichHtmlMessage,
@@ -30,6 +31,7 @@ import { api } from '../../lib/api'
 import { useT } from '../../i18n'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import NoteEditorDialog from './NoteEditorDialog'
+import ImportantNoteMedia from './ImportantNoteMedia'
 import type { ChatMessage, Note } from '../../types'
 
 interface FavoriteFilesViewProps {
@@ -274,6 +276,7 @@ export default function FavoriteFilesView({
     const text = noteText(note)
     const color = noteColor(note)
     const title = note.title.trim()
+    const isVideoNote = Boolean(findVideoLinkUrl(text))
     const displayTitle = title || firstLine(text)
     const sourceName =
       note.sourceName?.trim() ||
@@ -294,44 +297,46 @@ export default function FavoriteFilesView({
             onDragStart={beginReorder}
             onDragEnd={endReorder}
           >
-            <div className="important-note-head">
-              <span className="important-note-grip" aria-hidden="true">
-                <GripVertical size={13} />
-              </span>
-              <span className="important-note-title" title={displayTitle}>
-                {displayTitle}
-              </span>
-              <span className="important-note-star" onClick={(event) => event.stopPropagation()}>
-                <FileActions
-                  className={
-                    note.source === 'message'
-                      ? undefined
-                      : 'file-actions file-actions-icons important-note-delete'
-                  }
-                  actions={
-                    note.source === 'message'
-                      ? [
-                          {
-                            icon: Star,
-                            iconProps: { fill: 'currentColor' },
-                            label: t('favorite.unfavorite'),
-                            tooltip: t('favorite.unfavorite'),
-                            onClick: () => onDeleteNote(note),
-                            className: 'starred',
-                          },
-                        ]
-                      : [
-                          {
-                            icon: Trash2,
-                            label: t('common.delete'),
-                            tooltip: t('common.delete'),
-                            onClick: () => onDeleteNote(note),
-                          },
-                        ]
-                  }
-                />
-              </span>
-            </div>
+            {!isVideoNote && (
+              <div className="important-note-head">
+                <span className="important-note-grip" aria-hidden="true">
+                  <GripVertical size={13} />
+                </span>
+                <span className="important-note-title" title={displayTitle}>
+                  {displayTitle}
+                </span>
+                <span className="important-note-star" onClick={(event) => event.stopPropagation()}>
+                  <FileActions
+                    className={
+                      note.source === 'message'
+                        ? undefined
+                        : 'file-actions file-actions-icons important-note-delete'
+                    }
+                    actions={
+                      note.source === 'message'
+                        ? [
+                            {
+                              icon: Star,
+                              iconProps: { fill: 'currentColor' },
+                              label: t('favorite.unfavorite'),
+                              tooltip: t('favorite.unfavorite'),
+                              onClick: () => onDeleteNote(note),
+                              className: 'starred',
+                            },
+                          ]
+                        : [
+                            {
+                              icon: Trash2,
+                              label: t('common.delete'),
+                              tooltip: t('common.delete'),
+                              onClick: () => onDeleteNote(note),
+                            },
+                          ]
+                    }
+                  />
+                </span>
+              </div>
+            )}
             <div
               className="important-note-body"
               role="button"
@@ -345,21 +350,23 @@ export default function FavoriteFilesView({
                 setPreviewNote(note)
               }}
             >
-              {rich ? (
-                <div
-                  className="important-note-rich rich-text-content"
-                  dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(note.content) }}
-                />
-              ) : markdownHtml ? (
-                <div
-                  className="important-note-rich rich-text-content markdown-body"
-                  dangerouslySetInnerHTML={{ __html: markdownHtml }}
-                />
-              ) : text ? (
-                <div className="important-note-text">
-                  {text.length > 200 ? `${text.slice(0, 200).trimEnd()}…` : text}
-                </div>
-              ) : null}
+              <ImportantNoteMedia note={note} text={text} onDeleteNote={onDeleteNote}>
+                {rich ? (
+                  <div
+                    className="important-note-rich rich-text-content"
+                    dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(note.content) }}
+                  />
+                ) : markdownHtml ? (
+                  <div
+                    className="important-note-rich rich-text-content markdown-body"
+                    dangerouslySetInnerHTML={{ __html: markdownHtml }}
+                  />
+                ) : text ? (
+                  <div className="important-note-text">
+                    {text.length > 200 ? `${text.slice(0, 200).trimEnd()}…` : text}
+                  </div>
+                ) : null}
+              </ImportantNoteMedia>
             </div>
             <div className="important-note-footer">
               <div className="important-note-meta">
