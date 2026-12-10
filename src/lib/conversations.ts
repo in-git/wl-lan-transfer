@@ -74,16 +74,33 @@ export function groupFileMessages(
     }
 
     const batchId = message.batchId
-    const summary = batchId ? batchSummaries[batchId] : undefined
-    // 没有摘要的旧消息按单文件消息展示，不再按时间窗拆出新的宫格
-    if (!batchId || !summary) {
+    if (!batchId) {
       groups.push(message)
       continue
     }
     if (seenBatches.has(batchId)) continue
+
+    const summary = batchSummaries[batchId]
+    // 摘要缺失时从当前可见消息自动组合，清空记录/刷新后仍能保持宫格
+    const sameBatch = messages.filter(
+      (item) =>
+        item.batchId === batchId &&
+        item.kind === 'file' &&
+        item.status !== 'confirm' &&
+        !isLargeFileMessage(item),
+    )
+    const previewFiles =
+      summary && summary.previewFiles.length > 0
+        ? summary.previewFiles
+        : sameBatch.slice(0, 40)
+    const total = summary && summary.total > 1 ? summary.total : sameBatch.length
+    if (total <= 1 || previewFiles.length === 0) {
+      groups.push(message)
+      continue
+    }
     seenBatches.add(batchId)
 
-    const first = summary.previewFiles[0] ?? message
+    const first = previewFiles[0] ?? message
     groups.push({
       id: `batch:${batchId}`,
       kind: 'batch',
@@ -94,8 +111,8 @@ export function groupFileMessages(
       ts: first.ts,
       seq: first.seq,
       senderTs: first.senderTs,
-      total: summary.total,
-      previewFiles: summary.previewFiles,
+      total,
+      previewFiles,
     })
   }
 

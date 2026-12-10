@@ -55,6 +55,13 @@ export default function FileGridDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, batchId])
 
+  // 收藏页使用静态列表：取消收藏后父级列表变化，模态框要跟随更新
+  useEffect(() => {
+    if (!open || batchId) return
+    setFiles(initialFiles)
+    setTotalCount(initialFiles.length)
+  }, [open, batchId, initialFiles])
+
   const loadMore = useCallback(async () => {
     if (loading || files.length >= totalCount) return
     setLoading(true)

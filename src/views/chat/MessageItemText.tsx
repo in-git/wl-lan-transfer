@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Copy, Play, Send, Star, Undo2 } from 'lucide-react'
+import { AlertCircle, Copy, Play, Send, Star, Undo2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import NotePreview from '../../components/file/NotePreview'
 import FileActions from '../../components/file/FileActions'
@@ -8,6 +8,7 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { isVideoLinkUrl, parseLinkText } from '../../lib/linkPreview'
 import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
 import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
@@ -24,6 +25,22 @@ const CARD_MIN_WIDTH = 240
 const CARD_MAX_RATIO = 0.8
 /** 视频链接预览缓存，避免同一条链接重复请求 */
 const linkPreviewCache = new Map<string, LinkPreview>()
+/** 进行中的预览请求：StrictMode/多条消息命中同一链接时只发一次 */
+const linkPreviewRequests = new Map<string, Promise<LinkPreview | null>>()
+
+function requestLinkPreview(url: string): Promise<LinkPreview | null> {
+  const pending = linkPreviewRequests.get(url)
+  if (pending) return pending
+  const request = api
+    .fetchLinkPreview(url)
+    .then((preview) => {
+      if (preview) linkPreviewCache.set(url, preview)
+      return preview
+    })
+    .finally(() => linkPreviewRequests.delete(url))
+  linkPreviewRequests.set(url, request)
+  return request
+}
 
 const formatDuration = (seconds?: number | null): string => {
   if (!seconds || seconds <= 0) return ''
@@ -136,12 +153,9 @@ export default function MessageItemText({
     setLinkPreview(videoUrl ? (linkPreviewCache.get(videoUrl) ?? null) : null)
     if (!videoUrl || linkPreviewCache.has(videoUrl)) return
     let alive = true
-    void api
-      .fetchLinkPreview(videoUrl)
+    requestLinkPreview(videoUrl)
       .then((preview) => {
-        if (!preview) return
-        linkPreviewCache.set(videoUrl, preview)
-        if (alive) setLinkPreview(preview)
+        if (alive && preview) setLinkPreview(preview)
       })
       .catch(() => {})
     return () => {
@@ -259,7 +273,16 @@ export default function MessageItemText({
                   <span className="msg-time"> · {time}</span>
                 </>
               )}
-              {isOut && message.status === 'pending' ? ` · ${t('chat.waitingForPeer')}` : ''}
+              {isOut && message.status === 'pending' && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="msg-pending" aria-label={t('chat.peerNotOnline')}>
+                      <AlertCircle size={12} />
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>{t('chat.peerNotOnline')}</TooltipContent>
+                </Tooltip>
+              )}
             </div>
             <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
               {message.rich ? (

@@ -238,6 +238,16 @@ export default function SidebarView({
 }: SidebarViewProps) {
   const t = useT()
   const [keyword, setKeyword] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchBoxRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handler = (event: PointerEvent) => {
+      if (!searchBoxRef.current?.contains(event.target as Node)) setSearchOpen(false)
+    }
+    document.addEventListener('pointerdown', handler)
+    return () => document.removeEventListener('pointerdown', handler)
+  }, [])
   const [deleteTarget, setDeleteTarget] = useState<{
     id: string
     name: string
@@ -622,6 +632,7 @@ export default function SidebarView({
   /** 点击搜索结果：展开对应分区并进入会话 */
   const selectSearchResult = (result: SearchResult) => {
     setKeyword('')
+    setSearchOpen(false)
     setOpenSection(result.section)
     onOpen(result.id)
   }
@@ -760,14 +771,18 @@ export default function SidebarView({
         </div>
       </div>
 
-      <div className="search-box">
+      <div className="search-box" ref={searchBoxRef}>
         <IconSearch size={15} />
         <input
           value={keyword}
           placeholder={t('sidebar.searchPlaceholder')}
-          onChange={(event) => setKeyword(event.target.value)}
+          onFocus={() => setSearchOpen(true)}
+          onChange={(event) => {
+            setKeyword(event.target.value)
+            setSearchOpen(true)
+          }}
         />
-        {keyword.trim() && (
+        {keyword.trim() && searchOpen && (
           <div className="search-results" role="listbox">
             {searchResults.length === 0 ? (
               <div className="search-results-empty">{t('devicePicker.empty')}</div>

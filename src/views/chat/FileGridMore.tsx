@@ -55,14 +55,18 @@ export default function FileGridMore({
           </button>
         )
       })}
-      <button
-        type="button"
-        className="file-grid-more-cell is-more"
-        aria-label={t('chat.viewAllFiles', { count: extraCount })}
-        onClick={onOpen}
-      >
-        +{extraCount}
-      </button>
+      {extraCount > 0 ? (
+        <button
+          type="button"
+          className="file-grid-more-cell is-more"
+          aria-label={t('chat.viewAllFiles', { count: extraCount })}
+          onClick={onOpen}
+        >
+          +{extraCount}
+        </button>
+      ) : (
+        <span className="file-grid-more-cell is-empty" />
+      )}
     </div>
   )
 }

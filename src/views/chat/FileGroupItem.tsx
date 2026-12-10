@@ -170,7 +170,7 @@ export default function FileGroupItem({
   const hasOverflow = batch.total > 9
   const tiles = files.slice(0, hasOverflow ? 8 : 9)
   const overflowFiles = hasOverflow ? files.slice(8, 11) : []
-  const extra = batch.total - 9
+  const extra = Math.max(0, batch.total - 11)
   const sizeTotal = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
   const done = files.filter((file) => file.status === 'done').length
   const missingCount = files.filter(

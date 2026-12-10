@@ -139,7 +139,7 @@ export default function FavoriteFilesView({
   const t = useT()
   const [qrPath, setQrPath] = useState<string | null>(null)
   const [previewNote, setPreviewNote] = useState<Note | null>(null)
-  const [fileGroupModal, setFileGroupModal] = useState<ChatMessage[] | null>(null)
+  const [fileGroupModalId, setFileGroupModalId] = useState<string | null>(null)
   const [colorMenuId, setColorMenuId] = useState<string | null>(null)
   const [editorOpen, setEditorOpen] = useState(false)
   const [editorNote, setEditorNote] = useState<Note | null>(null)
@@ -168,6 +168,10 @@ export default function FavoriteFilesView({
   }
   const fileMessages = files.filter((file) => file.kind !== 'text')
   const fileGroups = groupFilesByBatch(fileMessages)
+  /** 模态框只记住分组标识，文件列表实时跟随当前收藏状态更新 */
+  const modalFiles = fileGroupModalId
+    ? (fileGroups.find((group) => group[0]?.id === fileGroupModalId) ?? [])
+    : []
   const paths = fileMessages
     .map((file) => file.filePath)
     .filter((path): path is string => Boolean(path))
@@ -450,6 +454,7 @@ export default function FavoriteFilesView({
       <FileTile
         file={file}
         missing={missing}
+        favorited={file.favorited}
         variant={variant}
         meta={
           <>
@@ -589,7 +594,7 @@ export default function FavoriteFilesView({
                         onOpenFile={openFile}
                         onShowAll={() => {
                           onScanStatuses?.()
-                          setFileGroupModal(group)
+                          setFileGroupModalId(group[0]?.id ?? null)
                         }}
                       />
                     </LazyGridCell>
@@ -608,22 +613,22 @@ export default function FavoriteFilesView({
       </div>
 
       <FileGridDialog
-        open={Boolean(fileGroupModal)}
+        open={modalFiles.length > 0}
         onOpenChange={(open) => {
-          if (!open) setFileGroupModal(null)
+          if (!open) setFileGroupModalId(null)
         }}
         batchId=""
-        initialFiles={fileGroupModal ?? []}
-        total={fileGroupModal?.length ?? 0}
+        initialFiles={modalFiles}
+        total={modalFiles.length}
         title={t('chat.filesWithSize', {
-          count: fileGroupModal?.length ?? 0,
+          count: modalFiles.length,
           size: formatSize(
-            (fileGroupModal ?? []).reduce((sum, file) => sum + (file.fileSize ?? 0), 0),
+            modalFiles.reduce((sum, file) => sum + (file.fileSize ?? 0), 0),
           ),
         })}
         description={
-          fileGroupModal?.[0]
-            ? `${formatTime(fileGroupModal[0].senderTs || fileGroupModal[0].ts)} · ${fileGroupModal[0].peerName}`
+          modalFiles[0]
+            ? `${formatTime(modalFiles[0].senderTs || modalFiles[0].ts)} · ${modalFiles[0].peerName}`
             : undefined
         }
       >

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { RotateCcw } from 'lucide-react'
 import { listenShared as listen } from '../../lib/tauriEvents'
 import { confirm, open, save } from '@tauri-apps/plugin-dialog'
 import { api } from '../../lib/api'
@@ -56,7 +57,11 @@ function formatTime(ms: number): string {
   )}:${pad(date.getMinutes())}`
 }
 
-export default function DataPanel() {
+interface DataPanelProps {
+  onReset: () => void
+}
+
+export default function DataPanel({ onReset }: DataPanelProps) {
   const t = useT()
   const [usage, setUsage] = useState<DataUsage | null>(null)
   const [include, setInclude] = useState<Record<IncludeKey, boolean>>({
@@ -77,6 +82,7 @@ export default function DataPanel() {
   const [importPassword, setImportPassword] = useState('')
   const [mode, setMode] = useState<'replace' | 'merge'>('replace')
   const [restartMessage, setRestartMessage] = useState('')
+  const [advancedOpen, setAdvancedOpen] = useState(false)
 
   const refresh = useCallback(() => {
     api
@@ -225,6 +231,14 @@ export default function DataPanel() {
     }
   }
 
+  const handleReset = async () => {
+    const ok = await confirm(t('settings.resetConfirm'), {
+      title: t('settings.resetApp'),
+      kind: 'warning',
+    })
+    if (ok) onReset()
+  }
+
   const statusText =
     busy === 'export'
       ? t('settings.data.exporting', { percent })
@@ -280,35 +294,54 @@ export default function DataPanel() {
         </div>
         <div className="settings-row">
           <div className="settings-row-copy">
-            <div className="settings-row-title">{t('settings.data.password')}</div>
+            <div className="settings-row-title">{t('settings.data.advancedOptions')}</div>
             <div className="settings-row-hint">{t('settings.data.passwordHint')}</div>
           </div>
           <div className="settings-row-control">
-            <input
-              className="settings-input data-password-input"
-              type="password"
-              autoComplete="new-password"
-              value={password}
+            <button
+              type="button"
+              className="settings-outline-btn"
               disabled={!!busy}
-              onChange={(event) => setPassword(event.target.value)}
-            />
+              onClick={() => setAdvancedOpen((open) => !open)}
+            >
+              {advancedOpen ? t('settings.data.collapse') : t('settings.data.expand')}
+            </button>
           </div>
         </div>
-        <div className="settings-row">
-          <div className="settings-row-copy">
-            <div className="settings-row-title">{t('settings.data.passwordConfirm')}</div>
-          </div>
-          <div className="settings-row-control">
-            <input
-              className="settings-input data-password-input"
-              type="password"
-              autoComplete="new-password"
-              value={passwordConfirm}
-              disabled={!!busy}
-              onChange={(event) => setPasswordConfirm(event.target.value)}
-            />
-          </div>
-        </div>
+        {advancedOpen && (
+          <>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <div className="settings-row-title">{t('settings.data.password')}</div>
+              </div>
+              <div className="settings-row-control">
+                <input
+                  className="settings-input data-password-input"
+                  type="password"
+                  autoComplete="new-password"
+                  value={password}
+                  disabled={!!busy}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              </div>
+            </div>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <div className="settings-row-title">{t('settings.data.passwordConfirm')}</div>
+              </div>
+              <div className="settings-row-control">
+                <input
+                  className="settings-input data-password-input"
+                  type="password"
+                  autoComplete="new-password"
+                  value={passwordConfirm}
+                  disabled={!!busy}
+                  onChange={(event) => setPasswordConfirm(event.target.value)}
+                />
+              </div>
+            </div>
+          </>
+        )}
         <div className="settings-row">
           <div className="settings-row-copy">
             <div className="settings-row-hint">
@@ -378,6 +411,27 @@ export default function DataPanel() {
             </div>
           ))
         )}
+      </div>
+
+      <h2 className="settings-section-title">{t('settings.section.other')}</h2>
+      <div className="settings-card">
+        <div className="settings-row">
+          <div className="settings-row-copy">
+            <div className="settings-row-title">{t('settings.resetApp')}</div>
+            <div className="settings-row-hint">{t('settings.resetConfirm')}</div>
+          </div>
+          <div className="settings-row-control">
+            <button
+              type="button"
+              className="settings-danger-btn"
+              disabled={!!busy}
+              onClick={() => void handleReset()}
+            >
+              <RotateCcw size={13} />
+              {t('common.reset')}
+            </button>
+          </div>
+        </div>
       </div>
 
       {preview && (

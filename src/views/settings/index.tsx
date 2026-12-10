@@ -795,7 +795,7 @@ export default function SettingsView({
 
               <div className="settings-body">
                 {error && <div className="settings-error">{error}</div>}
-{page === 'data' ? <DataPanel /> : page === 'about' ? aboutPage : page === 'language' ? languagePage : page === 'shortcuts' ? shortcutsPage : generalPage}
+{page === 'data' ? <DataPanel onReset={onReset} /> : page === 'about' ? aboutPage : page === 'language' ? languagePage : page === 'shortcuts' ? shortcutsPage : generalPage}
               </div>
             </div>
           </section>

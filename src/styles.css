@@ -828,10 +828,16 @@ a:focus-visible {
   align-items: center;
   justify-content: space-between;
   padding: 8px 16px 4px;
+  border-radius: 8px;
   font-size: 12px;
   font-weight: 600;
   color: var(--label-2);
   letter-spacing: 0.2px;
+  transition: background-color 120ms var(--spring);
+}
+
+.section-head:hover {
+  background: var(--fill);
 }
 
 .section-head em {
@@ -1871,6 +1877,15 @@ a:focus-visible {
 .msg-name-first {
   color: var(--favorite);
   font-weight: 600;
+}
+
+/* 消息待发送：离线提示图标 */
+.msg-pending {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -2px;
+  margin-left: 4px;
+  color: var(--red);
 }
 
 .msg-meta {
