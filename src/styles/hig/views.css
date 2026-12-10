@@ -298,23 +298,6 @@
   color: var(--label-2);
 }
 
-.nickname-input {
-  height: 38px;
-  padding: 0 11px;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  background: var(--fill);
-  font-size: 13px;
-  transition: border-color 150ms var(--spring), box-shadow 150ms var(--spring),
-    background 150ms var(--spring);
-}
-
-.nickname-input:focus {
-  border-color: var(--accent);
-  background: var(--panel);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
 .primary-btn {
   height: 38px;
   margin-top: 14px;
@@ -362,24 +345,3 @@
   font-weight: 600;
   letter-spacing: -0.02em;
 }
-
-.important-item {
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--panel);
-}
-
-.important-item:hover {
-  background: var(--fill);
-}
-
-.important-name {
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.important-meta,
-.important-path {
-  font-size: 10.5px;
-}
-

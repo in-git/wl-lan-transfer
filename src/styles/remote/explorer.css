@@ -139,11 +139,6 @@
   transform: rotate(90deg);
 }
 
-.explorer-tree-icon {
-  flex: none;
-  color: var(--accent);
-}
-
 .explorer-tree-name {
   min-width: 0;
   overflow: hidden;
@@ -225,11 +220,6 @@
   white-space: nowrap;
 }
 
-.explorer-row-icon {
-  flex: none;
-  color: var(--label-3);
-}
-
 .explorer-row-icon.dir {
   color: var(--accent);
 }
@@ -266,20 +256,6 @@
   flex: none;
   justify-content: flex-end;
   width: 28px;
-}
-
-.explorer-download {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--label-2);
-  opacity: 0.6;
-  cursor: pointer;
 }
 
 .explorer-row:hover .explorer-download {
@@ -1277,4 +1253,3 @@
   align-items: center;
   gap: 8px;
 }
-

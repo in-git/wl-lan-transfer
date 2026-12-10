@@ -157,35 +157,6 @@
 }
 
 /* 文件已存在：卡片底部操作条 */
-.file-conflict-footer {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 6px;
-  padding: 5px 10px;
-  border-radius: 10px;
-  background: var(--fill-2);
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--label-2);
-}
-
-.file-conflict-footer .file-conflict-label {
-  color: var(--label-2);
-}
-
-.file-conflict-footer .file-conflict-action {
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  color: var(--system-blue);
-  cursor: pointer;
-}
-
-.file-conflict-footer .file-conflict-action:hover {
-  text-decoration: underline;
-}
 
 .file-conflict-footer .file-conflict-action.destructive {
   color: var(--system-red);
@@ -284,7 +255,6 @@
   background: var(--accent);
   transition: width 180ms ease;
 }
-
 
 @media (prefers-reduced-motion: no-preference) {
   .trust-progress.waiting span {
@@ -419,4 +389,3 @@
   color: var(--red);
   text-align: center;
 }
-

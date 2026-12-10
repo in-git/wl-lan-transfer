@@ -34,34 +34,6 @@
   background: var(--fill-strong);
 }
 
-.tool-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 8px;
-  font-size: 12px;
-  color: var(--label-2);
-  transition: background 160ms var(--spring), color 160ms var(--spring);
-}
-
-.tool-btn:hover:not(:disabled) {
-  background: var(--fill-strong);
-  color: var(--accent);
-}
-
-.tool-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.offline-tip {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--label-3);
-}
-
 .composer-row {
   display: flex;
   align-items: stretch;
@@ -371,4 +343,3 @@ body.is-resizing-image * {
   opacity: 0.4;
   cursor: not-allowed;
 }
-

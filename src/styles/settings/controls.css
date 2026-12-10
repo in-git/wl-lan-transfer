@@ -168,41 +168,12 @@ body.composer-resizing .composer {
   letter-spacing: 0.4px;
 }
 
-.settings-sheet {
-  background: var(--panel);
-}
-
 .settings-head {
   background: linear-gradient(135deg, var(--accent-soft) 0%, transparent 72%);
 }
 
-.settings-head-icon {
-  background: var(--accent);
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(0, 122, 255, 0.22);
-}
-
 .settings-body {
   background: var(--system-bg);
-}
-
-.settings-group {
-  margin-bottom: 12px;
-  background: var(--panel);
-  border-color: var(--separator);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-
-.settings-group:last-child {
-  margin-bottom: 0;
-}
-
-.settings-group-title {
-  padding: 12px 16px 6px;
-  border-bottom: 1px solid var(--separator);
-  font-size: 11px;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
 }
 
 .settings-row {
@@ -242,43 +213,12 @@ body.composer-resizing .composer {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.device-code-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.device-code {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--separator);
-  background: var(--system-bg);
-  color: var(--accent);
-  font-family: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
-  font-size: 15px;
-  letter-spacing: 1.5px;
-}
-
-.settings-choose {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
-
 .settings-error {
   margin-top: 12px;
   padding: 8px 12px;
   border-radius: 8px;
   background: rgba(255, 59, 48, 0.12);
   color: var(--red);
-}
-
-.settings-footer {
-  background: var(--panel);
 }
 
 @media (max-width: 768px) {
@@ -508,4 +448,3 @@ body.composer-resizing .composer {
     max-width: calc(100vw - 32px);
   }
 }
-

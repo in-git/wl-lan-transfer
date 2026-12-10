@@ -98,12 +98,6 @@
   color: var(--label-2);
 }
 
-.important-subtitle {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--label-3);
-}
-
 .important-list {
   flex: 1;
   min-height: 0;
@@ -113,22 +107,6 @@
 
 .important-section + .important-section {
   margin-top: 16px;
-}
-
-.important-section-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 2px 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--label-2);
-}
-
-.important-section-head em {
-  font-style: normal;
-  font-weight: 400;
-  color: var(--label-3);
 }
 
 .important-notes {
@@ -418,11 +396,6 @@
   color: var(--note-ink);
 }
 
-.important-note-hint {
-  font-size: 12px;
-  color: color-mix(in srgb, var(--note-ink) 70%, transparent);
-}
-
 /* 收藏便签内的富文本预览：只读展示，点击交给外层打开预览 */
 .important-note-rich {
   max-height: 110px;
@@ -483,4 +456,3 @@
 .dark .important-note-fold {
   border-color: transparent transparent rgba(0, 0, 0, 0.4) transparent;
 }
-

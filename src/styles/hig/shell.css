@@ -45,13 +45,6 @@
   letter-spacing: 0.02em;
 }
 
-.online-dot {
-  width: 7px;
-  height: 7px;
-  background: var(--green);
-  box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.14);
-}
-
 .search-box {
   height: 34px;
   margin: 0 14px 10px;
@@ -265,22 +258,6 @@
   color: var(--label-3);
 }
 
-.icon-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  transition: background 150ms var(--spring), color 150ms var(--spring);
-}
-
-.icon-btn:hover {
-  background: var(--fill);
-  color: var(--label);
-}
-
-.icon-btn:active {
-  transform: none;
-}
-
 .messages {
   padding: 20px 24px 24px;
   background: var(--system-bg);
@@ -336,4 +313,3 @@
   height: 28px;
   font-size: 12px;
 }
-

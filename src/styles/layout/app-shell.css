@@ -135,15 +135,6 @@
   overflow: hidden;
 }
 
-.online-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  flex: none;
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
 .search-box {
   position: relative;
   display: flex;
@@ -373,35 +364,10 @@
   background: var(--avatar-offline-fg);
 }
 
-.offline-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex: none;
-}
-
-.offline-delete-btn {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  margin-left: auto;
-  color: var(--label-3);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 160ms var(--spring), color 160ms var(--spring), background 160ms var(--spring);
-}
-
 .peer-item:hover .offline-delete-btn,
 .peer-item:focus-within .offline-delete-btn {
   opacity: 1;
   pointer-events: auto;
-}
-
-.offline-delete-btn:hover,
-.offline-delete-btn:focus-visible {
-  color: var(--red);
-  background: var(--danger-soft, rgb(255 59 48 / 10%));
 }
 
 .peer-more-btn {
@@ -574,14 +540,6 @@
   line-height: 1.6;
 }
 
-.section-sub {
-  padding: 8px 16px 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--label-2);
-  letter-spacing: 0.2px;
-}
-
 .section-head-toggle {
   display: flex;
   align-items: center;
@@ -617,29 +575,6 @@
 
 .section-head-button svg.open {
   transform: rotate(180deg);
-}
-
-.section-sub-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 4px;
-  width: 100%;
-  box-sizing: border-box;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-
-.section-sub-toggle em {
-  font-style: normal;
-  color: var(--accent);
-  margin-left: 4px;
-}
-
-.section-sub-toggle svg {
-  transition: transform 160ms var(--spring);
 }
 
 .section-sub-toggle svg.open {
@@ -758,4 +693,3 @@
   font-weight: 600;
   color: var(--label);
 }
-

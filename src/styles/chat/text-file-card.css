@@ -125,15 +125,6 @@
 }
 
 /* 自己发送的文件：完成后在状态下方显示完整本地路径（超长单行省略，悬停看全文） */
-.file-path {
-  margin-top: 4px;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--label-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 .progress {
   margin-top: 8px;
@@ -395,4 +386,3 @@
   gap: 6px;
   font-size: 13px;
 }
-

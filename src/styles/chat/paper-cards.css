@@ -304,14 +304,6 @@
   color: var(--red);
 }
 
-.paper-led {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--accent);
-}
-
 .paper-status.failed .paper-led {
   background: var(--red);
 }
@@ -616,4 +608,3 @@
   height: 3px;
   border-radius: 0;
 }
-

@@ -232,7 +232,6 @@
   outline: none;
 }
 
-
 .chat-search-input::placeholder {
   color: var(--label-2);
 }
@@ -241,28 +240,6 @@
   flex: none;
   font-size: 12px;
   color: var(--label-2);
-}
-
-.icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  flex: none;
-  border-radius: 8px;
-  color: var(--label-2);
-  transition: background 160ms var(--spring), color 160ms var(--spring),
-    transform 200ms var(--spring);
-}
-
-.icon-btn:hover {
-  background: var(--fill-strong);
-  color: var(--accent);
-}
-
-.icon-btn:active {
-  transform: scale(0.94);
 }
 
 .chat-load-more {
@@ -807,4 +784,3 @@
   max-width: 100%;
   max-height: 240px;
 }
-
