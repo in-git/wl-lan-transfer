@@ -205,6 +205,21 @@ export interface ChatMessage {
   batchId?: string | null
 }
 
+/** 聊天流中的批量上传展示消息：把一组文件消息包装成一条消息 */
+export interface BatchUploadMessage {
+  id: string
+  kind: 'batch'
+  peerId: string
+  peerName: string
+  direction: 'in' | 'out'
+  ts: number
+  seq: number
+  senderTs?: number
+  batchId: string
+  total: number
+  previewFiles: ChatMessage[]
+}
+
 /** 视频分享链接预览信息 */
 export interface LinkPreview {
   url: string
@@ -282,8 +297,27 @@ export interface ConversationTarget {
   platform?: string
 }
 
+export interface BatchSummary {
+  batchId: string
+  total: number
+  previewFiles: ChatMessage[]
+}
+
 export interface HistoryPage {
   messages: ChatMessage[]
+  batches: BatchSummary[]
+  hasMore: boolean
+}
+
+export interface BatchPageMeta {
+  path: string
+  exists: boolean
+}
+
+export interface BatchFilesPage {
+  files: ChatMessage[]
+  metas: BatchPageMeta[]
+  total: number
   hasMore: boolean
 }
 

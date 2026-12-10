@@ -84,6 +84,7 @@ export function useSending({
         const valid = metas.filter((item) => item.exists)
         if (valid.length < paths.length) showToast(t('status.fileInvalid'))
         if (valid.length === 0) return false
+        const batchId = `shadow-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
         for (const item of valid) {
           appendShadowMessage(
             shadowMessage(peerId, name, {
@@ -91,6 +92,7 @@ export function useSending({
               fileName: item.name,
               fileSize: item.size,
               filePath: item.path,
+              batchId,
             }),
           )
         }

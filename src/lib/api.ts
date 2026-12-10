@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { startDrag, type DragResult } from '@crabnebula/tauri-plugin-drag'
 import type {
   BackupInfo,
+  BatchFilesPage,
   ChatMessage,
   ConfigOut,
   DataUsage,
@@ -58,6 +59,12 @@ export const api = {
   takePendingShare: () => invoke<ShareRequest | null>('take_pending_share'),
   deleteMessage: (id: string, peerId: string, recall: boolean) =>
     invoke<void>('delete_message', { id, peerId, recall }),
+  deleteMessages: (ids: string[], peerId: string, recall: boolean) =>
+    invoke<void>('delete_messages', { ids, peerId, recall }),
+  deleteBatch: (batchId: string, recall: boolean) =>
+    invoke<void>('delete_batch', { batchId, recall }),
+  getBatchFilesPage: (batchId: string, offset: number, limit: number) =>
+    invoke<BatchFilesPage>('get_batch_files_page', { batchId, offset, limit }),
   clearMessages: (peerId: string, keepFavorite: boolean) =>
     invoke<ChatMessage[]>('clear_messages', { peerId, keepFavorite }),
   setMessageFavorite: (id: string, favorited: boolean) =>

@@ -7,6 +7,8 @@ const LAN_EVENTS: &[&str] = &[
     "chat-message",
     "chat-messages",
     "message-removed",
+    "messages-removed",
+    "batch-removed",
     "messages-cleared",
     "transfer",
     "notice",

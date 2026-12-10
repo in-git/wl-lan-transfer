@@ -4,7 +4,8 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::core::model::{
-    ChatMessage, HistoryPage, MessageAction, MessagesCleared, TransferEvent, TransferPause,
+    BatchFilesPage, ChatMessage, HistoryPage, MessageAction, MessagesCleared, TransferEvent,
+    TransferPause,
 };
 use crate::core::state::AppState;
 use crate::common::util;
@@ -45,6 +46,104 @@ pub async fn delete_message(
     }
     inner.history.remove(&id);
     let _ = app.emit("message-removed", &id);
+    Ok(())
+}
+
+/// 批量删除本地消息；recall 时逐条通知对方，但只广播一次删除事件
+#[tauri::command]
+pub async fn delete_messages(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    ids: Vec<String>,
+    peer_id: String,
+    recall: bool,
+) -> Result<(), String> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let inner = state.inner().clone();
+    if inner
+        .history
+        .all()
+        .into_iter()
+        .any(|message| message.favorited && ids.contains(&message.id))
+    {
+        return Err(t!("backend.commands.favoritedCannotDelete"));
+    }
+    if recall {
+        let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
+        if let Some(peer) = peer {
+            let url = format!("http://{}:{}/api/message/remove", peer.ip, peer.port);
+            for id in &ids {
+                let action = MessageAction {
+                    id: id.clone(),
+                    from: inner.self_id.clone(),
+                    from_name: inner.nickname(),
+                    from_ip: util::primary_ip(),
+                    ts: util::now_ms(),
+                };
+                let _ = inner.client.post(&url).json(&action).send().await;
+            }
+        }
+    }
+    inner.history.remove_many(&ids);
+    let _ = app.emit("messages-removed", &ids);
+    Ok(())
+}
+
+/// 按批次分页读取文件，附带当前页文件是否存在
+#[tauri::command]
+pub fn get_batch_files_page(
+    state: State<'_, Arc<AppState>>,
+    batch_id: String,
+    offset: usize,
+    limit: usize,
+) -> BatchFilesPage {
+    state.history.batch_page(&batch_id, offset, limit)
+}
+
+/// 按批次删除全部消息；recall 时逐条通知对方，但只广播一次删除事件
+#[tauri::command]
+pub async fn delete_batch(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    batch_id: String,
+    recall: bool,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let batch: Vec<ChatMessage> = inner
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| message.batch_id.as_deref() == Some(batch_id.as_str()))
+        .collect();
+    if batch.is_empty() {
+        return Ok(());
+    }
+    if batch.iter().any(|message| message.favorited) {
+        return Err(t!("backend.commands.favoritedCannotDelete"));
+    }
+    let ids: Vec<String> = batch.iter().map(|message| message.id.clone()).collect();
+    if recall {
+        let peer_id = batch[0].peer_id.clone();
+        let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
+        if let Some(peer) = peer {
+            let url = format!("http://{}:{}/api/message/remove", peer.ip, peer.port);
+            for id in &ids {
+                let action = MessageAction {
+                    id: id.clone(),
+                    from: inner.self_id.clone(),
+                    from_name: inner.nickname(),
+                    from_ip: util::primary_ip(),
+                    ts: util::now_ms(),
+                };
+                let _ = inner.client.post(&url).json(&action).send().await;
+            }
+        }
+    }
+    inner.history.remove_many(&ids);
+    let _ = app.emit("messages-removed", &ids);
+    let _ = app.emit("batch-removed", &batch_id);
     Ok(())
 }
 

@@ -7,10 +7,15 @@ import { EmptyChatAnimation } from '../../components/animations'
 import { IconPaperclip } from '../../components/Icons'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import { useT } from '../../i18n'
-import type { ChatMessage, ConversationTarget, SystemNotice } from '../../types'
+import type {
+  BatchUploadMessage,
+  ChatMessage,
+  ConversationTarget,
+  SystemNotice,
+} from '../../types'
 
 export type ChatStreamEntry =
-  | { key: string; ts: number; group: ChatMessage[] | ChatMessage }
+  | { key: string; ts: number; group: ChatMessage | BatchUploadMessage }
   | { key: string; ts: number; notice: SystemNotice }
 
 interface ChatMessageListProps {
@@ -21,7 +26,7 @@ interface ChatMessageListProps {
   hasMore: boolean
   loadingMore: boolean
   searchActive: boolean
-  visibleGroups: Array<ChatMessage | ChatMessage[]>
+  visibleGroups: Array<ChatMessage | BatchUploadMessage>
   streamEntries: ChatStreamEntry[]
   unreadMessage: { id: string; count: number } | null
   dragging: boolean
@@ -38,6 +43,8 @@ interface ChatMessageListProps {
   onReveal: (path: string) => void
   onOpenUrl: (url: string) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
+  onDeleteMany: (ids: string[], peerId: string, recall: boolean) => void
+  onDeleteBatch: (batchId: string, peerId: string, recall: boolean) => void
   onDownload: (path: string) => void
   onSaveAs: (path: string, fileName?: string) => void
   onCopyImage: (path: string) => void
@@ -77,6 +84,8 @@ export default function ChatMessageList({
   onReveal,
   onOpenUrl,
   onDelete,
+  onDeleteMany,
+  onDeleteBatch,
   onDownload,
   onSaveAs,
   onCopyImage,
@@ -99,8 +108,8 @@ export default function ChatMessageList({
     for (const entry of streamEntries) {
       if ('notice' in entry) continue
       const group = entry.group
-      if (Array.isArray(group)) {
-        for (const file of group) if (file.filePath) paths.push(file.filePath)
+      if (group.kind === 'batch') {
+        for (const file of group.previewFiles) if (file.filePath) paths.push(file.filePath)
       } else if (group.filePath) {
         paths.push(group.filePath)
       }
@@ -173,10 +182,10 @@ export default function ChatMessageList({
               <div key={entry.key} className="chat-system-notice" role="status">
                 <span>{entry.notice.text}</span>
               </div>
-            ) : Array.isArray(entry.group) ? (
+            ) : entry.group.kind === 'batch' ? (
               <FileGroupItem
                 key={entry.key}
-                files={entry.group}
+                batch={entry.group}
                 selfName={selfName}
                 missingFiles={missingFiles}
                 onOpen={onOpen}
@@ -184,9 +193,11 @@ export default function ChatMessageList({
                 onDownload={onDownload}
                 onShareFile={(file) => onSendToDevice([file])}
                 onDelete={onDelete}
+                onDeleteMany={onDeleteMany}
+                onDeleteBatch={onDeleteBatch}
                 onToggleFavorite={onToggleFavorite}
                 onNativeDrag={onNativeDrag}
-                onSend={() => onSendToDevice(entry.group as ChatMessage[])}
+                onSend={() => onSendToDevice((entry.group as BatchUploadMessage).previewFiles)}
                 onRetryFile={onRetryFile}
                 onScanStatuses={onScanStatuses}
               />

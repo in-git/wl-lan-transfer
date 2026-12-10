@@ -20,7 +20,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { fileExt, fileKind, formatSize, formatTime } from '../../lib/format'
 import { useT } from '../../i18n'
-import type { ChatMessage } from '../../types'
+import type { BatchUploadMessage, ChatMessage } from '../../types'
 
 /** 预览按需挂载：卡片接近视口才创建图片/视频元素，避免大量文件同时解码 */
 function LazyPreview({
@@ -73,7 +73,7 @@ function LazyPreview({
 }
 
 interface FileGroupItemProps {
-  files: ChatMessage[]
+  batch: BatchUploadMessage
   selfName: string
   /** 列表层统一批量检测出的失效文件路径，避免每个分组各发一次 IPC */
   missingFiles: Set<string>
@@ -82,6 +82,8 @@ interface FileGroupItemProps {
   onDownload: (path: string) => void
   onShareFile: (file: ChatMessage) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
+  onDeleteMany: (ids: string[], peerId: string, recall: boolean) => void
+  onDeleteBatch: (batchId: string, peerId: string, recall: boolean) => void
   onToggleFavorite: (id: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
   onSend: () => void
@@ -95,7 +97,7 @@ const GRID_MIN_WIDTH = 384
 const GRID_MAX_RATIO = 0.5
 
 export default function FileGroupItem({
-  files,
+  batch,
   selfName,
   missingFiles,
   onOpen,
@@ -103,6 +105,8 @@ export default function FileGroupItem({
   onDownload,
   onShareFile,
   onDelete,
+  onDeleteMany,
+  onDeleteBatch,
   onToggleFavorite,
   onNativeDrag,
   onSend,
@@ -110,6 +114,7 @@ export default function FileGroupItem({
   onScanStatuses,
 }: FileGroupItemProps) {
   const t = useT()
+  const files = batch.previewFiles
   const [modalOpen, setModalOpen] = useState(false)
   const [qrPath, setQrPath] = useState<string | null>(null)
   const [gridWidth, setGridWidth] = useState<number | null>(null)
@@ -158,15 +163,15 @@ export default function FileGroupItem({
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
   }
-  const first = files[0]
+  const first = files[0] ?? batch
   const isOut = first.direction === 'out'
   const displayName = isOut ? selfName : first.peerName
-  // 超过 9 个时前 8 格展示文件，第 9 格换成未展示文件汇总块
-  const hasOverflow = files.length > 9
+  // 超过 9 个时前 8 格展示预览文件，第 9 格换成未展示文件汇总块
+  const hasOverflow = batch.total > 9
   const tiles = files.slice(0, hasOverflow ? 8 : 9)
   const overflowFiles = hasOverflow ? files.slice(8, 11) : []
-  const extra = files.length - 9
-  const total = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
+  const extra = batch.total - 9
+  const sizeTotal = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
   const done = files.filter((file) => file.status === 'done').length
   const missingCount = files.filter(
     (file) => file.filePath && missingFiles.has(file.filePath),
@@ -179,14 +184,10 @@ export default function FileGroupItem({
       .forEach((file) => onToggleFavorite(file.id))
   }
   const recallAll = () => {
-    files
-      .filter((file) => file.direction === 'out')
-      .forEach((file) => onDelete(file.id, file.peerId, true))
+    if (hasOutgoing) onDeleteBatch(batch.batchId, first.peerId, true)
   }
   const deleteAll = () => {
-    files
-      .filter((file) => !file.favorited)
-      .forEach((file) => onDelete(file.id, file.peerId, false))
+    onDeleteBatch(batch.batchId, first.peerId, false)
   }
   // 打开文件列表前先扫描状态，避免显示卡住的旧传输进度
   const openModal = () => {
@@ -273,7 +274,7 @@ export default function FileGroupItem({
           className={`file-grid${resizing ? ' is-resizing' : ''}`}
           style={gridWidth ? { width: gridWidth } : undefined}
           role="group"
-          aria-label={t('chat.fileCount', { count: files.length })}
+          aria-label={t('chat.fileCount', { count: batch.total })}
         >
           <div
             className={`rich-text-resize-handle ${isOut ? 'is-left' : 'is-right'}`}
@@ -410,18 +411,24 @@ export default function FileGroupItem({
     <FileGridDialog
       open={modalOpen}
       onOpenChange={setModalOpen}
-      files={files}
-      title={t('chat.filesWithSize', { count: files.length, size: formatSize(total) })}
+      batchId={batch.batchId}
+      initialFiles={files}
+      total={batch.total}
+      initialMissing={missingFiles}
+      title={t('chat.fileCount', { count: batch.total })}
       description={
         <>
-          {t('chat.doneOfTotal', { done, total: files.length })}
+          {t('chat.doneOfTotal', { done, total: batch.total })}
           {missingCount > 0 ? ` · ${t('chat.filesExpiredCount', { count: missingCount })}` : ''}
         </>
       }
     >
-      {(visibleFiles) =>
+      {(visibleFiles, dialogMissing) =>
         visibleFiles.map((file) => {
-                  const missing = Boolean(file.filePath && missingFiles.has(file.filePath))
+                  const missing = Boolean(
+                    file.filePath &&
+                      (missingFiles.has(file.filePath) || dialogMissing.has(file.filePath)),
+                  )
                   const isDone = !missing && file.status === 'done'
                   const status = missing
                     ? t('chat.fileExpired')

@@ -93,7 +93,22 @@ pub(super) async fn remove_message(
     Json(payload): Json<MessageAction>,
 ) -> Json<Value> {
     ensure_peer(&ctx, &payload.from, &payload.from_name, &payload.from_ip);
+    let batch_id = ctx
+        .state
+        .history
+        .all()
+        .into_iter()
+        .find(|message| message.id == payload.id)
+        .and_then(|message| message.batch_id);
     ctx.state.history.remove(&payload.id);
     let _ = ctx.app.emit("message-removed", &payload.id);
+    if let Some(batch_id) = batch_id {
+        let remaining = ctx.state.history.all().iter().any(|message| {
+            message.batch_id.as_deref() == Some(batch_id.as_str())
+        });
+        if !remaining {
+            let _ = ctx.app.emit("batch-removed", &batch_id);
+        }
+    }
     Json(json!({ "ok": true }))
 }

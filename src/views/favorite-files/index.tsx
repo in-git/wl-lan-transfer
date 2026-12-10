@@ -612,7 +612,9 @@ export default function FavoriteFilesView({
         onOpenChange={(open) => {
           if (!open) setFileGroupModal(null)
         }}
-        files={fileGroupModal ?? []}
+        batchId=""
+        initialFiles={fileGroupModal ?? []}
+        total={fileGroupModal?.length ?? 0}
         title={t('chat.filesWithSize', {
           count: fileGroupModal?.length ?? 0,
           size: formatSize(

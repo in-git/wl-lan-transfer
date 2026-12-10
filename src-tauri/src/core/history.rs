@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::core::model::{ChatMessage, HistoryPage};
+use crate::core::model::{BatchFilesPage, BatchPageMeta, BatchSummary, ChatMessage, HistoryPage};
 
 /// 传输计时：累计传输中的时间段，暂停时间不计入
 struct TransferClock {
@@ -161,9 +161,80 @@ impl History {
             None => list.len(),
         };
         let start = end.saturating_sub(limit);
+        let page_messages = list[start..end].to_vec();
+
+        // 本页出现的文件批次只带摘要与预览，完整文件由批次分页接口按需拉取
+        let mut batch_ids: Vec<String> = Vec::new();
+        for message in &page_messages {
+            if let Some(batch_id) = &message.batch_id {
+                if !batch_ids.contains(batch_id) {
+                    batch_ids.push(batch_id.clone());
+                }
+            }
+        }
+        let batches: Vec<BatchSummary> = batch_ids
+            .into_iter()
+            .filter_map(|batch_id| {
+                let mut files: Vec<ChatMessage> = messages
+                    .iter()
+                    .filter(|message| message.batch_id.as_deref() == Some(batch_id.as_str()))
+                    .cloned()
+                    .collect();
+                files.sort_by_key(|message| (message.seq, message.ts));
+                let total = files.len();
+                if total <= 1 {
+                    return None;
+                }
+                files.truncate(40);
+                Some(BatchSummary {
+                    batch_id,
+                    total,
+                    preview_files: files,
+                })
+            })
+            .collect();
+
         HistoryPage {
-            messages: list[start..end].to_vec(),
+            messages: page_messages,
+            batches,
             has_more: start > 0,
+        }
+    }
+
+    /// 按批次分页读取文件，并附带当前页文件是否存在
+    pub fn batch_page(&self, batch_id: &str, offset: usize, limit: usize) -> BatchFilesPage {
+        let mut all: Vec<ChatMessage> = self
+            .messages
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|message| message.batch_id.as_deref() == Some(batch_id))
+            .cloned()
+            .collect();
+        all.sort_by_key(|message| (message.seq, message.ts));
+
+        let total = all.len();
+        let start = offset.min(total);
+        let end = (offset.saturating_add(limit)).min(total);
+        let files = if start < end {
+            all[start..end].to_vec()
+        } else {
+            Vec::new()
+        };
+        let metas = files
+            .iter()
+            .map(|message| {
+                let path = message.file_path.clone().unwrap_or_default();
+                let exists = !path.is_empty() && PathBuf::from(&path).is_file();
+                BatchPageMeta { path, exists }
+            })
+            .collect();
+
+        BatchFilesPage {
+            files,
+            metas,
+            total,
+            has_more: end < total,
         }
     }
 
@@ -374,6 +445,16 @@ impl History {
         let mut messages = self.messages.lock().unwrap();
         let before = messages.len();
         messages.retain(|message| message.id != id);
+        if messages.len() != before {
+            self.mark_dirty();
+        }
+    }
+
+    /// 一次移除多条消息，避免批量删除时逐条加锁重写
+    pub fn remove_many(&self, ids: &[String]) {
+        let mut messages = self.messages.lock().unwrap();
+        let before = messages.len();
+        messages.retain(|message| !ids.iter().any(|id| id == &message.id));
         if messages.len() != before {
             self.mark_dirty();
         }

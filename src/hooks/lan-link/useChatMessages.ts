@@ -10,6 +10,7 @@ import {
   saveShadowMessages,
 } from '../../lib/shadowPeers'
 import type {
+  BatchSummary,
   ChatMessage,
   DropRequest,
   MessagesClearedEvent,
@@ -31,6 +32,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [favoriteFiles, setFavoriteFiles] = useState<ChatMessage[]>([])
+  /** history page 携带的批次摘要，不参与聊天分页游标 */
+  const [batchFiles, setBatchFiles] = useState<Record<string, BatchSummary>>({})
   const [activePeerId, setActivePeerId] = useState<string | null>(null)
   const [unread, setUnread] = useState<Record<string, number>>({})
 
@@ -38,6 +41,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const byPeerRef = useRef<Record<string, ChatMessage[]>>({})
   const pagePeerRef = useRef<string | null>(null)
   const loadingPageRef = useRef(false)
+  /** 实时上传/接收时按 batchId 累积消息，用于生成 file-grid 摘要 */
+  const batchMessagesRef = useRef(new Map<string, Map<string, ChatMessage>>())
 
   useEffect(() => {
     activeRef.current = activePeerId
@@ -47,6 +52,50 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     byPeerRef.current = byPeer
   }, [byPeer])
 
+  /** 把实时消息写入批次摘要；历史摘要已有更大 total 时不回退 */
+  const noteBatchMessages = useCallback((messages: ChatMessage[]) => {
+    const touched = new Set<string>()
+    for (const message of messages) {
+      if (message.kind !== 'file' || !message.batchId) continue
+      let map = batchMessagesRef.current.get(message.batchId)
+      if (!map) {
+        map = new Map()
+        batchMessagesRef.current.set(message.batchId, map)
+      }
+      map.set(message.id, message)
+      touched.add(message.batchId)
+    }
+    if (touched.size === 0) return
+
+    setBatchFiles((prev) => {
+      let next = prev
+      for (const batchId of touched) {
+        const map = batchMessagesRef.current.get(batchId)
+        if (!map) continue
+        const existing = prev[batchId]
+        if (existing) {
+          for (const file of existing.previewFiles) {
+            if (!map.has(file.id)) map.set(file.id, file)
+          }
+        }
+        const files = Array.from(map.values()).sort(
+          (a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts,
+        )
+        const total = Math.max(existing?.total ?? 0, files.length)
+        if (total <= 1) continue
+        const previewFiles = files.slice(0, 40)
+        const unchanged =
+          existing &&
+          existing.total === total &&
+          existing.previewFiles.length === previewFiles.length &&
+          existing.previewFiles.every((file, index) => file.id === previewFiles[index].id)
+        if (unchanged) continue
+        next = { ...next, [batchId]: { batchId, total, previewFiles } }
+      }
+      return next
+    })
+  }, [])
+
   const upsertMessage = useCallback((message: ChatMessage) => {
     setByPeer((prev) => ({
       ...prev,
@@ -55,7 +104,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     if (message.peerId === activeRef.current) {
       setChatMessages((prev) => mergeMessage(prev, message))
     }
-  }, [])
+    noteBatchMessages([message])
+  }, [noteBatchMessages])
 
   /** 合并创建时的消息快照：本地已是终态（done/failed）时忽略，避免回退成"发送中" */
   const upsertSnapshot = useCallback((message: ChatMessage) => {
@@ -71,7 +121,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     if (message.peerId === activeRef.current) {
       setChatMessages((prev) => apply(prev) ?? prev)
     }
-  }, [])
+    noteBatchMessages([message])
+  }, [noteBatchMessages])
 
   /** 批量合并创建时的消息快照：一次 setState 处理整批，避免上千文件逐条更新 */
   const upsertSnapshots = useCallback((messages: ChatMessage[]) => {
@@ -106,7 +157,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         return eligible.length ? mergeMessages(prev, eligible) : prev
       })
     }
-  }, [])
+    noteBatchMessages(messages)
+  }, [noteBatchMessages])
 
   const handleIncoming = useCallback(
     (message: ChatMessage) => {
@@ -207,22 +259,62 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     [flushTransfers],
   )
 
-  const handleRemoved = useCallback((id: string) => {
+  const handleRemovedMany = useCallback((ids: string[]) => {
+    if (ids.length === 0) return
+    const removed = new Set(ids)
     setByPeer((prev) => {
       const next: typeof prev = {}
       let changed = false
       for (const [peerId, list] of Object.entries(prev)) {
-        const filtered = list.filter((message) => message.id !== id)
+        const filtered = list.filter((message) => !removed.has(message.id))
         if (filtered.length !== list.length) changed = true
         next[peerId] = filtered
       }
       return changed ? next : prev
     })
     setChatMessages((prev) => {
-      const filtered = prev.filter((message) => message.id !== id)
+      const filtered = prev.filter((message) => !removed.has(message.id))
       return filtered.length === prev.length ? prev : filtered
     })
+    for (const map of batchMessagesRef.current.values()) {
+      for (const id of removed) map.delete(id)
+    }
+    setBatchFiles((prev) => {
+      let changed = false
+      const next: typeof prev = {}
+      for (const [batchId, summary] of Object.entries(prev)) {
+        const previewFiles = summary.previewFiles.filter((file) => !removed.has(file.id))
+        const removedCount = summary.previewFiles.length - previewFiles.length
+        if (removedCount > 0) {
+          changed = true
+          const total = Math.max(0, summary.total - removedCount)
+          if (total > 1 && previewFiles.length > 0) {
+            next[batchId] = { ...summary, total, previewFiles }
+          }
+          continue
+        }
+        next[batchId] = summary
+      }
+      return changed ? next : prev
+    })
     void api.getFavoriteFiles().then(setFavoriteFiles).catch(() => {})
+  }, [])
+
+  const handleRemoved = useCallback(
+    (id: string) => handleRemovedMany([id]),
+    [handleRemovedMany],
+  )
+
+  /** 批次整体删除时直接移除摘要，避免只按预览计数留下空宫格 */
+  const handleBatchRemoved = useCallback((batchId: string) => {
+    if (!batchId) return
+    batchMessagesRef.current.delete(batchId)
+    setBatchFiles((prev) => {
+      if (!(batchId in prev)) return prev
+      const next = { ...prev }
+      delete next[batchId]
+      return next
+    })
   }, [])
 
   const handleCleared = useCallback(
@@ -238,6 +330,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       })
       setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
       clearNotices(peerId)
+      batchMessagesRef.current.clear()
+      setBatchFiles({})
       if (activeRef.current === peerId) {
         setChatMessages(messages)
         setHasMore(false)
@@ -256,6 +350,18 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       try {
         const page = await api.getHistoryPage(peerId, beforeId, PAGE_SIZE)
         if (pagePeerRef.current !== peerId) return
+        if (page.batches.length > 0) {
+          setBatchFiles((prev) => {
+            let next = prev
+            for (const batch of page.batches) {
+              const map = batchMessagesRef.current.get(batch.batchId) ?? new Map()
+              for (const file of batch.previewFiles) map.set(file.id, file)
+              batchMessagesRef.current.set(batch.batchId, map)
+              if (!next[batch.batchId]) next = { ...next, [batch.batchId]: batch }
+            }
+            return next
+          })
+        }
         setChatMessages((prev) => {
           if (!more) return page.messages
           const merged = [...prev]
@@ -280,10 +386,13 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const loadMoreMessages = useCallback(() => {
     const peerId = activeRef.current
     if (!peerId || !hasMore || loadingPageRef.current) return
-    const oldest = chatMessages[0]?.id
+    const oldest = chatMessages[0]
     if (!oldest) return
-    void loadPage(peerId, oldest, true)
-  }, [chatMessages, hasMore, loadPage])
+    // file-grid 的预览文件已由摘要提供，用该批次最早的预览文件做游标，跳过整张宫格
+    const batch = oldest.batchId ? batchFiles[oldest.batchId] : undefined
+    const beforeId = batch && batch.previewFiles.length > 0 ? batch.previewFiles[0].id : oldest.id
+    void loadPage(peerId, beforeId, true)
+  }, [batchFiles, chatMessages, hasMore, loadPage])
 
   const openChat = useCallback(
     (peerId: string) => {
@@ -292,6 +401,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
       pagePeerRef.current = peerId
       setDropRequest(null)
+      batchMessagesRef.current.clear()
+      setBatchFiles({})
       if (isShadowPeer(peerId)) {
         setChatMessages(loadShadowMessages(peerId))
         setHasMore(false)
@@ -311,6 +422,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     setChatMessages([])
     setHasMore(false)
     setDropRequest(null)
+    batchMessagesRef.current.clear()
+    setBatchFiles({})
   }, [setDropRequest])
 
   const deleteMessage = useCallback(
@@ -324,13 +437,59 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         return
       }
       try {
+        // 后端会广播 message-removed，UI 由事件统一更新，避免重复刷新收藏
         await api.deleteMessage(id, peerId, recall)
-        handleRemoved(id)
       } catch (err) {
         showToast(String(err))
       }
     },
     [handleRemoved, showToast],
+  )
+
+  const deleteMessages = useCallback(
+    async (ids: string[], peerId: string, recall: boolean) => {
+      if (ids.length === 0) return
+      if (isShadowPeer(peerId)) {
+        const removed = new Set(ids)
+        saveShadowMessages(
+          peerId,
+          loadShadowMessages(peerId).filter((message) => !removed.has(message.id)),
+        )
+        handleRemovedMany(ids)
+        return
+      }
+      try {
+        // 后端一次广播 messages-removed，前端只刷新一次
+        await api.deleteMessages(ids, peerId, recall)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [handleRemovedMany, showToast],
+  )
+
+  const deleteBatch = useCallback(
+    async (batchId: string, peerId: string, recall: boolean) => {
+      if (!batchId) return
+      if (isShadowPeer(peerId)) {
+        const current = loadShadowMessages(peerId)
+        const removed = current.filter((message) => message.batchId === batchId)
+        if (removed.length === 0) return
+        saveShadowMessages(
+          peerId,
+          current.filter((message) => message.batchId !== batchId),
+        )
+        handleRemovedMany(removed.map((message) => message.id))
+        handleBatchRemoved(batchId)
+        return
+      }
+      try {
+        await api.deleteBatch(batchId, recall)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [handleBatchRemoved, handleRemovedMany, showToast],
   )
 
   const clearMessages = useCallback(
@@ -401,6 +560,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     hasMore,
     loadingMore,
     favoriteFiles,
+    batchFiles,
     activePeerId,
     unread,
     activeRef,
@@ -414,11 +574,15 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     handleIncomingBatch,
     handleTransfer,
     handleRemoved,
+    handleRemovedMany,
+    handleBatchRemoved,
     handleCleared,
     loadMoreMessages,
     openChat,
     closeChat,
     deleteMessage,
+    deleteMessages,
+    deleteBatch,
     clearMessages,
     deleteOfflineConversation,
     collectFavoriteFiles,

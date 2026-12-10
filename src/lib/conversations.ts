@@ -1,4 +1,11 @@
-import type { ChatMessage, ConversationTarget, Peer, TrustedPeer } from '../types'
+import type {
+  BatchSummary,
+  BatchUploadMessage,
+  ChatMessage,
+  ConversationTarget,
+  Peer,
+  TrustedPeer,
+} from '../types'
 import { t } from '../i18n'
 import { isLargeFileMessage } from './format'
 import { isShadowPeer } from './shadowPeers'
@@ -48,38 +55,48 @@ export function groupHistory(history: ChatMessage[]): Record<string, ChatMessage
   return grouped
 }
 
-/** 将时间相近、连续发送的文件消息合并为一组展示 */
-export function groupFileMessages(messages: ChatMessage[]): Array<ChatMessage | ChatMessage[]> {
-  const groups: Array<ChatMessage | ChatMessage[]> = []
-  const WINDOW = 30_000
-  let index = 0
+/** 把同一批次的消息包装成一条“批量上传”展示消息，明细由摘要提供 */
+export function groupFileMessages(
+  messages: ChatMessage[],
+  batchSummaries: Record<string, BatchSummary> = {},
+): Array<ChatMessage | BatchUploadMessage> {
+  const groups: Array<ChatMessage | BatchUploadMessage> = []
+  const seenBatches = new Set<string>()
 
-  while (index < messages.length) {
-    const message = messages[index]
-    // 大文件使用独立的传输卡片，不参与多文件合并
+  for (const message of messages) {
     if (
       message.kind !== 'file' ||
       isLargeFileMessage(message) ||
       message.status === 'confirm'
     ) {
       groups.push(message)
-      index += 1
       continue
     }
 
-    const batch: ChatMessage[] = [message]
-    let cursor = index + 1
-    while (
-      cursor < messages.length &&
-      messages[cursor].kind === 'file' &&
-      messages[cursor].direction === message.direction &&
-      messages[cursor].ts - batch[batch.length - 1].ts <= WINDOW
-    ) {
-      batch.push(messages[cursor])
-      cursor += 1
+    const batchId = message.batchId
+    const summary = batchId ? batchSummaries[batchId] : undefined
+    // 没有摘要的旧消息按单文件消息展示，不再按时间窗拆出新的宫格
+    if (!batchId || !summary) {
+      groups.push(message)
+      continue
     }
-    groups.push(batch.length > 1 ? batch : message)
-    index = cursor
+    if (seenBatches.has(batchId)) continue
+    seenBatches.add(batchId)
+
+    const first = summary.previewFiles[0] ?? message
+    groups.push({
+      id: `batch:${batchId}`,
+      kind: 'batch',
+      batchId,
+      peerId: first.peerId,
+      peerName: first.peerName,
+      direction: first.direction,
+      ts: first.ts,
+      seq: first.seq,
+      senderTs: first.senderTs,
+      total: summary.total,
+      previewFiles: summary.previewFiles,
+    })
   }
 
   return groups

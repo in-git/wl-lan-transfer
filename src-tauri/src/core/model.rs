@@ -201,12 +201,42 @@ fn default_note_source() -> String {
     "manual".to_string()
 }
 
+/// 聊天页中文件批次的摘要，只带宫格预览所需的少量文件
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchSummary {
+    pub batch_id: String,
+    pub total: usize,
+    pub preview_files: Vec<ChatMessage>,
+}
+
 /// 单会话的一页聊天记录
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryPage {
     pub messages: Vec<ChatMessage>,
+    /// 本页消息所属批次的摘要，不参与聊天历史分页游标
+    #[serde(default)]
+    pub batches: Vec<BatchSummary>,
     /// 更早的位置是否还有记录
+    pub has_more: bool,
+}
+
+/// 批次分页返回的文件存在状态
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchPageMeta {
+    pub path: String,
+    pub exists: bool,
+}
+
+/// 按批次分页拉取的文件页
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchFilesPage {
+    pub files: Vec<ChatMessage>,
+    pub metas: Vec<BatchPageMeta>,
+    pub total: usize,
     pub has_more: bool,
 }
 

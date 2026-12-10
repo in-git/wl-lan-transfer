@@ -74,7 +74,9 @@ export function saveShadowMessages(peerId: string, messages: ChatMessage[]) {
 export function shadowMessage(
   peerId: string,
   peerName: string,
-  input: Pick<ChatMessage, 'kind' | 'text' | 'rich' | 'fileName' | 'fileSize' | 'filePath'>,
+  input: Pick<ChatMessage, 'kind' | 'text' | 'rich' | 'fileName' | 'fileSize' | 'filePath'> & {
+    batchId?: string | null
+  },
 ): ChatMessage {
   const ts = Date.now()
   return {
@@ -92,5 +94,6 @@ export function shadowMessage(
     ts,
     seq: ts,
     transferred: input.fileSize ?? 0,
+    batchId: input.batchId ?? null,
   }
 }

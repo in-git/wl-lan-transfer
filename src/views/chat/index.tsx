@@ -19,6 +19,7 @@ import { groupFileMessages } from '../../lib/conversations'
 import { fileKind } from '../../lib/format'
 import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
 import type {
+  BatchSummary,
   ChatMessage,
   ConversationTarget,
   DropRequest,
@@ -44,6 +45,7 @@ interface ChatViewProps {
   peer: ConversationTarget
   self: SelfInfo
   messages: ChatMessage[]
+  batchFiles: Record<string, BatchSummary>
   hasMore: boolean
   loadingMore: boolean
   onLoadMore: () => void
@@ -61,6 +63,8 @@ interface ChatViewProps {
   onOpenDownloadDir: () => void
   onOpenUrl: (url: string) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
+  onDeleteMany: (ids: string[], peerId: string, recall: boolean) => void
+  onDeleteBatch: (batchId: string, peerId: string, recall: boolean) => void
   onDownload: (path: string) => void
   onSaveAs: (path: string, fileName?: string) => void
   onCopyImage: (path: string) => void
@@ -96,6 +100,7 @@ export default function ChatView({
   peer,
   self,
   messages,
+  batchFiles,
   hasMore,
   loadingMore,
   onLoadMore,
@@ -112,6 +117,8 @@ export default function ChatView({
   onOpenDownloadDir,
   onOpenUrl,
   onDelete,
+  onDeleteMany,
+  onDeleteBatch,
   onDownload,
   onSaveAs,
   onCopyImage,
@@ -293,12 +300,17 @@ export default function ChatView({
     onLoadMore()
   }
 
-  const messageGroups = useMemo(() => groupFileMessages(messages), [messages])
+  const messageGroups = useMemo(
+    () => groupFileMessages(messages, batchFiles),
+    [messages, batchFiles],
+  )
   const searchActive = searchOpen && searchQuery.trim().length > 0
   const visibleGroups = useMemo(() => {
     if (!searchActive) return messageGroups
+    const labelMatch = fuzzyMatch(t('chat.batchUpload'), searchQuery)
     return messageGroups.filter((group) => {
-      const items = Array.isArray(group) ? group : [group]
+      if (group.kind === 'batch' && labelMatch) return true
+      const items = group.kind === 'batch' ? group.previewFiles : [group]
       return items.some((item) => {
         const content =
           item.kind === 'text'
@@ -309,17 +321,20 @@ export default function ChatView({
         return fuzzyMatch(content, searchQuery)
       })
     })
-  }, [messageGroups, searchActive, searchQuery])
+  }, [messageGroups, searchActive, searchQuery, t])
   const searchCount = useMemo(
-    () => visibleGroups.reduce((sum, group) => sum + (Array.isArray(group) ? group.length : 1), 0),
+    () =>
+      visibleGroups.reduce(
+        (sum, group) => sum + (group.kind === 'batch' ? group.total : 1),
+        0,
+      ),
     [visibleGroups],
   )
   /** 消息分组与系统提示按时间归并，提示居中展示 */
   const streamEntries = useMemo<ChatStreamEntry[]>(() => {
     const entries: ChatStreamEntry[] = []
     for (const group of visibleGroups) {
-      const first = Array.isArray(group) ? group[0] : group
-      entries.push({ key: first?.id ?? String(entries.length), ts: first?.ts ?? 0, group })
+      entries.push({ key: group.id, ts: group.ts, group })
     }
     if (!searchActive) {
       for (const notice of notices) {
@@ -434,6 +449,8 @@ export default function ChatView({
         onReveal={onReveal}
         onOpenUrl={onOpenUrl}
         onDelete={onDelete}
+        onDeleteMany={onDeleteMany}
+        onDeleteBatch={onDeleteBatch}
         onDownload={onDownload}
         onSaveAs={onSaveAs}
         onCopyImage={onCopyImage}

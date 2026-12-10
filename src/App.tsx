@@ -370,6 +370,7 @@ export default function App() {
             peer={lan.activePeer}
             self={lan.self}
             messages={lan.chatMessages}
+            batchFiles={lan.batchFiles}
             hasMore={lan.hasMore}
             loadingMore={lan.loadingMore}
             onLoadMore={lan.loadMoreMessages}
@@ -394,6 +395,8 @@ export default function App() {
             onOpenDownloadDir={lan.openDownloadDir}
             onOpenUrl={lan.openUrl}
             onDelete={lan.deleteMessage}
+            onDeleteMany={lan.deleteMessages}
+            onDeleteBatch={lan.deleteBatch}
             onDownload={lan.downloadFile}
             onSaveAs={lan.saveAs}
             onCopyImage={lan.copyImage}

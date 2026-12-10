@@ -2549,7 +2549,7 @@ a:focus-visible {
 }
 
 .file-group-row.grid:hover .file-group-actions,
-.file-group-row.grid:focus-within .file-group-actions {
+.file-group-row.grid .file-group-actions:focus-within {
   opacity: 1;
 }
 
@@ -3633,11 +3633,12 @@ a:focus-visible {
 }
 
 .file-group-preview {
-  min-height: 140px;
+  min-height: 0;
 }
 
 .file-preview-tile.file-group-preview.file-preview-card {
-  min-height: 140px;
+  height: 100%;
+  min-height: 0;
 }
 
 .file-card-preview {

@@ -30,6 +30,8 @@ interface LanEventsOptions {
   /** 批量创建的文件消息，一次合并避免逐条 setState */
   onMessages: (messages: ChatMessage[]) => void
   onRemoved: (id: string) => void
+  onRemovedMany: (ids: string[]) => void
+  onBatchRemoved: (batchId: string) => void
   onCleared: (event: MessagesClearedEvent) => void
   onTransfer: (event: TransferEvent) => void
   onNotice: (text: string) => void
@@ -56,6 +58,8 @@ export function useLanEvents({
   onMessage,
   onMessages,
   onRemoved,
+  onRemovedMany,
+  onBatchRemoved,
   onCleared,
   onTransfer,
   onNotice,
@@ -80,6 +84,8 @@ export function useLanEvents({
     onMessage,
     onMessages,
     onRemoved,
+    onRemovedMany,
+    onBatchRemoved,
     onCleared,
     onTransfer,
     onNotice,
@@ -102,6 +108,8 @@ export function useLanEvents({
     onMessage,
     onMessages,
     onRemoved,
+    onRemovedMany,
+    onBatchRemoved,
     onCleared,
     onTransfer,
     onNotice,
@@ -192,6 +200,12 @@ export function useLanEvents({
         }
         case 'message-removed':
           handlers.current.onRemoved(value as string)
+          break
+        case 'messages-removed':
+          handlers.current.onRemovedMany(value as string[])
+          break
+        case 'batch-removed':
+          handlers.current.onBatchRemoved(value as string)
           break
         case 'messages-cleared':
           handlers.current.onCleared(value as MessagesClearedEvent)

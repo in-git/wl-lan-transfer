@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type UIEvent } from 'react'
+import { useCallback, useEffect, useState, type ReactNode, type UIEvent } from 'react'
 import { ChevronDown } from 'lucide-react'
 import {
   Dialog,
@@ -8,67 +8,108 @@ import {
   DialogTitle,
 } from '../ui/dialog'
 import { useT } from '../../i18n'
+import { api } from '../../lib/api'
 import type { ChatMessage } from '../../types'
 
 interface FileGridDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  files: ChatMessage[]
+  batchId: string
+  initialFiles: ChatMessage[]
+  total: number
+  initialMissing?: Set<string>
   title: ReactNode
   description?: ReactNode
   pageSize?: number
-  children: (visibleFiles: ChatMessage[]) => ReactNode
+  children: (visibleFiles: ChatMessage[], missing: Set<string>) => ReactNode
 }
 
 export default function FileGridDialog({
   open,
   onOpenChange,
-  files,
+  batchId,
+  initialFiles,
+  total,
+  initialMissing,
   title,
   description,
   pageSize = 24,
   children,
 }: FileGridDialogProps) {
   const t = useT()
-  const [visibleCount, setVisibleCount] = useState(pageSize)
+  const [files, setFiles] = useState(initialFiles)
+  const [missingPaths, setMissingPaths] = useState<Set<string>>(
+    () => new Set(initialMissing ?? []),
+  )
+  const [totalCount, setTotalCount] = useState(total)
+  const [loading, setLoading] = useState(false)
 
-  // 打开时重置分页
+  // 每次打开同一批次时重置到摘要预览，后续按页拉取
   useEffect(() => {
-    if (open) setVisibleCount(pageSize)
-  }, [open, pageSize])
+    if (!open) return
+    setFiles(initialFiles)
+    setMissingPaths(new Set(initialMissing ?? []))
+    setTotalCount(total)
+    setLoading(false)
+    // initialFiles/total 来自摘要，切换批次或重新打开时才需要重置
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, batchId])
 
-  // 滚动接近底部时自动加载下一批
+  const loadMore = useCallback(async () => {
+    if (loading || files.length >= totalCount) return
+    setLoading(true)
+    try {
+      const page = await api.getBatchFilesPage(batchId, files.length, pageSize)
+      setFiles((prev) => {
+        const seen = new Set(prev.map((file) => file.id))
+        return [...prev, ...page.files.filter((file) => !seen.has(file.id))]
+      })
+      setMissingPaths((prev) => {
+        const next = new Set(prev)
+        for (const meta of page.metas) {
+          if (meta.path && !meta.exists) next.add(meta.path)
+        }
+        return next
+      })
+      setTotalCount(page.total)
+    } catch {
+      // 分页拉取失败时保留已加载文件，下次滚动可重试
+    } finally {
+      setLoading(false)
+    }
+  }, [batchId, files.length, loading, pageSize, totalCount])
+
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget
     if (el.scrollTop + el.clientHeight < el.scrollHeight - 120) return
-    setVisibleCount((count) =>
-      count >= files.length ? count : Math.min(count + pageSize, files.length),
-    )
+    void loadMore()
   }
 
-  const visibleFiles = files.slice(0, visibleCount)
-  const hasMore = visibleCount < files.length
+  const hasMore = files.length < totalCount
+  const remaining = Math.max(0, totalCount - files.length)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="file-group-modal">
+      <DialogContent
+        className="file-group-modal"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
         <div className="file-group-body">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             {description ? <DialogDescription>{description}</DialogDescription> : null}
           </DialogHeader>
           <div className="file-group-list grid" onScroll={handleScroll}>
-            {children(visibleFiles)}
+            {children(files, missingPaths)}
             {hasMore && (
               <div className="file-group-load-more">
                 <button
                   type="button"
                   className="file-group-load-more-btn"
-                  aria-label={t('chat.loadMore', { count: files.length - visibleCount })}
-                  title={t('chat.loadMore', { count: files.length - visibleCount })}
-                  onClick={() =>
-                    setVisibleCount((count) => Math.min(count + pageSize, files.length))
-                  }
+                  disabled={loading}
+                  aria-label={t('chat.loadMore', { count: remaining })}
+                  title={t('chat.loadMore', { count: remaining })}
+                  onClick={() => void loadMore()}
                 >
                   <ChevronDown size={16} />
                 </button>
