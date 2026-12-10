@@ -6,7 +6,8 @@
   "description": "文龙文件传输 - 局域网文件传输桌面应用",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run check:css && tsc --noEmit && vite build",
+    "check:css": "node scripts/css-budget.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
     "build:exe": "tauri build --no-bundle && node scripts/copy-release.mjs",
