@@ -3,7 +3,7 @@ import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
-import { Bold, Italic, Link, Underline } from 'lucide-react'
+import { Bold, Check, Italic, Link, Underline } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -208,7 +208,9 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
                     title={t(`favorite.color.${item.id}`)}
                     aria-label={t(`favorite.color.${item.id}`)}
                     onClick={() => setColor(item.id)}
-                  />
+                  >
+                    {item.id === color && <Check size={13} strokeWidth={3} />}
+                  </button>
                 ))}
               </div>
             </div>

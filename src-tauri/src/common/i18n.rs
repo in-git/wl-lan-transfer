@@ -767,6 +767,7 @@ const EXTRA_ROWS: &[(&str, &str, &str, &str)] = &[
         "Backup is too large to import",
     ),
     ("chat", "chat.transferPaused", "已暂停", "Paused"),
+    ("chat", "chat.cancelSend", "取消发送", "Cancel sending"),
     ("chat", "chat.retryTransfer", "重传", "Resend"),
     (
         "backend",

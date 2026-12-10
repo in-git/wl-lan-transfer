@@ -46,7 +46,6 @@ export interface PendingFile {
 
 export interface PasteFilesOptions {
   clipboard: DataTransfer | null
-  online: boolean
   expectedPeerId: string
   beginPaste: () => void
   endPaste: () => void
@@ -101,7 +100,7 @@ function collectLanlinkPaths(clipboard: DataTransfer): string[] {
  * 返回 true 表示事件已消费，调用方应 preventDefault 且不要再插入纯文本。
  */
 export function handlePasteFiles(options: PasteFilesOptions): boolean {
-  const { clipboard, online, expectedPeerId, beginPaste, endPaste, buildPending, appendPending, showToast } = options
+  const { clipboard, expectedPeerId, beginPaste, endPaste, buildPending, appendPending, showToast } = options
   if (!clipboard) return false
 
   const imageFiles = collectImageFiles(clipboard)
@@ -109,9 +108,6 @@ export function handlePasteFiles(options: PasteFilesOptions): boolean {
   const lanlinkPaths = collectLanlinkPaths(clipboard)
 
   if (imageFiles.length === 0 && !files && lanlinkPaths.length === 0) return false
-
-  // 有文件但已离线：拦截掉，避免浏览器把图片直接插入编辑区
-  if (!online) return true
 
   beginPaste()
   void (async () => {

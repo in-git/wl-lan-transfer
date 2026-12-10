@@ -287,7 +287,6 @@ export default function ChatComposer({
     if (!internal && !hasFiles) return
     event.preventDefault()
     event.stopPropagation()
-    if (!peer.online) return
 
     // 事件开关：富文本直接内联图片，普通文本落盘副本并加入待发送区
     if (richMode) {
@@ -319,7 +318,6 @@ export default function ChatComposer({
 
     const handled = handlePasteFiles({
       clipboard: transfer,
-      online: peer.online,
       expectedPeerId: peer.id,
       beginPaste,
       endPaste,
@@ -390,7 +388,6 @@ export default function ChatComposer({
     if (!el || images.length === 0) {
       const handled = handlePasteFiles({
         clipboard,
-        online: peer.online,
         expectedPeerId: peer.id,
         beginPaste,
         endPaste,
@@ -763,7 +760,6 @@ export default function ChatComposer({
               onPaste={(event) => {
                 const handled = handlePasteFiles({
                   clipboard: event.clipboardData,
-                  online: peer.online,
                   expectedPeerId: peer.id,
                   beginPaste,
                   endPaste,

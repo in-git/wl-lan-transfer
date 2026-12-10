@@ -287,8 +287,8 @@ export default function MessageItemFile({
           },
           {
             icon: CircleStop,
-            label: t('chat.cancelReceive'),
-            tooltip: t('chat.cancelReceive'),
+            label: isOut ? t('chat.cancelSend') : t('chat.cancelReceive'),
+            tooltip: isOut ? t('chat.cancelSend') : t('chat.cancelReceive'),
             onClick: () => onCancelReceive(message.id, message.peerId),
             className: 'destructive',
           },

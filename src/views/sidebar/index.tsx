@@ -958,8 +958,8 @@ export default function SidebarView({
                         value={item.id}
                         as="div"
                         whileDrag={{ opacity: 0.45 }}
-                        className={`peer-item ${online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${online && (dropTargetId === item.id || externalDragPeerId === item.id) ? 'drop-target' : ''}`}
-                        data-drop-peer-id={online ? item.id : undefined}
+                        className={`peer-item ${online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${dropTargetId === item.id || externalDragPeerId === item.id ? 'drop-target' : ''}`}
+                        data-drop-peer-id={item.id}
                         role="button"
                         tabIndex={0}
                         aria-current={activePeerId === item.id}
@@ -968,13 +968,9 @@ export default function SidebarView({
                         onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
                         onDragStart={beginReorder}
                         onDragEnd={endReorder}
-                        onDragOver={
-                          online ? (event) => handleDragOver(event, item.id) : undefined
-                        }
-                        onDragLeave={
-                          online ? (event) => handleDragLeave(event, item.id) : undefined
-                        }
-                        onDrop={online ? (event) => handleDrop(event, item.id) : undefined}
+                        onDragOver={(event) => handleDragOver(event, item.id)}
+                        onDragLeave={(event) => handleDragLeave(event, item.id)}
+                        onDrop={(event) => handleDrop(event, item.id)}
                       >
                         {transferringIds.has(item.id) ? (
                           <span className="peer-transfer-avatar">
@@ -1102,8 +1098,8 @@ export default function SidebarView({
                           value={item.id}
                           as="div"
                           whileDrag={{ opacity: 0.45 }}
-                          className={`peer-item ${item.online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${item.online && (dropTargetId === item.id || externalDragPeerId === item.id) ? 'drop-target' : ''}`}
-                          data-drop-peer-id={item.online ? item.id : undefined}
+                          className={`peer-item ${item.online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${dropTargetId === item.id || externalDragPeerId === item.id ? 'drop-target' : ''}`}
+                          data-drop-peer-id={item.id}
                           role="button"
                           tabIndex={0}
                           aria-current={activePeerId === item.id}
@@ -1112,13 +1108,9 @@ export default function SidebarView({
                           onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
                           onDragStart={beginReorder}
                           onDragEnd={endReorder}
-                          onDragOver={
-                            item.online ? (event) => handleDragOver(event, item.id) : undefined
-                          }
-                          onDragLeave={
-                            item.online ? (event) => handleDragLeave(event, item.id) : undefined
-                          }
-                          onDrop={item.online ? (event) => handleDrop(event, item.id) : undefined}
+                          onDragOver={(event) => handleDragOver(event, item.id)}
+                          onDragLeave={(event) => handleDragLeave(event, item.id)}
+                          onDrop={(event) => handleDrop(event, item.id)}
                         >
                           {item.online && transferringIds.has(item.id) ? (
                             <span className="peer-transfer-avatar">

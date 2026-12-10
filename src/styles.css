@@ -2759,7 +2759,7 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.file-tile.file-tile-grid.is-media svg {
+.file-tile.file-tile-grid.is-media .file-tile-fallback svg {
   color: #8e8e93 !important;
 }
 
@@ -2773,7 +2773,7 @@ a:focus-visible {
   justify-content: center;
   gap: 4px;
   padding: 4px 6px;
-  color: #fff;
+  color: #e5e5ea;
   background: rgba(0, 0, 0, 0.55);
   opacity: 0;
   transition: opacity 0.18s ease;
@@ -2794,13 +2794,33 @@ a:focus-visible {
   padding: 0;
   border: 0;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.18);
-  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  color: #e5e5ea;
   cursor: pointer;
 }
 
 .file-tile-tool-btn:hover {
-  background: rgba(255, 255, 255, 0.32);
+  background: rgba(0, 0, 0, 0.75);
+}
+
+.file-tile-tools .file-tile-tool-btn svg {
+  color: #e5e5ea;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+}
+
+/* 卡片缩略图上的操作按钮：浅色图片上也要清晰可见 */
+.file-tile-card-actions.is-under .file-icon-btn {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  border-radius: 7px;
+  background: rgba(20, 20, 22, 0.58);
+  color: #f2f2f7;
+}
+
+.file-tile-card-actions.is-under .file-icon-btn:hover {
+  background: rgba(20, 20, 22, 0.78);
+  color: #fff;
 }
 
 .file-tile-card {
@@ -5369,18 +5389,26 @@ a:focus-visible {
 }
 
 .note-color-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 22px;
   height: 22px;
   padding: 0;
   border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 50%;
+  color: #fff;
+  outline: none;
   cursor: pointer;
 }
 
-.note-color-swatch.active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent);
-  transform: scale(1.12);
+.note-color-swatch:focus,
+.note-color-swatch:focus-visible {
+  outline: none;
+}
+
+.note-color-swatch svg {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
 }
 
 .file-opening-overlay {

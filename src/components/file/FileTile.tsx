@@ -273,7 +273,7 @@ export default function FileTile({
                     onDownload(file.filePath as string)
                   }}
                 >
-                  <Download size={12} />
+                  <Download size={14} />
                 </button>
               </TooltipTrigger>
               <TooltipContent>{t('file.download')}</TooltipContent>
@@ -291,7 +291,7 @@ export default function FileTile({
                     onShare()
                   }}
                 >
-                  <Share2 size={12} />
+                  <Share2 size={14} />
                 </button>
               </TooltipTrigger>
               <TooltipContent>{t('file.share')}</TooltipContent>
@@ -309,7 +309,7 @@ export default function FileTile({
                     onShowQr()
                   }}
                 >
-                  <QrCode size={12} />
+                  <QrCode size={14} />
                 </button>
               </TooltipTrigger>
               <TooltipContent>{t('file.qrCode')}</TooltipContent>
