@@ -10,7 +10,7 @@
  *
  * 可选：
  *   --exe <path>      指定 lanlink.exe
- *   --out <dir>       指定输出目录，默认 packaging/msix/out
+ *   --out <dir>       指定输出目录，默认 release/pc
  *   --layout-only     只生成 layout 目录，不调用 makeappx
  *
  * 注意：本脚本只打包，不执行 tauri build；商店包由 Store 重新签名。
@@ -135,8 +135,8 @@ const assetsDir = join(root, 'packaging', 'msix', 'Assets')
 if (!existsSync(templatePath)) fail('缺少 packaging/msix/AppxManifest.xml.template')
 if (!existsSync(assetsDir)) fail('缺少 packaging/msix/Assets')
 
-const layoutDir = join(root, 'packaging', 'msix', 'layout')
-const outDir = arg('--out') ? resolve(arg('--out')) : join(root, 'packaging', 'msix', 'out')
+const layoutDir = join(root, 'release', 'pc', 'msix-layout')
+const outDir = arg('--out') ? resolve(arg('--out')) : join(root, 'release', 'pc')
 
 rmSync(layoutDir, { recursive: true, force: true })
 mkdirSync(layoutDir, { recursive: true })

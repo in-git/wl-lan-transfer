@@ -43,7 +43,7 @@ export function isRichHtmlMessage(text?: string | null): boolean {
 /** 发送前把 contentEditable 的 HTML 转成安全的、不含编辑态按钮的消息 HTML。 */
 export function serializeRichHtml(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html')
-  doc.querySelectorAll('.composer-image-remove').forEach((node) => node.remove())
+  doc.querySelectorAll('.composer-image-remove, .composer-image-resize').forEach((node) => node.remove())
   doc.querySelectorAll('[contenteditable]').forEach((node) => {
     node.removeAttribute('contenteditable')
   })
@@ -54,6 +54,8 @@ export function serializeRichHtml(html: string): string {
 export function sanitizeRichHtml(text: string): string {
   const doc = new DOMParser().parseFromString(text, 'text/html')
   const source = doc.querySelector(`[${RICH_MARKER}]`) ?? doc.body
+  // 输入框里的编辑态手柄不进入消息内容
+  source.querySelectorAll('.composer-image-resize, .composer-image-remove').forEach((node) => node.remove())
   return DOMPurify.sanitize(source.innerHTML, {
     ALLOWED_TAGS,
     ALLOWED_ATTR,

@@ -7,6 +7,7 @@ import {
   type FormEvent as ReactFormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
@@ -23,8 +24,11 @@ import ComposerToolbar from './chat-composer/ComposerToolbar'
 import {
   ENABLE_RICH_COMPOSER_DRAG_DROP,
   MIN_HEIGHT,
+  beginImageMove,
+  beginImageResize,
   createComposerImage,
   focusRichInputAt,
+  insertRichImage,
   insertRichNode,
   normalizeLocalPath,
   readClipboardImageFiles,
@@ -262,6 +266,25 @@ export default function ChatComposer({
     } catch { /* ignore */ }
   }
 
+  /** 图片手柄缩放 / 图片本体拖动换位：事件委托到输入区，切换模式重建 DOM 后仍然有效 */
+  const handleRichPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null
+    const editor = richInputRef.current
+    if (!target || !editor) return
+    const handle = target.closest('.composer-image-resize')
+    if (handle) {
+      const item = handle.closest('.composer-image-item')
+      if (!(item instanceof HTMLElement) || !editor.contains(item)) return
+      beginImageResize(event.nativeEvent, item, syncRichComposer)
+      return
+    }
+    const image = target.closest('.composer-image')
+    if (!image) return
+    const item = image.closest('.composer-image-item')
+    if (!(item instanceof HTMLElement) || !editor.contains(item)) return
+    beginImageMove(event.nativeEvent, item, editor, syncRichComposer)
+  }
+
   const handleRichClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
     const button = target.closest('.composer-image-remove')
@@ -325,7 +348,7 @@ export default function ChatComposer({
     void (async () => {
       for (const file of images) {
         try {
-          insertRichNode(el, createComposerImage(await readImageAsDataUrl(file)))
+          insertRichImage(el, await readImageAsDataUrl(file))
         } catch { /* ignore */ }
       }
       syncRichComposer()
@@ -554,6 +577,7 @@ export default function ChatComposer({
         dropOverComposer={dropOverComposer}
         onDragOver={handleComposerDragOver}
         onDrop={handleComposerDrop}
+        onRichPointerDown={handleRichPointerDown}
         onRichClick={handleRichClick}
         onRichPaste={handleRichPaste}
         onRichInput={handleRichInput}

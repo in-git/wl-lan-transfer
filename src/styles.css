@@ -5211,6 +5211,36 @@ a:focus-visible {
   object-fit: contain;
 }
 
+/* 富文本输入框内粘贴的图片固定 128×128 容器，图片按比例自适应 */
+.composer-rich-input .composer-image-item {
+  width: 128px;
+  height: 128px;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--separator);
+  /* 行高与输入框普通文本保持一致（正文 1.5） */
+  line-height: 1.5;
+}
+
+.composer-rich-input .composer-image {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  cursor: grab;
+}
+
+/* 拖动换位时原图淡显，松手后插到落点位置 */
+.composer-rich-input .composer-image-item.is-dragging {
+  opacity: 0.45;
+}
+
+body.is-moving-image,
+body.is-moving-image * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
 .composer-image-remove {
   position: absolute;
   top: 4px;
@@ -5240,6 +5270,33 @@ a:focus-visible {
 
 .composer-image-remove::before {
   content: '×';
+}
+
+/* 图片容器右侧的宽度拖拽手柄：左右拖动调整宽度，高度保持 128 */
+.composer-image-resize {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: 5px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 999px;
+  background: var(--label-3);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
+  cursor: ew-resize;
+  opacity: 0.7;
+  touch-action: none;
+  transition: opacity 0.12s ease;
+}
+
+.composer-image-item:hover .composer-image-resize {
+  opacity: 1;
+}
+
+body.is-resizing-image,
+body.is-resizing-image * {
+  cursor: ew-resize !important;
+  user-select: none !important;
 }
 
 .composer-rich-input:empty::before {
@@ -5285,6 +5342,25 @@ a:focus-visible {
 .send-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+/* 富文本模式的发送按钮：Ctrl + 回车 快捷键图标 */
+.send-btn-shortcut {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  line-height: 1;
+}
+
+.send-btn-key {
+  padding: 0 2px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-size: 7px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.2px;
 }
 
 .send-attach-btn {

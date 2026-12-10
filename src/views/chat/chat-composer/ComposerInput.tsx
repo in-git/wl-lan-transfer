@@ -4,8 +4,10 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   DragEvent as ReactDragEvent,
   MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
   RefObject,
 } from 'react'
+import { CornerDownLeft } from 'lucide-react'
 import { IconPaperclip, IconSend } from '../../../components/Icons'
 import { Button } from '../../../components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../components/ui/tooltip'
@@ -21,6 +23,7 @@ interface ComposerInputProps {
   dropOverComposer: boolean
   onDragOver: (event: ReactDragEvent<HTMLDivElement | HTMLTextAreaElement>) => void
   onDrop: (event: ReactDragEvent<HTMLDivElement | HTMLTextAreaElement>) => void
+  onRichPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void
   onRichClick: (event: ReactMouseEvent<HTMLDivElement>) => void
   onRichPaste: (event: ReactClipboardEvent<HTMLDivElement>) => void
   onRichInput: (event: ReactFormEvent<HTMLDivElement>) => void
@@ -43,6 +46,7 @@ export default function ComposerInput({
   dropOverComposer,
   onDragOver,
   onDrop,
+  onRichPointerDown,
   onRichClick,
   onRichPaste,
   onRichInput,
@@ -85,6 +89,7 @@ export default function ComposerInput({
             suppressContentEditableWarning
             onDragOver={onDragOver}
             onDrop={onDrop}
+            onPointerDown={onRichPointerDown}
             onClick={onRichClick}
             data-placeholder={
               peer.online
@@ -125,7 +130,14 @@ export default function ComposerInput({
                 aria-label={sendTip}
                 onClick={onSendClick}
               >
-                <IconSend size={19} />
+                {richMode ? (
+                  <span className="send-btn-shortcut" aria-hidden="true">
+                    <span className="send-btn-key">Ctrl</span>
+                    <CornerDownLeft size={12} strokeWidth={2.2} />
+                  </span>
+                ) : (
+                  <IconSend size={19} />
+                )}
               </Button>
             </TooltipTrigger>
             <TooltipContent>{sendTip}</TooltipContent>

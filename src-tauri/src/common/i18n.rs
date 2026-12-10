@@ -775,6 +775,21 @@ const EXTRA_ROWS: &[(&str, &str, &str, &str)] = &[
         "重传请求失败",
         "Resend request failed",
     ),
+    (
+        "settings",
+        "settings.about.follow",
+        "关注与联系",
+        "Follow & contact",
+    ),
+    ("settings", "settings.about.bilibili", "哔哩哔哩", "Bilibili"),
+    (
+        "settings",
+        "settings.about.github",
+        "GitHub 源码",
+        "GitHub source",
+    ),
+    ("settings", "settings.about.douyin", "抖音", "Douyin"),
+    ("settings", "settings.about.qq", "QQ 联系", "QQ"),
 ];
 
 /// 初始化翻译数据库：首次运行时从旧版 Excel（若存在）或内置模板导入，

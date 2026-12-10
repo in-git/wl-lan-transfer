@@ -9,7 +9,6 @@ import {
   Check,
   Copy,
   Database,
-  Download,
   Info,
   Keyboard,
   Languages,
@@ -17,6 +16,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react'
+import { SiBilibili, SiGithub, SiQq, SiTiktok } from 'react-icons/si'
 import { api } from '../../lib/api'
 import { isAccessAlertEnabled, setAccessAlertEnabled } from '../../lib/accessAlert'
 import { isSoundEnabled, setSoundEnabled } from '../../lib/sound'
@@ -24,8 +24,15 @@ import { useLang, useT } from '../../i18n'
 import { version as APP_VERSION } from '../../../package.json'
 import DataPanel from './DataPanel'
 import { DEFAULT_HOTKEY, useScreenshotHotkey } from './useScreenshotHotkey'
-import { useAppUpdate } from './useAppUpdate'
 import { QqCard, QqRow, QqSwitch, isAndroid } from './ui'
+
+/** 关于页展示的作者社交信息 */
+const SOCIAL_LINKS = {
+  bilibili: 'https://space.bilibili.com/3706965849016893',
+  github: 'https://github.com/in-git/wl-lan-transfer',
+  douyin: 'https://www.douyin.com/user/self?from_tab_name=main',
+} as const
+const QQ_NUMBER = '444891953'
 
 type PageKey = 'general' | 'shortcuts' | 'data' | 'language' | 'about'
 
@@ -76,6 +83,7 @@ export default function SettingsView({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
+  const [qqCopied, setQqCopied] = useState(false)
   const [sound, setSound] = useState(isSoundEnabled)
   const [accessAlert, setAccessAlert] = useState(isAccessAlertEnabled)
   const [autoStart, setAutoStart] = useState(false)
@@ -95,15 +103,6 @@ export default function SettingsView({
     applyConfig,
   } = useScreenshotHotkey({ open, onError: setError })
 
-  const {
-    updateInfo,
-    updateChecked,
-    updateBusy,
-    updateMessage,
-    handleCheckUpdate,
-    handleInstallUpdate,
-  } = useAppUpdate({ open: open && !storeBuild })
-
   useEffect(() => {
     if (!open) {
       setRecording(false)
@@ -113,6 +112,7 @@ export default function SettingsView({
     setName(nickname)
     setError('')
     setCopied(false)
+    setQqCopied(false)
     setSound(isSoundEnabled())
     setAccessAlert(isAccessAlertEnabled())
     setRecording(false)
@@ -171,6 +171,20 @@ export default function SettingsView({
     } catch {
       setError(t('settings.copyFailed'))
     }
+  }
+
+  const copyQq = async () => {
+    try {
+      await navigator.clipboard.writeText(QQ_NUMBER)
+      setQqCopied(true)
+      window.setTimeout(() => setQqCopied(false), 1400)
+    } catch {
+      setError(t('settings.copyFailed'))
+    }
+  }
+
+  const openSocialLink = (url: string) => {
+    void api.openUrl(url).catch(() => window.open(url, '_blank', 'noopener,noreferrer'))
   }
 
   const saveSettings = async (nextPath = path, nextName = name) => {
@@ -418,51 +432,46 @@ export default function SettingsView({
         <QqRow label={t('settings.about.version')}>
           <span className="settings-readonly">{APP_VERSION}</span>
         </QqRow>
-        {!isAndroid && !storeBuild && (
-          <QqRow label={t('settings.about.softwareUpdate')}>
-            <span className="settings-inline">
-              <button
-                type="button"
-                className="settings-outline-btn"
-                disabled={updateBusy}
-                onClick={() => void handleCheckUpdate()}
-              >
-                {updateBusy ? t('settings.about.wait') : t('settings.about.checkUpdate')}
-              </button>
-              {updateInfo && (
-                <button
-                  type="button"
-                  className="settings-outline-btn"
-                  disabled={updateBusy}
-                  onClick={() => void handleInstallUpdate()}
-                >
-                  <Download size={13} />
-                  {t('settings.about.install', { version: updateInfo.version })}
-                </button>
-              )}
-            </span>
-          </QqRow>
-        )}
-        {!storeBuild && updateInfo && (
-          <QqRow label={t('settings.about.releaseNotes')}>
-            <span className="settings-readonly settings-stack">
-              <span>{t('settings.about.versionLine', { version: updateInfo.version })}</span>
-              {updateInfo.releaseNotes.map((note, index) => (
-                <span key={`${note}-${index}`} className="settings-row-hint">{note}</span>
-              ))}
-            </span>
-          </QqRow>
-        )}
-        {!storeBuild && updateMessage && (
-          <QqRow label={t('settings.about.status')}>
-            <span className="settings-row-hint">{updateMessage}</span>
-          </QqRow>
-        )}
-        {!storeBuild && !updateInfo && updateChecked && !updateMessage && (
-          <QqRow label={t('settings.about.status')}>
-            <span className="settings-readonly">{t('settings.about.upToDate')}</span>
-          </QqRow>
-        )}
+      </QqCard>
+
+      <h2 className="settings-section-title">{t('settings.about.follow')}</h2>
+      <QqCard>
+        <QqRow label={t('settings.about.bilibili')} hint="space.bilibili.com/3706965849016893">
+          <button
+            type="button"
+            className="settings-outline-btn"
+            onClick={() => openSocialLink(SOCIAL_LINKS.bilibili)}
+          >
+            <SiBilibili size={13} />
+            {t('common.open')}
+          </button>
+        </QqRow>
+        <QqRow label={t('settings.about.github')} hint="github.com/in-git/wl-lan-transfer">
+          <button
+            type="button"
+            className="settings-outline-btn"
+            onClick={() => openSocialLink(SOCIAL_LINKS.github)}
+          >
+            <SiGithub size={13} />
+            {t('common.open')}
+          </button>
+        </QqRow>
+        <QqRow label={t('settings.about.douyin')}>
+          <button
+            type="button"
+            className="settings-outline-btn"
+            onClick={() => openSocialLink(SOCIAL_LINKS.douyin)}
+          >
+            <SiTiktok size={13} />
+            {t('common.open')}
+          </button>
+        </QqRow>
+        <QqRow label={t('settings.about.qq')} hint={QQ_NUMBER}>
+          <button type="button" className="settings-outline-btn" onClick={() => void copyQq()}>
+            {qqCopied ? <Check size={13} /> : <SiQq size={13} />}
+            {qqCopied ? t('common.copied') : t('common.copy')}
+          </button>
+        </QqRow>
       </QqCard>
     </>
   )

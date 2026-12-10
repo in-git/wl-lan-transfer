@@ -50,7 +50,7 @@ $env:MSIX_PUBLISHER_DISPLAY_NAME="文龙"
 node scripts/msix-pack.mjs
 ```
 
-产物：`packaging/msix/out/wenlong-file-transfer-0.1.169-x64.msix`。
+产物：`release/pc/wenlong-file-transfer-0.1.169-x64.msix`；中间 layout 在 `release/pc/msix-layout/`。
 
 脚本会读取 `package.json` 的版本并写成 `0.1.169.0`；第四段必须为 0，每次提交只能更高。`scripts/msix-pack.mjs` 只打包，不执行 `tauri build`，也不会自动提交商店。
 
@@ -58,7 +58,7 @@ node scripts/msix-pack.mjs
 
 ```powershell
 # 开发者模式或受信任测试证书下注册松散布局
-Add-AppxPackage -Register packaging/msix/layout/AppxManifest.xml
+Add-AppxPackage -Register release/pc/msix-layout/AppxManifest.xml
 
 # 运行 Windows App Certification Kit（WACK）
 ```
