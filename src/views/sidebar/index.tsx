@@ -3,70 +3,21 @@ import {
   useMemo,
   useRef,
   useState,
-  type ComponentType,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from 'react'
-import { Check, ChevronDown, Copy, FolderOpen, MessageSquare, Monitor, MoreHorizontal, PencilLine, Pin, PinOff, Plus, Shield, ShieldCheck, ShieldOff, Star, Trash2 } from 'lucide-react'
-import { MotionConfig, Reorder } from 'framer-motion'
-import Avatar from '../../components/Avatar'
-import { PeerTransferAnimation } from '../../components/animations'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '../../components/ui/alert-dialog'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '../../components/ui/dialog'
-import { Input } from '../../components/ui/input'
-import { IconRefresh, IconSearch, IconSettings } from '../../components/Icons'
-import { Button } from '../../components/ui/button'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from '../../components/ui/context-menu'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '../../components/ui/dropdown-menu'
+import { MessageSquare, Star } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
+import { IconSettings } from '../../components/Icons'
 import { deviceCode } from '../../lib/device'
-import { api } from '../../lib/api'
 import { useT } from '../../i18n'
 import type { Peer, SelfInfo, ShadowPeer, TrustedPeer } from '../../types'
-
-/** 侧边栏设备所属分区 */
-type DeviceSection = 'shadow' | 'trusted' | 'stranger'
-
-/** 陌生设备条目：在线设备带地址，离线设备仅保留会话信息 */
-type StrangerDevice =
-  | { id: string; name: string; online: true; ip: string; port: number; platform: string }
-  | { id: string; name: string; online: false }
-
-interface SearchResult {
-  id: string
-  name: string
-  detail: string
-  section: DeviceSection
-}
+import DeviceSections, { type DeviceSection, type StrangerDevice } from './DeviceSections'
+import { AliasDialog, DeleteDeviceDialog } from './dialogs'
+import { EntryIcon } from './TrustBadge'
+import ProfileCard from './ProfileCard'
+import SearchBox from './SearchBox'
 
 const WIDTH_KEY = 'lanlink.sidebarWidth'
 const DEVICE_ORDER_KEY = 'lanlink.deviceOrder'
@@ -79,10 +30,6 @@ function loadDeviceOrder(): string[] {
   } catch {
     return []
   }
-}
-
-function inferPlatform(id: string): string {
-  return /^\d{6,12}$/.test(id) ? 'android' : 'windows'
 }
 
 interface SidebarViewProps {
@@ -123,87 +70,6 @@ interface SidebarViewProps {
   onOpenSettings: () => void
 }
 
-/**
- * 信任徽标分三个层级：
- * - 绝对信任（level 2）：双盾
- * - 普通信任（level 1）：单盾
- * - 陌生设备（level 0）：无盾
- */
-function TrustBadge({ level }: { level: number }) {
-  const t = useT()
-  const absolute = level >= 2
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          className={`trust-shield level-${absolute ? 2 : 1}`}
-          aria-label={absolute ? t('sidebar.trustAbsolute') : t('sidebar.trustNormal')}
-        >
-          {absolute ? (
-            <>
-              <ShieldCheck size={13} strokeWidth={2.2} />
-              <ShieldCheck size={13} strokeWidth={2.2} />
-            </>
-          ) : (
-            <ShieldCheck size={13} strokeWidth={2.2} />
-          )}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{absolute ? t('sidebar.trustAbsolute') : t('sidebar.trustNormal')}</TooltipContent>
-    </Tooltip>
-  )
-}
-
-/** 侧边栏入口图标容器：收藏消息与影分身共用 */
-function EntryIcon({ tone, children }: { tone: 'favorite' | 'shadow'; children: ReactNode }) {
-  return (
-    <span className={tone === 'favorite' ? 'important-entry-icon' : 'shadow-avatar'}>
-      {children}
-    </span>
-  )
-}
-
-/** 侧边栏菜单项描述：右键菜单与更多按钮共用同一份数据 */
-interface MenuAction {
-  key: string
-  separator?: boolean
-  icon?: ReactNode
-  label?: string
-  disabled?: boolean
-  destructive?: boolean
-  onSelect?: () => void
-}
-
-type MenuItemComponent = ComponentType<{
-  disabled?: boolean
-  destructive?: boolean
-  startContent?: ReactNode
-  onSelect?: (event: Event) => void
-  children?: ReactNode
-}>
-
-function renderMenuActions(
-  actions: MenuAction[],
-  Item: MenuItemComponent,
-  Separator: ComponentType,
-) {
-  return actions.map((action) =>
-    action.separator ? (
-      <Separator key={action.key} />
-    ) : (
-      <Item
-        key={action.key}
-        disabled={action.disabled}
-        destructive={action.destructive}
-        startContent={action.icon}
-        onSelect={action.onSelect}
-      >
-        {action.label}
-      </Item>
-    ),
-  )
-}
-
 export default function SidebarView({
   self,
   onlineDevices,
@@ -238,16 +104,6 @@ export default function SidebarView({
 }: SidebarViewProps) {
   const t = useT()
   const [keyword, setKeyword] = useState('')
-  const [searchOpen, setSearchOpen] = useState(false)
-  const searchBoxRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const handler = (event: PointerEvent) => {
-      if (!searchBoxRef.current?.contains(event.target as Node)) setSearchOpen(false)
-    }
-    document.addEventListener('pointerdown', handler)
-    return () => document.removeEventListener('pointerdown', handler)
-  }, [])
   const [deleteTarget, setDeleteTarget] = useState<{
     id: string
     name: string
@@ -255,11 +111,7 @@ export default function SidebarView({
     /** 影分身删除走同一确认弹窗，但没有文件夹与信任关系 */
     shadow?: boolean
   } | null>(null)
-  const [deleteTrustChecked, setDeleteTrustChecked] = useState(false)
-  const [deleteFolderPath, setDeleteFolderPath] = useState<string | null>(null)
-  const [deleteFolderChecked, setDeleteFolderChecked] = useState(false)
   const [aliasTarget, setAliasTarget] = useState<{ id: string; name: string } | null>(null)
-  const [aliasValue, setAliasValue] = useState('')
   const [deviceOrder, setDeviceOrder] = useState<string[]>(loadDeviceOrder)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const [openSection, setOpenSection] = useState<DeviceSection | null>('stranger')
@@ -270,81 +122,9 @@ export default function SidebarView({
   const widthRef = useRef(width)
   const drag = useRef<{ x: number; width: number } | null>(null)
   const stopDragRef = useRef<(() => void) | null>(null)
-  const myCode = deviceCode(self.id)
   const prevShadowCount = useRef(shadowPeers.length)
-  const [copiedField, setCopiedField] = useState<'name' | 'addr' | 'code' | null>(null)
-  const copyTimerRef = useRef<number | null>(null)
 
   useEffect(() => () => stopDragRef.current?.(), [])
-
-  useEffect(() => () => {
-    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
-  }, [])
-
-  const copyProfileField = async (field: 'name' | 'addr' | 'code', value: string) => {
-    try {
-      await navigator.clipboard.writeText(value)
-    } catch {
-      return
-    }
-    setCopiedField(field)
-    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
-    copyTimerRef.current = window.setTimeout(() => setCopiedField(null), 1500)
-  }
-
-  // 新增影分身时自动展开影分身分组
-  useEffect(() => {
-    if (shadowPeers.length > prevShadowCount.current) setOpenSection('shadow')
-    prevShadowCount.current = shadowPeers.length
-  }, [shadowPeers.length])
-
-  /**
-   * 等右键 / 更多菜单完全关闭后再打开确认框。
-   * 菜单与模态框同时挂载时，Radix 菜单可能把 body 的 pointer-events 留在 none，导致界面点不动。
-   */
-  const openDeleteTarget = (target: { id: string; name: string; level: number; shadow?: boolean }) => {
-    window.setTimeout(() => setDeleteTarget(target), 0)
-  }
-
-  /** 删除设备前查询其接收文件夹，存在时才询问是否一并删除 */
-  useEffect(() => {
-    setDeleteTrustChecked(false)
-    if (!deleteTarget) {
-      setDeleteFolderPath(null)
-      setDeleteFolderChecked(false)
-      return
-    }
-    let alive = true
-    setDeleteFolderPath(null)
-    setDeleteFolderChecked(false)
-    void api
-      .peerFolderInfo(deleteTarget.id)
-      .then((path) => {
-        if (alive) setDeleteFolderPath(path)
-      })
-      .catch(() => {
-        if (alive) setDeleteFolderPath(null)
-      })
-    return () => {
-      alive = false
-    }
-  }, [deleteTarget])
-
-  /** 拖拽文件悬停分区时自动展开，移出侧边栏后恢复原状 */
-  const dragRestoreSection = useRef<DeviceSection | null | undefined>(undefined)
-  useEffect(() => {
-    if (externalDragSection) {
-      const target = externalDragSection as DeviceSection
-      if (dragRestoreSection.current === undefined) dragRestoreSection.current = openSection
-      if (openSection !== target) setOpenSection(target)
-      return
-    }
-    if (externalDragOverSidebar) return
-    if (dragRestoreSection.current === undefined) return
-    const restore = dragRestoreSection.current
-    dragRestoreSection.current = undefined
-    setOpenSection(restore)
-  }, [externalDragSection, externalDragOverSidebar, openSection])
 
   const beginResize = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault()
@@ -376,6 +156,41 @@ export default function SidebarView({
     window.addEventListener('pointerup', stop)
     window.addEventListener('pointercancel', stop)
   }
+
+  // 新增影分身时自动展开影分身分组
+  useEffect(() => {
+    if (shadowPeers.length > prevShadowCount.current) setOpenSection('shadow')
+    prevShadowCount.current = shadowPeers.length
+  }, [shadowPeers.length])
+
+  /**
+   * 等右键 / 更多菜单完全关闭后再打开确认框。
+   * 菜单与模态框同时挂载时，Radix 菜单可能把 body 的 pointer-events 留在 none，导致界面点不动。
+   */
+  const openDeleteTarget = (target: {
+    id: string
+    name: string
+    level: number
+    shadow?: boolean
+  }) => {
+    window.setTimeout(() => setDeleteTarget(target), 0)
+  }
+
+  /** 拖拽文件悬停分区时自动展开，移出侧边栏后恢复原状 */
+  const dragRestoreSection = useRef<DeviceSection | null | undefined>(undefined)
+  useEffect(() => {
+    if (externalDragSection) {
+      const target = externalDragSection as DeviceSection
+      if (dragRestoreSection.current === undefined) dragRestoreSection.current = openSection
+      if (openSection !== target) setOpenSection(target)
+      return
+    }
+    if (externalDragOverSidebar) return
+    if (dragRestoreSection.current === undefined) return
+    const restore = dragRestoreSection.current
+    dragRestoreSection.current = undefined
+    setOpenSection(restore)
+  }, [externalDragSection, externalDragOverSidebar, openSection])
 
   const openPeerOnKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>, peerId: string) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
@@ -431,13 +246,6 @@ export default function SidebarView({
 
   const openAliasEditor = (peerId: string, name: string) => {
     setAliasTarget({ id: peerId, name })
-    setAliasValue(aliases[peerId] ?? '')
-  }
-
-  const submitAlias = () => {
-    if (!aliasTarget) return
-    onSetAlias(aliasTarget.id, aliasValue)
-    setAliasTarget(null)
   }
 
   const filteredOnlineDevices = useMemo(() => {
@@ -534,67 +342,6 @@ export default function SidebarView({
     (a, b) => Number(b.online) - Number(a.online),
   )
 
-  /** 搜索下拉结果：覆盖影分身、信任设备、在线与离线设备 */
-  const searchResults = useMemo(() => {
-    const key = keyword.trim().toLowerCase()
-    if (!key) return []
-    const seen = new Set<string>()
-    const results: SearchResult[] = []
-    const add = (result: SearchResult, fields: (string | undefined)[]) => {
-      if (seen.has(result.id)) return
-      if (!fields.some((field) => field?.toLowerCase().includes(key))) return
-      seen.add(result.id)
-      results.push(result)
-    }
-
-    orderedShadowPeers.forEach((item, index) => {
-      const name = aliases[item.id] || item.name || t('sidebar.shadowName', { n: index + 1 })
-      add({ id: item.id, name, detail: t('sidebar.shadowDevices'), section: 'shadow' }, [
-        name,
-        item.id,
-        deviceCode(item.id),
-      ])
-    })
-
-    trustedPeers.forEach((item) => {
-      const online = onlineDevices.find((peer) => peer.id === item.id)
-      const name = aliases[item.id] || online?.nickname || item.nickname
-      add(
-        {
-          id: item.id,
-          name,
-          detail: online ? `${online.ip}:${online.port}` : t('sidebar.offline'),
-          section: 'trusted',
-        },
-        [name, item.nickname, online?.ip, item.id, deviceCode(item.id)],
-      )
-    })
-
-    onlineDevices.forEach((peer) => {
-      if (trustedIds.has(peer.id)) return
-      const name = aliases[peer.id] || peer.nickname
-      add({ id: peer.id, name, detail: `${peer.ip}:${peer.port}`, section: 'stranger' }, [
-        name,
-        peer.nickname,
-        peer.ip,
-        peer.id,
-        deviceCode(peer.id),
-      ])
-    })
-
-    offline.forEach((item) => {
-      const name = aliases[item.id] || item.name
-      add({ id: item.id, name, detail: t('sidebar.offline'), section: 'stranger' }, [
-        name,
-        item.name,
-        item.id,
-        deviceCode(item.id),
-      ])
-    })
-
-    return results
-  }, [keyword, orderedShadowPeers, aliases, trustedPeers, onlineDevices, trustedIds, offline, t])
-
   /** 拖拽排序过程中屏蔽行的点击跳转 */
   const reorderDragging = useRef(false)
   const beginReorder = () => {
@@ -629,99 +376,6 @@ export default function SidebarView({
     if (targetId) onReorderShadow(movedId, targetId)
   }
 
-  /** 点击搜索结果：展开对应分区并进入会话 */
-  const selectSearchResult = (result: SearchResult) => {
-    setKeyword('')
-    setSearchOpen(false)
-    setOpenSection(result.section)
-    onOpen(result.id)
-  }
-
-  const trustMenuActions = (
-    peerId: string,
-    nickname: string,
-    level: number,
-    online: boolean,
-    allowDelete = false,
-  ): MenuAction[] => [
-    {
-      key: 'alias',
-      icon: <PencilLine size={14} />,
-      label: t('sidebar.setAlias'),
-      onSelect: () => openAliasEditor(peerId, nickname),
-    },
-    { key: 'sep-trust', separator: true },
-    {
-      key: 'absolute',
-      icon: <ShieldCheck size={14} />,
-      label: t('sidebar.trustAbsolute'),
-      disabled: level >= 2 || !online,
-      onSelect: () => onStartAbsoluteTrust(peerId, nickname),
-    },
-    {
-      key: 'normal',
-      icon: <Shield size={14} />,
-      label: t('sidebar.trustNormal'),
-      disabled: level === 1,
-      onSelect: () => onSetTrust(peerId, nickname, 1),
-    },
-    {
-      key: 'stranger',
-      icon: <ShieldOff size={14} />,
-      label: t('sidebar.trustStranger'),
-      disabled: level === 0,
-      onSelect: () => onSetTrust(peerId, nickname, 0),
-    },
-    { key: 'sep-share', separator: true },
-    {
-      key: 'share-files',
-      icon: <FolderOpen size={14} />,
-      label: t('sidebar.shareFiles'),
-      disabled: level < 2 || !online,
-      onSelect: () => onOpenSharedFiles(peerId),
-    },
-    ...(allowDelete
-      ? [
-          { key: 'sep-delete', separator: true },
-          {
-            key: 'delete-device',
-            icon: <Trash2 size={14} />,
-            label: t('sidebar.deleteDevice'),
-            destructive: true,
-            onSelect: () => openDeleteTarget({ id: peerId, name: nickname, level }),
-          },
-        ]
-      : []),
-  ]
-
-  const shadowMenuActions = (item: ShadowPeer, name: string): MenuAction[] => [
-    {
-      key: 'pin',
-      icon: item.pinned ? <PinOff size={14} /> : <Pin size={14} />,
-      label: item.pinned ? t('sidebar.shadowUnpin') : t('sidebar.shadowPin'),
-      onSelect: () => onToggleShadowPin(item.id),
-    },
-    {
-      key: 'alias',
-      icon: <PencilLine size={14} />,
-      label: t('sidebar.setAlias'),
-      onSelect: () => openAliasEditor(item.id, name),
-    },
-    ...(shadowPeers.length > 1
-      ? [
-          { key: 'sep-delete', separator: true },
-          {
-            key: 'delete',
-            icon: <Trash2 size={14} />,
-            label: t('sidebar.shadowDelete'),
-            destructive: true,
-            onSelect: () =>
-              openDeleteTarget({ id: item.id, name, level: 0, shadow: true }),
-          },
-        ]
-      : []),
-  ]
-
   return (
     <aside className="sidebar" style={{ width }}>
       <div
@@ -729,81 +383,22 @@ export default function SidebarView({
         title={t('sidebar.resizeHint')}
         onPointerDown={beginResize}
       />
-      <div className="profile">
-        <Avatar name={self.nickname} size={48} status="online" platform="windows" />
-        <div className="profile-main">
-          <button
-            type="button"
-            className="profile-name profile-copyable"
-            title={copiedField === 'name' ? t('common.copied') : self.nickname}
-            onClick={() => void copyProfileField('name', self.nickname)}
-          >
-            <span className="profile-copy-text">{self.nickname}</span>
-            <span className={`profile-copy-icon${copiedField === 'name' ? ' copied' : ''}`}>
-              {copiedField === 'name' ? <Check size={12} /> : <Copy size={12} />}
-            </span>
-          </button>
-          <button
-            type="button"
-            className="profile-sub profile-copyable"
-            title={copiedField === 'addr' ? t('common.copied') : `${self.ip}:${self.httpPort}`}
-            onClick={() => void copyProfileField('addr', `${self.ip}:${self.httpPort}`)}
-          >
-            <span className="profile-sub-text">
-              {t('sidebar.onlineStatus', { address: `${self.ip}:${self.httpPort}` })}
-            </span>
-            <span className={`profile-copy-icon${copiedField === 'addr' ? ' copied' : ''}`}>
-              {copiedField === 'addr' ? <Check size={12} /> : <Copy size={12} />}
-            </span>
-          </button>
-          <button
-            type="button"
-            className="profile-code profile-copyable"
-            title={copiedField === 'code' ? t('common.copied') : myCode}
-            onClick={() => void copyProfileField('code', myCode)}
-          >
-            <span className="profile-code-label">{t('sidebar.deviceCode')}</span>
-            <code className="device-chip">{myCode}</code>
-            <span className={`profile-copy-icon${copiedField === 'code' ? ' copied' : ''}`}>
-              {copiedField === 'code' ? <Check size={12} /> : <Copy size={12} />}
-            </span>
-          </button>
-        </div>
-      </div>
+      <ProfileCard self={self} />
 
-      <div className="search-box" ref={searchBoxRef}>
-        <IconSearch size={15} />
-        <input
-          value={keyword}
-          placeholder={t('sidebar.searchPlaceholder')}
-          onFocus={() => setSearchOpen(true)}
-          onChange={(event) => {
-            setKeyword(event.target.value)
-            setSearchOpen(true)
-          }}
-        />
-        {keyword.trim() && searchOpen && (
-          <div className="search-results" role="listbox">
-            {searchResults.length === 0 ? (
-              <div className="search-results-empty">{t('devicePicker.empty')}</div>
-            ) : (
-              searchResults.map((result) => (
-                <button
-                  key={result.id}
-                  type="button"
-                  role="option"
-                  aria-selected={activePeerId === result.id}
-                  className="search-result"
-                  onClick={() => selectSearchResult(result)}
-                >
-                  <span className="search-result-name">{result.name}</span>
-                  <span className="search-result-detail">{result.detail}</span>
-                </button>
-              ))
-            )}
-          </div>
-        )}
-      </div>
+      <SearchBox
+        keyword={keyword}
+        onKeywordChange={setKeyword}
+        activePeerId={activePeerId}
+        onlineDevices={onlineDevices}
+        trustedPeers={trustedPeers}
+        orderedShadowPeers={orderedShadowPeers}
+        offline={offline}
+        aliases={aliases}
+        onSelectResult={(result) => {
+          setOpenSection(result.section)
+          onOpen(result.id)
+        }}
+      />
 
       <div className="section-head">
         <span>{t('sidebar.favorites')}</span>
@@ -865,389 +460,40 @@ export default function SidebarView({
       </div>
 
       <div className="sidebar-mid">
-        {/* 侧边栏列表不做任何动效 */}
-        <MotionConfig reducedMotion="always">
-        <section className={`device-section ${openSection === 'shadow' ? 'open' : ''}`} data-drag-section="shadow">
-          <div
-            className="section-head section-head-toggle"
-            role="button"
-            tabIndex={0}
-            aria-expanded={openSection === 'shadow'}
-            onClick={() => setOpenSection((current) => (current === 'shadow' ? null : 'shadow'))}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' && event.key !== ' ') return
-              event.preventDefault()
-              setOpenSection((current) => (current === 'shadow' ? null : 'shadow'))
-            }}
-          >
-            <span className="section-head-button">
-              <ChevronDown size={14} className={openSection === 'shadow' ? 'open' : ''} />
-              <span>{t('sidebar.shadowDevices')}</span>
-            </span>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="section-head-action"
-                  aria-label={t('sidebar.shadowCreate')}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    setOpenSection('shadow')
-                    onCreateShadow()
-                  }}
-                  onKeyDown={(event) => event.stopPropagation()}
-                >
-                  <Plus size={15} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{t('sidebar.shadowCreate')}</TooltipContent>
-            </Tooltip>
-          </div>
-          {openSection === 'shadow' && (
-            <Reorder.Group
-              as="div"
-              axis="y"
-              layoutScroll
-              className="peer-list device-list shadow-list"
-              values={orderedShadowPeers.map((item) => item.id)}
-              onReorder={handleShadowReorder}
-            >
-            {orderedShadowPeers.map((item, index) => {
-              const name =
-                aliases[item.id] || item.name || t('sidebar.shadowName', { n: index + 1 })
-              const count = unread[item.id] ?? 0
-              const actions = shadowMenuActions(item, name)
-              return (
-                <ContextMenu key={item.id}>
-                  <ContextMenuTrigger asChild>
-                    <Reorder.Item
-                      value={item.id}
-                      as="div"
-                      whileDrag={{ opacity: 0.45 }}
-                      className={`peer-item shadow-item ${activePeerId === item.id ? 'active' : ''} ${dropTargetId === item.id || externalDragPeerId === item.id ? 'drop-target' : ''}`}
-                      data-drop-peer-id={item.id}
-                      role="button"
-                      tabIndex={0}
-                      aria-current={activePeerId === item.id}
-                      onClick={() => openPeer(item.id)}
-                      onDoubleClick={() => openPeer(item.id)}
-                      onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
-                      onDragStart={beginReorder}
-                      onDragEnd={endReorder}
-                      onDragOver={(event) => handleDragOver(event, item.id)}
-                      onDragLeave={(event) => handleDragLeave(event, item.id)}
-                      onDrop={(event) => handleDrop(event, item.id)}
-                    >
-                      <EntryIcon tone="shadow">
-                        <Monitor size={18} />
-                      </EntryIcon>
-                      <div className="peer-info">
-                        <div className="peer-name-row">
-                          <span className="peer-name">{name}</span>
-                        </div>
-                      </div>
-                      <div className={`peer-more-slot${count > 0 ? ' has-unread' : ''}`}>
-                        {count > 0 && <span className="badge peer-unread">{count > 99 ? '99+' : count}</span>}
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              className="peer-more-btn"
-                              onClick={(event) => event.stopPropagation()}
-                              onDoubleClick={(event) => event.stopPropagation()}
-                              onKeyDown={(event) => event.stopPropagation()}
-                            >
-                              <MoreHorizontal size={16} />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {renderMenuActions(actions, DropdownMenuItem, DropdownMenuSeparator)}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
-                    </Reorder.Item>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent>
-                    {renderMenuActions(actions, ContextMenuItem, ContextMenuSeparator)}
-                  </ContextMenuContent>
-                </ContextMenu>
-              )
-            })}
-            </Reorder.Group>
-          )}
-        </section>
-
-        <section className={`device-section ${openSection === 'trusted' ? 'open' : ''}`} data-drag-section="trusted">
-          <div
-            className="section-head section-head-toggle"
-            role="button"
-            tabIndex={0}
-            aria-expanded={openSection === 'trusted'}
-            onClick={() => setOpenSection((current) => (current === 'trusted' ? null : 'trusted'))}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' && event.key !== ' ') return
-              event.preventDefault()
-              setOpenSection((current) => (current === 'trusted' ? null : 'trusted'))
-            }}
-          >
-            <span className="section-head-button">
-              <ChevronDown size={14} className={openSection === 'trusted' ? 'open' : ''} />
-              <span>
-                {t('sidebar.trustedDevices', {
-                  count: `${trustedOnlineCount}/${orderedTrusted.length}`,
-                })}
-              </span>
-            </span>
-            {openSection !== 'trusted' && trustedUnreadCount > 0 && (
-              <span className="section-head-unread">
-                ({trustedUnreadCount > 99 ? '99+' : trustedUnreadCount})
-              </span>
-            )}
-          </div>
-          {openSection === 'trusted' && (
-            <Reorder.Group
-              as="div"
-              axis="y"
-              layoutScroll
-              className="peer-list device-list trusted-list"
-              values={orderedTrusted.map((item) => item.id)}
-              onReorder={handleDeviceReorder}
-            >
-              {orderedTrusted.map((item) => {
-                const online = onlineDevices.find((peer) => peer.id === item.id)
-                const count = unread[item.id] ?? 0
-                const actions = trustMenuActions(
-                  item.id,
-                  item.nickname,
-                  item.level,
-                  Boolean(online),
-                  !online,
-                )
-                return (
-                  <ContextMenu key={item.id}>
-                    <ContextMenuTrigger asChild>
-                      <Reorder.Item
-                        value={item.id}
-                        as="div"
-                        whileDrag={{ opacity: 0.45 }}
-                        className={`peer-item ${online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${dropTargetId === item.id || externalDragPeerId === item.id ? 'drop-target' : ''}`}
-                        data-drop-peer-id={item.id}
-                        role="button"
-                        tabIndex={0}
-                        aria-current={activePeerId === item.id}
-                        onClick={() => openPeer(item.id)}
-                        onDoubleClick={() => openPeer(item.id)}
-                        onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
-                        onDragStart={beginReorder}
-                        onDragEnd={endReorder}
-                        onDragOver={(event) => handleDragOver(event, item.id)}
-                        onDragLeave={(event) => handleDragLeave(event, item.id)}
-                        onDrop={(event) => handleDrop(event, item.id)}
-                      >
-                        {transferringIds.has(item.id) ? (
-                          <span className="peer-transfer-avatar">
-                            <PeerTransferAnimation
-                              peerPlatform={online?.platform ?? inferPlatform(item.id)}
-                            />
-                          </span>
-                        ) : (
-                          <Avatar
-                            name={online?.nickname ?? item.nickname}
-                            size={42}
-                            status={online ? 'online' : 'offline'}
-                            platform={online?.platform ?? inferPlatform(item.id)}
-                          />
-                        )}
-                        <div className="peer-info">
-                          <div className="peer-name-row">
-                            <span className="peer-name">{online?.nickname ?? item.nickname}</span>
-                            <TrustBadge level={item.level} />
-                          </div>
-                          {online && (
-                            <div className="peer-sub">
-                              <span className="peer-sub-text">{`${online.ip}:${online.port}`}</span>
-                            </div>
-                          )}
-                          <div className="peer-code">
-                            {t('sidebar.deviceCode')}{' '}
-                            <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
-                          </div>
-                        </div>
-                        <div className={`peer-more-slot${count > 0 ? ' has-unread' : ''}`}>
-                          {count > 0 && <span className="badge peer-unread">{count > 99 ? '99+' : count}</span>}
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                className="peer-more-btn"
-                                onClick={(event) => event.stopPropagation()}
-                                onDoubleClick={(event) => event.stopPropagation()}
-                                onKeyDown={(event) => event.stopPropagation()}
-                              >
-                                <MoreHorizontal size={16} />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {renderMenuActions(actions, DropdownMenuItem, DropdownMenuSeparator)}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </Reorder.Item>
-                    </ContextMenuTrigger>
-                    <ContextMenuContent>
-                      {renderMenuActions(actions, ContextMenuItem, ContextMenuSeparator)}
-                    </ContextMenuContent>
-                  </ContextMenu>
-                )
-              })}
-              {orderedTrusted.length === 0 && (
-                <div className="list-hint">{t('devicePicker.empty')}</div>
-              )}
-            </Reorder.Group>
-          )}
-        </section>
-
-        <section className={`device-section ${openSection === 'stranger' ? 'open' : ''}`} data-drag-section="stranger">
-            <div
-              className="section-head section-head-toggle"
-              role="button"
-              tabIndex={0}
-              aria-expanded={openSection === 'stranger'}
-              onClick={() => setOpenSection((current) => (current === 'stranger' ? null : 'stranger'))}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter' && event.key !== ' ') return
-                event.preventDefault()
-                setOpenSection((current) => (current === 'stranger' ? null : 'stranger'))
-              }}
-            >
-              <span className="section-head-button">
-                <ChevronDown size={14} className={openSection === 'stranger' ? 'open' : ''} />
-                <span>{t('sidebar.strangerDevices', { count: orderedStrangerDevices.length })}</span>
-              </span>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="mini-btn"
-                    aria-label={t('sidebar.rescan')}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      onRefresh()
-                    }}
-                    onKeyDown={(event) => event.stopPropagation()}
-                  >
-                    <IconRefresh size={14} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t('sidebar.rescan')}</TooltipContent>
-              </Tooltip>
-            </div>
-            {openSection === 'stranger' && (
-              <Reorder.Group
-                as="div"
-                axis="y"
-                layoutScroll
-                className="peer-list device-list offline-list"
-                values={orderedStrangerDevices.map((item) => item.id)}
-                onReorder={handleDeviceReorder}
-              >
-                {orderedStrangerDevices.map((item) => {
-                  const count = unread[item.id] ?? 0
-                  const level = trustLevelOf(item.id)
-                  const actions = trustMenuActions(
-                    item.id,
-                    item.name,
-                    level,
-                    item.online,
-                    !item.online,
-                  )
-                  return (
-                    <ContextMenu key={item.id}>
-                      <ContextMenuTrigger asChild>
-                        <Reorder.Item
-                          value={item.id}
-                          as="div"
-                          whileDrag={{ opacity: 0.45 }}
-                          className={`peer-item ${item.online ? '' : 'offline'} ${activePeerId === item.id ? 'active' : ''} ${dropTargetId === item.id || externalDragPeerId === item.id ? 'drop-target' : ''}`}
-                          data-drop-peer-id={item.id}
-                          role="button"
-                          tabIndex={0}
-                          aria-current={activePeerId === item.id}
-                          onClick={() => openPeer(item.id)}
-                          onDoubleClick={() => openPeer(item.id)}
-                          onKeyDown={(event) => openPeerOnKeyDown(event, item.id)}
-                          onDragStart={beginReorder}
-                          onDragEnd={endReorder}
-                          onDragOver={(event) => handleDragOver(event, item.id)}
-                          onDragLeave={(event) => handleDragLeave(event, item.id)}
-                          onDrop={(event) => handleDrop(event, item.id)}
-                        >
-                          {item.online && transferringIds.has(item.id) ? (
-                            <span className="peer-transfer-avatar">
-                              <PeerTransferAnimation peerPlatform={item.platform} />
-                            </span>
-                          ) : (
-                            <Avatar
-                              name={item.name}
-                              size={42}
-                              status={item.online ? 'online' : 'offline'}
-                              platform={item.online ? item.platform : inferPlatform(item.id)}
-                            />
-                          )}
-                          <div className="peer-info">
-                            <div className="peer-name-row">
-                              <span className="peer-name">{item.name}</span>
-                              {level > 0 && <TrustBadge level={level} />}
-                            </div>
-                            {item.online && (
-                              <div className="peer-sub">
-                                <span className="peer-sub-text">{`${item.ip}:${item.port}`}</span>
-                              </div>
-                            )}
-                            <div className="peer-code">
-                              {t('sidebar.deviceCode')}{' '}
-                              <code className="device-chip" title={item.id}>{deviceCode(item.id)}</code>
-                            </div>
-                          </div>
-                          <div className={`peer-more-slot${count > 0 ? ' has-unread' : ''}`}>
-                            {count > 0 && <span className="badge peer-unread">{count > 99 ? '99+' : count}</span>}
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  className="peer-more-btn"
-                                  onClick={(event) => event.stopPropagation()}
-                                  onDoubleClick={(event) => event.stopPropagation()}
-                                  onKeyDown={(event) => event.stopPropagation()}
-                                >
-                                  <MoreHorizontal size={16} />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                {renderMenuActions(actions, DropdownMenuItem, DropdownMenuSeparator)}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
-                        </Reorder.Item>
-                      </ContextMenuTrigger>
-                      <ContextMenuContent>
-                        {renderMenuActions(actions, ContextMenuItem, ContextMenuSeparator)}
-                      </ContextMenuContent>
-                    </ContextMenu>
-                  )
-                })}
-                {orderedStrangerDevices.length === 0 && (
-                  <div className="list-hint">{t('devicePicker.empty')}</div>
-                )}
-              </Reorder.Group>
-            )}
-          </section>
-        </MotionConfig>
+        <DeviceSections
+          openSection={openSection}
+          setOpenSection={setOpenSection}
+          onlineDevices={onlineDevices}
+          unread={unread}
+          aliases={aliases}
+          activePeerId={activePeerId}
+          externalDragPeerId={externalDragPeerId}
+          dropTargetId={dropTargetId}
+          transferringIds={transferringIds}
+          orderedShadowPeers={orderedShadowPeers}
+          orderedTrusted={orderedTrusted}
+          orderedStrangerDevices={orderedStrangerDevices}
+          trustedOnlineCount={trustedOnlineCount}
+          trustedUnreadCount={trustedUnreadCount}
+          trustLevelOf={trustLevelOf}
+          openPeer={openPeer}
+          openPeerOnKeyDown={openPeerOnKeyDown}
+          beginReorder={beginReorder}
+          endReorder={endReorder}
+          handleDragOver={handleDragOver}
+          handleDragLeave={handleDragLeave}
+          handleDrop={handleDrop}
+          handleDeviceReorder={handleDeviceReorder}
+          handleShadowReorder={handleShadowReorder}
+          onCreateShadow={onCreateShadow}
+          onRefresh={onRefresh}
+          onToggleShadowPin={onToggleShadowPin}
+          openAliasEditor={openAliasEditor}
+          onStartAbsoluteTrust={onStartAbsoluteTrust}
+          onSetTrust={onSetTrust}
+          onOpenSharedFiles={onOpenSharedFiles}
+          openDeleteTarget={openDeleteTarget}
+        />
       </div>
 
       <div className="sidebar-footer">
@@ -1271,108 +517,25 @@ export default function SidebarView({
       </div>
 
       {deleteTarget && (
-        <AlertDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setDeleteTarget(null)
-          }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                {deleteTarget.shadow
-                  ? t('sidebar.deleteShadowTitle')
-                  : t('sidebar.deleteDeviceTitle')}
-              </AlertDialogTitle>
-              <AlertDialogDescription>
-                {deleteTarget.shadow
-                  ? t('sidebar.deleteShadowDesc', { name: deleteTarget.name })
-                  : t('sidebar.deleteDeviceDesc', { name: deleteTarget.name })}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            {deleteTarget.level === 2 && (
-              <label className="delete-folder-option">
-                <input
-                  type="checkbox"
-                  checked={deleteTrustChecked}
-                  onChange={(event) => setDeleteTrustChecked(event.target.checked)}
-                />
-                <span>{t('sidebar.deleteTrustOption', { name: deleteTarget.name })}</span>
-              </label>
-            )}
-            {deleteFolderPath && (
-              <label className="delete-folder-option">
-                <input
-                  type="checkbox"
-                  checked={deleteFolderChecked}
-                  onChange={(event) => setDeleteFolderChecked(event.target.checked)}
-                />
-                <span>
-                  {t('sidebar.deleteFolderOption')}
-                  <code className="device-chip" title={deleteFolderPath}>
-                    {deleteFolderPath}
-                  </code>
-                </span>
-              </label>
-            )}
-            <AlertDialogFooter>
-              <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-              <AlertDialogAction
-                className="modal-danger-btn"
-                disabled={deleteTarget.level === 2 && !deleteTrustChecked}
-                onClick={() => {
-                  if (deleteTarget.shadow) {
-                    onDeleteShadow(deleteTarget.id, Boolean(deleteFolderPath && deleteFolderChecked))
-                    return
-                  }
-                  if (deleteTarget.level > 0) {
-                    onSetTrust(deleteTarget.id, deleteTarget.name, 0)
-                  }
-                  onDeleteOffline(
-                    deleteTarget.id,
-                    Boolean(deleteFolderPath && deleteFolderChecked),
-                  )
-                }}
-              >
-                {t('common.delete')}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <DeleteDeviceDialog
+          target={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onDeleteShadow={onDeleteShadow}
+          onSetTrust={onSetTrust}
+          onDeleteOffline={onDeleteOffline}
+        />
       )}
 
       {aliasTarget && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setAliasTarget(null)
+        <AliasDialog
+          target={aliasTarget}
+          initialValue={aliases[aliasTarget.id] ?? ''}
+          onSave={(peerId, alias) => {
+            onSetAlias(peerId, alias)
+            setAliasTarget(null)
           }}
-        >
-          <DialogContent className="max-w-sm">
-            <DialogHeader>
-              <DialogTitle>{t('sidebar.aliasTitle')}</DialogTitle>
-            </DialogHeader>
-            <Input
-              autoFocus
-              value={aliasValue}
-              placeholder={aliasTarget.name}
-              maxLength={32}
-              onChange={(event) => setAliasValue(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault()
-                  submitAlias()
-                }
-              }}
-            />
-            <DialogFooter>
-              <Button variant="ghost" onClick={() => setAliasTarget(null)}>
-                {t('common.cancel')}
-              </Button>
-              <Button className="alias-save-btn modal-primary-btn" onClick={submitAlias}>{t('common.save')}</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+          onClose={() => setAliasTarget(null)}
+        />
       )}
     </aside>
   )

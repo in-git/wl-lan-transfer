@@ -1,9 +1,4 @@
-import {
-  useEffect,
-  useState,
-  type ReactNode,
-} from 'react'
-import { listenShared as listen } from '../../lib/tauriEvents'
+import { useEffect, useState } from 'react'
 import { confirm, open as pickDirectory } from '@tauri-apps/plugin-dialog'
 import {
   disable as disableAutostart,
@@ -26,63 +21,11 @@ import { api } from '../../lib/api'
 import { isAccessAlertEnabled, setAccessAlertEnabled } from '../../lib/accessAlert'
 import { isSoundEnabled, setSoundEnabled } from '../../lib/sound'
 import { useLang, useT } from '../../i18n'
-import type { PcUpdateInfo } from '../../types'
 import { version as APP_VERSION } from '../../../package.json'
 import DataPanel from './DataPanel'
-
-const isAndroid = /Android/i.test(navigator.userAgent)
-
-const DEFAULT_HOTKEY = 'F3'
-const MODIFIER_KEYS = ['Control', 'Shift', 'Alt', 'Meta']
-
-function keyLabel(event: KeyboardEvent): string | null {
-  const code = event.code
-  if (/^Key[A-Z]$/.test(code)) return code.slice(3)
-  if (/^Digit[0-9]$/.test(code)) return code.slice(5)
-  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code
-  const map: Record<string, string> = {
-    Space: 'Space',
-    Tab: 'Tab',
-    Enter: 'Enter',
-    PrintScreen: 'PrintScreen',
-    Insert: 'Insert',
-    Delete: 'Delete',
-    Home: 'Home',
-    End: 'End',
-    PageUp: 'PageUp',
-    PageDown: 'PageDown',
-    ArrowUp: 'Up',
-    ArrowDown: 'Down',
-    ArrowLeft: 'Left',
-    ArrowRight: 'Right',
-    Backquote: '`',
-    Minus: '-',
-    Equal: '=',
-    BracketLeft: '[',
-    BracketRight: ']',
-    Backslash: '\\',
-    Semicolon: ';',
-    Quote: "'",
-    Comma: ',',
-    Period: '.',
-    Slash: '/',
-  }
-  return map[code] ?? null
-}
-
-/** 把键盘事件转成 "Ctrl+Shift+A" 形式的快捷键文本，无法成键时返回 null */
-function hotkeyFromEvent(event: KeyboardEvent): string | null {
-  const mods: string[] = []
-  if (event.ctrlKey) mods.push('Ctrl')
-  if (event.altKey) mods.push('Alt')
-  if (event.shiftKey) mods.push('Shift')
-  if (event.metaKey) mods.push('Win')
-  const label = keyLabel(event)
-  if (!label) return null
-  return [...mods, label].join('+')
-}
-
-const MAX_HOTKEY_KEYS = 3
+import { DEFAULT_HOTKEY, useScreenshotHotkey } from './useScreenshotHotkey'
+import { useAppUpdate } from './useAppUpdate'
+import { QqCard, QqRow, QqSwitch, isAndroid } from './ui'
 
 type PageKey = 'general' | 'shortcuts' | 'data' | 'language' | 'about'
 
@@ -114,53 +57,6 @@ interface SettingsViewProps {
   onOpenTranslations: () => void
 }
 
-function QqRow({
-  label,
-  hint,
-  children,
-}: {
-  label: string
-  hint?: string
-  children: ReactNode
-}) {
-  return (
-    <div className="settings-row">
-      <div className="settings-row-copy">
-        <div className="settings-row-title">{label}</div>
-        {hint && <div className="settings-row-hint">{hint}</div>}
-      </div>
-      <div className="settings-row-control">{children}</div>
-    </div>
-  )
-}
-
-function QqCard({ children }: { children: ReactNode }) {
-  return <div className="settings-card">{children}</div>
-}
-
-function QqSwitch({
-  checked,
-  label,
-  onChange,
-}: {
-  checked: boolean
-  label: string
-  onChange: (value: boolean) => void
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-label={label}
-      aria-checked={checked}
-      className={`settings-switch${checked ? ' on' : ''}`}
-      onClick={() => onChange(!checked)}
-    >
-      <span />
-    </button>
-  )
-}
-
 export default function SettingsView({
   open,
   nickname,
@@ -184,14 +80,28 @@ export default function SettingsView({
   const [accessAlert, setAccessAlert] = useState(isAccessAlertEnabled)
   const [autoStart, setAutoStart] = useState(false)
   const [contextMenu, setContextMenu] = useState(true)
-  const [hotkey, setHotkey] = useState(DEFAULT_HOTKEY)
-  const [draft, setDraft] = useState(DEFAULT_HOTKEY)
-  const [recording, setRecording] = useState(false)
-  const [globalEnabled, setGlobalEnabled] = useState(true)
-  const [updateInfo, setUpdateInfo] = useState<PcUpdateInfo | null>(null)
-  const [updateChecked, setUpdateChecked] = useState(false)
-  const [updateBusy, setUpdateBusy] = useState(false)
-  const [updateMessage, setUpdateMessage] = useState('')
+
+  const {
+    hotkey,
+    draft,
+    recording,
+    globalEnabled,
+    setRecording,
+    setDraft,
+    commitHotkey,
+    toggleGlobal,
+    setRecordingMode,
+    applyConfig,
+  } = useScreenshotHotkey({ open, onError: setError })
+
+  const {
+    updateInfo,
+    updateChecked,
+    updateBusy,
+    updateMessage,
+    handleCheckUpdate,
+    handleInstallUpdate,
+  } = useAppUpdate({ open })
 
   useEffect(() => {
     if (!open) {
@@ -216,132 +126,10 @@ export default function SettingsView({
       .getConfig()
       .then((config) => {
         setContextMenu(config.contextMenuEnabled)
-        if (config.screenshotHotkey) {
-          setHotkey(config.screenshotHotkey)
-          setDraft(config.screenshotHotkey)
-        }
-        setGlobalEnabled(config.screenshotEnabled)
+        applyConfig(config)
       })
       .catch(() => {})
-  }, [open])
-
-  useEffect(() => {
-    if (!open || isAndroid) return
-    setUpdateInfo(null)
-    setUpdateChecked(false)
-    setUpdateMessage('')
-    let cancelled = false
-    void api
-      .checkUpdate()
-      .then((info) => {
-        if (cancelled) return
-        setUpdateInfo(info)
-        setUpdateChecked(true)
-      })
-      .catch(() => {
-        if (!cancelled) setUpdateChecked(true)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [open])
-
-  useEffect(() => {
-    if (!open || isAndroid) return
-    let unlisten: (() => void) | undefined
-    void listen<{ transferred: number; total: number; stage: string }>('update-progress', (event) => {
-      if (event.payload.stage === 'downloading' && event.payload.total > 0) {
-        const percent = Math.min(100, Math.round((event.payload.transferred / event.payload.total) * 100))
-        setUpdateMessage(t('settings.update.downloading', { percent }))
-      } else if (event.payload.stage === 'restarting') {
-        setUpdateMessage(t('settings.update.restarting'))
-      }
-    }).then((stop) => {
-      unlisten = stop
-    })
-    return () => unlisten?.()
-  }, [open])
-
-  const commitHotkey = async (next: string) => {
-    if (!next || next === hotkey) return
-    try {
-      await api.setScreenshotHotkey(next)
-      setHotkey(next)
-      setDraft(next)
-      setError('')
-    } catch (err) {
-      setError(String(err))
-      setDraft(hotkey)
-    }
-  }
-
-  const toggleGlobal = async (value: boolean) => {
-    setGlobalEnabled(value)
-    try {
-      await api.setScreenshotEnabled(value)
-      setError('')
-    } catch (err) {
-      setGlobalEnabled(!value)
-      setError(String(err))
-    }
-  }
-
-  const setRecordingMode = async (recording: boolean) => {
-    try {
-      await api.setScreenshotHotkeyRecording(recording)
-    } catch (err) {
-      setError(String(err))
-    }
-  }
-
-  useEffect(() => {
-    if (!open || isAndroid) return
-    if (!recording) return
-    // 结束录制（失焦、Esc、关闭设置）时恢复全局热键
-    return () => {
-      void api.setScreenshotHotkeyRecording(false).catch(() => {})
-    }
-  }, [open, recording])
-
-  const handleHotkeyKeyDown = (event: KeyboardEvent) => {
-    if (!recording) return
-    // 录制期间拦截按键所有阶段，取消 F5、Tab、Alt 菜单等默认行为
-    event.preventDefault()
-    event.stopPropagation()
-    event.stopImmediatePropagation()
-    if (event.key === 'Escape') {
-      // 取消录制，保持原快捷键
-      setRecording(false)
-      setDraft(hotkey)
-      return
-    }
-    if (MODIFIER_KEYS.includes(event.key)) return
-    const next = hotkeyFromEvent(event)
-    if (!next) return
-    if (next.split('+').length > MAX_HOTKEY_KEYS) {
-      setError(t('settings.hotkey.tooManyKeys'))
-      return
-    }
-    setDraft(next)
-    setError('')
-  }
-
-  useEffect(() => {
-    if (!recording) return
-    const blockDefault = (event: KeyboardEvent) => {
-      event.preventDefault()
-      event.stopPropagation()
-      event.stopImmediatePropagation()
-    }
-    window.addEventListener('keydown', handleHotkeyKeyDown, true)
-    window.addEventListener('keyup', blockDefault, true)
-    window.addEventListener('keypress', blockDefault, true)
-    return () => {
-      window.removeEventListener('keydown', handleHotkeyKeyDown, true)
-      window.removeEventListener('keyup', blockDefault, true)
-      window.removeEventListener('keypress', blockDefault, true)
-    }
-  }, [recording, hotkey])
+  }, [open, applyConfig])
 
   useEffect(() => {
     if (!open) return
@@ -425,33 +213,6 @@ export default function SettingsView({
     } catch (err) {
       setAutoStart(!value)
       setError(String(err))
-    }
-  }
-
-  const handleCheckUpdate = async () => {
-    setUpdateBusy(true)
-    setUpdateMessage(t('settings.update.checking'))
-    try {
-      const info = await api.checkUpdate()
-      setUpdateInfo(info)
-      setUpdateChecked(true)
-      setUpdateMessage(info ? '' : t('settings.about.upToDate'))
-    } catch (err) {
-      setUpdateMessage(String(err))
-    } finally {
-      setUpdateBusy(false)
-    }
-  }
-
-  const handleInstallUpdate = async () => {
-    if (!updateInfo) return
-    setUpdateBusy(true)
-    setUpdateMessage(t('settings.update.preparing'))
-    try {
-      await api.installUpdate(updateInfo)
-    } catch (err) {
-      setUpdateMessage(String(err))
-      setUpdateBusy(false)
     }
   }
 
