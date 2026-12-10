@@ -3,7 +3,10 @@ import { t } from '../i18n'
 
 const RICH_MARKER = 'data-lanlink-rich="1"'
 
-const ALLOWED_TAGS = ['b', 'strong', 'i', 'em', 'u', 's', 'br', 'div', 'p', 'span', 'a', 'img']
+const ALLOWED_TAGS = [
+  'b', 'strong', 'i', 'em', 'u', 's', 'br', 'div', 'p', 'span', 'a', 'img',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'code', 'pre', 'hr',
+]
 const ALLOWED_ATTR = ['href', 'src', 'alt', 'class']
 // 仅允许安全协议与内联图片
 const ALLOWED_URI_REGEXP =
@@ -68,7 +71,10 @@ export function plainTextFromRichHtml(text: string): string {
   doc.querySelectorAll('br').forEach((node) => {
     node.replaceWith(document.createTextNode('\n'))
   })
-  return (doc.body.textContent ?? '').trim()
+  doc
+    .querySelectorAll('li, p, div, h1, h2, h3, h4, h5, h6, blockquote, pre')
+    .forEach((node) => node.append(document.createTextNode('\n')))
+  return (doc.body.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim()
 }
 
 /** 复制到剪贴板时保留完整 HTML 格式，同时提供纯文本兜底。 */
@@ -90,6 +96,14 @@ export function buildRichHtmlFile(html: string): string {
     '.composer-image-item{display:inline-flex;max-width:100%;margin:4px 6px 4px 0;padding:2px;vertical-align:bottom;border:1px solid #d0d0d0;border-radius:8px;line-height:0;}',
     '.composer-image{display:block;max-width:100%;max-height:480px;width:auto;height:auto;border-radius:5px;object-fit:contain;}',
     'a{color:#007aff;text-decoration:underline;text-underline-offset:2px;word-break:break-all;}',
+    'h1,h2,h3,h4,h5,h6{margin:12px 0 6px;font-weight:600;line-height:1.4;}',
+    'h1{font-size:18px;}h2{font-size:16px;}h3{font-size:15px;}h4,h5,h6{font-size:14px;}',
+    'h1:first-child,h2:first-child,h3:first-child,h4:first-child,h5:first-child,h6:first-child{margin-top:0;}',
+    'ul,ol{margin:6px 0;padding-left:20px;}ul{list-style:disc;}ol{list-style:decimal;}li{margin:2px 0;}',
+    'blockquote{margin:6px 0;padding-left:10px;border-left:3px solid #d0d0d0;color:#666;}',
+    'code{padding:1px 4px;border-radius:4px;background:#f2f2f7;font-size:13px;}',
+    'pre{margin:6px 0;padding:8px 10px;border-radius:8px;background:#f2f2f7;white-space:pre-wrap;overflow-x:auto;}',
+    'hr{margin:12px 0;border:0;border-top:1px solid #d0d0d0;}',
     '</style>',
     '</head>',
     `<body><div ${RICH_MARKER}>${body}</div></body>`,

@@ -15,6 +15,7 @@ import {
 } from '../../components/ui/context-menu'
 import { fileKind, formatTime } from '../../lib/format'
 import { DEFAULT_NOTE_COLOR, NOTE_COLORS, type NoteColorId } from '../../lib/noteColors'
+import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
 import {
   buildRichHtmlFile,
   isRichHtmlMessage,
@@ -250,6 +251,7 @@ export default function FavoriteFilesView({
 
   const renderNote = (note: Note) => {
     const rich = isRichHtmlMessage(note.content)
+    const markdownHtml = !rich && looksLikeMarkdown(note.content) ? markdownToHtml(note.content) : ''
     const text = noteText(note)
     const color = noteColor(note)
     const title = note.title.trim()
@@ -328,6 +330,11 @@ export default function FavoriteFilesView({
                 <div
                   className="important-note-rich rich-text-content"
                   dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(note.content) }}
+                />
+              ) : markdownHtml ? (
+                <div
+                  className="important-note-rich rich-text-content markdown-body"
+                  dangerouslySetInnerHTML={{ __html: markdownHtml }}
                 />
               ) : text ? (
                 <div className="important-note-text">

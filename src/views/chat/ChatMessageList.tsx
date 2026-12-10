@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { Loader2 } from 'lucide-react'
 import FileGroupItem from './FileGroupItem'
@@ -85,9 +86,20 @@ export default function ChatMessageList({
   onRetrySend,
 }: ChatMessageListProps) {
   const t = useT()
+  const wrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const apply = () => el.style.setProperty('--messages-wrap-height', `${el.clientHeight}px`)
+    apply()
+    const observer = new ResizeObserver(apply)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   return (
-    <div className="messages-wrap">
+    <div className="messages-wrap" ref={wrapRef}>
       {accessPending && (
         <div className="chat-access-countdown" role="status" aria-live="polite">
           <Loader2 size={15} className="spin" />

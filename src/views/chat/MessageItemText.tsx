@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Send, Star, Undo2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import NotePreview from '../../components/file/NotePreview'
@@ -9,13 +9,18 @@ import {
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
 import { parseLinkText } from '../../lib/linkPreview'
+import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
 import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
 import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
-import type { ReactNode } from 'react'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 
 /** 文本消息超过该高度时折叠，并显示「展开全文」 */
 const TEXT_CLAMP_HEIGHT = 200
+/** 富文本卡片拖拽宽度范围 */
+const CARD_MIN_WIDTH = 240
+/** 拖拽宽度上限占消息行宽度的比例 */
+const CARD_MAX_RATIO = 0.8
 
 interface MessageItemTextProps {
   message: ChatMessage
@@ -50,6 +55,9 @@ export default function MessageItemText({
   const [textExpanded, setTextExpanded] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
+  const [contentWidth, setContentWidth] = useState<number | null>(null)
+  const [resizing, setResizing] = useState(false)
+  const resizeState = useRef<{ startX: number; startWidth: number; grow: number; maxWidth: number } | null>(null)
 
   useEffect(() => setTextExpanded(false), [message.id, message.text])
 
@@ -96,6 +104,54 @@ export default function MessageItemText({
     ) : null
 
   const parts = parseLinkText(message.text ?? '')
+  const markdownHtml = useMemo(
+    () =>
+      message.kind === 'text' && !message.rich && looksLikeMarkdown(message.text)
+        ? markdownToHtml(message.text ?? '')
+        : '',
+    [message.kind, message.rich, message.text],
+  )
+
+  const openLink = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const link = (event.target as HTMLElement).closest('a[href]')
+    if (!link) return
+    event.preventDefault()
+    onOpenUrl(link.getAttribute('href') ?? '')
+  }
+
+  const startCardResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const host = event.currentTarget.parentElement
+    if (!host) return
+    event.preventDefault()
+    event.stopPropagation()
+    const row = host.closest('.msg-row')
+    const rowWidth = row ? row.clientWidth : 0
+    resizeState.current = {
+      startX: event.clientX,
+      startWidth: host.getBoundingClientRect().width,
+      grow: isOut ? -1 : 1,
+      maxWidth: Math.max(CARD_MIN_WIDTH, Math.round(rowWidth * CARD_MAX_RATIO)),
+    }
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setResizing(true)
+  }
+
+  const moveCardResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const state = resizeState.current
+    if (!state) return
+    const delta = (event.clientX - state.startX) * state.grow
+    const width = Math.round(state.startWidth + delta)
+    setContentWidth(Math.min(Math.max(width, CARD_MIN_WIDTH), state.maxWidth))
+  }
+
+  const endCardResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!resizeState.current) return
+    resizeState.current = null
+    setResizing(false)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+  }
   const renderedParts = parts.map((part, index) =>
     part.url ? (
       <a
@@ -120,7 +176,7 @@ export default function MessageItemText({
       <ContextMenuTrigger asChild>
         <div className={`msg-row ${isOut ? 'out' : 'in'}${message.favorited ? ' favorited' : ''}`} data-message-ids={message.id}>
           <Avatar name={displayName} size={36} />
-          <div className="msg-body">
+          <div className={`msg-body${message.rich || (markdownHtml && textOverflowing) ? ' is-resizable' : ''}`}>
             <div className="msg-meta">
               {isOut ? (
                 <>
@@ -168,12 +224,24 @@ export default function MessageItemText({
             <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
               {message.rich ? (
                 <div
-                  className="rich-text-card"
+                  className={`rich-text-card${resizing ? ' is-resizing' : ''}`}
+                  style={contentWidth ? { width: contentWidth } : undefined}
                   onClick={(event) => {
-                    if ((event.target as HTMLElement).closest('a[href], button')) return
+                    if ((event.target as HTMLElement).closest('a[href], button, .rich-text-resize-handle')) return
                     setPreviewOpen(true)
                   }}
                 >
+                  <div
+                    className={`rich-text-resize-handle ${isOut ? 'is-left' : 'is-right'}`}
+                    role="separator"
+                    aria-orientation="vertical"
+                    onPointerDown={startCardResize}
+                    onPointerMove={moveCardResize}
+                    onPointerUp={endCardResize}
+                    onPointerCancel={endCardResize}
+                  >
+                    <span />
+                  </div>
                   <div
                     ref={contentRef}
                     className={`rich-text-content${textClamped ? ' is-clamped' : ''}`}
@@ -207,6 +275,33 @@ export default function MessageItemText({
                         onClick: () => onToggleFavorite(message.id),
                       },
                     ]}
+                  />
+                </div>
+              ) : markdownHtml ? (
+                <div
+                  className={`bubble text-bubble markdown-body${textClamped ? ' is-clamped' : ''}${resizing ? ' is-resizing' : ''}`}
+                  style={contentWidth ? { width: contentWidth } : undefined}
+                  onDoubleClick={onCopy}
+                  onClick={openLink}
+                >
+                  {(textOverflowing || resizing) && (
+                    <div
+                      className={`rich-text-resize-handle ${isOut ? 'is-left' : 'is-right'}`}
+                      role="separator"
+                      aria-orientation="vertical"
+                      onPointerDown={startCardResize}
+                      onPointerMove={moveCardResize}
+                      onPointerUp={endCardResize}
+                      onPointerCancel={endCardResize}
+                    >
+                      <span />
+                    </div>
+                  )}
+                  <div
+                    ref={contentRef}
+                    className="bubble-rich-inner"
+                    style={textClampStyle}
+                    dangerouslySetInnerHTML={{ __html: markdownHtml }}
                   />
                 </div>
               ) : (

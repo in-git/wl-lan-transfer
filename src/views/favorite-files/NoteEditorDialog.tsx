@@ -12,6 +12,7 @@ import { Input } from '../../components/ui/input'
 import { formatTime } from '../../lib/format'
 import { api } from '../../lib/api'
 import { DEFAULT_NOTE_COLOR, NOTE_COLORS, type NoteColorId } from '../../lib/noteColors'
+import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
 import { isRichHtmlMessage, plainTextFromRichHtml, sanitizeRichHtml, serializeRichHtml } from '../../lib/richHtml'
 import { useT } from '../../i18n'
 import type { Note } from '../../types'
@@ -26,7 +27,9 @@ interface NoteEditorDialogProps {
 
 /** 带基础格式的富文本输入，判断是否需要按富文本存储 */
 const hasRichFormat = (html: string) =>
-  /<(img|a|b|strong|i|em|u|s)\b|<span[^>]*style=/i.test(html)
+  /<(img|a|b|strong|i|em|u|s|h[1-6]|ul|ol|li|blockquote|pre|code|hr)\b|<span[^>]*style=/i.test(
+    html,
+  )
 
 /** 便签卡片标题：优先已有标题，否则取正文首行 */
 const noteHeading = (note: Note) => {
@@ -127,6 +130,13 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
 
   const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
     const html = event.clipboardData?.getData('text/html') ?? ''
+    const plain = event.clipboardData?.getData('text/plain') ?? ''
+    if (looksLikeMarkdown(plain)) {
+      event.preventDefault()
+      bodyRef.current?.focus()
+      document.execCommand('insertHTML', false, markdownToHtml(plain))
+      return
+    }
     if (!html) return
     event.preventDefault()
     bodyRef.current?.focus()

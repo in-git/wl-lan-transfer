@@ -1805,6 +1805,10 @@ a:focus-visible {
   align-items: flex-start;
 }
 
+.msg-body.is-resizable {
+  max-width: 80%;
+}
+
 .msg-row.out .msg-body {
   align-items: flex-end;
 }
@@ -1883,23 +1887,79 @@ a:focus-visible {
 /* ---------- 富文本卡片消息：外观与文件卡片一致，带底部操作按钮 ---------- */
 
 .rich-text-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: 340px;
   max-width: 100%;
+  max-height: var(--messages-wrap-height, 70vh);
   padding: 12px;
   border-radius: 12px;
   background: var(--file-item-bg);
   border: 1px solid var(--separator);
 }
 
+.rich-text-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 4;
+}
+
+.rich-text-resize-handle.is-left {
+  left: -8px;
+}
+
+.rich-text-resize-handle.is-right {
+  right: -8px;
+}
+
+.rich-text-resize-handle span {
+  display: block;
+  width: 4px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--label-3);
+  opacity: 0.35;
+  transition: width 160ms var(--spring), height 160ms var(--spring),
+    opacity 160ms var(--spring), background-color 160ms var(--spring);
+}
+
+.msg-hover-zone:hover .rich-text-resize-handle span {
+  height: 44px;
+  opacity: 0.6;
+}
+
+:is(.rich-text-card, .text-bubble).is-resizing {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+:is(.rich-text-card, .text-bubble).is-resizing .rich-text-resize-handle span {
+  width: 5px;
+  height: 56px;
+  background: var(--accent);
+  opacity: 1;
+  transition: none;
+}
+
+.rich-text-card .rich-text-content {
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .rich-text-content {
   position: relative;
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.65;
   color: var(--label);
-  white-space: pre-wrap;
+  white-space: normal;
   word-break: break-all;
   overflow-wrap: anywhere;
 }
@@ -1910,6 +1970,99 @@ a:focus-visible {
   text-underline-offset: 2px;
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) :is(h1, h2, h3, h4, h5, h6) {
+  margin: 18px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--separator);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--label);
+}
+
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) h1 { font-size: 18px; }
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) h2 { font-size: 16px; }
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) h3 { font-size: 15px; }
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) :is(h4, h5, h6) { font-size: 14px; }
+
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) :is(h1, h2, h3, h4, h5, h6):first-child {
+  margin-top: 0;
+}
+
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) :is(ul, ol) {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) ul { list-style: disc; }
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) ol { list-style: decimal; }
+
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) li { margin: 2px 0; }
+
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) p { margin: 8px 0; }
+
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) li::marker {
+  color: var(--accent);
+}
+
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) blockquote {
+  margin: 6px 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--separator);
+  color: var(--label-2);
+}
+
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--fill);
+  font-family: var(--mono-font, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 13px;
+}
+
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) pre {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--fill);
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+:is(.rich-text-content, .note-editor-body, .bubble.markdown-body) hr {
+  margin: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--separator);
+}
+
+.markdown-body {
+  white-space: normal;
+}
+
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+
+.msg-row.out .bubble.markdown-body :is(h1, h2, h3, h4, h5, h6) {
+  color: inherit;
+  border-bottom-color: rgba(255, 255, 255, 0.3);
+}
+
+.msg-row.out .bubble.markdown-body li::marker {
+  color: #fff;
+}
+
+.msg-row.out .bubble.markdown-body :is(blockquote, code) {
+  color: inherit;
+}
+
+.msg-row.out .bubble.markdown-body a {
+  color: #fff;
 }
 
 /* 长富文本折叠：底部渐隐遮罩 */
@@ -4476,11 +4629,6 @@ a:focus-visible {
   overflow: visible;
   cursor: default;
   box-shadow: none;
-  animation: pending-float-in 200ms cubic-bezier(.25,.1,.25,1);
-}
-@keyframes pending-float-in {
-  from { opacity: 0; transform: translateY(6px) scale(.9); }
-  to { opacity: 1; transform: none; }
 }
 
 .pending-thumb-img {
@@ -5359,7 +5507,29 @@ a:focus-visible {
   padding: 18px 20px;
   border: 1px solid var(--separator);
   border-radius: 12px;
-  background: var(--file-group-bg);
+  background: #fff;
+}
+
+.note-preview-stage :is(.note-preview-text, .rich-text-content) {
+  color: #1d1d1f;
+}
+
+.note-preview-stage :is(h1, h2, h3, h4, h5, h6) {
+  color: #1d1d1f;
+  border-bottom-color: #e5e5e7;
+}
+
+.note-preview-stage li::marker {
+  color: #007aff;
+}
+
+.note-preview-stage blockquote {
+  color: #48484a;
+  border-left-color: #d1d1d6;
+}
+
+.note-preview-stage .rich-text-content :is(code, pre) {
+  background: #f2f2f7;
 }
 
 .note-preview-text {
@@ -5374,7 +5544,7 @@ a:focus-visible {
 
 .note-preview-stage .rich-text-content {
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.65;
 }
 
 .note-preview-stage .rich-text-content a {

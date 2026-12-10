@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type MouseEvent } from 'react'
 import { Copy, Download, ExternalLink, Maximize2, Minimize2, PencilLine, Send, Star } from 'lucide-react'
 import {
   Dialog,
@@ -10,6 +10,7 @@ import {
 import FileActions, { type FileAction } from './FileActions'
 import { formatTime } from '../../lib/format'
 import { parseLinkText } from '../../lib/linkPreview'
+import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
 import { isRichHtmlMessage, sanitizeRichHtml } from '../../lib/richHtml'
 import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
@@ -64,8 +65,21 @@ export default function NotePreview({
   }
 
   const rich = isRichHtmlMessage(note.text)
-  const html = rich ? sanitizeRichHtml(note.text ?? '') : ''
+  const markdown = !rich && looksLikeMarkdown(note.text)
+  const html = rich
+    ? sanitizeRichHtml(note.text ?? '')
+    : markdown
+      ? markdownToHtml(note.text ?? '')
+      : ''
   const favorited = Boolean(note.favorited)
+
+  const openLink = (event: MouseEvent<HTMLDivElement>) => {
+    if (!onOpenUrl) return
+    const link = (event.target as HTMLElement).closest('a[href]')
+    if (!link) return
+    event.preventDefault()
+    onOpenUrl(link.getAttribute('href') ?? '')
+  }
 
   const actions: FileAction[] = []
   if (onEdit) {
@@ -124,7 +138,7 @@ export default function NotePreview({
           {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
         </button>
         <DialogHeader>
-          <DialogTitle>{title || (rich ? t('file.richNote') : t('file.textNote'))}</DialogTitle>
+          <DialogTitle>{title || (rich || markdown ? t('file.richNote') : t('file.textNote'))}</DialogTitle>
           <DialogDescription>
             {subtitle ?? (
               <>
@@ -136,16 +150,10 @@ export default function NotePreview({
         </DialogHeader>
 
         <div className="note-preview-stage">
-          {rich ? (
+          {rich || markdown ? (
             <div
-              className="rich-text-content"
-              onClick={(event) => {
-                if (!onOpenUrl) return
-                const link = (event.target as HTMLElement).closest('a[href]')
-                if (!link) return
-                event.preventDefault()
-                onOpenUrl(link.getAttribute('href') ?? '')
-              }}
+              className={`rich-text-content${markdown ? ' markdown-body' : ''}`}
+              onClick={openLink}
               dangerouslySetInnerHTML={{ __html: html }}
             />
           ) : (

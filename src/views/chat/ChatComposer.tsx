@@ -18,6 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/too
 import { t as translate, useT } from '../../i18n'
 import { api } from '../../lib/api'
 import { fileExt, fileKind, formatSize } from '../../lib/format'
+import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
 import { sanitizeRichHtml, serializeRichHtml } from '../../lib/richHtml'
 import { handlePasteFiles, type PendingFile } from './paste-files'
 import type { ConversationTarget, DropRequest } from '../../types'
@@ -370,6 +371,15 @@ export default function ChatComposer({
     const el = richInputRef.current
     const clipboard = event.clipboardData
     const html = clipboard?.getData('text/html') ?? ''
+    const plain = clipboard?.getData('text/plain') ?? ''
+    const images = readClipboardImageFiles(clipboard)
+    if (el && images.length === 0 && looksLikeMarkdown(plain)) {
+      event.preventDefault()
+      focusRichInputAt(el)
+      document.execCommand('insertHTML', false, markdownToHtml(plain))
+      syncRichComposer()
+      return
+    }
     if (el && html) {
       event.preventDefault()
       focusRichInputAt(el)
@@ -377,7 +387,6 @@ export default function ChatComposer({
       syncRichComposer()
       return
     }
-    const images = readClipboardImageFiles(clipboard)
     if (!el || images.length === 0) {
       const handled = handlePasteFiles({
         clipboard,
@@ -394,7 +403,6 @@ export default function ChatComposer({
         return
       }
       event.preventDefault()
-      const plain = clipboard?.getData('text/plain') ?? ''
       if (plain) document.execCommand('insertText', false, plain)
       return
     }
