@@ -176,7 +176,7 @@ export default function MessageItemText({
       <ContextMenuTrigger asChild>
         <div className={`msg-row ${isOut ? 'out' : 'in'}${message.favorited ? ' favorited' : ''}`} data-message-ids={message.id}>
           <Avatar name={displayName} size={36} />
-          <div className={`msg-body${message.rich || (markdownHtml && textOverflowing) ? ' is-resizable' : ''}`}>
+          <div className={`msg-body${message.rich || textOverflowing ? ' is-resizable' : ''}`}>
             <div className="msg-meta">
               {isOut ? (
                 <>
@@ -306,12 +306,26 @@ export default function MessageItemText({
                 </div>
               ) : (
                 <div
-                  ref={contentRef}
-                  className={`bubble text-bubble${textClamped ? ' is-clamped' : ''}`}
-                  style={textClampStyle}
+                  className={`bubble text-bubble${textClamped ? ' is-clamped' : ''}${resizing ? ' is-resizing' : ''}`}
+                  style={contentWidth ? { width: contentWidth } : undefined}
                   onDoubleClick={onCopy}
                 >
-                  {renderedParts}
+                  {(textOverflowing || resizing) && (
+                    <div
+                      className={`rich-text-resize-handle ${isOut ? 'is-left' : 'is-right'}`}
+                      role="separator"
+                      aria-orientation="vertical"
+                      onPointerDown={startCardResize}
+                      onPointerMove={moveCardResize}
+                      onPointerUp={endCardResize}
+                      onPointerCancel={endCardResize}
+                    >
+                      <span />
+                    </div>
+                  )}
+                  <div ref={contentRef} className="bubble-text-inner" style={textClampStyle}>
+                    {renderedParts}
+                  </div>
                 </div>
               )}
               {(textFooterMeta || (!message.rich && textLength > 100)) && (

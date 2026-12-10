@@ -39,7 +39,7 @@ pub(super) async fn api_send_file(
     let path = req
         .path
         .ok_or_else(|| (StatusCode::BAD_REQUEST, t!("backend.server.pathRequired")))?;
-    let message = sender::start_send_file(&ctx.app, &ctx.state, &peer, std::path::PathBuf::from(path))
+    let message = sender::start_send_file(&ctx.app, &ctx.state, &peer, std::path::PathBuf::from(path), None)
         .map_err(|err| (StatusCode::BAD_REQUEST, err))?;
     Ok(Json(
         serde_json::to_value(message).unwrap_or(Value::Null),
@@ -78,6 +78,7 @@ pub(super) async fn receive_text(
         rich: payload.rich,
         transferred: 0,
         duration_ms: 0,
+        batch_id: None,
     };
 
     let stored = ctx.state.history.upsert(message.clone());

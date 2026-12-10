@@ -144,11 +144,19 @@ pub fn flush_pending(app: &AppHandle, state: &Arc<AppState>) {
     }
 
     let mut sent = false;
+    // 右键一次分享多个文件归为同一批，接收端只提醒一次
+    let batch_id = Some(uuid::Uuid::new_v4().to_string());
     for path in &paths {
         if !PathBuf::from(path).is_file() {
             continue;
         }
-        match crate::net::sender::start_send_file(app, state, &peer, PathBuf::from(path)) {
+        match crate::net::sender::start_send_file(
+            app,
+            state,
+            &peer,
+            PathBuf::from(path),
+            batch_id.clone(),
+        ) {
             Ok(_) => sent = true,
             Err(err) => eprintln!("[lanlink] 右键分享发送失败：{err}"),
         }

@@ -163,7 +163,8 @@ export function DevicePickerProvider({
       shadowPeers.map((peer) => ({
         id: peer.id,
         name: peer.name,
-        online: false,
+        // 影分身即本机，不存在离线状态
+        online: true,
         level: 0,
         shadow: true,
       })),

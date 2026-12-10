@@ -13,6 +13,7 @@ import {
   Save,
   Send,
   Star,
+  Trash2,
   Undo2,
 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
@@ -170,11 +171,6 @@ export default function MessageItemFile({
     isOut && message.status === 'failed' && Boolean(message.filePath) && !missing
   // 大文件中断后已落盘断点，重试即从断点继续
   const canResumeSend = canRetry && isLargeCard && transferred > 0 && transferred < size
-  // 大文件被暂停且已有进度时可直接继续发送
-  // 大文件的暂停 / 继续统一收进环形进度，不再占用底部操作栏
-  const canToggleLargePause =
-    isLargeCard &&
-    (message.status === 'sending' || message.status === 'receiving' || message.status === 'paused')
   const largePauseLabel =
     message.status === 'paused'
       ? isOut
@@ -265,6 +261,45 @@ export default function MessageItemFile({
       onClick: () => onSetSendPaused(message.id, message.status !== 'paused'),
     })
   }
+  // 大文件传输中：暂停 / 重传 / 取消 / 删除统一放在传输信息下方一排
+  const transferActions: FileAction[] =
+    isLargeCard && inProgress
+      ? [
+          {
+            icon: message.status === 'paused' ? Play : Pause,
+            label: largePauseLabel,
+            tooltip: largePauseLabel,
+            disabled: !peerOnline,
+            onClick: () => {
+              if (isOut) {
+                onSetSendPaused(message.id, message.status !== 'paused')
+              } else {
+                onSetReceivePaused(message.id, message.status !== 'paused')
+              }
+            },
+          },
+          {
+            icon: RotateCcw,
+            label: t('chat.resend'),
+            tooltip: t('chat.resend'),
+            disabled: !canRetry,
+            onClick: () => onRetrySend(message.id),
+          },
+          {
+            icon: CircleStop,
+            label: t('chat.cancelReceive'),
+            tooltip: t('chat.cancelReceive'),
+            onClick: () => onCancelReceive(message.id, message.peerId),
+            className: 'destructive',
+          },
+          {
+            icon: Trash2,
+            label: t('common.delete'),
+            tooltip: t('common.delete'),
+            onClick: () => onDelete(message.id, message.peerId, false),
+          },
+        ]
+      : []
   const fileActions = (
     <>
       {inProgress && !isOut && (
@@ -556,19 +591,7 @@ export default function MessageItemFile({
                   isOut={isOut}
                   peerPlatform={peerPlatform}
                   actions={cardActions}
-                  onTogglePause={
-                    canToggleLargePause
-                      ? () => {
-                          if (isOut) {
-                            onSetSendPaused(message.id, message.status !== 'paused')
-                          } else {
-                            onSetReceivePaused(message.id, message.status !== 'paused')
-                          }
-                        }
-                      : undefined
-                  }
-                  pauseToggleLabel={canToggleLargePause ? largePauseLabel : undefined}
-                  pauseToggleDisabled={!peerOnline}
+                  transferActions={transferActions}
                   onClick={
                     !isLargeCard && message.filePath && !missing
                       ? () => onOpen(message.filePath as string)

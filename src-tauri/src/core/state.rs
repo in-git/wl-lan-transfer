@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
 
 use tokio::sync::Notify;
 
@@ -249,6 +250,8 @@ pub struct AppState {
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
     /// 正在补发待发消息的设备，避免重复并发补发
     flushing: Mutex<HashSet<String>>,
+    /// 已提醒过的文件批次，同一批多文件只提醒一次
+    notified_batches: Mutex<HashMap<String, Instant>>,
 }
 
 impl AppState {
@@ -312,7 +315,23 @@ impl AppState {
             upload_pauses: Mutex::new(HashSet::new()),
             send_controls: Mutex::new(HashMap::new()),
             flushing: Mutex::new(HashSet::new()),
+            notified_batches: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// 批次提醒去重：同一批次只提醒一次，超过 10 分钟的记录自动清理
+    pub fn take_batch_notice(&self, batch_id: Option<&str>) -> bool {
+        let Some(batch_id) = batch_id.filter(|value| !value.is_empty()) else {
+            return true;
+        };
+        let mut batches = self.notified_batches.lock().unwrap();
+        let now = Instant::now();
+        batches.retain(|_, at| now.duration_since(*at) < Duration::from_secs(600));
+        if batches.contains_key(batch_id) {
+            return false;
+        }
+        batches.insert(batch_id.to_string(), now);
+        true
     }
 
     pub fn try_begin_flush(&self, peer_id: &str) -> bool {

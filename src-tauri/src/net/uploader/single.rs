@@ -33,6 +33,7 @@ pub(super) async fn single_upload(
         from_name: state.nickname(),
         from_ip: primary_ip(),
         ts: message.ts,
+        batch_id: message.batch_id.clone(),
     };
     let meta_json = serde_json::to_vec(&meta).map_err(|err| err.to_string())?;
     let meta_b64 = base64::engine::general_purpose::STANDARD.encode(meta_json);

@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Download, ExternalLink, QrCode, Send, Share2, Star, Trash2, Undo2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { FilePreviewTile } from '../../components/file/FilePreview'
 import FileTile from '../../components/file/FileTile'
+import FileGridMore from './FileGridMore'
 import FileTypeIcon from '../../components/file/FileTypeIcon'
 import QrCodeModal from '../../components/QrCodeModal'
 import IconActionBar from '../../components/ui/icon-action-bar'
@@ -40,6 +42,13 @@ interface FileGroupItemProps {
   onSend: () => void
 }
 
+/** 宫格默认宽度，作为拖拽最小宽度 */
+const GRID_MIN_WIDTH = 384
+/** 宫格拖拽最大宽度占消息行宽度的比例 */
+const GRID_MAX_RATIO = 0.5
+/** 全部文件弹窗每次渲染的数量 */
+const MODAL_PAGE_SIZE = 24
+
 export default function FileGroupItem({
   files,
   selfName,
@@ -55,12 +64,82 @@ export default function FileGroupItem({
   const t = useT()
   const [modalOpen, setModalOpen] = useState(false)
   const [qrPath, setQrPath] = useState<string | null>(null)
+  const [gridWidth, setGridWidth] = useState<number | null>(null)
+  const [resizing, setResizing] = useState(false)
+  const resizeState = useRef<{
+    startX: number
+    startWidth: number
+    grow: number
+    minWidth: number
+    maxWidth: number
+  } | null>(null)
+
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const host = event.currentTarget.parentElement
+    if (!host) return
+    event.preventDefault()
+    event.stopPropagation()
+    const row = host.closest('.msg-row')
+    const rowWidth = row ? row.clientWidth : 0
+    const startWidth = host.getBoundingClientRect().width
+    const minWidth = Math.min(startWidth, GRID_MIN_WIDTH)
+    resizeState.current = {
+      startX: event.clientX,
+      startWidth,
+      grow: isOut ? -1 : 1,
+      minWidth,
+      maxWidth: Math.max(minWidth, Math.round(rowWidth * GRID_MAX_RATIO)),
+    }
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setResizing(true)
+  }
+
+  const moveResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const state = resizeState.current
+    if (!state) return
+    const delta = (event.clientX - state.startX) * state.grow
+    const width = Math.round(state.startWidth + delta)
+    setGridWidth(Math.min(Math.max(width, state.minWidth), state.maxWidth))
+  }
+
+  const endResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!resizeState.current) return
+    resizeState.current = null
+    setResizing(false)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+  }
+  const [visibleCount, setVisibleCount] = useState(MODAL_PAGE_SIZE)
+  const modalScrollRef = useRef<HTMLDivElement>(null)
+
+  // 弹窗打开时重置分页，并在滚动接近底部时自动加载下一批
+  useEffect(() => {
+    if (!modalOpen) return
+    setVisibleCount(MODAL_PAGE_SIZE)
+    const el = modalScrollRef.current
+    if (!el) return
+    const onScroll = () => {
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 160) {
+        setVisibleCount((count) =>
+          count >= files.length ? count : Math.min(count + MODAL_PAGE_SIZE, files.length),
+        )
+      }
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [modalOpen, files.length])
+
+  const visibleFiles = files.slice(0, visibleCount)
+  const hasMore = visibleCount < files.length
   const first = files[0]
   const isOut = first.direction === 'out'
   const displayName = isOut ? selfName : first.peerName
-  // 3x3 宫格最多展示 9 个，超出的数量叠加在第 9 个上
-  const tiles = files.slice(0, 9)
-  const extra = files.length - tiles.length
+  // 超过 9 个时前 8 格展示文件，第 9 格换成未展示文件汇总块
+  const hasOverflow = files.length > 9
+  const tiles = files.slice(0, hasOverflow ? 8 : 9)
+  const overflowFiles = hasOverflow ? files.slice(8, 11) : []
+  const extra = files.length - 9
   const total = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
   const done = files.filter((file) => file.status === 'done').length
   const missingFiles = useMissingFiles(files.map((file) => file.filePath ?? ''))
@@ -111,7 +190,7 @@ export default function FileGroupItem({
       data-message-ids={files.map((file) => file.id).join(' ')}
     >
       <Avatar name={displayName} size={36} />
-      <div className="msg-body">
+      <div className="msg-body is-file-grid">
         <div className="msg-meta">
           {isOut ? (
             <>
@@ -155,8 +234,24 @@ export default function FileGroupItem({
             </>
           )}
         </div>
-        <div className="file-grid" role="group" aria-label={t('chat.fileCount', { count: files.length })}>
-          {tiles.map((file, index) => {
+        <div
+          className={`file-grid${resizing ? ' is-resizing' : ''}`}
+          style={gridWidth ? { width: gridWidth } : undefined}
+          role="group"
+          aria-label={t('chat.fileCount', { count: files.length })}
+        >
+          <div
+            className={`rich-text-resize-handle ${isOut ? 'is-left' : 'is-right'}`}
+            role="separator"
+            aria-orientation="vertical"
+            onPointerDown={startResize}
+            onPointerMove={moveResize}
+            onPointerUp={endResize}
+            onPointerCancel={endResize}
+          >
+            <span />
+          </div>
+          {tiles.map((file) => {
             const missing = Boolean(file.filePath && missingFiles.has(file.filePath))
             const size = file.fileSize ?? 0
             const percent = size > 0 ? Math.min(100, Math.round(((file.transferred ?? (file.status === 'done' ? size : 0)) / size) * 100)) : 0
@@ -220,19 +315,17 @@ export default function FileGroupItem({
                 }
               >
                 {badge && <span className="file-grid-badge">{badge}</span>}
-                {index === tiles.length - 1 && extra > 0 && (
-                  <button
-                    type="button"
-                    className="file-grid-more"
-                    aria-label={t('chat.viewAllFiles', { count: files.length })}
-                    onClick={() => setModalOpen(true)}
-                  >
-                    +{extra}
-                  </button>
-                )}
               </FileTile>
             )
           })}
+          {hasOverflow && (
+            <FileGridMore
+              files={overflowFiles}
+              extraCount={extra}
+              missingFiles={missingFiles}
+              onOpen={() => setModalOpen(true)}
+            />
+          )}
         </div>
         <IconActionBar
           className="file-grid-bar"
@@ -270,7 +363,7 @@ export default function FileGroupItem({
     </ContextMenu>
 
     <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-      <DialogContent className="file-group-modal">
+      <DialogContent className="file-group-modal" ref={modalScrollRef}>
         <DialogHeader>
           <DialogTitle>{t('chat.filesWithSize', { count: files.length, size: formatSize(total) })}</DialogTitle>
           <DialogDescription>
@@ -282,7 +375,7 @@ export default function FileGroupItem({
           className="file-group-list grid"
           id={`file-group-list-${first.id}`}
         >
-                {files.map((file) => {
+                {visibleFiles.map((file) => {
                   const missing = Boolean(file.filePath && missingFiles.has(file.filePath))
                   const isDone = !missing && file.status === 'done'
                   const status = missing
@@ -449,6 +542,18 @@ export default function FileGroupItem({
                   )
                 })}
         </div>
+        {hasMore && (
+          <div className="file-group-load-more">
+            <Button
+              variant="ghost"
+              onClick={() =>
+                setVisibleCount((count) => Math.min(count + MODAL_PAGE_SIZE, files.length))
+              }
+            >
+              {t('chat.loadMore', { count: files.length - visibleCount })}
+            </Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
 

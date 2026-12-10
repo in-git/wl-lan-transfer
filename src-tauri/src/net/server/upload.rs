@@ -194,11 +194,14 @@ pub(super) async fn receive_file(
         rich: false,
         transferred: 0,
         duration_ms: 0,
+        batch_id: meta.batch_id.clone(),
     };
 
     let stored = ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &stored);
-    notify_incoming(&ctx.app);
+    if ctx.state.take_batch_notice(meta.batch_id.as_deref()) {
+        notify_incoming(&ctx.app);
+    }
     let _ = ctx.app.emit(
         "transfer",
         TransferEvent {
@@ -400,11 +403,14 @@ async fn begin_upload(
         rich: false,
         transferred: 0,
         duration_ms: 0,
+        batch_id: meta.batch_id.clone(),
     };
 
     let stored = ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &stored);
-    notify_incoming(&ctx.app);
+    if ctx.state.take_batch_notice(meta.batch_id.as_deref()) {
+        notify_incoming(&ctx.app);
+    }
     let _ = ctx.app.emit(
         "transfer",
         TransferEvent {
@@ -834,6 +840,7 @@ fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
         ts: header_str(headers, "x-timestamp")
             .and_then(|value| value.parse().ok())
             .unwrap_or(0),
+        batch_id: header_str(headers, "x-batch-id").map(decode_header_value),
     });
     if meta.from_ip.trim().is_empty() {
         meta.from_ip = remote_ip.to_string();

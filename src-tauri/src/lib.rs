@@ -3,6 +3,7 @@ mod common;
 mod core;
 mod net;
 mod platform;
+mod backup;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -128,6 +129,13 @@ pub fn run() {
             commands::app::exit_app,
             commands::app::reset_app,
             commands::app::set_nickname,
+            commands::backup::data_usage,
+            commands::backup::export_data,
+            commands::backup::preview_import,
+            commands::backup::import_data,
+            commands::backup::list_backups,
+            commands::backup::restore_backup,
+            commands::backup::restart_app,
             commands::messages::delete_message,
             commands::messages::set_message_favorite,
             commands::messages::get_favorite_files,
@@ -195,14 +203,14 @@ pub fn run() {
             commands::files::peer_folder_info,
             commands::files::ensure_peer_folder,
             commands::files::delete_peer_folder,
-            commands::screenshot::start_screenshot,
-            commands::screenshot::screenshot_capture,
-            commands::screenshot::finish_screenshot,
-            commands::screenshot::cancel_screenshot,
-            commands::screenshot::favorite_screenshot,
-            commands::screenshot::set_screenshot_hotkey,
-            commands::screenshot::set_screenshot_enabled,
-            commands::screenshot::set_screenshot_hotkey_recording,
+            commands::screenshot::capture::start_screenshot,
+            commands::screenshot::finish::screenshot_capture,
+            commands::screenshot::finish::finish_screenshot,
+            commands::screenshot::finish::cancel_screenshot,
+            commands::screenshot::finish::favorite_screenshot,
+            commands::screenshot::hotkey::set_screenshot_hotkey,
+            commands::screenshot::hotkey::set_screenshot_enabled,
+            commands::screenshot::hotkey::set_screenshot_hotkey_recording,
             i18n::i18n_load,
             i18n::i18n_set_lang,
             i18n::i18n_upsert_row,

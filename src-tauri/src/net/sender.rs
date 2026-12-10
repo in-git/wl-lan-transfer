@@ -41,6 +41,7 @@ pub async fn send_text(
         rich,
         transferred: 0,
         duration_ms: 0,
+        batch_id: None,
     };
 
     deliver_text(app, state, peer, message, text, false).await
@@ -77,6 +78,7 @@ pub fn queue_text(
         rich,
         transferred: 0,
         duration_ms: 0,
+        batch_id: None,
     };
 
     let stored = state.history.upsert(message);
@@ -92,6 +94,8 @@ pub fn queue_files(
     paths: Vec<String>,
 ) -> Result<Vec<ChatMessage>, String> {
     let mut messages = Vec::new();
+    // 同一批离线排队文件共享批次 ID，上线补发时接收端只提醒一次
+    let batch_id = Some(uuid::Uuid::new_v4().to_string());
     for path in paths {
         let source = PathBuf::from(path);
         let Ok(meta) = std::fs::metadata(&source) else {
@@ -129,6 +133,7 @@ pub fn queue_files(
             rich: false,
             transferred: 0,
             duration_ms: 0,
+            batch_id: batch_id.clone(),
         };
         let stored = state.history.upsert(message);
         let _ = app.emit("chat-message", &stored);
@@ -242,6 +247,7 @@ pub fn start_send_file(
     state: &Arc<AppState>,
     peer: &Peer,
     path: PathBuf,
+    batch_id: Option<String>,
 ) -> Result<ChatMessage, String> {
     if peer.port == 0 {
         return Err(t!("common.peerPortPending"));
@@ -279,6 +285,7 @@ pub fn start_send_file(
         rich: false,
         transferred: 0,
         duration_ms: 0,
+        batch_id,
     };
 
     state.clear_upload_cancel(&message.id);

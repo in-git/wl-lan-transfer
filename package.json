@@ -1,7 +1,7 @@
 {
   "name": "lanlink",
   "private": true,
-  "version": "0.1.150",
+  "version": "0.1.151",
   "type": "module",
   "description": "文龙文件传输 - 局域网文件传输桌面应用",
   "scripts": {
@@ -30,6 +30,11 @@
     "@tauri-apps/api": "2.12.5",
     "@tauri-apps/plugin-autostart": "^2.7.0",
     "@tauri-apps/plugin-dialog": "2.8.4",
+    "@tiptap/extension-image": "^3.35.2",
+    "@tiptap/extension-placeholder": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "@types/qrcode": "^1.5.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

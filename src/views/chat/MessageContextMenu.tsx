@@ -15,6 +15,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '../../components/ui/context-menu'
+import { fileKind, fileTier } from '../../lib/format'
 import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
 
@@ -55,6 +56,18 @@ export default function MessageContextMenu({
   onDelete,
 }: MessageContextMenuProps) {
   const t = useT()
+  // 大文件卡片传输中：只提供取消，不提供删除；取消 / 失败后才恢复删除入口
+  const kind = fileKind(message.fileName)
+  const largeTransferActive =
+    isFile &&
+    fileTier(message.fileSize ?? 0) === 'large' &&
+    kind !== 'image' &&
+    kind !== 'video' &&
+    kind !== 'audio' &&
+    (message.status === 'sending' ||
+      message.status === 'receiving' ||
+      message.status === 'paused')
+  const showCancelTransfer = isReceiving || largeTransferActive
 
   return (
     <ContextMenuContent>
@@ -127,7 +140,7 @@ export default function MessageContextMenu({
             <Star size={14} fill={message.favorited ? 'currentColor' : 'none'} />
             {message.favorited ? t('chat.unfavorite') : t('chat.favorite')}
           </ContextMenuItem>
-          {isReceiving && (
+          {showCancelTransfer && (
             <ContextMenuItem
               destructive
               onSelect={() => onCancelReceive(message.id, message.peerId)}
@@ -139,7 +152,7 @@ export default function MessageContextMenu({
         </>
       )}
 
-      {!message.favorited && (
+      {!message.favorited && !largeTransferActive && (
         <>
           <ContextMenuSeparator />
           {isOut && (

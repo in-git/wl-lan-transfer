@@ -238,7 +238,14 @@ export default function SidebarView({
 }: SidebarViewProps) {
   const t = useT()
   const [keyword, setKeyword] = useState('')
-  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string
+    name: string
+    level: number
+    /** 影分身删除走同一确认弹窗，但没有文件夹与信任关系 */
+    shadow?: boolean
+  } | null>(null)
+  const [deleteTrustChecked, setDeleteTrustChecked] = useState(false)
   const [deleteFolderPath, setDeleteFolderPath] = useState<string | null>(null)
   const [deleteFolderChecked, setDeleteFolderChecked] = useState(false)
   const [aliasTarget, setAliasTarget] = useState<{ id: string; name: string } | null>(null)
@@ -259,7 +266,8 @@ export default function SidebarView({
 
   /** 删除设备前查询其接收文件夹，存在时才询问是否一并删除 */
   useEffect(() => {
-    if (!deleteTarget) {
+    setDeleteTrustChecked(false)
+    if (!deleteTarget || deleteTarget.shadow) {
       setDeleteFolderPath(null)
       setDeleteFolderChecked(false)
       return
@@ -591,6 +599,7 @@ export default function SidebarView({
     nickname: string,
     level: number,
     online: boolean,
+    allowDelete = false,
   ): MenuAction[] => [
     {
       key: 'alias',
@@ -628,6 +637,18 @@ export default function SidebarView({
       disabled: level < 2 || !online,
       onSelect: () => onOpenSharedFiles(peerId),
     },
+    ...(allowDelete
+      ? [
+          { key: 'sep-delete', separator: true },
+          {
+            key: 'delete-device',
+            icon: <Trash2 size={14} />,
+            label: t('sidebar.deleteDevice'),
+            destructive: true,
+            onSelect: () => setDeleteTarget({ id: peerId, name: nickname, level }),
+          },
+        ]
+      : []),
   ]
 
   const shadowMenuActions = (item: ShadowPeer, name: string): MenuAction[] => [
@@ -651,7 +672,8 @@ export default function SidebarView({
             icon: <Trash2 size={14} />,
             label: t('sidebar.shadowDelete'),
             destructive: true,
-            onSelect: () => onDeleteShadow(item.id),
+            onSelect: () =>
+              setDeleteTarget({ id: item.id, name, level: 0, shadow: true }),
           },
         ]
       : []),
@@ -927,6 +949,7 @@ export default function SidebarView({
                   item.nickname,
                   item.level,
                   Boolean(online),
+                  !online,
                 )
                 return (
                   <ContextMenu key={item.id}>
@@ -1065,22 +1088,13 @@ export default function SidebarView({
                 {orderedStrangerDevices.map((item) => {
                   const count = unread[item.id] ?? 0
                   const level = trustLevelOf(item.id)
-                  const actions: MenuAction[] = [
-                    ...trustMenuActions(item.id, item.name, level, item.online),
-                    ...(!item.online
-                      ? [
-                          { key: 'sep-chat', separator: true },
-                          {
-                            key: 'delete-chat',
-                            icon: <Trash2 size={14} />,
-                            label: t('sidebar.deleteChat'),
-                            destructive: true,
-                            onSelect: () =>
-                              setDeleteTarget({ id: item.id, name: item.name }),
-                          },
-                        ]
-                      : []),
-                  ]
+                  const actions = trustMenuActions(
+                    item.id,
+                    item.name,
+                    level,
+                    item.online,
+                    !item.online,
+                  )
                   return (
                     <ContextMenu key={item.id}>
                       <ContextMenuTrigger asChild>
@@ -1199,11 +1213,27 @@ export default function SidebarView({
         >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>{t('sidebar.deleteTitle')}</AlertDialogTitle>
+              <AlertDialogTitle>
+                {deleteTarget.shadow
+                  ? t('sidebar.deleteShadowTitle')
+                  : t('sidebar.deleteDeviceTitle')}
+              </AlertDialogTitle>
               <AlertDialogDescription>
-                {t('sidebar.deleteDesc', { name: deleteTarget.name })}
+                {deleteTarget.shadow
+                  ? t('sidebar.deleteShadowDesc', { name: deleteTarget.name })
+                  : t('sidebar.deleteDeviceDesc', { name: deleteTarget.name })}
               </AlertDialogDescription>
             </AlertDialogHeader>
+            {deleteTarget.level === 2 && (
+              <label className="delete-folder-option">
+                <input
+                  type="checkbox"
+                  checked={deleteTrustChecked}
+                  onChange={(event) => setDeleteTrustChecked(event.target.checked)}
+                />
+                <span>{t('sidebar.deleteTrustOption', { name: deleteTarget.name })}</span>
+              </label>
+            )}
             {deleteFolderPath && (
               <label className="delete-folder-option">
                 <input
@@ -1223,9 +1253,20 @@ export default function SidebarView({
               <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
               <AlertDialogAction
                 className="modal-danger-btn"
-                onClick={() =>
-                  onDeleteOffline(deleteTarget.id, Boolean(deleteFolderPath && deleteFolderChecked))
-                }
+                disabled={deleteTarget.level === 2 && !deleteTrustChecked}
+                onClick={() => {
+                  if (deleteTarget.shadow) {
+                    onDeleteShadow(deleteTarget.id)
+                    return
+                  }
+                  if (deleteTarget.level > 0) {
+                    onSetTrust(deleteTarget.id, deleteTarget.name, 0)
+                  }
+                  onDeleteOffline(
+                    deleteTarget.id,
+                    Boolean(deleteFolderPath && deleteFolderChecked),
+                  )
+                }}
               >
                 {t('common.delete')}
               </AlertDialogAction>

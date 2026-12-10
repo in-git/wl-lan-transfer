@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { EditorContent, useEditor, type Editor } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import Image from '@tiptap/extension-image'
+import Placeholder from '@tiptap/extension-placeholder'
 import { Bold, Italic, Link, Underline } from 'lucide-react'
 import {
   Dialog,
@@ -41,27 +45,80 @@ const noteHeading = (note: Note) => {
   return plain.split('\n').map((line) => line.trim()).find(Boolean) ?? ''
 }
 
+const escapeHtml = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** 纯文本转段落，保留换行 */
+const plainTextToHtml = (text: string) =>
+  text
+    .split('\n')
+    .map((line) => `<p>${line ? escapeHtml(line) : '<br>'}</p>`)
+    .join('')
+
+/** 判断文本是否可作为链接地址 */
+const isLinkText = (text: string) =>
+  /^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(text) || /^(?:[\w-]+\.)+[a-z]{2,}(?:[/?#]\S*)?$/i.test(text)
+
+const openExternalUrl = (href: string) => {
+  if (!href) return
+  void api.openUrl(href).catch(() => window.open(href, '_blank', 'noopener,noreferrer'))
+}
+
 export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEditorDialogProps) {
   const t = useT()
   const [title, setTitle] = useState('')
   const [color, setColor] = useState<NoteColorId>(DEFAULT_NOTE_COLOR)
-  const bodyRef = useRef<HTMLDivElement | null>(null) as { current: HTMLDivElement | null }
+  const editorRef = useRef<Editor | null>(null)
 
-  // 弹窗内容挂载时机与 useEffect 不一致，用 ref 回调写入初始内容，避免拿到空元素
-  const setBodyRef = useCallback(
-    (el: HTMLDivElement | null) => {
-      bodyRef.current = el
-      if (!el) return
-      if (note && isRichHtmlMessage(note.content)) {
-        el.innerHTML = sanitizeRichHtml(note.content)
-      } else if (note) {
-        el.innerText = note.content
-      } else {
-        el.innerHTML = ''
-      }
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({
+        link: { openOnClick: false, autolink: true, linkOnPaste: false },
+      }),
+      Image.configure({
+        allowBase64: true,
+        resize: {
+          enabled: true,
+          directions: ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
+          minWidth: 80,
+          minHeight: 60,
+          alwaysPreserveAspectRatio: true,
+        },
+      }),
+      Placeholder.configure({ placeholder: t('favorite.noteBody') }),
+    ],
+    content: '',
+    editorProps: {
+      attributes: {
+        'aria-label': t('favorite.noteBody'),
+        'aria-multiline': 'true',
+        role: 'textbox',
+      },
+      handlePaste: (_view, event) => {
+        const clipboard = event.clipboardData
+        if (!clipboard) return false
+        const plain = clipboard.getData('text/plain') ?? ''
+        if (looksLikeMarkdown(plain)) {
+          event.preventDefault()
+          editorRef.current?.commands.insertContent(markdownToHtml(plain))
+          return true
+        }
+        const html = clipboard.getData('text/html') ?? ''
+        if (!html) return false
+        event.preventDefault()
+        editorRef.current?.commands.insertContent(sanitizeRichHtml(html))
+        return true
+      },
+      handleClick: (_view, _pos, event) => {
+        const anchor = (event.target as HTMLElement).closest?.('a[href]') as HTMLAnchorElement | null
+        if (!anchor) return false
+        event.preventDefault()
+        openExternalUrl(anchor.getAttribute('href') ?? '')
+        return true
+      },
     },
-    [note],
-  )
+  })
+  editorRef.current = editor
 
   useEffect(() => {
     if (!open) return
@@ -73,47 +130,35 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
     )
   }, [open, note])
 
-  const openLink = (href: string) => {
-    if (!href) return
-    void api.openUrl(href).catch(() => window.open(href, '_blank', 'noopener,noreferrer'))
-  }
-
-  /** 判断文本是否可作为链接地址 */
-  const isLinkText = (text: string) =>
-    /^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(text) || /^(?:[\w-]+\.)+[a-z]{2,}(?:[/?#]\S*)?$/i.test(text)
+  useEffect(() => {
+    if (!open || !editor) return
+    const html = note
+      ? isRichHtmlMessage(note.content)
+        ? sanitizeRichHtml(note.content)
+        : plainTextToHtml(note.content)
+      : ''
+    editor.commands.setContent(html, { emitUpdate: false })
+  }, [open, note, editor])
 
   /** 选中文本转链接；已处于链接中再次点击则取消链接 */
   const createLink = () => {
-    const selection = window.getSelection()
-    const body = bodyRef.current
-    if (!selection || !body) return
-    const node = selection.anchorNode
-    const element =
-      node && node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as HTMLElement | null)
-    const existing = element?.closest?.('a[href]') as HTMLAnchorElement | null
-    if (existing && body.contains(existing)) {
-      if (selection.isCollapsed) {
-        const range = document.createRange()
-        range.selectNodeContents(existing)
-        selection.removeAllRanges()
-        selection.addRange(range)
-      }
-      document.execCommand('unlink', false)
+    if (!editor) return
+    if (editor.isActive('link')) {
+      editor.chain().focus().unsetLink().run()
       return
     }
-    const selected = selection.toString().trim()
+    const { from, to } = editor.state.selection
+    const selected = editor.state.doc.textBetween(from, to, ' ').trim()
     if (!selected || !isLinkText(selected)) return
     const href = /^[a-z][a-z0-9+.-]*:\/\//i.test(selected) ? selected : `https://${selected}`
-    document.execCommand('createLink', false, href)
+    editor.chain().focus().setLink({ href }).run()
   }
 
   const content = () => {
-    const el = bodyRef.current
-    if (!el) return ''
-    const html = el.innerHTML
-    const plain = el.innerText.replace(/\n$/, '')
+    if (!editor) return ''
+    const html = editor.getHTML()
     if (hasRichFormat(html)) return serializeRichHtml(html)
-    return plain.trim()
+    return editor.getText().trim()
   }
 
   const submit = () => {
@@ -123,25 +168,7 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
     onClose()
   }
 
-  const format = (command: 'bold' | 'italic' | 'underline') => {
-    bodyRef.current?.focus()
-    document.execCommand(command)
-  }
-
-  const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
-    const html = event.clipboardData?.getData('text/html') ?? ''
-    const plain = event.clipboardData?.getData('text/plain') ?? ''
-    if (looksLikeMarkdown(plain)) {
-      event.preventDefault()
-      bodyRef.current?.focus()
-      document.execCommand('insertHTML', false, markdownToHtml(plain))
-      return
-    }
-    if (!html) return
-    event.preventDefault()
-    bodyRef.current?.focus()
-    document.execCommand('insertHTML', false, sanitizeRichHtml(html))
-  }
+  const keepFocus = (event: ReactMouseEvent) => event.preventDefault()
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
@@ -209,61 +236,47 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
               <Button
                 variant="ghost"
                 size="icon-sm"
+                className={editor?.isActive('bold') ? 'is-active' : undefined}
                 aria-label={t('favorite.bold')}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => format('bold')}
+                onMouseDown={keepFocus}
+                onClick={() => editor?.chain().focus().toggleBold().run()}
               >
                 <Bold size={15} />
               </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
+                className={editor?.isActive('italic') ? 'is-active' : undefined}
                 aria-label={t('favorite.italic')}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => format('italic')}
+                onMouseDown={keepFocus}
+                onClick={() => editor?.chain().focus().toggleItalic().run()}
               >
                 <Italic size={15} />
               </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
+                className={editor?.isActive('underline') ? 'is-active' : undefined}
                 aria-label={t('favorite.underline')}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => format('underline')}
+                onMouseDown={keepFocus}
+                onClick={() => editor?.chain().focus().toggleUnderline().run()}
               >
                 <Underline size={15} />
               </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
+                className={editor?.isActive('link') ? 'is-active' : undefined}
                 aria-label={t('favorite.link')}
                 title={t('favorite.link')}
-                onMouseDown={(event) => event.preventDefault()}
+                onMouseDown={keepFocus}
                 onClick={createLink}
               >
                 <Link size={15} />
               </Button>
             </div>
 
-            <div
-              ref={setBodyRef}
-              className="note-editor-body"
-              contentEditable
-              role="textbox"
-              aria-multiline="true"
-              aria-label={t('favorite.noteBody')}
-              data-placeholder={t('favorite.noteBody')}
-              suppressContentEditableWarning
-              onPaste={handlePaste}
-              onClick={(event) => {
-                const anchor = (event.target as HTMLElement).closest(
-                  'a[href]',
-                ) as HTMLAnchorElement | null
-                if (!anchor) return
-                event.preventDefault()
-                openLink(anchor.getAttribute('href') ?? '')
-              }}
-            />
+            <EditorContent editor={editor} className="note-editor-body" />
           </div>
         </div>
 

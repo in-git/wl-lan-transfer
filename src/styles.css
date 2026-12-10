@@ -1809,6 +1809,10 @@ a:focus-visible {
   max-width: 80%;
 }
 
+.msg-body.is-file-grid {
+  max-width: 50%;
+}
+
 .msg-row.out .msg-body {
   align-items: flex-end;
 }
@@ -1927,21 +1931,22 @@ a:focus-visible {
   height: 36px;
   border-radius: 999px;
   background: var(--label-3);
-  opacity: 0.35;
+  opacity: 0;
   transition: width 160ms var(--spring), height 160ms var(--spring),
     opacity 160ms var(--spring), background-color 160ms var(--spring);
 }
 
-.msg-hover-zone:hover .rich-text-resize-handle span {
+.msg-hover-zone:hover .rich-text-resize-handle span,
+.file-grid:hover .rich-text-resize-handle span {
   height: 44px;
   opacity: 0.6;
 }
 
-:is(.rich-text-card, .text-bubble).is-resizing {
+:is(.rich-text-card, .text-bubble, .file-grid).is-resizing {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-:is(.rich-text-card, .text-bubble).is-resizing .rich-text-resize-handle span {
+:is(.rich-text-card, .text-bubble, .file-grid).is-resizing .rich-text-resize-handle span {
   width: 5px;
   height: 56px;
   background: var(--accent);
@@ -2287,21 +2292,51 @@ a:focus-visible {
   max-height: none;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .file-group-modal .file-group-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
+  flex: 1 0 auto;
   border-top: 0;
-  padding: 8px 2px;
+  padding: 8px 12px 8px 2px;
 }
 
+.file-group-load-more {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+/* 全部文件宫格：滚动条固定在容器右内侧 */
 .file-group-list.grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   align-content: start;
   gap: 10px;
+}
+
+/* 常显、加宽的竖向滚动条，避免内容超出时看不到滚动提示 */
+.file-group-modal::-webkit-scrollbar {
+  width: 12px;
+}
+
+.file-group-modal::-webkit-scrollbar-track {
+  border-radius: 99px;
+  background: var(--fill);
+  margin: 4px 0;
+}
+
+.file-group-modal::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 99px;
+  background-color: rgba(128, 128, 134, 0.55);
+  background-clip: padding-box;
+}
+
+.file-group-modal::-webkit-scrollbar-thumb:hover,
+.file-group-modal::-webkit-scrollbar-thumb:active {
+  background-color: rgba(128, 128, 134, 0.75);
 }
 
 .file-group-row {
@@ -2499,6 +2534,7 @@ a:focus-visible {
 /* ---------- 连续文件 3x3 宫格 ---------- */
 
 .file-grid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
@@ -3172,22 +3208,53 @@ a:focus-visible {
   pointer-events: none;
 }
 
+/* ---------- 宫格第 9 格：未展示文件汇总块（2×2） ---------- */
 .file-grid-more {
-  position: absolute;
-  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  aspect-ratio: 1 / 1;
+  padding: 3px;
+  box-sizing: border-box;
+}
+
+.file-grid-more-cell {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
-  border: 0;
-  font-size: 26px;
-  font-weight: 600;
-  color: #1d1d1f;
-  background: rgba(255, 255, 255, 0.4);
-  backdrop-filter: blur(1px);
-  -webkit-backdrop-filter: blur(1px);
+  border: 1px solid var(--separator);
+  border-radius: 4px;
+  background: var(--panel);
+  overflow: hidden;
   cursor: pointer;
+}
+
+.file-grid-more-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.file-grid-more-cell.is-empty {
+  background: transparent;
+  border-style: dashed;
+  cursor: default;
+}
+
+.file-grid-more-cell.is-missing {
+  opacity: 0.5;
+}
+
+.file-grid-more-cell.is-more {
+  border: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .file-group-badges {
@@ -3395,7 +3462,6 @@ a:focus-visible {
 
 .file-preview-tile.file-group-preview.file-preview-card {
   min-height: 140px;
-  overflow-y: auto;
 }
 
 .file-card-preview {
@@ -3853,6 +3919,16 @@ a:focus-visible {
   width: 100%;
 }
 
+.paper-transfer-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.paper-transfer-actions .file-actions {
+  margin-top: 0;
+}
+
 .paper-transfer-row.is-paused .transfer-flow {
   color: var(--system-orange);
 }
@@ -3943,9 +4019,7 @@ a:focus-visible {
   flex: none;
   width: 44px;
   height: 44px;
-}
-
-.paper-ring > svg {
+}.paper-ring > svg {
   display: block;
   width: 44px;
   height: 44px;
@@ -4001,49 +4075,6 @@ a:focus-visible {
 
 .paper-ring-label.is-failed {
   color: var(--red);
-}
-
-/* 环形进度兼作暂停 / 继续按钮：悬停时中心图标替换百分比 */
-.paper-ring.is-toggle {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.paper-ring.is-toggle:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-
-.paper-ring.is-toggle:disabled .paper-ring-hover {
-  opacity: 0;
-}
-
-.paper-ring-hover {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--label-2);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.paper-ring-hover.is-paused {
-  color: var(--system-orange);
-}
-
-.paper-ring.is-toggle:hover .paper-ring-hover,
-.paper-ring.is-toggle:focus-visible .paper-ring-hover {
-  opacity: 1;
-}
-
-.paper-ring.is-toggle:hover .paper-ring-label,
-.paper-ring.is-toggle:focus-visible .paper-ring-label {
-  opacity: 0;
 }
 
 .paper-led {
@@ -5267,7 +5298,9 @@ a:focus-visible {
 }
 
 .note-color-swatch.active {
-  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--label-3);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent);
+  transform: scale(1.12);
 }
 
 .file-opening-overlay {
@@ -5682,6 +5715,7 @@ a:focus-visible {
   min-height: 0;
   max-height: none;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 12px 14px;
   border: 1px solid var(--separator);
   border-radius: 10px;
@@ -5747,15 +5781,67 @@ a:focus-visible {
   }
 }
 
-.note-editor-body:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+.note-editor-body .ProseMirror {
+  min-height: 100%;
+  outline: none;
+  white-space: pre-wrap;
 }
 
-.note-editor-body:empty::before {
+/* 首尾段落不保留外边距，避免内容未超出时也出现滚动条 */
+.note-editor-body .ProseMirror > :first-child {
+  margin-top: 0;
+}
+
+.note-editor-body .ProseMirror > :last-child {
+  margin-bottom: 0;
+}
+
+.note-editor-body .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
+  float: left;
+  height: 0;
   color: var(--label-3);
   pointer-events: none;
+}
+
+.note-editor-body img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.note-editor-body [data-resize-container] {
+  margin: 8px 0;
+}
+
+.note-editor-body [data-resize-wrapper] {
+  max-width: 100%;
+}
+
+.note-editor-body [data-resize-handle] {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  z-index: 2;
+}
+
+.note-editor-body [data-resize-handle='top-left'],
+.note-editor-body [data-resize-handle='bottom-right'] {
+  cursor: nwse-resize;
+}
+
+.note-editor-body [data-resize-handle='top-right'],
+.note-editor-body [data-resize-handle='bottom-left'] {
+  cursor: nesw-resize;
+}
+
+.note-editor-toolbar .is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .note-editor-body a {
@@ -6661,6 +6747,14 @@ body.composer-resizing .composer {
   gap: 8px;
   min-width: 0;
   margin-left: auto;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.msg-hover-zone:hover .msg-text-footer-meta,
+.msg-hover-zone:focus-within .msg-text-footer-meta {
+  opacity: 1;
+  visibility: visible;
 }
 
 .msg-text-count {
@@ -7364,6 +7458,12 @@ body.sidebar-resizing .sidebar-resizer::after {
 .modal-danger-btn:hover:not(:disabled) {
   background: var(--red);
   opacity: 0.88;
+}
+
+.modal-danger-btn:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+  cursor: not-allowed;
 }
 
 /* 设备别名弹窗：保存按钮布局 */

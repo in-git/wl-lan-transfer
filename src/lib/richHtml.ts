@@ -7,7 +7,7 @@ const ALLOWED_TAGS = [
   'b', 'strong', 'i', 'em', 'u', 's', 'br', 'div', 'p', 'span', 'a', 'img',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'code', 'pre', 'hr',
 ]
-const ALLOWED_ATTR = ['href', 'src', 'alt', 'class']
+const ALLOWED_ATTR = ['href', 'src', 'alt', 'class', 'width', 'height']
 // 仅允许安全协议与内联图片
 const ALLOWED_URI_REGEXP =
   /^(?:(?:https?|mailto):|(?:data:image\/(?:png|jpe?g|gif|webp|bmp);base64,))/i

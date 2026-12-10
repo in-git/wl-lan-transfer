@@ -1,6 +1,6 @@
 import type { DragEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Check, Pause, Play } from 'lucide-react'
+import { Check } from 'lucide-react'
 import FileActions, { type FileAction } from './FileActions'
 import FileTypeIcon from './FileTypeIcon'
 import TransferFlow from './TransferFlow'
@@ -29,12 +29,8 @@ interface FileCardProps {
   peerPlatform?: string
   /** 卡片操作：大文件渲染在底部栏，小 / 中文件渲染在页脚 */
   actions?: FileAction[]
-  /** 大文件环形进度可点击切换暂停 / 继续 */
-  onTogglePause?: () => void
-  /** 环形进度的无障碍文案与悬停提示 */
-  pauseToggleLabel?: string
-  /** 对方离线时禁用继续传输 */
-  pauseToggleDisabled?: boolean
+  /** 大文件传输中：暂停 / 重传 / 取消 / 删除，统一渲染在传输信息下方 */
+  transferActions?: FileAction[]
   className?: string
   onClick?: () => void
   draggable?: boolean
@@ -55,9 +51,7 @@ export default function FileCard({
   isOut = true,
   peerPlatform,
   actions = [],
-  onTogglePause,
-  pauseToggleLabel,
-  pauseToggleDisabled = false,
+  transferActions = [],
   className,
   onClick,
   draggable,
@@ -127,7 +121,6 @@ export default function FileCard({
     .join(' · ')
   // 大文件不展示状态行，只保留底部操作栏
   const hasStatusLine = !isLarge && Boolean(statusText || speedText || etaText || elapsedText)
-  const canToggleRing = isLarge && !isDone && Boolean(onTogglePause)
   // 环形进度主题色：传输中蓝、暂停黄、失败红、成功绿
   const ringState = isDone
     ? ' is-done'
@@ -149,19 +142,8 @@ export default function FileCard({
         />
       </svg>
       <span className={`paper-ring-label${ringState}`}>
-        {isDone ? (
-          <Check size={16} strokeWidth={3} />
-        ) : paused ? (
-          <Play size={15} fill="currentColor" />
-        ) : (
-          `${percent}%`
-        )}
+        {isDone ? <Check size={16} strokeWidth={3} /> : `${percent}%`}
       </span>
-      {canToggleRing && (
-        <span className={`paper-ring-hover${ringState}`} aria-hidden="true">
-          {paused ? <Play size={15} fill="currentColor" /> : <Pause size={15} fill="currentColor" />}
-        </span>
-      )}
     </>
   )
   return (
@@ -205,27 +187,14 @@ export default function FileCard({
           </div>
         </div>
         {isLarge && (
-          canToggleRing ? (
-            <button
-              type="button"
-              className="paper-ring is-toggle"
-              aria-label={pauseToggleLabel}
-              title={pauseToggleLabel}
-              disabled={pauseToggleDisabled}
-              onClick={onTogglePause}
-            >
-              {ringContent}
-            </button>
-          ) : (
-            <div className="paper-ring" aria-hidden="true">
-              {ringContent}
-            </div>
-          )
+          <div className="paper-ring" aria-hidden="true">
+            {ringContent}
+          </div>
         )}
       </div>
       <div className="paper-dash" />
       {isLarge ? (
-        !isDone && (active || paused || elapsedText) && (
+        !isDone && (active || paused || elapsedText || transferActions.length > 0) && (
           <div className={`paper-foot paper-transfer-row${paused ? ' is-paused' : ''}`}>
             {(active || paused) && (
               <TransferFlow
@@ -238,6 +207,11 @@ export default function FileCard({
             <span className={`paper-transfer-info${paused ? ' is-paused' : ''}`}>
               {transferInfo}
             </span>
+            {transferActions.length > 0 && (
+              <div className="paper-transfer-actions">
+                <FileActions className="file-actions file-actions-icons" actions={transferActions} />
+              </div>
+            )}
           </div>
         )
       ) : (

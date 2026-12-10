@@ -164,6 +164,9 @@ pub struct ChatMessage {
     /// 传输耗时（毫秒），传输完成后写入，暂停时长不计入
     #[serde(default)]
     pub duration_ms: u64,
+    /// 同一批多文件发送共享的批次 ID，接收端据此合并提醒；旧版本无该字段
+    #[serde(default)]
+    pub batch_id: Option<String>,
 }
 
 /// 收藏便签：独立于聊天消息收藏状态的便签表
@@ -302,6 +305,9 @@ pub struct UploadMeta {
     pub from_name: String,
     pub from_ip: String,
     pub ts: i64,
+    /// 同一批多文件发送共享的批次 ID，旧版本与安卓端不发送
+    #[serde(default)]
+    pub batch_id: Option<String>,
 }
 
 /// 对方接收目录同名文件检测请求

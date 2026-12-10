@@ -201,6 +201,8 @@ export interface ChatMessage {
   transferred?: number
   /** 传输耗时（毫秒），传输完成后由后端记录，暂停时长不计入 */
   durationMs?: number
+  /** 同一批多文件发送共享的批次 ID，用于合并提醒 */
+  batchId?: string | null
 }
 
 /** 收藏便签：独立于聊天消息收藏状态的便签 */

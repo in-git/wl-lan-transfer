@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import type {
   ChatMessage,
@@ -16,6 +16,11 @@ import type {
   TrustResultEvent,
 } from '../types'
 import { playIncomingSound } from '../lib/sound'
+
+/** 同一批次提醒记录的保留时间 */
+const BATCH_NOTICE_TTL = 600_000
+/** 未携带批次 ID 时，同设备多文件只提醒一次的时间窗口 */
+const PEER_NOTICE_WINDOW = 1_500
 
 interface LanEventsOptions {
   onPeers: (peers: Peer[]) => void
@@ -64,6 +69,10 @@ export function useLanEvents({
   onNativeDragEnd,
 }: LanEventsOptions): boolean {
   const [dragging, setDragging] = useState(false)
+  /** 已提醒过的文件批次，同一批多文件只响一次 */
+  const playedBatches = useRef(new Map<string, number>())
+  /** 无批次 ID 时的同设备提醒节流时间 */
+  const lastSoundAt = useRef(new Map<string, number>())
 
   useEffect(() => {
     let disposed = false
@@ -73,8 +82,33 @@ export function useLanEvents({
       try {
         const offPeers = await listen<Peer[]>('peers-updated', (event) => onPeers(event.payload))
         const offMessage = await listen<ChatMessage>('chat-message', (event) => {
-          if (event.payload.direction === 'in') playIncomingSound()
-          onMessage(event.payload)
+          const payload = event.payload
+          if (payload.direction === 'in') {
+            const now = Date.now()
+            if (payload.kind === 'file') {
+              const batchId = payload.batchId ?? ''
+              if (batchId) {
+                const played = playedBatches.current
+                if (!played.has(batchId)) {
+                  played.set(batchId, now)
+                  playIncomingSound()
+                  for (const [key, at] of played) {
+                    if (now - at > BATCH_NOTICE_TTL) played.delete(key)
+                  }
+                }
+              } else {
+                // 旧版本或安卓端未携带批次 ID：同设备短时间内只提醒一次
+                const last = lastSoundAt.current.get(payload.peerId) ?? 0
+                if (now - last > PEER_NOTICE_WINDOW) {
+                  lastSoundAt.current.set(payload.peerId, now)
+                  playIncomingSound()
+                }
+              }
+            } else {
+              playIncomingSound()
+            }
+          }
+          onMessage(payload)
         })
         const offRemoved = await listen<string>('message-removed', (event) =>
           onRemoved(event.payload),
