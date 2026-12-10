@@ -420,7 +420,7 @@
 }
 
 .icon-action:hover {
-  background: var(--fill-2);
+  background: var(--fill-strong);
   color: var(--text);
 }
 

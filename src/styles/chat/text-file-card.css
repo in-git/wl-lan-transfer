@@ -43,7 +43,7 @@
 .text-file-skeleton span {
   height: 10px;
   border-radius: 4px;
-  background: var(--fill-2);
+  background: var(--fill);
 }
 
 .text-file-skeleton span:nth-child(1) {
@@ -237,7 +237,7 @@
   justify-content: center;
   border-radius: 999px;
   border: 1px solid var(--separator);
-  background: var(--surface);
+  background: var(--panel);
   color: var(--label-2);
   cursor: pointer;
   padding: 0;
@@ -246,7 +246,7 @@
 }
 .previews-collapse-btn:hover {
   background: var(--fill);
-  color: var(--label-1);
+  color: var(--label);
 }
 
 /* 悬浮缩略图项 */
@@ -270,7 +270,7 @@
   align-items: center;
   justify-content: center;
   color: var(--accent);
-  background: var(--surface-variant);
+  background: var(--fill);
   border: 1px solid var(--separator);
   box-shadow: none;
   box-sizing: border-box;
@@ -317,7 +317,7 @@
   border-radius: 50%;
   background: var(--red, #FF3B30);
   color: #fff;
-  border: 2px solid var(--surface);
+  border: 2px solid var(--panel);
   box-shadow: 0 1px 4px rgba(0,0,0,0.2);
   z-index: 11;
 }
