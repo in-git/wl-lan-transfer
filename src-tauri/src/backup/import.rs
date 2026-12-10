@@ -591,12 +591,14 @@ pub fn create_backup(
         zip.write_all(&bytes)
             .map_err(|err| t!("backend.backup.backupFailed", err = err))?;
     }
-    let raw = serde_json::to_vec(local_storage)
-        .map_err(|err| t!("backend.backup.backupFailed", err = err))?;
-    zip.start_file("data/localstorage.json", options)
-        .map_err(|err| t!("backend.backup.backupFailed", err = err))?;
-    zip.write_all(&raw)
-        .map_err(|err| t!("backend.backup.backupFailed", err = err))?;
+    if !local_storage.is_empty() {
+        let raw = serde_json::to_vec(local_storage)
+            .map_err(|err| t!("backend.backup.backupFailed", err = err))?;
+        zip.start_file("data/localstorage.json", options)
+            .map_err(|err| t!("backend.backup.backupFailed", err = err))?;
+        zip.write_all(&raw)
+            .map_err(|err| t!("backend.backup.backupFailed", err = err))?;
+    }
     let info = json!({ "formatVersion": FORMAT_VERSION, "createdAt": util::now_ms() });
     zip.start_file("backup.json", options)
         .map_err(|err| t!("backend.backup.backupFailed", err = err))?;
@@ -682,6 +684,7 @@ pub fn import_data(
         trusted: applied.trusted,
         files,
         skipped_files,
+        has_local_storage: !opened.manifest.local_storage.is_empty(),
         local_storage: opened.manifest.local_storage.clone(),
     })
 }
@@ -706,8 +709,7 @@ pub fn restore_backup(
     let backup = create_backup(&state.data_dir, local_storage, std::slice::from_ref(&path))?;
     let applied = apply_data(state, temp.path(), "replace", None)?;
     let restored = read_json(temp.path().join("data").join("localstorage.json"))
-        .and_then(|value| serde_json::from_value::<BTreeMap<String, String>>(value).ok())
-        .unwrap_or_default();
+        .and_then(|value| serde_json::from_value::<BTreeMap<String, String>>(value).ok());
     Ok(ImportResult {
         mode: "restore".to_string(),
         backup_path: backup.to_string_lossy().to_string(),
@@ -716,6 +718,7 @@ pub fn restore_backup(
         trusted: applied.trusted,
         files: 0,
         skipped_files: 0,
-        local_storage: restored,
+        has_local_storage: restored.is_some(),
+        local_storage: restored.unwrap_or_default(),
     })
 }

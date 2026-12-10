@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
-use crate::core::model::{ChatMessage, HistoryPage, MessageAction, MessagesCleared, TransferPause};
+use crate::core::model::{
+    ChatMessage, HistoryPage, MessageAction, MessagesCleared, TransferEvent, TransferPause,
+};
 use crate::core::state::AppState;
 use crate::common::util;
 use crate::net::sender;
@@ -276,6 +278,131 @@ pub async fn retry_send(
     let stored = inner.history.upsert(message);
     let _ = app.emit("chat-message", &stored);
     sender::resume_send_file(&app, &inner, &peer, source, stored.clone(), size)?;
+    Ok(stored)
+}
+
+/// 进入文件列表 / 收藏时扫描：把已中断或长时间无进展的传输标记为失败
+#[tauri::command]
+pub fn scan_file_statuses(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+) -> Vec<ChatMessage> {
+    const RECEIVE_STALE_MS: u128 = 20_000;
+    let inner = state.inner().clone();
+    let mut changed = Vec::new();
+    for mut message in inner.history.all() {
+        if message.kind != "file" {
+            continue;
+        }
+        let interrupted = message
+            .error_message
+            .as_deref()
+            .map(|value| !value.trim().is_empty())
+            .unwrap_or(false);
+        let failed = match message.status.as_str() {
+            // 接收中但长时间没有收到任何数据
+            "receiving" => inner
+                .receive_idle(&message.id)
+                .map(|idle| idle.as_millis() > RECEIVE_STALE_MS)
+                .unwrap_or(true),
+            // 中断导致的暂停在扫描时转为失败，露出重传入口
+            "paused" => interrupted,
+            // 发送中但已没有上传任务
+            "sending" => message.direction == "out" && inner.send_control(&message.id).is_none(),
+            _ => false,
+        };
+        if !failed {
+            continue;
+        }
+        message.status = "failed".to_string();
+        message.error_message = Some(t!("common.transferInterrupted"));
+        inner.clear_receive_activity(&message.id);
+        inner.remove_send_control(&message.id);
+        let stored = inner.history.upsert(message.clone());
+        let _ = app.emit("chat-message", &stored);
+        let _ = app.emit(
+            "transfer",
+            TransferEvent {
+                id: stored.id.clone(),
+                peer_id: stored.peer_id.clone(),
+                direction: stored.direction.clone(),
+                file_name: stored.file_name.clone().unwrap_or_default(),
+                size: stored.file_size.unwrap_or_default(),
+                transferred: stored.transferred,
+                status: "failed".to_string(),
+            },
+        );
+        changed.push(stored);
+    }
+    changed
+}
+
+/// 接收方请求对方重传失败的文件
+#[tauri::command]
+pub async fn retry_receive(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+) -> Result<ChatMessage, String> {
+    let inner = state.inner().clone();
+    let mut message = inner
+        .history
+        .all()
+        .into_iter()
+        .find(|message| message.id == id)
+        .ok_or_else(|| t!("backend.commands.sendTaskMissing"))?;
+    if message.direction != "in" || message.kind == "text" {
+        return Err(t!("backend.commands.notFileTask"));
+    }
+    if message.status != "failed" && message.status != "paused" {
+        return Err(t!("common.transferEnded"));
+    }
+    let peer = inner
+        .peers
+        .lock()
+        .unwrap()
+        .get(&message.peer_id)
+        .cloned()
+        .ok_or_else(|| t!("backend.commands.targetOffline"))?;
+    if peer.port == 0 {
+        return Err(t!("common.peerPortPending"));
+    }
+    let action = MessageAction {
+        id: id.clone(),
+        from: inner.self_id.clone(),
+        from_name: inner.nickname(),
+        from_ip: util::primary_ip(),
+        ts: util::now_ms(),
+    };
+    let response = inner
+        .client
+        .post(format!("http://{}:{}/api/upload/retry", peer.ip, peer.port))
+        .json(&action)
+        .send()
+        .await
+        .map_err(|_| t!("backend.commands.targetOffline"))?;
+    if !response.status().is_success() {
+        return Err(t!("backend.commands.retryRejected"));
+    }
+    inner.clear_upload_cancel(&id);
+    // 给发送方留出重新发起上传的时间，避免紧接着的扫描又判失败
+    inner.mark_receive_activity(&id);
+    message.status = "receiving".to_string();
+    message.error_message = None;
+    let stored = inner.history.upsert(message.clone());
+    let _ = app.emit("chat-message", &stored);
+    let _ = app.emit(
+        "transfer",
+        TransferEvent {
+            id: stored.id.clone(),
+            peer_id: stored.peer_id.clone(),
+            direction: "in".to_string(),
+            file_name: stored.file_name.clone().unwrap_or_default(),
+            size: stored.file_size.unwrap_or_default(),
+            transferred: stored.transferred,
+            status: "receiving".to_string(),
+        },
+    );
     Ok(stored)
 }
 

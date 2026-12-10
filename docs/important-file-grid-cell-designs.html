@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>收藏文件宫格单元 · 三套风格设计稿</title>
+<style>
+  :root {
+    --blue: #007aff; --orange: #ff9500; --purple: #af52de; --green: #34c759; --red: #ff3b30;
+    --ink: #1d1d1f; --ink-2: #48484a; --ink-3: #8e8e93;
+    --page-bg: #f2f2f4; --page-card: #ffffff; --page-line: #e5e5e7;
+    --fill: rgba(0, 0, 0, 0.05);
+  }
+  body.dark {
+    --ink: #f5f5f7; --ink-2: #c7c7cc; --ink-3: #8e8e93;
+    --page-bg: #0d0d0f; --page-card: #1b1b1e; --page-line: #2a2a2f;
+    --fill: rgba(255, 255, 255, 0.07);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--page-bg); color: var(--ink);
+    -webkit-font-smoothing: antialiased; transition: background 200ms ease, color 200ms ease;
+  }
+  .page { max-width: 1080px; margin: 0 auto; padding: 48px 32px 80px; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 40px; }
+  .page-head h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+  .page-head p { margin: 7px 0 0; font-size: 13px; color: var(--ink-3); }
+  .theme-btn {
+    flex: none; height: 32px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--page-line); background: var(--page-card); color: var(--ink-2);
+    font-family: inherit; font-size: 12px; font-weight: 600;
+  }
+  .theme-btn:hover { color: var(--ink); }
+
+  .style-block { margin-bottom: 54px; }
+  .style-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+  .style-head h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+  .style-head p { margin: 0; font-size: 12.5px; color: var(--ink-3); }
+  .style-head .chips { display: flex; gap: 6px; margin-left: auto; }
+  .style-head .chips span {
+    font-size: 11px; color: var(--ink-3); background: var(--page-card);
+    border: 1px solid var(--page-line); border-radius: 999px; padding: 3px 9px;
+  }
+
+  .row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; }
+  .demo { margin: 0; }
+  .demo figcaption { margin-top: 8px; font-size: 11px; color: var(--ink-3); }
+  .demo figcaption b { font-weight: 600; color: var(--ink-2); }
+
+  /* ---------- 共用结构 ---------- */
+  .cell {
+    position: relative; aspect-ratio: 1 / 1; min-width: 0; cursor: pointer;
+    transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 200ms ease, border-color 200ms ease;
+  }
+  .thumb { position: absolute; inset: 0; overflow: hidden; }
+  .photo { position: absolute; inset: 0; background: var(--photo); background-size: cover; transition: transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .ph-sunset { --photo: linear-gradient(155deg, #ffcf70 0%, #ff8a65 42%, #b06ab3 100%); }
+  .ph-ocean { --photo: linear-gradient(150deg, #8fd3f4 0%, #3f8efc 55%, #12559c 100%); }
+  .ph-forest { --photo: linear-gradient(160deg, #b7e07a 0%, #4f9e64 55%, #1e5b46 100%); }
+  .ph-city { --photo: linear-gradient(160deg, #c7d2fe 0%, #6a7bf7 48%, #232a5c 100%); }
+
+  .glyph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--tint, var(--blue)); }
+  .glyph .ico { width: 38px; height: 38px; }
+
+  .badge {
+    position: absolute; top: 8px; left: 8px; z-index: 2;
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 7px; border-radius: 999px;
+    background: rgba(20, 20, 22, 0.62); color: #fff;
+    font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .badge .dot { width: 5px; height: 5px; border-radius: 999px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+  .badge.is-danger { background: rgba(255, 59, 48, 0.9); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  .star {
+    position: absolute; top: 7px; right: 7px; z-index: 3;
+    width: 24px; height: 24px; display: grid; place-items: center;
+    border: 0; border-radius: 50%; cursor: pointer;
+    background: rgba(255, 255, 255, 0.84); color: var(--ink-3);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  }
+  .star.is-on { color: #ff9f0a; }
+  .star .ico { width: 13px; height: 13px; }
+
+  .hoverbar {
+    position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 4;
+    display: flex; gap: 4px;
+    opacity: 0; transform: translateY(6px); pointer-events: none;
+    transition: opacity 180ms ease, transform 180ms ease;
+  }
+  .hoverbar button {
+    flex: 1; height: 26px; display: grid; place-items: center;
+    border: 0; border-radius: 8px; cursor: pointer;
+    background: rgba(20, 20, 22, 0.55); color: #fff;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    transition: background 140ms ease;
+  }
+  .hoverbar button:hover { background: rgba(20, 20, 22, 0.78); }
+  .hoverbar .ico { width: 13px; height: 13px; }
+  .cell:hover .hoverbar, .cell.is-hover .hoverbar { opacity: 1; transform: none; pointer-events: auto; }
+
+  .caption {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+    display: flex; flex-direction: column; gap: 1px;
+    padding: 18px 10px 8px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.6));
+    color: #fff; pointer-events: none;
+    transition: opacity 180ms ease, transform 180ms ease;
+  }
+  .caption .name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .caption .meta { font-size: 10px; opacity: 0.78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .cell.is-missing { opacity: 0.62; filter: saturate(0.35); }
+
+  .folder-grid {
+    display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+    gap: 4px; overflow: hidden;
+  }
+  .fcell {
+    position: relative; display: grid; place-items: center;
+    border-radius: 6px; overflow: hidden;
+    background: var(--fill); color: var(--tint, var(--ink-3));
+  }
+  .fcell .fphoto { position: absolute; inset: 0; background: var(--photo); }
+  .fcell .ico { width: 16px; height: 16px; }
+  .fcell.is-more { font-size: 11px; font-weight: 600; color: var(--ink-2); background: var(--fill); }
+  .folder-meta { display: flex; justify-content: space-between; gap: 6px; font-size: 10.5px; color: var(--ink-3); }
+
+  /* ---------- A · 媒体铺满 ---------- */
+  .style-a .cell {
+    overflow: hidden; border-radius: 14px; background: var(--page-card);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+  }
+  .style-a .cell:hover, .style-a .cell.is-hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 26px -16px rgba(16, 24, 40, 0.45);
+  }
+  .style-a .cell.is-media { background: #111; }
+  .style-a .cell.is-media:hover .photo { transform: scale(1.05); }
+  .style-a .cell.is-file { background: color-mix(in srgb, var(--tint) 13%, var(--page-card)); }
+  .style-a .cell.is-file .glyph { inset: 0 0 26px; }
+  .style-a .cell.is-file .caption {
+    background: none; color: var(--ink); padding: 6px 10px;
+  }
+  .style-a .cell.is-file .caption .meta { color: var(--ink-3); opacity: 1; }
+  .style-a .cell:hover .caption, .style-a .cell.is-hover .caption { opacity: 0; transform: translateY(4px); }
+  .style-a .cell.is-folder { background: var(--page-card); border: 1px solid var(--page-line); }
+  .style-a .folder-grid { position: absolute; inset: 7px 7px 30px; }
+  .style-a .folder-meta { position: absolute; left: 10px; right: 10px; bottom: 8px; }
+
+  /* ---------- B · 白卡留白 ---------- */
+  .style-b .cell {
+    display: flex; flex-direction: column; gap: 7px; padding: 7px;
+    border-radius: 16px; background: var(--page-card);
+    border: 1px solid var(--page-line);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  }
+  .style-b .cell:hover, .style-b .cell.is-hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--tint, var(--blue)) 32%, var(--page-line));
+    box-shadow: 0 14px 28px -18px rgba(16, 24, 40, 0.4);
+  }
+  .style-b .thumb { position: relative; flex: 1; min-height: 0; border-radius: 11px; background: var(--fill); }
+  .style-b .cell.is-file .thumb { background: color-mix(in srgb, var(--tint) 11%, var(--page-card)); }
+  .style-b .cell.is-file .glyph .ico { width: 34px; height: 34px; }
+  .style-b .cell.is-file .star { background: rgba(0, 0, 0, 0.05); box-shadow: none; }
+  .style-b .caption {
+    position: static; padding: 0 2px 1px; gap: 1px;
+    background: none; color: var(--ink);
+  }
+  .style-b .caption .name { font-size: 12.5px; font-weight: 600; }
+  .style-b .caption .meta { font-size: 10.5px; color: var(--ink-3); opacity: 1; }
+  .style-b .folder-grid { position: static; flex: 1; min-height: 0; }
+  .style-b .folder-meta { padding: 0 2px 1px; }
+
+  /* ---------- C · 类型色块 ---------- */
+  .style-c .cell {
+    overflow: hidden; border-radius: 18px;
+    background: color-mix(in srgb, var(--tint) 15%, var(--page-card));
+    box-shadow: 0 6px 16px -14px rgba(16, 24, 40, 0.55);
+  }
+  .style-c .cell.is-media { background: #111; }
+  .style-c .cell.is-file::after {
+    content: ''; position: absolute; right: -20px; bottom: -24px;
+    width: 88px; height: 88px; border-radius: 50%;
+    background: color-mix(in srgb, var(--tint) 16%, transparent);
+  }
+  .style-c .cell:hover, .style-c .cell.is-hover {
+    transform: translateY(-3px);
+    box-shadow: 0 18px 30px -18px rgba(16, 24, 40, 0.45);
+  }
+  .style-c .glyph .ico { width: 50px; height: 50px; opacity: 0.88; }
+  .style-c .cell.is-file .badge {
+    background: color-mix(in srgb, var(--tint) 20%, #fff);
+    color: var(--tint); backdrop-filter: none;
+  }
+  .style-c .caption {
+    left: 9px; right: 9px; bottom: 9px; padding: 6px 10px;
+    flex-direction: row; align-items: baseline; justify-content: space-between; gap: 6px;
+    border-radius: 12px; background: rgba(255, 255, 255, 0.84); color: #1d1d1f;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  .style-c .caption .name { font-size: 11.5px; }
+  .style-c .caption .meta { font-size: 10px; color: #6e6e73; opacity: 1; flex: none; }
+  .style-c .cell:hover .caption, .style-c .cell.is-hover .caption { opacity: 0; transform: translateY(4px); }
+  .style-c .cell.is-folder {
+    background: transparent; box-shadow: none; overflow: visible;
+  }
+  .style-c .cell.is-folder::before,
+  .style-c .cell.is-folder::after {
+    content: ''; position: absolute; inset: 0; border-radius: 18px;
+    background: var(--page-card); border: 1px solid var(--page-line);
+  }
+  .style-c .cell.is-folder::before { transform: rotate(-3.2deg); opacity: 0.55; z-index: 0; }
+  .style-c .cell.is-folder::after { z-index: 1; box-shadow: 0 8px 20px -14px rgba(16, 24, 40, 0.4); }
+  .style-c .cell.is-folder:hover { transform: translateY(-3px) rotate(-0.4deg); }
+  .style-c .folder-grid { position: absolute; inset: 8px 8px 32px; z-index: 2; }
+  .style-c .folder-meta { position: absolute; left: 12px; right: 12px; bottom: 9px; z-index: 2; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cell, .cell *, .caption, .hoverbar { transition: none !important; animation: none !important; }
+  }
+  @media (max-width: 860px) {
+    .row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .style-head .chips { display: none; }
+  }
+  @media (max-width: 560px) {
+    .page { padding: 32px 20px 56px; }
+    .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true">
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M3.5 17l4.8-4.6 3.4 3.2 3-2.8 5.8 5.2"/>
+  </symbol>
+  <symbol id="i-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.3l5 2.7-5 2.7z" fill="currentColor" stroke="none"/>
+  </symbol>
+  <symbol id="i-pdf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>
+  </symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 12h6M9 16h6"/>
+  </symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+  </symbol>
+  <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+    <path d="M12 3.4l2.6 5.3 5.9.9-4.3 4.1 1 5.9L12 16.8l-5.2 2.8 1-5.9-4.3-4.1 5.9-.9z"/>
+  </symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 4v11M7.5 11l4.5 4.5L16.5 11M5 19.5h14"/>
+  </symbol>
+  <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4M8.2 13.2l7.6 4"/>
+  </symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 14h2v2M14 18h2M18 18h2v2"/>
+  </symbol>
+</svg>
+
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>收藏文件宫格 · 三套风格设计稿</h1>
+      <p>important-file-grid-cell · 1:1 单元 · 缩略图 / 名称 / 大小 / 收藏 / 悬停操作</p>
+    </div>
+    <button class="theme-btn" id="themeBtn" type="button">深色预览</button>
+  </header>
+
+  <!-- ============ A ============ -->
+  <section class="style-block style-a">
+    <div class="style-head">
+      <h2>A · 媒体铺满</h2>
+      <p>照片铺满、渐变字幕常显，非媒体文件用类型色底，悬停浮起并展开操作</p>
+      <div class="chips"><span>圆角 14</span><span>渐变字幕</span><span>悬停浮起</span></div>
+    </div>
+    <div class="row">
+      <figure class="demo">
+        <div class="cell is-media" style="--tint:#007aff">
+          <div class="thumb">
+            <div class="photo ph-sunset"></div>
+            <button class="star is-on" aria-label="取消收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+            <div class="hoverbar">
+              <button title="下载"><svg class="ico"><use href="#i-download"/></svg></button>
+              <button title="分享"><svg class="ico"><use href="#i-share"/></svg></button>
+              <button title="二维码"><svg class="ico"><use href="#i-qr"/></svg></button>
+            </div>
+          </div>
+          <div class="caption"><span class="name">海边日落.jpg</span><span class="meta">3.2 MB · 12:24</span></div>
+        </div>
+        <figcaption><b>图片</b> · 默认</figcaption>
+      </figure>
+
+      <figure class="demo">
+        <div class="cell is-media is-hover" style="--tint:#af52de">
+          <div class="thumb">
+            <div class="photo ph-ocean"></div>
+            <span class="badge"><i class="dot"></i>64%</span>
+            <button class="star" aria-label="收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+            <div class="hoverbar">
+              <button title="下载"><svg class="ico"><use href="#i-download"/></svg></button>
+              <button title="分享"><svg class="ico"><use href="#i-share"/></svg></button>
+              <button title="二维码"><svg class="ico"><use href="#i-qr"/></svg></button>
+            </div>
+          </div>
+          <div class="caption"><span class="name">冲浪片段.mp4</span><span class="meta">128 MB · 传输中</span></div>
+        </div>
+        <figcaption><b>视频</b> · 悬停态</figcaption>
+      </figure>
+
+      <figure class="demo">
+        <div class="cell is-file" style="--tint:#ff3b30">
+          <div class="thumb">
+            <span class="glyph"><svg class="ico"><use href="#i-pdf"/></svg></span>
+            <button class="star is-on" aria-label="取消收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+          </div>
+          <div class="caption"><span class="name">会议纪要.pdf</span><span class="meta">2.4 MB · 3 分钟前</span></div>
+        </div>
+        <figcaption><b>PDF</b> · 普通文件</figcaption>
+      </figure>
+
+      <figure class="demo">
+        <div class="cell is-folder" style="--tint:#ff9500">
+          <div class="folder-grid">
+            <span class="fcell"><span class="fphoto ph-sunset"></span></span>
+            <span class="fcell" style="--tint:#ff3b30"><svg class="ico"><use href="#i-pdf"/></svg></span>
+            <span class="fcell"><span class="fphoto ph-city"></span></span>
+            <span class="fcell is-more">+5</span>
+          </div>
+          <div class="folder-meta"><span>8 个文件</span><span>24.6 MB</span></div>
+        </div>
+        <figcaption><b>文件夹</b> · 2×2 缩略</figcaption>
+      </figure>
+
+      <figure class="demo">
+        <div class="cell is-file is-missing" style="--tint:#007aff">
+          <div class="thumb">
+            <span class="badge is-danger">已过期</span>
+            <span class="glyph"><svg class="ico"><use href="#i-doc"/></svg></span>
+          </div>
+          <div class="caption"><span class="name">需求文档.docx</span><span class="meta">文件已失效</span></div>
+        </div>
+        <figcaption><b>文档</b> · 过期态</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============ B ============ -->
+  <section class="style-block style-b">
+    <div class="style-head">
+      <h2>B · 白卡留白</h2>
+      <p>内嵌圆角缩略图，名称与大小常显在卡片下方，信息优先、操作克制</p>
+      <div class="chips"><span>圆角 16</span><span>内嵌缩略</span><span>常显信息</span></div>
+    </div>
+    <div class="row">
+      <figure class="demo">
+        <div class="cell is-media" style="--tint:#007aff">
+          <div class="thumb">
+            <div class="photo ph-sunset"></div>
+            <button class="star is-on" aria-label="取消收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+            <div class="hoverbar">
+              <button title="下载"><svg class="ico"><use href="#i-download"/></svg></button>
+              <button title="分享"><svg class="ico"><use href="#i-share"/></svg></button>
+              <button title="二维码"><svg class="ico"><use href="#i-qr"/></svg></button>
+            </div>
+          </div>
+          <div class="caption"><span class="name">海边日落.jpg</span><span class="meta">3.2 MB · 12:24</span></div>
+        </div>
+        <figcaption><b>图片</b> · 默认</figcaption>
+      </figure>
+
+      <figure class="demo">
+        <div class="cell is-media is-hover" style="--tint:#af52de">
+          <div class="thumb">
+            <div class="photo ph-ocean"></div>
+            <span class="badge"><i class="dot"></i>64%</span>
+            <button class="star" aria-label="收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+            <div class="hoverbar">
+              <button title="下载"><svg class="ico"><use href="#i-download"/></svg></button>
+              <button title="分享"><svg class="ico"><use href="#i-share"/></svg></button>
+              <button title="二维码"><svg class="ico"><use href="#i-qr"/></svg></button>
+            </div>
+          </div>
+          <div class="caption"><span class="name">冲浪片段.mp4</span><span class="meta">128 MB · 传输中</span></div>
+        </div>
+        <figcaption><b>视频</b> · 悬停态</figcaption>
+      </figure>
+
+      <figure class="demo">
+        <div class="cell is-file" style="--tint:#ff3b30">
+          <div class="thumb">
+            <span class="glyph"><svg class="ico"><use href="#i-pdf"/></svg></span>
+            <button class="star is-on" aria-label="取消收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+          </div>
+          <div class="caption"><span class="name">会议纪要.pdf</span><span class="meta">2.4 MB · 3 分钟前</span></div>
+        </div>
+        <figcaption><b>PDF</b> · 普通文件</figcaption>
+      </figure>
+
+      <figure class="demo">
+        <div class="cell is-folder" style="--tint:#ff9500">
+          <div class="folder-grid">
+            <span class="fcell"><span class="fphoto ph-sunset"></span></span>
+            <span class="fcell" style="--tint:#ff3b30"><svg class="ico"><use href="#i-pdf"/></svg></span>
+            <span class="fcell"><span class="fphoto ph-city"></span></span>
+            <span class="fcell is-more">+5</span>
+          </div>
+          <div class="folder-meta"><span>8 个文件</span><span>24.6 MB</span></div>
+        </div>
+        <figcaption><b>文件夹</b> · 2×2 缩略</figcaption>
+      </figure>
+
+      <figure class="demo">
+        <div class="cell is-file is-missing" style="--tint:#007aff">
+          <div class="thumb">
+            <span class="badge is-danger">已过期</span>
+            <span class="glyph"><svg class="ico"><use href="#i-doc"/></svg></span>
+          </div>
+          <div class="caption"><span class="name">需求文档.docx</span><span class="meta">文件已失效</span></div>
+        </div>
+        <figcaption><b>文档</b> · 过期态</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============ C ============ -->
+  <section class="style-block style-c">
+    <div class="style-head">
+      <h2>C · 类型色块</h2>
+      <p>按文件类型着色的大圆角色块，悬浮胶囊标签，文件夹做叠层纸堆效果</p>
+      <div class="chips"><span>圆角 18</span><span>类型色</span><span>胶囊标签</span></div>
+    </div>
+    <div class="row">
+      <figure class="demo">
+        <div class="cell is-media" style="--tint:#007aff">
+          <div class="thumb">
+            <div class="photo ph-sunset"></div>
+            <button class="star is-on" aria-label="取消收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+            <div class="hoverbar">
+              <button title="下载"><svg class="ico"><use href="#i-download"/></svg></button>
+              <button title="分享"><svg class="ico"><use href="#i-share"/></svg></button>
+              <button title="二维码"><svg class="ico"><use href="#i-qr"/></svg></button>
+            </div>
+          </div>
+          <div class="caption"><span class="name">海边日落.jpg</span><span class="meta">3.2 MB</span></div>
+        </div>
+        <figcaption><b>图片</b> · 默认</figcaption>
+      </figure>
+
+      <figure class="demo">
+        <div class="cell is-media is-hover" style="--tint:#af52de">
+          <div class="thumb">
+            <div class="photo ph-ocean"></div>
+            <span class="badge"><i class="dot"></i>64%</span>
+            <button class="star" aria-label="收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+            <div class="hoverbar">
+              <button title="下载"><svg class="ico"><use href="#i-download"/></svg></button>
+              <button title="分享"><svg class="ico"><use href="#i-share"/></svg></button>
+              <button title="二维码"><svg class="ico"><use href="#i-qr"/></svg></button>
+            </div>
+          </div>
+          <div class="caption"><span class="name">冲浪片段.mp4</span><span class="meta">64%</span></div>
+        </div>
+        <figcaption><b>视频</b> · 悬停态</figcaption>
+      </figure>
+
+      <figure class="demo">
+        <div class="cell is-file" style="--tint:#ff3b30">
+          <div class="thumb">
+            <span class="glyph"><svg class="ico"><use href="#i-pdf"/></svg></span>
+            <button class="star is-on" aria-label="取消收藏"><svg class="ico"><use href="#i-star"/></svg></button>
+          </div>
+          <div class="caption"><span class="name">会议纪要.pdf</span><span class="meta">2.4 MB</span></div>
+        </div>
+        <figcaption><b>PDF</b> · 普通文件</figcaption>
+      </figure>
+
+      <figure class="demo">
+        <div class="cell is-folder" style="--tint:#ff9500">
+          <div class="folder-grid">
+            <span class="fcell"><span class="fphoto ph-sunset"></span></span>
+            <span class="fcell" style="--tint:#ff3b30"><svg class="ico"><use href="#i-pdf"/></svg></span>
+            <span class="fcell"><span class="fphoto ph-city"></span></span>
+            <span class="fcell is-more">+5</span>
+          </div>
+          <div class="folder-meta"><span>8 个文件</span><span>24.6 MB</span></div>
+        </div>
+        <figcaption><b>文件夹</b> · 叠层</figcaption>
+      </figure>
+
+      <figure class="demo">
+        <div class="cell is-file is-missing" style="--tint:#007aff">
+          <div class="thumb">
+            <span class="badge is-danger">已过期</span>
+            <span class="glyph"><svg class="ico"><use href="#i-doc"/></svg></span>
+          </div>
+          <div class="caption"><span class="name">需求文档.docx</span><span class="meta">失效</span></div>
+        </div>
+        <figcaption><b>文档</b> · 过期态</figcaption>
+      </figure>
+    </div>
+  </section>
+</div>
+
+<script>
+  const btn = document.getElementById('themeBtn');
+  btn.addEventListener('click', () => {
+    document.body.classList.toggle('dark');
+    btn.textContent = document.body.classList.contains('dark') ? '浅色预览' : '深色预览';
+  });
+</script>
+</body>
+</html>

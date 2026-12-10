@@ -307,3 +307,67 @@ export interface I18nImportResult {
   updated: number
   total: number
 }
+
+/** 备份导出范围 */
+export interface ExportOptions {
+  includeHistory: boolean
+  includeNotes: boolean
+  includeTrust: boolean
+  includeFiles: boolean
+}
+
+/** 数据占用统计 */
+export interface DataUsage {
+  messages: number
+  notes: number
+  trusted: number
+  files: number
+  fileBytes: number
+  dataBytes: number
+  totalBytes: number
+}
+
+export interface ExportResult {
+  path: string
+  bytes: number
+  entries: number
+  messages: number
+  files: number
+  fileBytes: number
+}
+
+/** 导入前的备份摘要 */
+export interface ImportPreview {
+  formatVersion: number
+  appVersion: string
+  platform: string
+  exportedAt: number
+  deviceId: string
+  deviceName: string
+  downloadRoot: string
+  encrypted: boolean
+  messages: number
+  notes: number
+  files: number
+  fileBytes: number
+  localStorageKeys: number
+}
+
+export interface ImportResult {
+  mode: string
+  backupPath: string
+  messages: number
+  notes: number
+  trusted: number
+  files: number
+  skippedFiles: number
+  hasLocalStorage: boolean
+  localStorage: Record<string, string>
+}
+
+export interface BackupInfo {
+  name: string
+  path: string
+  size: number
+  createdAt: number
+}

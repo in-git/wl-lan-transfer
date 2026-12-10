@@ -69,6 +69,27 @@ export function groupFileMessages(messages: ChatMessage[]): Array<ChatMessage | 
   return groups
 }
 
+/** 收藏文件按发送批次聚合；无批次号的旧数据回退到连续发送的时间窗 */
+export function groupFilesByBatch(messages: ChatMessage[]): ChatMessage[][] {
+  const groups: ChatMessage[][] = []
+  const WINDOW = 30_000
+  for (const message of messages) {
+    if (message.kind !== 'file') continue
+    const group = groups[groups.length - 1]
+    const prev = group ? group[group.length - 1] : undefined
+    const sameBatch = Boolean(message.batchId) && prev?.batchId === message.batchId
+    const nearInTime =
+      Boolean(prev) &&
+      !message.batchId &&
+      !prev?.batchId &&
+      prev?.direction === message.direction &&
+      Math.abs((prev?.ts ?? 0) - message.ts) <= WINDOW
+    if (group && (sameBatch || nearInTime)) group.push(message)
+    else groups.push([message])
+  }
+  return groups
+}
+
 /** 从历史消息中整理出已离线的会话 */
 export function buildOfflineConversations(
   peers: Peer[],

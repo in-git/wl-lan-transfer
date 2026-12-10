@@ -247,6 +247,8 @@ pub struct AppState {
     pub upload_cancels: Mutex<HashSet<String>>,
     /// 接收方主动暂停中的上传任务
     pub upload_pauses: Mutex<HashSet<String>>,
+    /// 入站传输最近一次收到数据的时间，用于扫描长时间无进展的接收任务
+    receive_activity: Mutex<HashMap<String, Instant>>,
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
     /// 正在补发待发消息的设备，避免重复并发补发
     flushing: Mutex<HashSet<String>>,
@@ -313,6 +315,7 @@ impl AppState {
             pending_trust_removals_path,
             upload_cancels: Mutex::new(HashSet::new()),
             upload_pauses: Mutex::new(HashSet::new()),
+            receive_activity: Mutex::new(HashMap::new()),
             send_controls: Mutex::new(HashMap::new()),
             flushing: Mutex::new(HashSet::new()),
             notified_batches: Mutex::new(HashMap::new()),
@@ -407,6 +410,27 @@ impl AppState {
 
     pub fn is_upload_paused(&self, id: &str) -> bool {
         self.upload_pauses.lock().unwrap().contains(id)
+    }
+
+    /// 记录入站传输的最新活跃时间
+    pub fn mark_receive_activity(&self, id: &str) {
+        self.receive_activity
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), Instant::now());
+    }
+
+    pub fn clear_receive_activity(&self, id: &str) {
+        self.receive_activity.lock().unwrap().remove(id);
+    }
+
+    /// 入站传输距上次收到数据的空闲时长；从未记录时返回 None
+    pub fn receive_idle(&self, id: &str) -> Option<Duration> {
+        self.receive_activity
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(Instant::elapsed)
     }
 
     pub fn register_send_control(&self, id: &str) -> Arc<SendControl> {

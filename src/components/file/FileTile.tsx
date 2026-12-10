@@ -1,5 +1,5 @@
 import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from 'react'
-import { Download, QrCode, Share2, Star } from 'lucide-react'
+import { Download, QrCode, RotateCcw, Share2, Star } from 'lucide-react'
 import FileActions, { type FileAction } from './FileActions'
 import { FilePreviewTile } from './FilePreview'
 import FileTypeIcon, { resolveFileIcon } from './FileTypeIcon'
@@ -22,6 +22,7 @@ interface FileTileProps {
   onShowQr?: () => void
   onShowDetails?: () => void
   onToggleFavorite?: () => void
+  onRetry?: () => void
   onNativeDrag?: (path: string) => void
   className?: string
   contextMenu?: ReactNode
@@ -41,6 +42,7 @@ export default function FileTile({
   onShowQr,
   onShowDetails,
   onToggleFavorite,
+  onRetry,
   onNativeDrag,
   className,
   contextMenu,
@@ -51,9 +53,13 @@ export default function FileTile({
   const isImage = kind === 'image'
   const isMedia = isImage || kind === 'video'
   const canOpen = Boolean(file.filePath && !missing)
-  const tint: CSSProperties | undefined = isMedia
-    ? undefined
-    : { background: `color-mix(in srgb, ${resolveFileIcon(file.fileName).color} 12%, var(--panel))` }
+  const fileTint = isMedia ? '' : resolveFileIcon(file.fileName).color
+  const tint: CSSProperties | undefined = fileTint
+    ? ({
+        background: `color-mix(in srgb, ${fileTint} 12%, var(--panel))`,
+        '--file-tint': fileTint,
+      } as CSSProperties)
+    : undefined
   const open = () => {
     if (!canOpen || !file.filePath) {
       onShowDetails?.()
@@ -67,6 +73,14 @@ export default function FileTile({
   }
 
   const cardActions: FileAction[] = []
+  if (onRetry) {
+    cardActions.push({
+      icon: RotateCcw,
+      label: t('chat.retryTransfer'),
+      tooltip: t('chat.retryTransfer'),
+      onClick: onRetry,
+    })
+  }
   if (onDownload && file.filePath) {
     cardActions.push({
       icon: Download,
@@ -156,13 +170,13 @@ export default function FileTile({
                   {meta ? <span className="file-tile-sub-meta"> · {meta}</span> : null}
                 </span>
               </button>
-              {cardActions.length > 0 || starNode ? (
-                <div className="file-tile-card-actions is-inline">
-                  {cardActions.length > 0 && <FileActions actions={cardActions} />}
-                  {starNode}
-                </div>
-              ) : null}
             </div>
+            {cardActions.length > 0 || starNode ? (
+              <div className="file-tile-card-actions is-inline">
+                {cardActions.length > 0 && <FileActions actions={cardActions} />}
+                {starNode}
+              </div>
+            ) : null}
             {children}
           </div>
         </div>,

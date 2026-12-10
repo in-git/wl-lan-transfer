@@ -392,12 +392,16 @@ export default function App() {
             onSaveAs={lan.saveAs}
             onCopyImage={lan.copyImage}
             onNativeDrag={lan.startNativeDrag}
-            onToggleFavorite={lan.toggleFavorite}
+            onToggleFavorite={(id) => {
+              void lan.toggleFavorite(id).then(() => lan.scanFileStatuses())
+            }}
             onCancelReceive={lan.cancelReceive}
             onSetSendPaused={lan.setSendPaused}
             onSetReceivePaused={lan.setReceivePaused}
             onSendMessages={lan.sendMessagesTo}
             onRetrySend={lan.retrySend}
+            onRetryFile={lan.retryFile}
+            onScanStatuses={lan.scanFileStatuses}
             onClear={lan.clearMessages}
             trustLevel={lan.trustLevelOf(lan.activePeer.id)}
             remoteAccess={lan.remoteAccess[lan.activePeer.id] ?? null}
@@ -434,7 +438,9 @@ export default function App() {
             }}
             onFileOpening={markFileOpening}
             onReveal={lan.revealFile}
-            onToggleFavorite={(id) => void lan.toggleFavorite(id)}
+            onToggleFavorite={(id) => {
+              void lan.toggleFavorite(id).then(() => lan.scanFileStatuses())
+            }}
             onSendMessages={lan.sendMessagesTo}
             onCreateNote={(title, content, color) => void lan.createNote(title, content, color)}
             onUpdateNote={(id, title, content, color) =>
@@ -445,6 +451,8 @@ export default function App() {
             onReorderNotes={lan.reorderNotes}
             onDownload={lan.downloadFile}
             onNativeDrag={lan.startNativeDrag}
+            onRetryFile={lan.retryFile}
+            onScanStatuses={lan.scanFileStatuses}
           />
         ) : remoteOpen ? (
           <RemoteFilesView

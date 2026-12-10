@@ -127,6 +127,7 @@ pub struct ImportResult {
     pub trusted: usize,
     pub files: usize,
     pub skipped_files: usize,
+    pub has_local_storage: bool,
     pub local_storage: BTreeMap<String, String>,
 }
 

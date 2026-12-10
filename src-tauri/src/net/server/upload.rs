@@ -199,6 +199,7 @@ pub(super) async fn receive_file(
 
     let stored = ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &stored);
+    ctx.state.mark_receive_activity(&message.id);
     if ctx.state.take_batch_notice(meta.batch_id.as_deref()) {
         notify_incoming(&ctx.app);
     }
@@ -230,6 +231,7 @@ pub(super) async fn receive_file(
                 .await
                 .map_err(|err| t!("backend.server.writeFileFailed", err = err))?;
             written += bytes.len() as u64;
+            ctx.state.mark_receive_activity(&message.id);
             if written - last_emit >= 1024 * 1024 || (meta.size > 0 && written >= meta.size) {
                 last_emit = written;
                 let _ = ctx.app.emit(
@@ -258,6 +260,7 @@ pub(super) async fn receive_file(
         message.status = "paused".to_string();
         message.error_message = Some(t!("common.transferInterrupted"));
         message.file_size = Some(written.max(message.file_size.unwrap_or_default()));
+        ctx.state.clear_receive_activity(&message.id);
         let stored = ctx.state.history.upsert(message.clone());
         let _ = ctx.app.emit("chat-message", &stored);
         let _ = ctx.app.emit(
@@ -284,6 +287,7 @@ pub(super) async fn receive_file(
     message.status = "done".to_string();
     message.file_path = Some(target.to_string_lossy().to_string());
     message.file_size = Some(written);
+    ctx.state.clear_receive_activity(&message.id);
     let stored = ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &stored);
     let _ = ctx.app.emit(
@@ -408,6 +412,7 @@ async fn begin_upload(
 
     let stored = ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &stored);
+    ctx.state.mark_receive_activity(&message.id);
     if ctx.state.take_batch_notice(meta.batch_id.as_deref()) {
         notify_incoming(&ctx.app);
     }
@@ -567,6 +572,7 @@ pub(super) async fn upload_chunk(
     session.received += body.len() as u64;
     session.expected_index += 1;
     session.last_chunk_ts = now_ms();
+    ctx.state.mark_receive_activity(&id);
     if session.interrupted {
         session.interrupted = false;
         session.message.status = "receiving".to_string();
@@ -619,6 +625,7 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
         return Err((StatusCode::CONFLICT, t!("common.transferInterrupted")));
     }
     ctx.uploads.lock().await.remove(id);
+    ctx.state.clear_receive_activity(id);
     remove_upload_meta(ctx, id).await;
 
     // Windows 下 rename 不会覆盖同名文件；落盘前重新生成不重名路径，保留对方已有文件。
@@ -704,6 +711,7 @@ pub(super) async fn upload_abort(State(ctx): State<Ctx>, headers: HeaderMap) -> 
             ctx.uploads.lock().await.remove(id)
         };
         if let Some(session) = session {
+            ctx.state.clear_receive_activity(id);
             let mut message = session.message.clone();
             if interrupted {
                 message.status = "paused".to_string();
@@ -777,6 +785,67 @@ pub(super) async fn pause_upload(
         }
     }
     Json(json!({ "ok": true }))
+}
+
+/// 接收方请求重传失败的文件：复用原消息，从已传断点继续
+pub(super) async fn retry_upload(
+    State(ctx): State<Ctx>,
+    Json(action): Json<MessageAction>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let state = ctx.state.clone();
+    let mut message = state
+        .history
+        .all()
+        .into_iter()
+        .find(|message| message.id == action.id)
+        .ok_or((StatusCode::NOT_FOUND, t!("backend.commands.sendTaskMissing")))?;
+    if message.direction != "out" || message.kind == "text" {
+        return Err((StatusCode::BAD_REQUEST, t!("backend.commands.notFileTask")));
+    }
+    if message.status == "sending" {
+        return Ok(Json(json!({ "ok": true })));
+    }
+    if message.status != "failed" && message.status != "paused" {
+        return Err((StatusCode::CONFLICT, t!("common.transferEnded")));
+    }
+    let path = message
+        .file_path
+        .clone()
+        .ok_or((StatusCode::CONFLICT, t!("backend.commands.fileGone")))?;
+    let source = PathBuf::from(&path);
+    let size = std::fs::metadata(&source)
+        .map_err(|_| (StatusCode::CONFLICT, t!("backend.commands.fileGone")))?
+        .len();
+    let peer = state
+        .peers
+        .lock()
+        .unwrap()
+        .get(&message.peer_id)
+        .cloned()
+        .ok_or((StatusCode::NOT_FOUND, t!("backend.commands.targetOffline")))?;
+    if peer.port == 0 {
+        return Err((StatusCode::CONFLICT, t!("common.peerPortPending")));
+    }
+    message.file_size = Some(size);
+    message.status = "sending".to_string();
+    message.error_message = None;
+    let stored = state.history.upsert(message);
+    let _ = ctx.app.emit("chat-message", &stored);
+    let _ = ctx.app.emit(
+        "transfer",
+        TransferEvent {
+            id: stored.id.clone(),
+            peer_id: stored.peer_id.clone(),
+            direction: "out".to_string(),
+            file_name: stored.file_name.clone().unwrap_or_default(),
+            size,
+            transferred: stored.transferred,
+            status: "sending".to_string(),
+        },
+    );
+    crate::net::sender::resume_send_file(&ctx.app, &state, &peer, source, stored, size)
+        .map_err(|err| (StatusCode::CONFLICT, err))?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 fn notice_id(id: &str) -> String {

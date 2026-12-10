@@ -216,6 +216,17 @@ export function useSending({
     [showToast, upsertMessage],
   )
 
+  const retryReceive = useCallback(
+    async (id: string) => {
+      try {
+        upsertMessage(await api.retryReceive(id))
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast, upsertMessage],
+  )
+
   const pickFiles = useCallback(async () => {
     const peerId = activeRef.current
     if (!peerId) return
@@ -239,6 +250,7 @@ export function useSending({
     sendText,
     sendMessagesTo,
     retrySend,
+    retryReceive,
     pickFiles,
   }
 }

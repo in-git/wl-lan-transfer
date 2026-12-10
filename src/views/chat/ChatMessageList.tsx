@@ -47,6 +47,8 @@ interface ChatMessageListProps {
   onSetReceivePaused: (id: string, paused: boolean) => void
   onSendToDevice: (items: ChatMessage[]) => void
   onRetrySend: (id: string) => void
+  onRetryFile: (file: ChatMessage) => void
+  onScanStatuses?: () => void
 }
 
 export default function ChatMessageList({
@@ -84,6 +86,8 @@ export default function ChatMessageList({
   onSetReceivePaused,
   onSendToDevice,
   onRetrySend,
+  onRetryFile,
+  onScanStatuses,
 }: ChatMessageListProps) {
   const t = useT()
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -165,6 +169,8 @@ export default function ChatMessageList({
                 onToggleFavorite={onToggleFavorite}
                 onNativeDrag={onNativeDrag}
                 onSend={() => onSendToDevice(entry.group as ChatMessage[])}
+                onRetryFile={onRetryFile}
+                onScanStatuses={onScanStatuses}
               />
             ) : (
               <MessageItem

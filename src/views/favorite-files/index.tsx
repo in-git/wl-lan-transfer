@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Copy, Download, GripVertical, LayoutGrid, List, MessageSquare, PencilLine, Plus, Send, Star, Trash2 } from 'lucide-react'
 import { MotionConfig, Reorder } from 'framer-motion'
 import FileActions from '../../components/file/FileActions'
+import FileFolderCard from '../../components/file/FileFolderCard'
+import FileGridDialog from '../../components/file/FileGridDialog'
 import FileTile from '../../components/file/FileTile'
 import NotePreview from '../../components/file/NotePreview'
 import { FavoriteFilesAnimation, FavoriteMessagesAnimation } from '../../components/animations'
@@ -13,7 +15,8 @@ import {
   ContextMenuContent,
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
-import { fileKind, formatTime } from '../../lib/format'
+import { fileKind, formatSize, formatTime } from '../../lib/format'
+import { groupFilesByBatch } from '../../lib/conversations'
 import { DEFAULT_NOTE_COLOR, NOTE_COLORS, type NoteColorId } from '../../lib/noteColors'
 import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
 import {
@@ -48,6 +51,8 @@ interface FavoriteFilesViewProps {
   onDownload?: (path: string) => void
   onNativeDrag?: (path: string, shiftKey: boolean) => void
   onFileOpening?: () => void
+  onRetryFile?: (file: ChatMessage) => void
+  onScanStatuses?: () => void
 }
 
 const NOTE_IDS = new Set<string>(NOTE_COLORS.map((color) => color.id))
@@ -79,7 +84,7 @@ const noteAsMessage = (note: Note): ChatMessage => ({
 })
 
 /** 收藏文件网格按需渲染：卡片进入视口附近才真正挂载，避免一次性渲染大量预览 */
-function LazyGridCell({ children }: { children: ReactNode }) {
+function LazyGridCell({ children, className }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(false)
 
@@ -102,7 +107,7 @@ function LazyGridCell({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <div ref={ref} className="important-file-grid-cell">
+    <div ref={ref} className={`important-file-grid-cell${className ? ` ${className}` : ''}`}>
       {active ? children : null}
     </div>
   )
@@ -125,11 +130,14 @@ export default function FavoriteFilesView({
   onDownload,
   onNativeDrag,
   onFileOpening,
+  onRetryFile,
+  onScanStatuses,
 }: FavoriteFilesViewProps) {
   const { pickDevice } = useDevicePicker()
   const t = useT()
   const [qrPath, setQrPath] = useState<string | null>(null)
   const [previewNote, setPreviewNote] = useState<Note | null>(null)
+  const [fileGroupModal, setFileGroupModal] = useState<ChatMessage[] | null>(null)
   const [colorMenuId, setColorMenuId] = useState<string | null>(null)
   const [editorOpen, setEditorOpen] = useState(false)
   const [editorNote, setEditorNote] = useState<Note | null>(null)
@@ -137,6 +145,11 @@ export default function FavoriteFilesView({
     localStorage.getItem(FILE_VIEW_KEY) === 'list' ? 'list' : 'grid',
   )
   const [colorFilter, setColorFilter] = useState<NoteColorId | 'all'>('all')
+
+  // 进入收藏页时扫描一次，修复可能卡住的接收状态
+  useEffect(() => {
+    onScanStatuses?.()
+  }, [onScanStatuses])
   const changeFileView = (next: 'grid' | 'list') => {
     setFileView(next)
     localStorage.setItem(FILE_VIEW_KEY, next)
@@ -152,6 +165,7 @@ export default function FavoriteFilesView({
     }, 0)
   }
   const fileMessages = files.filter((file) => file.kind !== 'text')
+  const fileGroups = groupFilesByBatch(fileMessages)
   const paths = fileMessages
     .map((file) => file.filePath)
     .filter((path): path is string => Boolean(path))
@@ -162,6 +176,11 @@ export default function FavoriteFilesView({
   const openImage = (path: string) => {
     onFileOpening?.()
     void api.openImages(imagePaths, path)
+  }
+  const openFile = (file: ChatMessage) => {
+    if (!file.filePath || missingFiles.has(file.filePath)) return
+    if (fileKind(file.fileName) === 'image') openImage(file.filePath)
+    else onOpen(file.filePath)
   }
 
   const colorLabel = (color: NoteColorId) => t(`favorite.color.${color}`)
@@ -417,14 +436,14 @@ export default function FavoriteFilesView({
   const count = mode === 'files' ? files.length : notes.length
   const previewText = previewNote ? noteText(previewNote) : ''
 
-  const renderFile = (file: ChatMessage) => {
+  const renderFile = (file: ChatMessage, variant: 'card' | 'list' = fileView === 'grid' ? 'card' : 'list') => {
     const path = file.filePath
     const missing = !path || missingFiles.has(path)
     return (
       <FileTile
         file={file}
         missing={missing}
-        variant={fileView === 'grid' ? 'card' : 'list'}
+        variant={variant}
         meta={
           <>
             {formatTime(file.senderTs || file.ts)} · {file.peerName}
@@ -438,6 +457,9 @@ export default function FavoriteFilesView({
         onShowQr={path && !missing ? () => setQrPath(path) : undefined}
         onNativeDrag={onNativeDrag ? (target) => onNativeDrag(target, false) : undefined}
         onToggleFavorite={() => onToggleFavorite(file.id)}
+        onRetry={
+          file.status === 'failed' && onRetryFile ? () => onRetryFile(file) : undefined
+        }
       />
     )
   }
@@ -545,9 +567,27 @@ export default function FavoriteFilesView({
           <section className="important-section">
             {fileView === 'grid' ? (
               <div className="important-file-grid">
-                {fileMessages.map((file) => (
-                  <LazyGridCell key={file.id}>{renderFile(file)}</LazyGridCell>
-                ))}
+                {fileGroups.map((group) =>
+                  group.length <= 4 ? (
+                    <Fragment key={group[0].id}>
+                      {group.map((file) => (
+                        <LazyGridCell key={file.id}>{renderFile(file)}</LazyGridCell>
+                      ))}
+                    </Fragment>
+                  ) : (
+                    <LazyGridCell key={group[0].id} className="is-folder">
+                      <FileFolderCard
+                        files={group}
+                        missingFiles={missingFiles}
+                        onOpenFile={openFile}
+                        onShowAll={() => {
+                          onScanStatuses?.()
+                          setFileGroupModal(group)
+                        }}
+                      />
+                    </LazyGridCell>
+                  ),
+                )}
               </div>
             ) : (
               <div className="important-file-list">
@@ -559,6 +599,29 @@ export default function FavoriteFilesView({
           </section>
         )}
       </div>
+
+      <FileGridDialog
+        open={Boolean(fileGroupModal)}
+        onOpenChange={(open) => {
+          if (!open) setFileGroupModal(null)
+        }}
+        files={fileGroupModal ?? []}
+        title={t('chat.filesWithSize', {
+          count: fileGroupModal?.length ?? 0,
+          size: formatSize(
+            (fileGroupModal ?? []).reduce((sum, file) => sum + (file.fileSize ?? 0), 0),
+          ),
+        })}
+        description={
+          fileGroupModal?.[0]
+            ? `${formatTime(fileGroupModal[0].senderTs || fileGroupModal[0].ts)} · ${fileGroupModal[0].peerName}`
+            : undefined
+        }
+      >
+        {(visibleFiles) =>
+          visibleFiles.map((file) => <div key={file.id}>{renderFile(file, 'card')}</div>)
+        }
+      </FileGridDialog>
 
       <QrCodeModal
         open={Boolean(qrPath)}

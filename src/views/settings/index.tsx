@@ -13,6 +13,7 @@ import {
 import {
   Check,
   Copy,
+  Database,
   Download,
   Info,
   Keyboard,
@@ -27,6 +28,7 @@ import { isSoundEnabled, setSoundEnabled } from '../../lib/sound'
 import { useLang, useT } from '../../i18n'
 import type { PcUpdateInfo } from '../../types'
 import { version as APP_VERSION } from '../../../package.json'
+import DataPanel from './DataPanel'
 
 const isAndroid = /Android/i.test(navigator.userAgent)
 
@@ -82,11 +84,12 @@ function hotkeyFromEvent(event: KeyboardEvent): string | null {
 
 const MAX_HOTKEY_KEYS = 3
 
-type PageKey = 'general' | 'shortcuts' | 'language' | 'about'
+type PageKey = 'general' | 'shortcuts' | 'data' | 'language' | 'about'
 
 const NAV: { key: PageKey; labelKey: string; icon: typeof SlidersHorizontal }[] = [
   { key: 'general', labelKey: 'settings.nav.general', icon: SlidersHorizontal },
   { key: 'shortcuts', labelKey: 'settings.nav.shortcuts', icon: Keyboard },
+  { key: 'data', labelKey: 'settings.nav.data', icon: Database },
   { key: 'language', labelKey: 'settings.nav.language', icon: Languages },
   { key: 'about', labelKey: 'settings.nav.about', icon: Info },
 ]
@@ -94,6 +97,7 @@ const NAV: { key: PageKey; labelKey: string; icon: typeof SlidersHorizontal }[] 
 const TITLE_KEYS: Record<PageKey, string> = {
   general: 'settings.title.general',
   shortcuts: 'settings.title.shortcuts',
+  data: 'settings.title.data',
   language: 'settings.title.language',
   about: 'settings.title.about',
 }
@@ -766,7 +770,8 @@ export default function SettingsView({
 
             <aside className="settings-nav">
               <nav className="settings-nav-list" aria-label={t('settings.sectionsAria')}>
-                {NAV.map(({ key, labelKey, icon: Icon }) => (
+                {NAV.filter((item) => !isAndroid || item.key !== 'data').map(
+                  ({ key, labelKey, icon: Icon }) => (
                   <button
                     key={key}
                     type="button"
@@ -790,7 +795,7 @@ export default function SettingsView({
 
               <div className="settings-body">
                 {error && <div className="settings-error">{error}</div>}
-{page === 'about' ? aboutPage : page === 'language' ? languagePage : page === 'shortcuts' ? shortcutsPage : generalPage}
+{page === 'data' ? <DataPanel /> : page === 'about' ? aboutPage : page === 'language' ? languagePage : page === 'shortcuts' ? shortcutsPage : generalPage}
               </div>
             </div>
           </section>

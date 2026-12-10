@@ -298,6 +298,15 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     }
   }, [collectFavoriteFiles, showToast])
 
+  /** 扫描文件状态：把中断 / 长时间无进展的传输标记为失败 */
+  const scanFileStatuses = useCallback(async () => {
+    try {
+      const files = await api.scanFileStatuses()
+      files.forEach(upsertMessage)
+      if (files.length > 0) setFavoriteFiles(await collectFavoriteFiles())
+    } catch { /* 扫描失败时保持现状 */ }
+  }, [upsertMessage, collectFavoriteFiles])
+
   return {
     byPeer,
     chatMessages,
@@ -324,5 +333,6 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     deleteOfflineConversation,
     collectFavoriteFiles,
     loadFavoriteFiles,
+    scanFileStatuses,
   }
 }

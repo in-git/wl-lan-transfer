@@ -766,6 +766,14 @@ const EXTRA_ROWS: &[(&str, &str, &str, &str)] = &[
         "备份内容过大，无法导入",
         "Backup is too large to import",
     ),
+    ("chat", "chat.transferPaused", "已暂停", "Paused"),
+    ("chat", "chat.retryTransfer", "重传", "Resend"),
+    (
+        "backend",
+        "backend.commands.retryRejected",
+        "重传请求失败",
+        "Resend request failed",
+    ),
 ];
 
 /// 初始化翻译数据库：首次运行时从旧版 Excel（若存在）或内置模板导入，

@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import { buildOfflineConversations, resolveActivePeer } from '../lib/conversations'
 import { loadDeviceAliases, saveDeviceAliases } from '../lib/deviceAliases'
 import { isShadowPeer } from '../lib/shadowPeers'
-import type { DropRequest, Peer, SelfInfo } from '../types'
+import type { ChatMessage, DropRequest, Peer, SelfInfo } from '../types'
 import { useBootstrap } from './lan-link/useBootstrap'
 import { useChatMessages } from './lan-link/useChatMessages'
 import { useDropZone } from './lan-link/useDropZone'
@@ -158,6 +158,22 @@ export function useLanLink() {
     },
     [showToast],
   )
+
+  /** 重传失败文件：发送方直接重发，接收方请求对方重发 */
+  const retryFile = useCallback(
+    async (file: ChatMessage) => {
+      if (file.direction === 'out') await sending.retrySend(file.id)
+      else await sending.retryReceive(file.id)
+      void messages.loadFavoriteFiles()
+    },
+    [sending.retrySend, sending.retryReceive, messages.loadFavoriteFiles],
+  )
+
+  /** 扫描文件状态，刷新可能卡住的传输记录 */
+  const scanFileStatuses = useCallback(async () => {
+    await messages.scanFileStatuses()
+    void messages.loadFavoriteFiles()
+  }, [messages.scanFileStatuses, messages.loadFavoriteFiles])
 
   // —— 展示数据（应用本机别名，仅影响界面显示） ——
   const displayPeers = useMemo(
@@ -317,6 +333,8 @@ export function useLanLink() {
     sendFilesTo: sending.sendFilesTo,
     sendMessagesTo: sending.sendMessagesTo,
     retrySend: sending.retrySend,
+    retryFile,
+    scanFileStatuses,
     pickFiles: sending.pickFiles,
     openFile: fileActions.openFile,
     revealFile: fileActions.revealFile,

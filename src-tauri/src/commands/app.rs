@@ -125,6 +125,11 @@ pub fn exit_app(app: AppHandle) {
 pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
     let inner = state.inner().clone();
     let data_dir = inner.data_dir.clone();
+    let _ = crate::backup::import::create_backup(
+        &data_dir,
+        &std::collections::BTreeMap::new(),
+        &[],
+    );
     for name in ["config.json", "history.json", "trust.json", "notes.json"] {
         let _ = std::fs::remove_file(data_dir.join(name));
     }

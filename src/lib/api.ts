@@ -1,12 +1,18 @@
 import { invoke } from '@tauri-apps/api/core'
 import { startDrag, type DragResult } from '@crabnebula/tauri-plugin-drag'
 import type {
+  BackupInfo,
   ChatMessage,
   ConfigOut,
+  DataUsage,
+  ExportOptions,
+  ExportResult,
   HistoryPage,
   I18nImportResult,
   I18nPayload,
   I18nRow,
+  ImportPreview,
+  ImportResult,
   Note,
   PcUpdateInfo,
   Peer,
@@ -165,6 +171,8 @@ export const api = {
   setSendPaused: (id: string, paused: boolean) =>
     invoke<void>('set_send_paused', { id, paused }),
   retrySend: (id: string) => invoke<ChatMessage>('retry_send', { id }),
+  retryReceive: (id: string) => invoke<ChatMessage>('retry_receive', { id }),
+  scanFileStatuses: () => invoke<ChatMessage[]>('scan_file_statuses'),
   setReceivePaused: (id: string, paused: boolean) =>
     invoke<void>('set_receive_paused', { id, paused }),
   revealInFolder: (path: string) => invoke<void>('reveal_in_folder', { path }),
@@ -187,4 +195,22 @@ export const api = {
   i18nImport: (path: string) => invoke<I18nImportResult>('i18n_import', { path }),
   i18nExport: (path: string) => invoke<void>('i18n_export', { path }),
   i18nOpenDir: () => invoke<void>('i18n_open_dir'),
+  dataUsage: () => invoke<DataUsage>('data_usage'),
+  exportData: (
+    target: string,
+    password: string,
+    options: ExportOptions,
+    localStorage: Record<string, string>,
+  ) => invoke<ExportResult>('export_data', { target, password, options, localStorage }),
+  previewImport: (path: string) => invoke<ImportPreview>('preview_import', { path }),
+  importData: (
+    path: string,
+    password: string | null,
+    mode: 'replace' | 'merge',
+    localStorage: Record<string, string>,
+  ) => invoke<ImportResult>('import_data', { path, password, mode, localStorage }),
+  listBackups: () => invoke<BackupInfo[]>('list_backups'),
+  restoreBackup: (name: string, localStorage: Record<string, string>) =>
+    invoke<ImportResult>('restore_backup', { name, localStorage }),
+  restartApp: () => invoke<void>('restart_app'),
 }

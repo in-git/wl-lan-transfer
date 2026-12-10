@@ -189,6 +189,8 @@ pub fn run() {
             commands::messages::set_send_paused,
             commands::messages::set_receive_paused,
             commands::messages::retry_send,
+            commands::messages::retry_receive,
+            commands::messages::scan_file_statuses,
             commands::messages::cancel_send,
             commands::files::reveal_in_folder,
             commands::files::open_path,

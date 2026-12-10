@@ -70,6 +70,8 @@ interface ChatViewProps {
   onSetReceivePaused: (id: string, paused: boolean) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onRetrySend: (id: string) => void
+  onRetryFile: (file: ChatMessage) => void
+  onScanStatuses?: () => void
   onClear: (peerId: string, deleteFiles: boolean) => void
   onShowToast?: (msg: string) => void
   /** 当前设备信任级别，2 为绝对信任 */
@@ -115,6 +117,8 @@ export default function ChatView({
   onSetReceivePaused,
   onSendMessages,
   onRetrySend,
+  onRetryFile,
+  onScanStatuses,
   onClear,
   onShowToast,
   trustLevel,
@@ -426,6 +430,8 @@ export default function ChatView({
         onSetReceivePaused={onSetReceivePaused}
         onSendToDevice={(items) => void sendToDevice(items)}
         onRetrySend={onRetrySend}
+        onRetryFile={onRetryFile}
+        onScanStatuses={onScanStatuses}
       />
 
       <ChatComposer

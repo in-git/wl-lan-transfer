@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { Download, ExternalLink, QrCode, Send, Share2, Star, Trash2, Undo2 } from 'lucide-react'
+import { Download, ExternalLink, QrCode, RotateCcw, Send, Share2, Star, Trash2, Undo2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { FilePreviewTile } from '../../components/file/FilePreview'
 import FileTile from '../../components/file/FileTile'
 import FileGridMore from './FileGridMore'
+import FileGridDialog from '../../components/file/FileGridDialog'
 import FileTypeIcon from '../../components/file/FileTypeIcon'
 import QrCodeModal from '../../components/QrCodeModal'
 import IconActionBar from '../../components/ui/icon-action-bar'
@@ -17,17 +18,60 @@ import {
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '../../components/ui/dialog'
 import { fileExt, fileKind, formatSize, formatTime } from '../../lib/format'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
+
+/** 预览按需挂载：卡片接近视口才创建图片/视频元素，避免大量文件同时解码 */
+function LazyPreview({
+  path,
+  fileName,
+  onPreview,
+}: {
+  path: string
+  fileName?: string | null
+  onPreview: () => void
+}) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [active, setActive] = useState(false)
+
+  useEffect(() => {
+    const element = ref.current
+    if (!element || typeof IntersectionObserver === 'undefined') {
+      setActive(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        setActive(true)
+        observer.disconnect()
+      },
+      { rootMargin: '400px 0px' },
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [path])
+
+  return (
+    <span ref={ref} className="file-group-lazy-preview">
+      {active ? (
+        <FilePreviewTile
+          path={path}
+          fileName={fileName}
+          className="file-group-preview file-preview-card"
+          onPreview={onPreview}
+          compact
+        />
+      ) : (
+        <span className="file-group-preview-fallback">
+          <span className="file-type-icon"><FileTypeIcon fileName={fileName} size={36} /></span>
+        </span>
+      )}
+    </span>
+  )
+}
 
 interface FileGroupItemProps {
   files: ChatMessage[]
@@ -40,14 +84,14 @@ interface FileGroupItemProps {
   onToggleFavorite: (id: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
   onSend: () => void
+  onRetryFile: (file: ChatMessage) => void
+  onScanStatuses?: () => void
 }
 
 /** 宫格默认宽度，作为拖拽最小宽度 */
 const GRID_MIN_WIDTH = 384
 /** 宫格拖拽最大宽度占消息行宽度的比例 */
 const GRID_MAX_RATIO = 0.5
-/** 全部文件弹窗每次渲染的数量 */
-const MODAL_PAGE_SIZE = 24
 
 export default function FileGroupItem({
   files,
@@ -60,6 +104,8 @@ export default function FileGroupItem({
   onToggleFavorite,
   onNativeDrag,
   onSend,
+  onRetryFile,
+  onScanStatuses,
 }: FileGroupItemProps) {
   const t = useT()
   const [modalOpen, setModalOpen] = useState(false)
@@ -110,28 +156,6 @@ export default function FileGroupItem({
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
   }
-  const [visibleCount, setVisibleCount] = useState(MODAL_PAGE_SIZE)
-  const modalScrollRef = useRef<HTMLDivElement>(null)
-
-  // 弹窗打开时重置分页，并在滚动接近底部时自动加载下一批
-  useEffect(() => {
-    if (!modalOpen) return
-    setVisibleCount(MODAL_PAGE_SIZE)
-    const el = modalScrollRef.current
-    if (!el) return
-    const onScroll = () => {
-      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 160) {
-        setVisibleCount((count) =>
-          count >= files.length ? count : Math.min(count + MODAL_PAGE_SIZE, files.length),
-        )
-      }
-    }
-    el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
-  }, [modalOpen, files.length])
-
-  const visibleFiles = files.slice(0, visibleCount)
-  const hasMore = visibleCount < files.length
   const first = files[0]
   const isOut = first.direction === 'out'
   const displayName = isOut ? selfName : first.peerName
@@ -158,6 +182,11 @@ export default function FileGroupItem({
       .filter((file) => file.direction === 'out')
       .forEach((file) => onDelete(file.id, file.peerId, true))
   }
+  // 打开文件列表前先扫描状态，避免显示卡住的旧传输进度
+  const openModal = () => {
+    onScanStatuses?.()
+    setModalOpen(true)
+  }
   const menu = (
     <ContextMenuContent>
       <ContextMenuItem
@@ -174,7 +203,7 @@ export default function FileGroupItem({
         <Send size={14} />
         {t('common.send')}
       </ContextMenuItem>
-      <ContextMenuItem onSelect={() => setModalOpen(true)}>
+      <ContextMenuItem onSelect={openModal}>
         <ExternalLink size={14} />
         {t('chat.viewFiles')}
       </ContextMenuItem>
@@ -276,7 +305,7 @@ export default function FileGroupItem({
                 onShowQr={
                   canUse ? () => setQrPath(file.filePath as string) : undefined
                 }
-                onShowDetails={() => setModalOpen(true)}
+                onShowDetails={openModal}
                 onNativeDrag={(path) => onNativeDrag(path, false)}
                 contextMenu={
                   <ContextMenuContent>
@@ -314,7 +343,11 @@ export default function FileGroupItem({
                   </ContextMenuContent>
                 }
               >
-                {badge && <span className="file-grid-badge">{badge}</span>}
+                {badge && (
+                  <span className={`file-grid-badge${file.status === 'failed' ? ' is-failed' : ''}`}>
+                    {badge}
+                  </span>
+                )}
               </FileTile>
             )
           })}
@@ -323,7 +356,7 @@ export default function FileGroupItem({
               files={overflowFiles}
               extraCount={extra}
               missingFiles={missingFiles}
-              onOpen={() => setModalOpen(true)}
+              onOpen={openModal}
             />
           )}
         </div>
@@ -362,20 +395,20 @@ export default function FileGroupItem({
       {menu}
     </ContextMenu>
 
-    <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-      <DialogContent className="file-group-modal" ref={modalScrollRef}>
-        <DialogHeader>
-          <DialogTitle>{t('chat.filesWithSize', { count: files.length, size: formatSize(total) })}</DialogTitle>
-          <DialogDescription>
-            {t('chat.doneOfTotal', { done, total: files.length })}
-            {missingCount > 0 ? ` · ${t('chat.filesExpiredCount', { count: missingCount })}` : ''}
-          </DialogDescription>
-        </DialogHeader>
-        <div
-          className="file-group-list grid"
-          id={`file-group-list-${first.id}`}
-        >
-                {visibleFiles.map((file) => {
+    <FileGridDialog
+      open={modalOpen}
+      onOpenChange={setModalOpen}
+      files={files}
+      title={t('chat.filesWithSize', { count: files.length, size: formatSize(total) })}
+      description={
+        <>
+          {t('chat.doneOfTotal', { done, total: files.length })}
+          {missingCount > 0 ? ` · ${t('chat.filesExpiredCount', { count: missingCount })}` : ''}
+        </>
+      }
+    >
+      {(visibleFiles) =>
+        visibleFiles.map((file) => {
                   const missing = Boolean(file.filePath && missingFiles.has(file.filePath))
                   const isDone = !missing && file.status === 'done'
                   const status = missing
@@ -384,9 +417,11 @@ export default function FileGroupItem({
                       ? t('chat.completed')
                       : file.status === 'failed'
                         ? t('chat.failed')
-                        : file.direction === 'out'
-                          ? t('chat.sendingLabel')
-                          : t('chat.receivingLabel')
+                        : file.status === 'paused'
+                          ? t('chat.transferPaused')
+                          : file.direction === 'out'
+                            ? t('chat.sendingLabel')
+                            : t('chat.receivingLabel')
                   const canPreview = Boolean(file.filePath && !missing)
                   const draggable = Boolean(file.filePath && !missing)
                   const statusClass = missing
@@ -418,16 +453,14 @@ export default function FileGroupItem({
                     >
                       <div className="file-group-preview-wrap">
                         {canPreview ? (
-                          <FilePreviewTile
+                          <LazyPreview
                             path={file.filePath as string}
                             fileName={file.fileName}
-                            className="file-group-preview file-preview-card"
                             onPreview={openFile}
-                            compact
                           />
                         ) : (
                           <span className="file-group-preview-fallback">
-                            <span className="file-type-icon"><FileTypeIcon fileName={file.fileName} size={20} /></span>
+                            <span className="file-type-icon"><FileTypeIcon fileName={file.fileName} size={36} /></span>
                           </span>
                         )}
                         {!isDone && (
@@ -446,6 +479,22 @@ export default function FileGroupItem({
                         </span>
                       </span>
                       <span className="file-group-actions" onClick={(event) => event.stopPropagation()}>
+                        {file.status === 'failed' && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="file-group-retry"
+                                aria-label={t('chat.retryTransfer')}
+                                onClick={() => onRetryFile(file)}
+                              >
+                                <RotateCcw size={14} />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t('chat.retryTransfer')}</TooltipContent>
+                          </Tooltip>
+                        )}
                         {file.filePath && !missing && (
                           <>
                             <Tooltip>
@@ -541,21 +590,7 @@ export default function FileGroupItem({
                     </div>
                   )
                 })}
-        </div>
-        {hasMore && (
-          <div className="file-group-load-more">
-            <Button
-              variant="ghost"
-              onClick={() =>
-                setVisibleCount((count) => Math.min(count + MODAL_PAGE_SIZE, files.length))
-              }
-            >
-              {t('chat.loadMore', { count: files.length - visibleCount })}
-            </Button>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+    </FileGridDialog>
 
     <QrCodeModal
       open={Boolean(qrPath)}
