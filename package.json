@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "npm run check:css && tsc --noEmit && vite build",
     "check:css": "node scripts/css-budget.mjs",
+    "lint:css": "stylelint \"src/styles/**/*.css\"",
     "preview": "vite preview",
     "tauri": "tauri",
     "build:exe": "tauri build --no-bundle && node scripts/copy-release.mjs",
@@ -58,6 +59,7 @@
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
     "material-icon-theme": "^5.41.0",
+    "stylelint": "^18.2.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.7"
   }

@@ -1,0 +1,21 @@
+{
+  "defaultSeverity": "warning",
+  "rules": {
+    "declaration-no-important": true,
+    "selector-max-id": 0,
+    "max-nesting-depth": 2,
+    "no-duplicate-selectors": true,
+    "declaration-property-value-disallowed-list": {
+      "/.*/": ["/^#[0-9a-fA-F]{3,8}$/"]
+    }
+  },
+  "overrides": [
+    {
+      "files": ["src/styles/tokens.css"],
+      "rules": {
+        "declaration-property-value-disallowed-list": null
+      }
+    }
+  ],
+  "ignoreFiles": ["dist/**", "node_modules/**", "src-tauri/**", "android-google/**", "release/**"]
+}
