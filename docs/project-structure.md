@@ -172,6 +172,7 @@ src-tauri/src/
 | `npm run tauri dev` | Tauri 开发模式 |
 | `npm run build` | `tsc --noEmit` + `vite build`，产出 `dist/` |
 | `npm run build:exe` | 桌面端 exe（`tauri build --no-bundle`）+ 拷贝发布物 |
+| `npm run build:msi` | 桌面端 MSI 安装包（`tauri build --bundles msi`）+ 收集到 `release/pc` |
 | `npm run build:apk` | Android 客户端 debug 构建 |
 | `cd src-tauri && cargo check` | 后端编译校验，要求零 warning |
 | `npx tsc --noEmit` | 前端类型校验 |
