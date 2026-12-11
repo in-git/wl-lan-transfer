@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { SiBilibili, SiGithub, SiQq, SiTiktok } from 'react-icons/si'
 import { api } from '../../lib/api'
+import { cn } from '../../lib/utils'
 import { isAccessAlertEnabled, setAccessAlertEnabled } from '../../lib/accessAlert'
 import { isSoundEnabled, setSoundEnabled } from '../../lib/sound'
 import { useLang, useT } from '../../i18n'
@@ -543,21 +544,36 @@ export default function SettingsView({
               </button>
             </div>
 
-            <aside className="settings-nav">
-              <nav className="settings-nav-list" aria-label={t('settings.sectionsAria')}>
+            <aside className="flex h-full min-h-0 w-[196px] flex-none flex-col self-stretch overflow-y-auto border-r border-border bg-sidebar px-2.5 py-4 max-[768px]:w-[150px] max-[768px]:px-2 max-[768px]:py-3">
+              <nav className="flex flex-col gap-[9px] pt-1" aria-label={t('settings.sectionsAria')}>
                 {NAV.filter((item) => !isAndroid || item.key !== 'data').map(
                   ({ key, labelKey, icon: Icon }) => (
                   <button
                     key={key}
                     type="button"
-                    className={`settings-nav-item${page === key ? ' active' : ''}`}
+                    className={cn(
+                      'flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5! text-left text-[13px] font-normal text-foreground opacity-[0.85] transition-[background,opacity] duration-150 ease-spring hover:bg-sidebar-accent! hover:opacity-100',
+                      page === key && 'bg-sidebar-accent! font-medium opacity-100',
+                    )}
                     aria-current={page === key ? 'page' : undefined}
                     onClick={() => setPage(key)}
                   >
-                    <span className="settings-nav-icon">
+                    <span
+                      className={cn(
+                        'inline-flex size-4 flex-none items-center justify-center text-muted-foreground',
+                        page === key && 'text-foreground',
+                      )}
+                    >
                       <Icon size={18} strokeWidth={1.8} />
                     </span>
-                    <span className="settings-nav-label">{t(labelKey)}</span>
+                    <span
+                      className={cn(
+                        'min-w-0 flex-1 truncate text-sm font-normal',
+                        page === key && 'font-semibold',
+                      )}
+                    >
+                      {t(labelKey)}
+                    </span>
                   </button>
                 ))}
               </nav>

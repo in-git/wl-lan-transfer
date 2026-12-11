@@ -135,3 +135,117 @@ a:focus-visible {
   }
 }
 
+/* 局域网空状态 SVG 动画：位移与延时由 CSS 变量驱动，无法用工具类表达，保留原生规则 */
+.lan-devices-anim {
+  width: 208px;
+  height: auto;
+  display: block;
+  margin-bottom: 18px;
+  overflow: visible;
+}
+
+.ld-packet {
+  opacity: 0;
+  --ld-x: 0px;
+  --ld-y: 0px;
+}
+
+.ld-p1 {
+  --ld-x: 44px;
+}
+
+.ld-p2 {
+  --ld-x: -44px;
+}
+
+.ld-p3 {
+  --ld-x: 48px;
+  --ld-y: 34px;
+}
+
+.ld-p4 {
+  --ld-x: -48px;
+  --ld-y: -34px;
+}
+
+.ld-p5 {
+  --ld-x: -48px;
+  --ld-y: 34px;
+}
+
+.ld-p6 {
+  --ld-x: 48px;
+  --ld-y: -34px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ld-packet {
+    animation: ld-packet-move 2.8s ease-in-out infinite;
+  }
+
+  .ld-p1 {
+    animation-delay: 0s;
+  }
+
+  .ld-p2 {
+    animation-delay: 0.7s;
+  }
+
+  .ld-p3 {
+    animation-delay: 1.4s;
+  }
+
+  .ld-p4 {
+    animation-delay: 0.35s;
+  }
+
+  .ld-p5 {
+    animation-delay: 1.05s;
+  }
+
+  .ld-p6 {
+    animation-delay: 1.75s;
+  }
+}
+
+@keyframes ld-packet-move {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--ld-x), var(--ld-y));
+    opacity: 0;
+  }
+}
+
+/* 传输中头像的飞行文件动画：关键帧依赖 SVG 结构，保留原生规则 */
+@media (prefers-reduced-motion: no-preference) {
+  .peer-transfer-file {
+    animation: peer-transfer-move 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes peer-transfer-move {
+  0% {
+    transform: translateX(-8px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(12px);
+    opacity: 0;
+  }
+}
+

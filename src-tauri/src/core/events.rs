@@ -12,6 +12,8 @@ const LAN_EVENTS: &[&str] = &[
     "messages-cleared",
     "transfer",
     "notice",
+    "peer-recall",
+    "peer-cancel-receive",
     "trust-request",
     "trust-result",
     "trust-cancel",

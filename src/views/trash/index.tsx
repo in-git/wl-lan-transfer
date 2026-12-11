@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/too
 import { formatSize, formatTime } from '../../lib/format'
 import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
 import { api } from '../../lib/api'
+import { cn } from '../../lib/utils'
 import { useT } from '../../i18n'
 import type { TrashItem } from '../../types'
 
@@ -147,22 +148,30 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
             <p>{t('trash.emptyHint')}</p>
           </div>
         ) : (
-          <div className="trash-list">
+          <div className="flex flex-col gap-1.5">
             {items.map((item) => {
               const title = itemTitle(item)
               const first = item.messages[0]
               const isFile = first?.kind === 'file'
               const size = itemSize(item)
               return (
-                <div className="trash-row" key={item.id}>
-                  <span className={`trash-row-icon${isFile ? ' is-file' : ''}`}>
+                <div
+                  className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 transition-colors duration-[120ms] hover:bg-muted"
+                  key={item.id}
+                >
+                  <span
+                    className={cn(
+                      'inline-flex size-8 flex-none items-center justify-center rounded-md bg-primary/12 text-primary',
+                      isFile && 'bg-muted text-muted-foreground',
+                    )}
+                  >
                     {isFile ? <FileIcon size={16} /> : <MessageSquare size={16} />}
                   </span>
-                  <div className="trash-row-info">
-                    <div className="trash-row-title" title={title}>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13px] font-semibold text-foreground" title={title}>
                       {title}
                     </div>
-                    <div className="trash-row-meta">
+                    <div className="mt-0.5 flex items-center gap-1 overflow-hidden whitespace-nowrap text-[11px] text-[color:var(--label-3)]">
                       <span>{first?.peerName || t('app.peerDevice')}</span>
                       <span aria-hidden="true">·</span>
                       <span>{t(`trash.source.${item.source}`)}</span>
@@ -176,13 +185,13 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
                       ) : null}
                     </div>
                   </div>
-                  <div className="trash-row-actions">
+                  <div className="flex flex-none items-center gap-1">
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
                           size="icon-sm"
                           variant="ghost"
-                          className="trash-row-action"
+                          className="text-muted-foreground! hover:bg-muted! hover:text-foreground!"
                           aria-label={t('trash.restore')}
                           disabled={busy}
                           onClick={() => void restore(item.id)}
@@ -197,7 +206,7 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
                         <Button
                           size="icon-sm"
                           variant="ghost"
-                          className="trash-row-action is-danger"
+                          className="text-muted-foreground! hover:bg-destructive/12! hover:text-destructive!"
                           aria-label={t('trash.delete')}
                           disabled={busy}
                           onClick={() => void remove(item.id)}
@@ -220,7 +229,7 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
           <AlertDialogHeader>
             <AlertDialogTitle>{t('trash.clearConfirmTitle')}</AlertDialogTitle>
           </AlertDialogHeader>
-          <p className="trash-clear-desc">
+          <p className="m-0 text-[13px] leading-normal text-muted-foreground">
             {t('trash.clearConfirmDesc', { count: items.length })}
           </p>
           <AlertDialogFooter>

@@ -450,23 +450,7 @@
   }
 }
 
-/* 共享流程系统提示：居中胶囊 */
-.chat-system-notice {
-  display: flex;
-  justify-content: center;
-  padding: 3px 0;
-}
-
-.chat-system-notice span {
-  max-width: 78%;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--fill);
-  color: var(--label-3);
-  font-size: 11px;
-  line-height: 1.5;
-  text-align: center;
-}
+/* 共享流程系统提示：居中胶囊（样式由 Tailwind 工具类实现） */
 
 .msg-row {
   display: flex;

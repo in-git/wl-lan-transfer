@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { X } from 'lucide-react'
 import { Button } from './ui/button'
+import { cn } from '../lib/utils'
 import TransferFlow from './file/TransferFlow'
 import { formatSize, formatSpeedFixed } from '../lib/format'
 import { useTransferSpeed } from '../hooks/useTransferSpeed'
@@ -94,10 +95,10 @@ export default function BatchSendDialog({
   const speedText = active && percent < 100 ? formatSpeedFixed(speed) : ''
 
   return (
-    <div className="batch-send-overlay">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[color-mix(in_srgb,var(--system-bg)_78%,transparent)] p-8 backdrop-blur-[20px] backdrop-saturate-[1.2]">
       <button
         type="button"
-        className="batch-send-close"
+        className="absolute top-3.5 right-3.5 inline-flex size-8 items-center justify-center rounded-full border! border-border! bg-card! text-muted-foreground! transition-colors duration-150 hover:bg-muted! hover:text-foreground!"
         aria-label={t('common.close')}
         title={t('common.close')}
         onClick={onClose}
@@ -105,48 +106,62 @@ export default function BatchSendDialog({
         <X size={16} />
       </button>
       <div
-        className="batch-send-dialog"
+        className="flex w-[min(460px,100%)] flex-col items-center gap-3 text-center outline-none"
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="batch-send-title"
         tabIndex={-1}
       >
-        <div className="batch-send-art">
+        <div className="flex w-full justify-center text-primary [&_.is-paused]:text-warning [&_svg]:h-16 [&_svg]:w-[min(420px,100%)]">
           <TransferFlow speed={speed} paused={frozen} out peerPlatform={peerPlatform} />
         </div>
-        <h2 className="batch-send-title" id="batch-send-title">
+        <h2
+          className="m-0 font-heading text-[19px] leading-[1.2] font-semibold text-foreground"
+          id="batch-send-title"
+        >
           {t('chat.batchSendTitle')}
         </h2>
-        <p className="batch-send-sub">
+        <p className="m-0 text-[13px] leading-[18px] text-label-3">
           {t('chat.batchSendTarget', { name: state.peerName })}
           {' · '}
           {t('chat.fileCount', { count: total })}
         </p>
-        <div className="batch-send-count" aria-live="polite">
+        <div
+          className="flex items-baseline gap-0.5 font-mono text-[48px] leading-[1.05] font-semibold tabular-nums text-foreground"
+          aria-live="polite"
+        >
           {done}
-          <span>/{total}</span>
+          <span className="text-[22px] font-medium text-label-3">/{total}</span>
         </div>
-        <div className={`batch-send-track${queued || waiting ? ' is-queued' : ''}`}>
-          <span style={{ width: `${percent}%` }} />
+        <div
+          className={cn(
+            'h-1.5 w-full overflow-hidden rounded-full bg-fill-strong',
+            (queued || waiting) && '[&>span]:bg-warning',
+          )}
+        >
+          <span
+            className="block h-full rounded-[inherit] bg-primary transition-[width] duration-300 ease-linear"
+            style={{ width: `${percent}%` }}
+          />
         </div>
-        <div className="batch-send-meta">
+        <div className="flex min-h-[18px] flex-wrap items-center justify-center gap-x-[14px] gap-y-1 font-mono text-xs leading-[18px] tabular-nums text-label-3">
           <span>{percent}%</span>
           <span>
             {formatSize(transferred)} / {formatSize(totalBytes)}
           </span>
           {speedText && <span>{speedText}</span>}
           {failed > 0 && (
-            <span className="is-failed">{t('chat.batchSendFailed', { count: failed })}</span>
+            <span className="text-destructive">{t('chat.batchSendFailed', { count: failed })}</span>
           )}
           {(queued || waiting) && (
-            <span className="is-queued">{t('chat.batchSendQueued')}</span>
+            <span className="font-sans text-warning">{t('chat.batchSendQueued')}</span>
           )}
-          {paused && <span className="is-paused">{t('chat.paused')}</span>}
+          {paused && <span className="font-sans text-warning">{t('chat.paused')}</span>}
         </div>
         <Button
           variant="destructive"
-          className="batch-send-cancel modal-danger-btn"
+          className="mt-2 h-8 min-w-24 modal-danger-btn"
           onClick={onCancel}
         >
           {t('common.cancel')}

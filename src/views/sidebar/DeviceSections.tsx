@@ -345,7 +345,7 @@ export default function DeviceSections({
                   handleDrop={(event) => handleDrop(event, item.id)}
                 >
                   {transferringIds.has(item.id) ? (
-                    <span className="peer-transfer-avatar">
+                    <span className="inline-flex size-[42px] flex-none items-center justify-center rounded-full bg-primary">
                       <PeerTransferAnimation
                         peerPlatform={online?.platform ?? inferPlatform(item.id)}
                       />
@@ -455,7 +455,7 @@ export default function DeviceSections({
                   handleDrop={(event) => handleDrop(event, item.id)}
                 >
                   {item.online && transferringIds.has(item.id) ? (
-                    <span className="peer-transfer-avatar">
+                    <span className="inline-flex size-[42px] flex-none items-center justify-center rounded-full bg-primary">
                       <PeerTransferAnimation peerPlatform={item.platform} />
                     </span>
                   ) : (

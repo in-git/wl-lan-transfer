@@ -4,6 +4,8 @@ import type {
   ChatMessage,
   MessagesClearedEvent,
   Peer,
+  PeerCancelReceiveEvent,
+  PeerRecallEvent,
   RemoteAccessIncomingRequest,
   RemoteAccessStateEvent,
   RemoteDownloadEvent,
@@ -35,6 +37,10 @@ interface LanEventsOptions {
   onCleared: (event: MessagesClearedEvent) => void
   onTransfer: (event: TransferEvent) => void
   onNotice: (text: string) => void
+  /** 对端撤回消息 */
+  onPeerRecall: (event: PeerRecallEvent) => void
+  /** 对端取消接收文件 */
+  onPeerCancelReceive: (event: PeerCancelReceiveEvent) => void
   onTrustRequest: (request: TrustIncomingRequest) => void
   onTrustResult: (result: TrustResultEvent) => void
   onTrustCancel: (requestId: string) => void
@@ -63,6 +69,8 @@ export function useLanEvents({
   onCleared,
   onTransfer,
   onNotice,
+  onPeerRecall,
+  onPeerCancelReceive,
   onTrustRequest,
   onTrustResult,
   onTrustCancel,
@@ -89,6 +97,8 @@ export function useLanEvents({
     onCleared,
     onTransfer,
     onNotice,
+    onPeerRecall,
+    onPeerCancelReceive,
     onTrustRequest,
     onTrustResult,
     onTrustCancel,
@@ -113,6 +123,8 @@ export function useLanEvents({
     onCleared,
     onTransfer,
     onNotice,
+    onPeerRecall,
+    onPeerCancelReceive,
     onTrustRequest,
     onTrustResult,
     onTrustCancel,
@@ -215,6 +227,12 @@ export function useLanEvents({
           break
         case 'notice':
           handlers.current.onNotice(value as string)
+          break
+        case 'peer-recall':
+          handlers.current.onPeerRecall(value as PeerRecallEvent)
+          break
+        case 'peer-cancel-receive':
+          handlers.current.onPeerCancelReceive(value as PeerCancelReceiveEvent)
           break
         case 'trust-request':
           handlers.current.onTrustRequest(value as TrustIncomingRequest)

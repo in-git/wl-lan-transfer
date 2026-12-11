@@ -51,75 +51,6 @@ body.sidebar-resizing .sidebar-resizer::after {
   box-shadow: none;
 }
 
-.settings-nav {
-  width: 200px;
-  flex: none;
-  align-self: stretch;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding: 16px 8px;
-  overflow-y: auto;
-  background: var(--settings-sidebar);
-  border-right: 1px solid var(--separator);
-}
-
-.settings-nav-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.settings-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 40px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  color: var(--label);
-  text-align: left;
-  transition: background 160ms var(--spring);
-}
-
-.settings-nav-item:hover {
-  background: var(--fill);
-}
-
-.settings-nav-item.active {
-  background: var(--settings-selected);
-}
-
-.settings-nav-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  flex: none;
-  color: var(--label-2);
-}
-
-.settings-nav-item.active .settings-nav-icon {
-  color: var(--label);
-}
-
-.settings-nav-label {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 400;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.settings-nav-item.active .settings-nav-label {
-  font-weight: 600;
-}
-
 .settings-main {
   flex: 1;
   align-self: stretch;
@@ -247,7 +178,6 @@ body.sidebar-resizing .sidebar-resizer::after {
   border-radius: 8px;
 }
 
-.settings-nav,
 .settings-card {
   border-color: var(--separator) !important;
   box-shadow: none !important;
@@ -258,14 +188,6 @@ body.sidebar-resizing .sidebar-resizer::after {
   min-height: 1px !important;
   border: 0 !important;
   background: var(--separator) !important;
-}
-
-.settings-nav-list {
-  padding-top: 4px;
-}
-
-.settings-nav-item {
-  min-height: 40px;
 }
 
 .nickname-form {
@@ -306,23 +228,6 @@ body.sidebar-resizing .sidebar-resizer::after {
     max-height: none;
     border-radius: 0;
     border: none;
-  }
-
-  .settings-nav {
-    width: 168px;
-    padding: calc(10px + env(safe-area-inset-top)) 4px 8px
-      calc(4px + env(safe-area-inset-left));
-  }
-
-  .settings-nav-item {
-    min-height: 40px;
-    gap: 8px;
-    padding: 6px 4px;
-  }
-
-  .settings-nav-icon {
-    width: 18px;
-    height: 18px;
   }
 
   .settings-page-head {
@@ -400,60 +305,6 @@ body.sidebar-resizing .sidebar-resizer::after {
   background: #fff;
   color: #222;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.12);
-}
-
-.settings-nav {
-  width: 200px;
-  flex: none;
-  height: 100%;
-  padding: 24px 8px;
-  overflow-y: auto;
-  background: linear-gradient(180deg, #d7d7db 0%, #e7e8eb 12%, #f3f3f4 36%, #f3f3f4 100%);
-  border-right: 1px solid #ededed;
-}
-
-.settings-nav-list {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-.settings-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 5px;
-  color: #2a2a2a;
-  font-size: 14px;
-  text-align: left;
-  transition: background 140ms ease;
-}
-
-.settings-nav-item:hover {
-  background: #ebebeb;
-}
-
-.settings-nav-item.active {
-  background: rgba(0, 0, 0, 0.06);
-}
-
-.settings-nav-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  flex: none;
-  color: #555;
-}
-
-.settings-nav-label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .settings-main {
@@ -727,17 +578,6 @@ body.sidebar-resizing .sidebar-resizer::after {
     padding: 12px;
   }
 
-  .settings-nav {
-    width: 150px;
-    padding: 12px 6px;
-  }
-
-  .settings-nav-item {
-    gap: 8px;
-    padding: 0 8px;
-    font-size: 13px;
-  }
-
   .settings-head {
     height: 60px;
     padding: 26px 16px 0;
@@ -782,27 +622,6 @@ body.sidebar-resizing .sidebar-resizer::after {
     background: #1c1c1e;
     color: #f5f5f7;
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
-  }
-
-  .settings-nav {
-    background: linear-gradient(180deg, #2a2a2c 0%, #262628 12%, #222224 36%, #222224 100%);
-    border-right-color: #3a3a3c;
-  }
-
-  .settings-nav-item {
-    color: #e5e5ea;
-  }
-
-  .settings-nav-item:hover {
-    background: rgba(255, 255, 255, 0.08);
-  }
-
-  .settings-nav-item.active {
-    background: rgba(255, 255, 255, 0.12);
-  }
-
-  .settings-nav-icon {
-    color: #a1a1a6;
   }
 
   .settings-head {

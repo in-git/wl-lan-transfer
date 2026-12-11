@@ -25,6 +25,69 @@
   --color-error-foreground: #fff;
   --color-secondary: var(--fill-strong);
   --color-secondary-foreground: var(--label);
+
+  /* 三级文字与表面层 */
+  --color-label-3: var(--label-3);
+  --color-separator: var(--separator);
+  --color-header: var(--header-bg);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-glass: var(--glass);
+  --color-glass-strong: var(--glass-strong);
+  --color-fill: var(--fill);
+  --color-fill-strong: var(--fill-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-strong-soft: var(--accent-strong-soft);
+
+  /* 文件组与档位色 */
+  --color-file-group: var(--file-group-bg);
+  --color-file-item: var(--file-item-bg);
+  --color-tier-small: var(--file-tier-small);
+  --color-tier-small-soft: var(--file-tier-small-soft);
+  --color-tier-small-text: var(--file-tier-small-text);
+  --color-tier-medium: var(--file-tier-medium);
+  --color-tier-medium-soft: var(--file-tier-medium-soft);
+  --color-tier-medium-text: var(--file-tier-medium-text);
+  --color-tier-large: var(--file-tier-large);
+  --color-tier-large-soft: var(--file-tier-large-soft);
+  --color-tier-large-text: var(--file-tier-large-text);
+
+  /* 设置页表面 */
+  --color-settings-bg: var(--settings-bg);
+  --color-settings-sidebar: var(--settings-sidebar);
+  --color-settings-card: var(--settings-card);
+  --color-settings-selected: var(--settings-selected);
+  --color-settings-divider: var(--settings-divider);
+
+  /* 语义色与标签色 */
+  --color-green: var(--green);
+  --color-favorite: var(--favorite);
+  --color-favorite-soft: var(--favorite-soft);
+  --color-bubble-out: var(--bubble-out);
+  --color-avatar-offline: var(--avatar-offline-bg);
+  --color-avatar-offline-fg: var(--avatar-offline-fg);
+  --color-system-purple: var(--system-purple);
+  --color-system-orange: var(--system-orange);
+  --color-system-pink: var(--system-pink);
+  --color-system-indigo: var(--system-indigo);
+  --color-system-brown: var(--system-brown);
+  --color-tone-blue: var(--tone-blue);
+  --color-tone-blue-soft: var(--tone-blue-soft);
+  --color-tone-purple: var(--tone-purple);
+  --color-tone-purple-soft: var(--tone-purple-soft);
+  --color-tone-green: var(--tone-green);
+  --color-tone-green-soft: var(--tone-green-soft);
+  --color-tone-orange: var(--tone-orange);
+  --color-tone-orange-soft: var(--tone-orange-soft);
+  --color-tone-pink: var(--tone-pink);
+  --color-tone-pink-soft: var(--tone-pink-soft);
+
+  /* 阴影与动效曲线 */
+  --shadow-soft: var(--shadow);
+  --shadow-menu: var(--shadow-menu);
+  --shadow-overlay: var(--shadow-overlay);
+  --ease-spring: var(--spring);
+
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 10px;

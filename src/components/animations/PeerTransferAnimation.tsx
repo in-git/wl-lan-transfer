@@ -7,7 +7,7 @@ interface PeerTransferAnimationProps {
 export default function PeerTransferAnimation({ peerPlatform }: PeerTransferAnimationProps) {
   const android = (peerPlatform || '').toLowerCase().includes('android')
   return (
-    <svg className="peer-transfer-art" viewBox="0 0 42 42" fill="none" aria-hidden="true">
+    <svg className="block h-full w-full" viewBox="0 0 42 42" fill="none" aria-hidden="true">
       {/* 本机：电脑 */}
       <g
         stroke="#fff"

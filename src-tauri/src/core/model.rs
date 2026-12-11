@@ -416,6 +416,30 @@ pub struct MessageAction {
     pub ts: i64,
 }
 
+/// 对端撤回消息时推给聊天流的提示信息
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeerRecallEvent {
+    pub peer_id: String,
+    pub peer_name: String,
+    pub kind: String,
+    pub file_name: Option<String>,
+    pub batch_id: Option<String>,
+    pub batch_name: Option<String>,
+}
+
+/// 对端取消接收文件时推给聊天流的提示信息
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeerCancelReceiveEvent {
+    pub peer_id: String,
+    pub peer_name: String,
+    pub file_name: Option<String>,
+    pub batch_id: Option<String>,
+    pub batch_name: Option<String>,
+    pub count: u32,
+}
+
 /// 接收方要求发送方暂停 / 继续
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

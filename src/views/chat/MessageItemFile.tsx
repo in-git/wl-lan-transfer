@@ -15,6 +15,16 @@ import FileCard from '../../components/file/FileCard'
 import RichNoteCard from '../../components/file/RichNoteCard'
 import TextFileCard from '../../components/file/TextFileCard'
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../components/ui/alert-dialog'
+import {
   ContextMenu,
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
@@ -84,8 +94,17 @@ export default function MessageItemFile({
 }: MessageItemFileProps) {
   const t = useT()
   const [imageLoadFailed, setImageLoadFailed] = useState(false)
+  /** 暂停/继续点击后的本地即时状态，等后端回执前先冻结动画 */
+  const [pendingPaused, setPendingPaused] = useState<boolean | null>(null)
+  /** 取消与重传需要二次确认 */
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    kind: 'retry' | 'cancel'
+    run: () => void
+  } | null>(null)
 
   useEffect(() => setImageLoadFailed(false), [message.filePath])
+  // 后端状态回执后以真实状态为准
+  useEffect(() => setPendingPaused(null), [message.status])
 
   const size = message.fileSize ?? 0
   const tier = fileTier(size)
@@ -97,6 +116,10 @@ export default function MessageItemFile({
         ? 100
         : 0
   const inProgress = message.status === 'sending' || message.status === 'receiving' || message.status === 'paused'
+  /** 点击暂停后立即生效，不等后端回执，保证传输动画马上停下 */
+  const pausedNow = pendingPaused ?? message.status === 'paused'
+  const requestConfirm = (kind: 'retry' | 'cancel', run: () => void) =>
+    setPendingConfirm({ kind, run })
   // 进度到 100% 后隐藏进度条与进度文本（状态可能尚未切到 done）
   const progressComplete = percent >= 100
   const showProgress = inProgress && !progressComplete
@@ -109,7 +132,7 @@ export default function MessageItemFile({
         ? isOut
           ? t('chat.sendFailed')
           : t('chat.receiveFailed')
-        : message.status === 'paused'
+        : pausedNow
           ? `${message.errorMessage || t('chat.paused')} · ${percent}%`
           : message.status === 'confirm'
             ? ''
@@ -159,24 +182,23 @@ export default function MessageItemFile({
     isOut && message.status === 'failed' && Boolean(message.filePath) && !missing
   // 大文件中断后已落盘断点，重试即从断点继续
   const canResumeSend = canRetry && isLargeCard && transferred > 0 && transferred < size
-  const largePauseLabel =
-    message.status === 'paused'
-      ? isOut
-        ? t('chat.resumeSend')
-        : t('task.resume')
-      : isOut
-        ? t('chat.pauseSend')
-        : t('task.pause')
+  const largePauseLabel = pausedNow
+    ? isOut
+      ? t('chat.resumeSend')
+      : t('task.resume')
+    : isOut
+      ? t('chat.pauseSend')
+      : t('task.pause')
   const showSharedActions =
     (isLargeCard || !inProgress) && message.status !== 'confirm' && Boolean(message.filePath) && !missing
   const receivePauseActions: FileAction[] = canPauseReceive
     ? [
         {
-          icon: message.status === 'paused' ? Play : Pause,
-          label: message.status === 'paused' ? t('task.resume') : t('task.pause'),
-          tooltip: message.status === 'paused' ? t('task.resume') : t('task.pause'),
+          icon: pausedNow ? Play : Pause,
+          label: pausedNow ? t('task.resume') : t('task.pause'),
+          tooltip: pausedNow ? t('task.resume') : t('task.pause'),
           disabled: !peerOnline,
-          onClick: () => onSetReceivePaused(message.id, message.status !== 'paused'),
+          onClick: () => onSetReceivePaused(message.id, !pausedNow),
         },
       ]
     : []
@@ -190,7 +212,7 @@ export default function MessageItemFile({
                   label: t('chat.resumeSend'),
                   tooltip: t('chat.resumeSend'),
                   disabled: !peerOnline,
-                  onClick: () => onRetrySend(message.id),
+                  onClick: () => requestConfirm('retry', () => onRetrySend(message.id)),
                 },
               ]
             : []),
@@ -200,7 +222,8 @@ export default function MessageItemFile({
                   icon: RotateCcw,
                   label: t('chat.resend'),
                   tooltip: t('chat.resend'),
-                  onClick: () => onRetrySend(message.id),
+                  onClick: () => requestConfirm('retry', () => onRetrySend(message.id)),
+                  className: 'destructive',
                 },
               ]
             : []),
@@ -233,7 +256,8 @@ export default function MessageItemFile({
       icon: CircleStop,
       label: t('chat.cancelReceive'),
       tooltip: t('chat.cancelReceive'),
-      onClick: () => onCancelReceive(message.id, message.peerId),
+      onClick: () =>
+        requestConfirm('cancel', () => onCancelReceive(message.id, message.peerId)),
       className: 'destructive',
     })
   }
@@ -242,11 +266,11 @@ export default function MessageItemFile({
   }
   if (canTogglePause) {
     cardActions.push({
-      icon: message.status === 'paused' ? Play : Pause,
-      label: message.status === 'paused' ? t('chat.resumeSend') : t('chat.pauseSend'),
-      tooltip: message.status === 'paused' ? t('chat.resumeSend') : t('chat.pauseSend'),
+      icon: pausedNow ? Play : Pause,
+      label: pausedNow ? t('chat.resumeSend') : t('chat.pauseSend'),
+      tooltip: pausedNow ? t('chat.resumeSend') : t('chat.pauseSend'),
       disabled: !peerOnline,
-      onClick: () => onSetSendPaused(message.id, message.status !== 'paused'),
+      onClick: () => onSetSendPaused(message.id, !pausedNow),
     })
   }
   // 中文件发送中 / 暂停时可取消，不必只靠暂停
@@ -255,7 +279,8 @@ export default function MessageItemFile({
       icon: CircleStop,
       label: t('chat.cancelSend'),
       tooltip: t('chat.cancelSend'),
-      onClick: () => onCancelReceive(message.id, message.peerId),
+      onClick: () =>
+        requestConfirm('cancel', () => onCancelReceive(message.id, message.peerId)),
       className: 'destructive',
     })
   }
@@ -263,35 +288,42 @@ export default function MessageItemFile({
   const transferActions: FileAction[] =
     isLargeCard && inProgress
       ? [
-          ...(message.status === 'paused' && missing
+          ...(pausedNow && missing
             ? []
             : [
                 {
-                  icon: message.status === 'paused' ? Play : Pause,
+                  icon: pausedNow ? Play : Pause,
                   label: largePauseLabel,
                   tooltip: largePauseLabel,
                   disabled: !peerOnline,
                   onClick: () => {
                     if (isOut) {
-                      onSetSendPaused(message.id, message.status !== 'paused')
+                      onSetSendPaused(message.id, !pausedNow)
                     } else {
-                      onSetReceivePaused(message.id, message.status !== 'paused')
+                      onSetReceivePaused(message.id, !pausedNow)
                     }
                   },
                 } satisfies FileAction,
               ]),
-          {
-            icon: RotateCcw,
-            label: t('chat.resend'),
-            tooltip: t('chat.resend'),
-            disabled: !canRetry,
-            onClick: () => onRetrySend(message.id),
-          },
+          // 重传只在发送方显示，默认常驻底部栏
+          ...(isOut
+            ? [
+                {
+                  icon: RotateCcw,
+                  label: t('chat.resend'),
+                  tooltip: t('chat.resend'),
+                  disabled: !canRetry,
+                  onClick: () => requestConfirm('retry', () => onRetrySend(message.id)),
+                  className: 'destructive',
+                } satisfies FileAction,
+              ]
+            : []),
           {
             icon: CircleStop,
             label: isOut ? t('chat.cancelSend') : t('chat.cancelReceive'),
             tooltip: isOut ? t('chat.cancelSend') : t('chat.cancelReceive'),
-            onClick: () => onCancelReceive(message.id, message.peerId),
+            onClick: () =>
+              requestConfirm('cancel', () => onCancelReceive(message.id, message.peerId)),
             className: 'destructive',
           },
         ]
@@ -306,7 +338,8 @@ export default function MessageItemFile({
               icon: CircleStop,
               label: t('chat.cancelReceive'),
               tooltip: t('chat.cancelReceive'),
-              onClick: () => onCancelReceive(message.id, message.peerId),
+              onClick: () =>
+                requestConfirm('cancel', () => onCancelReceive(message.id, message.peerId)),
               className: 'destructive',
             },
           ]}
@@ -456,8 +489,8 @@ export default function MessageItemFile({
                   statusClassName={message.status}
                   transferred={transferred}
                   durationMs={message.durationMs}
-                  active={message.status === 'sending' || message.status === 'receiving'}
-                  paused={message.status === 'paused'}
+                  active={inProgress && !pausedNow}
+                  paused={pausedNow}
                   offlinePaused={offlineLargeSend}
                   isOut={isOut}
                   peerPlatform={peerPlatform}
@@ -481,6 +514,55 @@ export default function MessageItemFile({
         </div>
       </ContextMenuTrigger>
       {menu}
+      {pendingConfirm && (
+        <AlertDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPendingConfirm(null)
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {pendingConfirm.kind === 'retry'
+                  ? t('chat.retryConfirmTitle')
+                  : isOut
+                    ? t('chat.cancelSendConfirmTitle')
+                    : t('chat.cancelReceiveConfirmTitle')}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {pendingConfirm.kind === 'retry'
+                  ? t('chat.retryConfirmDesc', {
+                      file: message.fileName ?? t('chat.unnamedFile'),
+                    })
+                  : isOut
+                    ? t('chat.cancelSendConfirmDesc', {
+                        file: message.fileName ?? t('chat.unnamedFile'),
+                      })
+                    : t('chat.cancelReceiveConfirmDesc', {
+                        file: message.fileName ?? t('chat.unnamedFile'),
+                      })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  const run = pendingConfirm.run
+                  setPendingConfirm(null)
+                  run()
+                }}
+              >
+                {pendingConfirm.kind === 'retry'
+                  ? t('chat.resend')
+                  : isOut
+                    ? t('chat.cancelSend')
+                    : t('chat.cancelReceive')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </ContextMenu>
   )
 }

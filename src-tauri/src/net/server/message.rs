@@ -5,7 +5,9 @@ use serde_json::{json, Value};
 use tauri::Emitter;
 
 use crate::common::util::{notify_incoming, now_ms};
-use crate::core::model::{ChatMessage, IncomingText, MessageAction, SendRequest};
+use crate::core::model::{
+    ChatMessage, IncomingText, MessageAction, PeerRecallEvent, SendRequest,
+};
 use crate::net::sender;
 use crate::t;
 
@@ -95,15 +97,29 @@ pub(super) async fn remove_message(
     Json(payload): Json<MessageAction>,
 ) -> Json<Value> {
     ensure_peer(&ctx, &payload.from, &payload.from_name, &payload.from_ip);
-    let batch_id = ctx
+    let removed = ctx
         .state
         .history
         .all()
         .into_iter()
-        .find(|message| message.id == payload.id)
-        .and_then(|message| message.batch_id);
+        .find(|message| message.id == payload.id);
+    let batch_id = removed.as_ref().and_then(|message| message.batch_id.clone());
     ctx.state.history.remove(&payload.id);
     let _ = ctx.app.emit("message-removed", &payload.id);
+    // 对方撤回：在聊天流中给出居中提示，批量撤回由前端按批次去重
+    if let Some(message) = removed {
+        let _ = ctx.app.emit(
+            "peer-recall",
+            PeerRecallEvent {
+                peer_id: message.peer_id,
+                peer_name: message.peer_name,
+                kind: message.kind,
+                file_name: message.file_name,
+                batch_id: message.batch_id,
+                batch_name: message.batch_name,
+            },
+        );
+    }
     if let Some(batch_id) = batch_id {
         let remaining = ctx.state.history.all().iter().any(|message| {
             message.batch_id.as_deref() == Some(batch_id.as_str())

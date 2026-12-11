@@ -16,7 +16,8 @@ use crate::common::util::{
     device_download_dir, notify_incoming, now_ms, sanitize_file_name, unique_path,
 };
 use crate::core::model::{
-    ChatMessage, MessageAction, TransferEvent, TransferPause, UploadCheckRequest, UploadMeta,
+    ChatMessage, MessageAction, PeerCancelReceiveEvent, TransferEvent, TransferPause,
+    UploadCheckRequest, UploadMeta,
 };
 use crate::t;
 
@@ -814,6 +815,46 @@ pub(super) async fn cancel_upload(
     if let Some(control) = ctx.state.send_control(&action.id) {
         control.wake();
     }
+    // 仅当本地是发送方（direction=out）时，才是“对方取消了接收”
+    if let Some(mut message) = ctx
+        .state
+        .history
+        .all()
+        .into_iter()
+        .find(|message| message.id == action.id)
+    {
+        if message.direction == "out" {
+            if message.status != "done" && message.status != "failed" {
+                message.status = "failed".to_string();
+                message.error_message = Some(t!("common.receiverCancelled"));
+                let stored = ctx.state.history.upsert(message.clone());
+                let _ = ctx.app.emit("chat-message", &stored);
+                let _ = ctx.app.emit(
+                    "transfer",
+                    TransferEvent {
+                        id: stored.id.clone(),
+                        peer_id: stored.peer_id.clone(),
+                        direction: "out".to_string(),
+                        file_name: stored.file_name.clone().unwrap_or_default(),
+                        size: stored.file_size.unwrap_or(0),
+                        transferred: stored.transferred,
+                        status: "failed".to_string(),
+                    },
+                );
+            }
+            let _ = ctx.app.emit(
+                "peer-cancel-receive",
+                PeerCancelReceiveEvent {
+                    peer_id: message.peer_id,
+                    peer_name: message.peer_name,
+                    file_name: message.file_name,
+                    batch_id: message.batch_id,
+                    batch_name: message.batch_name,
+                    count: 1,
+                },
+            );
+        }
+    }
     Json(json!({ "ok": true }))
 }
 
@@ -954,6 +995,18 @@ pub(super) async fn cancel_batch(State(ctx): State<Ctx>, Json(action): Json<Batc
                 && message.batch_id.as_deref() == Some(action.batch_id.as_str())
         })
         .collect();
+    let total = targets.len() as u32;
+    let peer_id = targets
+        .first()
+        .map(|message| message.peer_id.clone())
+        .unwrap_or_default();
+    let peer_name = targets
+        .first()
+        .map(|message| message.peer_name.clone())
+        .unwrap_or_default();
+    let batch_name = targets
+        .first()
+        .and_then(|message| message.batch_name.clone());
     for mut message in targets {
         ctx.state.mark_upload_cancelled(&message.id);
         if let Some(control) = ctx.state.send_control(&message.id) {
@@ -977,6 +1030,19 @@ pub(super) async fn cancel_batch(State(ctx): State<Ctx>, Json(action): Json<Batc
                 size: stored.file_size.unwrap_or(0),
                 transferred: stored.transferred,
                 status: "failed".to_string(),
+            },
+        );
+    }
+    if total > 0 {
+        let _ = ctx.app.emit(
+            "peer-cancel-receive",
+            PeerCancelReceiveEvent {
+                peer_id,
+                peer_name,
+                file_name: None,
+                batch_id: Some(action.batch_id),
+                batch_name,
+                count: total,
             },
         );
     }

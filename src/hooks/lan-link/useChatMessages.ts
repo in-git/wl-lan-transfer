@@ -30,6 +30,18 @@ interface ChatMessagesDeps {
   setDropRequest: (request: DropRequest | null) => void
 }
 
+/** 本地已是终态时保留状态与进度，只补全后端随后回传的路径等字段 */
+function keepTerminalFields(current: ChatMessage, incoming: ChatMessage): ChatMessage {
+  return {
+    ...incoming,
+    ...current,
+    filePath: current.filePath ?? incoming.filePath,
+    fileSize: current.fileSize ?? incoming.fileSize,
+    errorMessage: current.errorMessage ?? incoming.errorMessage,
+    durationMs: current.durationMs || incoming.durationMs,
+  }
+}
+
 /** 聊天消息、未读、收藏文件与历史分页 */
 export function useChatMessages({ showToast, clearNotices, setDropRequest }: ChatMessagesDeps) {
   const [byPeer, setByPeer] = useState<Record<string, ChatMessage[]>>({})
@@ -192,11 +204,13 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     noteBatchMessages([message])
   }, [noteBatchMessages])
 
-  /** 合并创建时的消息快照：本地已是终态（done/failed）时忽略，避免回退成"发送中" */
+  /** 合并创建时的消息快照：本地已是终态（done/failed）时保留状态，只补全后端回传的路径 */
   const upsertSnapshot = useCallback((message: ChatMessage) => {
     const apply = (list?: ChatMessage[]) => {
       const current = list?.find((item) => item.id === message.id)
-      if (current && (current.status === 'done' || current.status === 'failed')) return list
+      if (current && (current.status === 'done' || current.status === 'failed')) {
+        return mergeMessage(list, keepTerminalFields(current, message))
+      }
       return mergeMessage(list, message)
     }
     setByPeer((prev) => ({
@@ -222,12 +236,15 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       let next = prev
       for (const [peerId, batch] of groups) {
         const current = next[peerId]
-        const statusById = new Map(current?.map((item) => [item.id, item.status]) ?? [])
-        const eligible = batch.filter(
-          (item) => statusById.get(item.id) !== 'done' && statusById.get(item.id) !== 'failed',
-        )
-        if (eligible.length === 0) continue
-        next = { ...next, [peerId]: mergeMessages(current, eligible) }
+        const byId = new Map(current?.map((item) => [item.id, item]) ?? [])
+        const merged = batch.map((item) => {
+          const existing = byId.get(item.id)
+          if (existing && (existing.status === 'done' || existing.status === 'failed')) {
+            return keepTerminalFields(existing, item)
+          }
+          return item
+        })
+        next = { ...next, [peerId]: mergeMessages(current, merged) }
       }
       return next
     })
@@ -235,11 +252,15 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     const activeBatch = active ? groups.get(active) : undefined
     if (activeBatch) {
       setChatMessages((prev) => {
-        const statusById = new Map(prev.map((item) => [item.id, item.status]))
-        const eligible = activeBatch.filter(
-          (item) => statusById.get(item.id) !== 'done' && statusById.get(item.id) !== 'failed',
-        )
-        return eligible.length ? mergeMessages(prev, eligible) : prev
+        const byId = new Map(prev.map((item) => [item.id, item]))
+        const merged = activeBatch.map((item) => {
+          const existing = byId.get(item.id)
+          if (existing && (existing.status === 'done' || existing.status === 'failed')) {
+            return keepTerminalFields(existing, item)
+          }
+          return item
+        })
+        return mergeMessages(prev, merged)
       })
     }
     noteBatchMessages(messages)

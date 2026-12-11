@@ -65,7 +65,7 @@ export default function NicknameView({
   }
 
   return (
-    <div className="nickname-screen">
+    <div className="nickname-screen flex-1 w-full min-h-0">
       <div className="nickname-orb orb-a" />
       <div className="nickname-orb orb-b" />
       <Card className="nickname-card">

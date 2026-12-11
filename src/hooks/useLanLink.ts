@@ -5,7 +5,14 @@ import { api } from '../lib/api'
 import { buildOfflineConversations, resolveActivePeer } from '../lib/conversations'
 import { loadDeviceAliases, saveDeviceAliases } from '../lib/deviceAliases'
 import { isShadowPeer } from '../lib/shadowPeers'
-import type { ChatMessage, DropRequest, Peer, SelfInfo } from '../types'
+import type {
+  ChatMessage,
+  DropRequest,
+  Peer,
+  PeerCancelReceiveEvent,
+  PeerRecallEvent,
+  SelfInfo,
+} from '../types'
 import { useBootstrap } from './lan-link/useBootstrap'
 import { useChatMessages } from './lan-link/useChatMessages'
 import { useDropZone } from './lan-link/useDropZone'
@@ -120,6 +127,58 @@ export function useLanLink() {
   })
 
   // —— 后端事件订阅 ——
+  /** 整批撤回会逐条通知，按批次只提示一次 */
+  const recalledBatches = useRef(new Set<string>())
+  const handlePeerRecall = useCallback(
+    (event: PeerRecallEvent) => {
+      const name = event.peerName || event.peerId
+      if (event.batchId) {
+        if (recalledBatches.current.has(event.batchId)) return
+        recalledBatches.current.add(event.batchId)
+        const batch = event.batchName?.trim()
+        notices.pushSystemNotice(
+          event.peerId,
+          batch
+            ? t('status.peerRecallBatchNotice', { name, batch })
+            : t('status.peerRecallBatchUnnamedNotice', { name }),
+        )
+        return
+      }
+      if (event.kind === 'file') {
+        notices.pushSystemNotice(
+          event.peerId,
+          t('status.peerRecallFileNotice', {
+            name,
+            file: event.fileName?.trim() || t('chat.unnamedFile'),
+          }),
+        )
+        return
+      }
+      notices.pushSystemNotice(event.peerId, t('status.peerRecallNotice', { name }))
+    },
+    [notices.pushSystemNotice],
+  )
+  const handlePeerCancelReceive = useCallback(
+    (event: PeerCancelReceiveEvent) => {
+      const name = event.peerName || event.peerId
+      if (event.batchId && event.count > 1) {
+        notices.pushSystemNotice(
+          event.peerId,
+          t('status.peerCancelReceiveBatchNotice', { name, count: event.count }),
+        )
+        return
+      }
+      notices.pushSystemNotice(
+        event.peerId,
+        t('status.peerCancelReceiveNotice', {
+          name,
+          file: event.fileName?.trim() || t('chat.unnamedFile'),
+        }),
+      )
+    },
+    [notices.pushSystemNotice],
+  )
+
   const dragging = useLanEvents({
     onPeers: setPeers,
     onMessage: messages.handleIncoming,
@@ -130,6 +189,8 @@ export function useLanLink() {
     onCleared: messages.handleCleared,
     onTransfer: messages.handleTransfer,
     onNotice: showToast,
+    onPeerRecall: handlePeerRecall,
+    onPeerCancelReceive: handlePeerCancelReceive,
     onTrustRequest: trust.handleTrustRequest,
     onTrustResult: trust.handleTrustResult,
     onTrustCancel: trust.handleTrustCancel,

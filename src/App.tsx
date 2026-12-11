@@ -209,7 +209,7 @@ function ContextShareBridge({
 function AppFrame({ children }: { children: ReactNode }) {
   return (
     <TooltipProvider delayDuration={180}>
-      <div className="app-frame">
+      <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
         <TitleBar />
         {children}
       </div>
@@ -599,7 +599,11 @@ export default function App() {
           <main className="chat-area">{renderMain()}</main>
 
           {lan.toast && (
-            <div className="toast" role="status" aria-live="polite">
+            <div
+              className="fixed bottom-[calc(24px+env(safe-area-inset-bottom))] left-1/2 z-[1000] max-w-[min(560px,80vw)] -translate-x-1/2 rounded-[12px] border border-border bg-glass-strong px-3.5 py-2.5 text-center text-xs text-foreground shadow-menu backdrop-blur-[20px] animate-[toast-in_320ms_var(--spring)_both]"
+              role="status"
+              aria-live="polite"
+            >
               {lan.toast}
             </div>
           )}
@@ -616,7 +620,7 @@ export default function App() {
 
           {openingFile && (
             <div className="file-opening-overlay" role="status" aria-live="polite">
-              <span className="toast">{t('app.openingFile')}</span>
+              <span className="fixed bottom-[calc(24px+env(safe-area-inset-bottom))] left-1/2 z-[1000] max-w-[min(560px,80vw)] -translate-x-1/2 rounded-[12px] border border-border bg-glass-strong px-3.5 py-2.5 text-center text-xs text-foreground shadow-menu backdrop-blur-[20px] animate-[toast-in_320ms_var(--spring)_both]">{t('app.openingFile')}</span>
             </div>
           )}
 

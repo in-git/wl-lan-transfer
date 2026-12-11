@@ -193,35 +193,6 @@
   color: #666;
 }
 
-/* ---------- 空状态 ---------- */
-
-.empty-state {
-  padding: 40px;
-  background: var(--system-bg);
-}
-
-.empty-state h2 {
-  margin: 2px 0 6px;
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.empty-state p {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--label-2);
-}
-
-.empty-tips span {
-  padding: 3px 10px;
-  border: 0;
-  border-radius: 9999px;
-  background: var(--fill);
-  font-size: 11px;
-  color: var(--label-2);
-}
-
 /* ---------- 昵称页 ---------- */
 
 .nickname-screen {
@@ -319,22 +290,6 @@
 .app-loading-mark {
   border-radius: 9px;
   background: var(--accent);
-}
-
-/* ---------- Toast ---------- */
-
-.toast {
-  left: 50%;
-  right: auto;
-  bottom: calc(24px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: var(--glass-strong);
-  border: 1px solid var(--separator);
-  box-shadow: var(--shadow-menu);
-  font-size: 12px;
-  animation: toast-in 320ms var(--spring) both;
 }
 
 /* ---------- 收藏文件 ---------- */

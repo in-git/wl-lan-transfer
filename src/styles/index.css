@@ -6,7 +6,6 @@
 @import './tokens.css';
 @import './base.css';
 @import './pages/nickname.css';
-@import './layout/titlebar.css';
 @import './layout/app-shell.css';
 @import './chat/messages.css';
 @import './chat/rich-cards.css';
@@ -17,13 +16,9 @@
 @import './chat/composer.css';
 @import './chat/favorites.css';
 @import './notes/notes.css';
-@import './trash/trash.css';
-@import './common/empty-state.css';
 @import './settings/legacy.css';
-@import './common/avatar-toast.css';
 @import './settings/controls.css';
 @import './settings/page.css';
-@import './hig/titlebar.css';
 @import './hig/shell.css';
 @import './hig/composer.css';
 @import './hig/views.css';
@@ -33,7 +28,6 @@
 @import './remote/explorer.css';
 @import './transfer/tasks.css';
 @import './transfer/shared-monitor.css';
-@import './transfer/batch-send.css';
 @import './i18n/i18n.css';
 @import './data/data.css';
 

@@ -20,7 +20,12 @@ function readPinned(): Promise<boolean> {
 }
 import { Minus, Pin, PinOff, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
+import { cn } from '../../lib/utils'
 import { useT } from '../../i18n'
+
+/** 标题栏图标按钮基础样式；TaskDock 的触发器复用同一组工具类 */
+const titlebarBtnClass =
+  'inline-flex h-full w-[46px] items-center justify-center text-muted-foreground! transition-colors ease-spring hover:bg-muted! hover:text-foreground!'
 
 export default function TitleBar({ extraActions }: { extraActions?: ReactNode }) {
   const t = useT()
@@ -59,17 +64,22 @@ export default function TitleBar({ extraActions }: { extraActions?: ReactNode })
   }
 
   return (
-    <header className="app-titlebar" data-tauri-drag-region>
-      <div className="titlebar-drag" data-tauri-drag-region>
-        <span className="titlebar-mark" />
-        <span className="titlebar-title">{t('app.name')}</span>
+    <header
+      className="relative z-[70] flex h-[38px] w-full flex-[0_0_38px] items-center justify-between border-b border-border bg-glass-strong pl-4 select-none backdrop-blur-[20px] backdrop-saturate-[1.8]"
+      data-tauri-drag-region
+    >
+      <div className="flex h-full min-w-0 flex-1 items-center gap-2" data-tauri-drag-region>
+        <span className="size-[9px] flex-none rounded-[3px] bg-primary" />
+        <span className="truncate text-xs font-medium tracking-[-0.005em] text-muted-foreground">
+          {t('app.name')}
+        </span>
       </div>
-      <div className="titlebar-actions">
+      <div className="flex h-full flex-none items-center">
         {extraActions}
         <Tooltip>
           <TooltipTrigger asChild>
             <button
-              className="titlebar-btn"
+              className={titlebarBtnClass}
               aria-label={t('titlebar.minimizeWindow')}
               onMouseDown={(event) => event.stopPropagation()}
               onClick={() => {
@@ -84,7 +94,7 @@ export default function TitleBar({ extraActions }: { extraActions?: ReactNode })
         <Tooltip>
           <TooltipTrigger asChild>
             <button
-              className={`titlebar-btn${pinned ? ' pinned' : ''}`}
+              className={cn(titlebarBtnClass, pinned && 'text-primary! hover:text-primary!')}
               aria-label={pinned ? t('titlebar.unpinWindow') : t('titlebar.pinWindow')}
               aria-pressed={pinned}
               onMouseDown={(event) => event.stopPropagation()}
@@ -98,15 +108,15 @@ export default function TitleBar({ extraActions }: { extraActions?: ReactNode })
         <Tooltip>
           <TooltipTrigger asChild>
             <button
-              className="titlebar-btn close"
+              className={cn(titlebarBtnClass, 'hover:bg-destructive! hover:text-destructive-foreground!')}
               aria-label={t('titlebar.closeToTray')}
               onMouseDown={(event) => event.stopPropagation()}
               onClick={close}
-              >
+            >
               <X size={15} />
-              </button>
-              </TooltipTrigger>
-              <TooltipContent>{t('titlebar.closeToTray')}</TooltipContent>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{t('titlebar.closeToTray')}</TooltipContent>
         </Tooltip>
       </div>
     </header>

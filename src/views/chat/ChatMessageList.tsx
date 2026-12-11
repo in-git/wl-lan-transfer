@@ -192,8 +192,10 @@ export default function ChatMessageList({
         ) : (
           streamEntries.map((entry) =>
             'notice' in entry ? (
-              <div key={entry.key} className="chat-system-notice" role="status">
-                <span>{entry.notice.text}</span>
+              <div key={entry.key} className="flex justify-center py-[3px]" role="status">
+                <span className="max-w-[78%] rounded-full bg-[var(--fill)] px-2.5 py-[3px] text-center text-[11px] leading-[1.5] text-[color:var(--label-3)]">
+                  {entry.notice.text}
+                </span>
               </div>
             ) : entry.group.kind === 'batch' ? (
               <FileGroupItem

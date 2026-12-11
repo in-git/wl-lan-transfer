@@ -250,6 +250,36 @@ const SHARE_NOTICE_MIGRATIONS: &[(&str, &str, &str)] = &[
         "已拒绝「{name}」的共享请求",
         "Declined \"{name}\"'s sharing request",
     ),
+    (
+        "status.peerRecallNotice",
+        "「{name}」撤回了一条消息",
+        "\"{name}\" recalled a message",
+    ),
+    (
+        "status.peerRecallFileNotice",
+        "「{name}」撤回了文件「{file}」",
+        "\"{name}\" recalled \"{file}\"",
+    ),
+    (
+        "status.peerRecallBatchNotice",
+        "「{name}」撤回了一批文件「{batch}」",
+        "\"{name}\" recalled a batch of files \"{batch}\"",
+    ),
+    (
+        "status.peerRecallBatchUnnamedNotice",
+        "「{name}」撤回了一批文件",
+        "\"{name}\" recalled a batch of files",
+    ),
+    (
+        "status.peerCancelReceiveNotice",
+        "「{name}」取消了接收「{file}」",
+        "\"{name}\" cancelled receiving \"{file}\"",
+    ),
+    (
+        "status.peerCancelReceiveBatchNotice",
+        "「{name}」取消了接收一批文件（{count} 个）",
+        "\"{name}\" cancelled receiving {count} files",
+    ),
 ];
 
 fn migrate_share_notices(conn: &Connection, template: &[I18nRow]) -> Result<(), String> {
@@ -814,6 +844,43 @@ const EXTRA_ROWS: &[(&str, &str, &str, &str)] = &[
     ),
     ("chat", "chat.transferPaused", "已暂停", "Paused"),
     ("chat", "chat.cancelSend", "取消发送", "Cancel sending"),
+    ("chat", "chat.resend", "重传", "Resend"),
+    (
+        "chat",
+        "chat.retryConfirmTitle",
+        "确认重传？",
+        "Resend file?",
+    ),
+    (
+        "chat",
+        "chat.retryConfirmDesc",
+        "将重新发送「{file}」，已传输的部分会从断点继续。",
+        "Will resend \"{file}\" and resume from the breakpoint.",
+    ),
+    (
+        "chat",
+        "chat.cancelSendConfirmTitle",
+        "确认取消发送？",
+        "Cancel sending?",
+    ),
+    (
+        "chat",
+        "chat.cancelSendConfirmDesc",
+        "取消后将中断「{file}」的传输，需要重新发送。",
+        "Sending \"{file}\" will be interrupted and must be resent.",
+    ),
+    (
+        "chat",
+        "chat.cancelReceiveConfirmTitle",
+        "确认取消接收？",
+        "Cancel receiving?",
+    ),
+    (
+        "chat",
+        "chat.cancelReceiveConfirmDesc",
+        "取消后将停止接收「{file}」，已接收的部分不会保留。",
+        "Receiving \"{file}\" will stop and partial data will be discarded.",
+    ),
     ("chat", "chat.retryTransfer", "重传", "Resend"),
     (
         "backend",

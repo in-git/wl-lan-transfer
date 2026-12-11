@@ -82,6 +82,26 @@ export interface SystemNotice {
   ts: number
 }
 
+/** 对端撤回消息：在聊天流中给出居中提示 */
+export interface PeerRecallEvent {
+  peerId: string
+  peerName: string
+  kind: 'text' | 'file'
+  fileName?: string | null
+  batchId?: string | null
+  batchName?: string | null
+}
+
+/** 对端取消接收文件：在聊天流中给出居中提示 */
+export interface PeerCancelReceiveEvent {
+  peerId: string
+  peerName: string
+  fileName?: string | null
+  batchId?: string | null
+  batchName?: string | null
+  count: number
+}
+
 /** 收到的远程访问申请 */
 export interface RemoteAccessIncomingRequest {
   requestId: string
