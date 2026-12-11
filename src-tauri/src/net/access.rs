@@ -85,6 +85,14 @@ pub struct AccessEndedPayload {
     pub token: String,
 }
 
+/// 控制方取消尚未授权的申请：控制方 → 共享方
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessRequestCancelPayload {
+    pub request_id: String,
+    pub from: String,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccessRequestEvent {
@@ -94,6 +102,16 @@ pub struct AccessRequestEvent {
     pub from_ip: String,
     #[serde(default)]
     pub reselect: bool,
+}
+
+/// 申请被控制方取消：通知共享方前端关闭授权弹窗
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessRequestCancelledEvent {
+    pub request_id: String,
+    pub from: String,
+    #[serde(default)]
+    pub from_name: String,
 }
 
 #[derive(Clone, Serialize)]

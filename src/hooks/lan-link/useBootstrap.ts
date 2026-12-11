@@ -142,9 +142,9 @@ export function useBootstrap({
     [setSelf, showToast],
   )
 
-  const resetApp = useCallback(async () => {
+  const resetApp = useCallback(async (deleteFiles: boolean) => {
     try {
-      await api.resetApp()
+      await api.resetApp(deleteFiles)
     } catch (err) {
       showToast(String(err))
     }

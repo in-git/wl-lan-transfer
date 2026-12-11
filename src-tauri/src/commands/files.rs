@@ -231,6 +231,43 @@ pub fn clipboard_files() -> Vec<String> {
     }
 }
 
+/// 把本地文件/文件夹写入系统剪贴板（FileDropList），供在资源管理器中粘贴
+/// Windows: 调 PowerShell `Set-Clipboard -Path`
+/// macOS/Linux: 暂不支持
+#[tauri::command]
+pub fn copy_files_to_clipboard(paths: Vec<String>) -> Result<(), String> {
+    if paths.is_empty() {
+        return Err("未选择要复制的文件".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::Command;
+
+        // 单引号包裹路径并转义内部单引号，避免空格与特殊字符破坏命令
+        let joined = paths
+            .iter()
+            .map(|path| format!("'{}'", path.replace('\'', "''")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let script = format!("Set-Clipboard -Path @({joined}) -ErrorAction Stop");
+        let output = Command::new("powershell")
+            .arg("-NoProfile")
+            .arg("-Command")
+            .arg(&script)
+            .output();
+        match output {
+            Ok(result) if result.status.success() => Ok(()),
+            Ok(result) => Err(String::from_utf8_lossy(&result.stderr).trim().to_string()),
+            Err(err) => Err(err.to_string()),
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = paths;
+        Err("当前系统暂不支持复制文件到剪贴板".to_string())
+    }
+}
+
 /// 将前端粘贴的图片（data URL）保存到应用数据目录，返回可直接用于发送的文件路径。
 /// 不走 PowerShell 读剪贴板，避免剪贴板中是图片时读 FileDropList 阻塞窗口。
 #[tauri::command]

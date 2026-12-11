@@ -113,15 +113,9 @@ export function useDirectoryTree({ fetchListing, crumbs, currentPath, onError }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPath])
 
-  const toggleNode = async (node: RemoteEntry) => {
-    const open = treeExpanded.has(node.path)
-    setTreeExpanded((prev) => {
-      const next = new Set(prev)
-      if (open) next.delete(node.path)
-      else next.add(node.path)
-      return next
-    })
-    if (open || treeChildren[node.path] || treeLoading.has(node.path)) return
+  /** 懒加载节点子目录：已加载或加载中则跳过 */
+  const loadChildren = async (node: RemoteEntry) => {
+    if (treeChildren[node.path] || treeLoading.has(node.path)) return
     setTreeLoading((prev) => new Set(prev).add(node.path))
     try {
       const list = await fetchListing(node.path)
@@ -140,7 +134,29 @@ export function useDirectoryTree({ fetchListing, crumbs, currentPath, onError }:
     }
   }
 
-  return { treeChildren, treeExpanded, treeLoading, toggleNode }
+  const toggleNode = (node: RemoteEntry) => {
+    const open = treeExpanded.has(node.path)
+    setTreeExpanded((prev) => {
+      const next = new Set(prev)
+      if (open) next.delete(node.path)
+      else next.add(node.path)
+      return next
+    })
+    if (!open) void loadChildren(node)
+  }
+
+  /** 单击行时展开（不折叠）并加载子目录，空目录的箭头随之隐藏 */
+  const expandNode = (node: RemoteEntry) => {
+    setTreeExpanded((prev) => {
+      if (prev.has(node.path)) return prev
+      const next = new Set(prev)
+      next.add(node.path)
+      return next
+    })
+    void loadChildren(node)
+  }
+
+  return { treeChildren, treeExpanded, treeLoading, toggleNode, expandNode }
 }
 
 interface UseMediaPreviewsOptions {

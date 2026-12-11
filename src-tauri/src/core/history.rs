@@ -23,6 +23,8 @@ pub struct History {
     clocks: Mutex<HashMap<String, TransferClock>>,
     /// 有未落盘的修改；后台线程按固定间隔合并写入，避免每次变更都重写整份历史
     dirty: Arc<AtomicBool>,
+    /// 重置应用时置位：停掉后台合并写，删除数据文件期间不允许重建 history.json
+    stopped: Arc<AtomicBool>,
 }
 
 impl History {
@@ -67,6 +69,7 @@ impl History {
             next_seq: AtomicI64::new(next_seq),
             clocks: Mutex::new(HashMap::new()),
             dirty: Arc::new(AtomicBool::new(false)),
+            stopped: Arc::new(AtomicBool::new(false)),
         };
         if needs_save {
             history.persist_now();
@@ -80,8 +83,12 @@ impl History {
         let messages = self.messages.clone();
         let path = self.path.clone();
         let dirty = self.dirty.clone();
+        let stopped = self.stopped.clone();
         std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_millis(400));
+            if stopped.load(Ordering::SeqCst) {
+                return;
+            }
             if !dirty.swap(false, Ordering::SeqCst) {
                 continue;
             }
@@ -92,11 +99,22 @@ impl History {
                     Err(_) => continue,
                 }
             };
+            // 重置应用删除数据文件后不允许写回：落盘前再查一次停写标记
+            if stopped.load(Ordering::SeqCst) {
+                return;
+            }
             let tmp = path.with_extension("json.tmp");
             if std::fs::write(&tmp, raw).is_ok() {
                 let _ = std::fs::rename(&tmp, &path);
             }
         });
+    }
+
+    /// 重置应用前停写并锁住消息表：删除数据文件期间后台线程无法重建 history.json
+    pub fn lock_for_reset(&self) -> std::sync::MutexGuard<'_, Vec<ChatMessage>> {
+        self.stopped.store(true, Ordering::SeqCst);
+        self.dirty.store(false, Ordering::SeqCst);
+        self.messages.lock().unwrap()
     }
 
     fn mark_dirty(&self) {

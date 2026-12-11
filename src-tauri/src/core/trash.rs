@@ -145,6 +145,23 @@ impl Trash {
             .collect()
     }
 
+    /// 收集回收站里已接收文件的路径：重置应用勾选删除文件时使用
+    pub fn received_files(&self) -> Vec<PathBuf> {
+        self.items
+            .lock()
+            .unwrap()
+            .iter()
+            .flat_map(|item| item.messages.iter())
+            .filter_map(|message| {
+                if message.direction == "in" && message.kind == "file" {
+                    message.file_path.clone().map(PathBuf::from)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
     /// 条目数量，供启动摘要计数，避免克隆整个列表
     pub fn len(&self) -> usize {
         self.items.lock().unwrap().len()

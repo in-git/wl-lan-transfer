@@ -13,7 +13,6 @@ import MaterialFileIcon from './MaterialFileIcon'
 interface ExplorerCardProps {
   entry: RemoteEntry
   selected: boolean
-  preparing: boolean
   mediaUrl?: string
   mediaFailed: boolean
   contextMenu: ReactNode
@@ -30,7 +29,6 @@ interface ExplorerCardProps {
 export default function ExplorerCard({
   entry,
   selected,
-  preparing,
   mediaUrl,
   mediaFailed,
   contextMenu,
@@ -97,9 +95,6 @@ export default function ExplorerCard({
             }`}
           >
             {renderPreview()}
-            {preparing && !selected && (
-              <span className="explorer-card-preparing" aria-hidden="true" />
-            )}
           </div>
           {selected && (
             <span className="explorer-card-check">

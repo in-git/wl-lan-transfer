@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { confirm, open as pickDirectory } from '@tauri-apps/plugin-dialog'
+import { open as pickDirectory } from '@tauri-apps/plugin-dialog'
 import {
   disable as disableAutostart,
   enable as enableAutostart,
@@ -7,6 +7,7 @@ import {
 } from '@tauri-apps/plugin-autostart'
 import {
   Check,
+  ChevronRight,
   Copy,
   Database,
   Info,
@@ -16,7 +17,6 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react'
-import { SiBilibili, SiGithub, SiQq, SiTiktok } from 'react-icons/si'
 import { api } from '../../lib/api'
 import { cn } from '../../lib/utils'
 import { isAccessAlertEnabled, setAccessAlertEnabled } from '../../lib/accessAlert'
@@ -24,6 +24,7 @@ import { isSoundEnabled, setSoundEnabled } from '../../lib/sound'
 import { useLang, useT } from '../../i18n'
 import { version as APP_VERSION } from '../../../package.json'
 import DataPanel from './DataPanel'
+import ResetConfirmDialog from './ResetConfirmDialog'
 import { DEFAULT_HOTKEY, useScreenshotHotkey } from './useScreenshotHotkey'
 import { QqCard, QqRow, QqSwitch, isAndroid } from './ui'
 
@@ -31,7 +32,6 @@ import { QqCard, QqRow, QqSwitch, isAndroid } from './ui'
 const SOCIAL_LINKS = {
   bilibili: 'https://space.bilibili.com/3706965849016893',
   github: 'https://github.com/in-git/wl-lan-transfer',
-  douyin: 'https://www.douyin.com/user/self?from_tab_name=main',
 } as const
 const QQ_NUMBER = '444891953'
 
@@ -60,7 +60,8 @@ interface SettingsViewProps {
   downloadDir: string
   onClose: () => void
   onSave: (path: string, nickname: string) => Promise<void>
-  onReset: () => void
+  /** deleteFiles：重置确认弹窗里「删除所有文件」的勾选状态 */
+  onReset: (deleteFiles: boolean) => void
   onOpenDir: () => void
   onOpenTranslations: () => void
 }
@@ -90,6 +91,7 @@ export default function SettingsView({
   const [autoStart, setAutoStart] = useState(false)
   const [contextMenu, setContextMenu] = useState(true)
   const [storeBuild, setStoreBuild] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
 
   const {
     hotkey,
@@ -236,16 +238,8 @@ export default function SettingsView({
     }
   }
 
-  const handleReset = async () => {
-    try {
-      const ok = await confirm(t('settings.resetConfirm'), {
-        title: t('settings.resetApp'),
-        kind: 'warning',
-      })
-      if (ok) onReset()
-    } catch (err) {
-      setError(String(err))
-    }
+  const handleReset = () => {
+    setResetOpen(true)
   }
 
   const generalPage = (
@@ -437,41 +431,24 @@ export default function SettingsView({
 
       <h2 className="settings-section-title">{t('settings.about.follow')}</h2>
       <QqCard>
-        <QqRow label={t('settings.about.bilibili')} hint="space.bilibili.com/3706965849016893">
-          <button
-            type="button"
-            className="settings-outline-btn"
-            onClick={() => openSocialLink(SOCIAL_LINKS.bilibili)}
-          >
-            <SiBilibili size={13} />
-            {t('common.open')}
-          </button>
+        <QqRow
+          label={t('settings.about.bilibili')}
+          onClick={() => openSocialLink(SOCIAL_LINKS.bilibili)}
+        >
+          <ChevronRight size={15} className="settings-row-chevron" />
         </QqRow>
-        <QqRow label={t('settings.about.github')} hint="github.com/in-git/wl-lan-transfer">
-          <button
-            type="button"
-            className="settings-outline-btn"
-            onClick={() => openSocialLink(SOCIAL_LINKS.github)}
-          >
-            <SiGithub size={13} />
-            {t('common.open')}
-          </button>
+        <QqRow
+          label={t('settings.about.github')}
+          onClick={() => openSocialLink(SOCIAL_LINKS.github)}
+        >
+          <ChevronRight size={15} className="settings-row-chevron" />
         </QqRow>
-        <QqRow label={t('settings.about.douyin')}>
-          <button
-            type="button"
-            className="settings-outline-btn"
-            onClick={() => openSocialLink(SOCIAL_LINKS.douyin)}
-          >
-            <SiTiktok size={13} />
-            {t('common.open')}
-          </button>
-        </QqRow>
-        <QqRow label={t('settings.about.qq')} hint={QQ_NUMBER}>
-          <button type="button" className="settings-outline-btn" onClick={() => void copyQq()}>
-            {qqCopied ? <Check size={13} /> : <SiQq size={13} />}
-            {qqCopied ? t('common.copied') : t('common.copy')}
-          </button>
+        <QqRow label={t('settings.about.qq')} hint={QQ_NUMBER} onClick={() => void copyQq()}>
+          {qqCopied ? (
+            <Check size={15} className="settings-row-chevron ok" />
+          ) : (
+            <ChevronRight size={15} className="settings-row-chevron" />
+          )}
         </QqRow>
       </QqCard>
     </>
@@ -596,6 +573,14 @@ export default function SettingsView({
           </section>
         </div>
       )}
+      <ResetConfirmDialog
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+        onConfirm={(deleteFiles) => {
+          setResetOpen(false)
+          onReset(deleteFiles)
+        }}
+      />
     </>
   )
 }

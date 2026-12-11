@@ -196,6 +196,7 @@ export function useLanLink() {
     onTrustCancel: trust.handleTrustCancel,
     onTrustRevoked: trust.handleTrustRevoked,
     onAccessRequest: remote.handleAccessRequest,
+    onAccessRequestCancelled: remote.handleAccessRequestCancelled,
     onAccessState: remote.handleAccessState,
     onAccessShared: remote.handleAccessShared,
     onRemoteDownload: remote.handleRemoteDownload,

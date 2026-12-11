@@ -5,8 +5,9 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::net::access::{
-    AccessEndedPayload, AccessGrant, AccessRequestPayload, AccessRespondPayload,
-    AccessRevokePayload, AccessSharedEvent, OutgoingAccessRequest, RemoteEntry, RemoteListing,
+    AccessEndedPayload, AccessGrant, AccessRequestCancelPayload, AccessRequestPayload,
+    AccessRespondPayload, AccessRevokePayload, AccessSharedEvent, OutgoingAccessRequest,
+    RemoteEntry, RemoteListing,
 };
 use crate::core::state::AppState;
 use crate::common::util;
@@ -345,11 +346,29 @@ pub async fn stop_remote_access(
         );
         let _ = inner.client.post(url).json(&payload).send().await;
     }
-    inner
-        .access_outgoing
-        .lock()
-        .unwrap()
-        .retain(|_, item| item.peer_id != peer_id);
+    // 等待授权中的申请：通知对方关闭授权弹窗
+    let cancelled: Vec<(String, OutgoingAccessRequest)> = {
+        let mut outgoing = inner.access_outgoing.lock().unwrap();
+        let ids: Vec<String> = outgoing
+            .iter()
+            .filter(|(_, item)| item.peer_id == peer_id)
+            .map(|(key, _)| key.clone())
+            .collect();
+        ids.into_iter()
+            .filter_map(|key| outgoing.remove(&key).map(|item| (key, item)))
+            .collect()
+    };
+    for (request_id, item) in cancelled {
+        let payload = AccessRequestCancelPayload {
+            request_id,
+            from: inner.self_id.clone(),
+        };
+        let url = format!(
+            "http://{}:{}/api/access/request-cancel",
+            item.peer_ip, item.peer_port
+        );
+        let _ = inner.client.post(url).json(&payload).send().await;
+    }
     Ok(())
 }
 

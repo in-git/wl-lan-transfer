@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { toSelection } from './helpers'
 import type { RemoteEntry, RemoteSelectionItem } from '../../types'
 
@@ -20,25 +20,18 @@ export function useDragPrefetch({ peerId, onPrepareDrag, isMarqueeActive }: UseD
   const dragPreparing = useRef<Record<string, Promise<string[] | null> | undefined>>({})
   /** 悬停预取定时器：拖拽手势开始前先把文件准备好 */
   const hoverPrefetchTimer = useRef(0)
-  /** 正在准备本地副本的文件，用于显示准备状态 */
-  const [preparingPaths, setPreparingPaths] = useState<Set<string>>(new Set())
 
   useEffect(() => () => window.clearTimeout(hoverPrefetchTimer.current), [])
 
   const dragKey = (items: RemoteEntry[]) => items.map((item) => item.path).join('|')
 
-  /** 拖拽前准备本地副本，多选时整体准备，复用进行中的请求 */
+  /** 拖拽/复制前准备本地副本，多选时整体准备，复用进行中的请求 */
   const prepareDrag = (items: RemoteEntry[]) => {
     const key = dragKey(items)
     const cached = dragCache.current[key]
     if (cached) return Promise.resolve(cached)
     const pending = dragPreparing.current[key]
     if (pending) return pending
-    setPreparingPaths((prev) => {
-      const next = new Set(prev)
-      items.forEach((item) => next.add(item.path))
-      return next
-    })
     const promise = onPrepareDrag(peerId, items.map(toSelection))
       .then((local) => {
         if (local?.length) dragCache.current[key] = local
@@ -46,11 +39,6 @@ export function useDragPrefetch({ peerId, onPrepareDrag, isMarqueeActive }: UseD
       })
       .finally(() => {
         delete dragPreparing.current[key]
-        setPreparingPaths((prev) => {
-          const next = new Set(prev)
-          items.forEach((item) => next.delete(item.path))
-          return next
-        })
       })
     dragPreparing.current[key] = promise
     return promise
@@ -78,5 +66,5 @@ export function useDragPrefetch({ peerId, onPrepareDrag, isMarqueeActive }: UseD
     window.clearTimeout(hoverPrefetchTimer.current)
   }
 
-  return { preparingPaths, prepareDrag, prefetchDrag, queueHoverPrefetch, cancelHoverPrefetch }
+  return { prepareDrag, prefetchDrag, queueHoverPrefetch, cancelHoverPrefetch }
 }

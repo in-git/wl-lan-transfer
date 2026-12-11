@@ -9,6 +9,7 @@ import { playIncomingSound } from '../../lib/sound'
 import type {
   Peer,
   RemoteAccessIncomingRequest,
+  RemoteAccessRequestCancelledEvent,
   RemoteAccessSessionState,
   RemoteAccessStateEvent,
   RemoteDownloadEvent,
@@ -43,6 +44,7 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
   const remoteAccessRef = useRef<Record<string, RemoteAccessSessionState>>({})
   const sharedDownloadsRef = useRef<Record<string, SharedDownloadEvent>>({})
   const lastSharedToastRef = useRef(0)
+  const accessIncomingRef = useRef<RemoteAccessIncomingRequest | null>(null)
   /** 远程访问申请超时定时器，按设备 ID */
   const accessTimersRef = useRef<Record<string, number>>({})
   /** 无待处理远程申请时是否已取消过窗口置顶 */
@@ -51,6 +53,10 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
   useEffect(() => {
     remoteAccessRef.current = remoteAccess
   }, [remoteAccess])
+
+  useEffect(() => {
+    accessIncomingRef.current = accessIncoming
+  }, [accessIncoming])
 
   useEffect(() => {
     if (accessIncoming) {
@@ -182,6 +188,18 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
       }
     },
     [clearAccessTimer, showToast, pushSystemNotice],
+  )
+
+  /** 控制方取消了申请：关闭授权弹窗并提示 */
+  const handleAccessRequestCancelled = useCallback(
+    (event: RemoteAccessRequestCancelledEvent) => {
+      const current = accessIncomingRef.current
+      if (!current || current.requestId !== event.requestId) return
+      setAccessIncoming(null)
+      clearAccessAlert()
+      showToast('对方已取消了访问申请')
+    },
+    [clearAccessAlert, showToast],
   )
 
   const handleAccessShared = useCallback(
@@ -322,6 +340,7 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
     async (peerId: string) => {
       clearAccessTimer(peerId)
       const wasGranted = remoteAccessRef.current[peerId]?.status === 'granted'
+      const wasPending = remoteAccessRef.current[peerId]?.status === 'pending'
       setRemoteAccess((prev) => {
         if (!prev[peerId]) return prev
         const next = { ...prev }
@@ -334,7 +353,7 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
         /* 网络断开时本地会话已结束 */
       }
       if (wasGranted) pushSystemNotice(peerId, t('status.shareSelfEndedNotice'))
-      showToast(t('status.remoteAccessDisconnected'))
+      showToast(wasPending ? '已取消访问申请' : t('status.remoteAccessDisconnected'))
     },
     [clearAccessTimer, showToast, pushSystemNotice],
   )
@@ -561,6 +580,7 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
     alertIncomingAccess,
     clearAccessAlert,
     handleAccessRequest,
+    handleAccessRequestCancelled,
     handleAccessState,
     handleAccessShared,
     handleRemoteDownload,

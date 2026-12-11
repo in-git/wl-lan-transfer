@@ -117,12 +117,13 @@ export function useFileActions({ showToast, handleRemoved, selfDragRef }: FileAc
   )
 
   const startNativeDrag = useCallback(
-    (paths: string[] | string, shiftKey: boolean) => {
+    (paths: string[] | string, shiftKey: boolean, onEnd?: () => void) => {
       if (shiftKey) return
       selfDragRef.current = true
       api
         .startNativeDrag(paths, () => {
           selfDragRef.current = false
+          onEnd?.()
         })
         .catch((err) => {
           selfDragRef.current = false

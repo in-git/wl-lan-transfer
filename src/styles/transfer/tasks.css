@@ -279,7 +279,14 @@
   object-fit: contain;
 }
 
+.remote-module .explorer-card-preview .mac-folder-icon {
+  width: 58%;
+  height: auto;
+}
+
 .remote-module .explorer-card-preview .material-file-icon {
+  width: 50%;
+  height: auto;
   border-radius: 0;
   background: transparent;
   object-fit: contain;

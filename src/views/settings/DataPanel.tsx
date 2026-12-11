@@ -6,6 +6,7 @@ import { api } from '../../lib/api'
 import { cn } from '../../lib/utils'
 import { useT } from '../../i18n'
 import type { BackupInfo, DataUsage, ImportPreview } from '../../types'
+import ResetConfirmDialog from './ResetConfirmDialog'
 
 type Progress = { stage: string; transferred: number; total: number }
 
@@ -59,7 +60,8 @@ function formatTime(ms: number): string {
 }
 
 interface DataPanelProps {
-  onReset: () => void
+  /** deleteFiles：重置确认弹窗里「删除所有文件」的勾选状态 */
+  onReset: (deleteFiles: boolean) => void
 }
 
 export default function DataPanel({ onReset }: DataPanelProps) {
@@ -79,8 +81,10 @@ export default function DataPanel({ onReset }: DataPanelProps) {
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [importPath, setImportPath] = useState('')
   const [importPassword, setImportPassword] = useState('')
+  const [resetOpen, setResetOpen] = useState(false)
   const [mode, setMode] = useState<'replace' | 'merge'>('replace')
   const [restartMessage, setRestartMessage] = useState('')
+  const [tmpCleaning, setTmpCleaning] = useState(false)
 
   const refresh = useCallback(() => {
     api
@@ -225,12 +229,21 @@ export default function DataPanel({ onReset }: DataPanelProps) {
     }
   }
 
-  const handleReset = async () => {
-    const ok = await confirm(t('settings.resetConfirm'), {
-      title: t('settings.resetApp'),
-      kind: 'warning',
-    })
-    if (ok) onReset()
+  const handleClearTmp = async () => {
+    setError('')
+    setTmpCleaning(true)
+    try {
+      await api.clearReceiveTmp()
+      setNotice('临时文件已清理')
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setTmpCleaning(false)
+    }
+  }
+
+  const handleReset = () => {
+    setResetOpen(true)
   }
 
   const statusText =
@@ -361,6 +374,22 @@ export default function DataPanel({ onReset }: DataPanelProps) {
       <div className="settings-card">
         <div className="settings-row">
           <div className="settings-row-copy">
+            <div className="settings-row-title">清除临时文件</div>
+            <div className="settings-row-hint">清理接收目录 tmp 中拖拽/复制暂存的内容</div>
+          </div>
+          <div className="settings-row-control">
+            <button
+              type="button"
+              className="settings-outline-btn"
+              disabled={!!busy || tmpCleaning}
+              onClick={() => void handleClearTmp()}
+            >
+              {tmpCleaning ? '清理中…' : '立即清理'}
+            </button>
+          </div>
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-copy">
             <div className="settings-row-title">{t('settings.resetApp')}</div>
           </div>
           <div className="settings-row-control">
@@ -472,6 +501,14 @@ export default function DataPanel({ onReset }: DataPanelProps) {
           </div>
         </div>
       )}
+      <ResetConfirmDialog
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+        onConfirm={(deleteFiles) => {
+          setResetOpen(false)
+          onReset(deleteFiles)
+        }}
+      />
     </>
   )
 }

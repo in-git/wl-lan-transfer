@@ -71,6 +71,88 @@ pub fn set_download_dir(
     Ok(util::self_info(&inner))
 }
 
+/// 首次进入远程文件页时调用：在接收目录下创建 tmp 与截图子目录，并清理拖拽残留
+#[tauri::command]
+pub fn ensure_receive_workspace(state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let root = inner.download_dir.read().unwrap().clone();
+    std::fs::create_dir_all(root.join("tmp"))
+        .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
+    std::fs::create_dir_all(root.join("截图"))
+        .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
+    // 清理拖拽暂存目录中超过 24 小时的残留（分片目录与最终文件）
+    let tmp = root.join("tmp");
+    if let Ok(entries) = std::fs::read_dir(&tmp) {
+        for entry in entries.flatten() {
+            let Ok(meta) = entry.metadata() else { continue };
+            let Ok(modified) = meta.modified() else { continue };
+            if modified
+                .elapsed()
+                .map(|age| age.as_secs() < 24 * 3600)
+                .unwrap_or(true)
+            {
+                continue;
+            }
+            let path = entry.path();
+            let _ = if meta.is_dir() {
+                std::fs::remove_dir_all(&path)
+            } else {
+                std::fs::remove_file(&path)
+            };
+        }
+    }
+    Ok(())
+}
+
+/// 系统拖拽结束后清理暂存文件；仅允许删除接收目录 tmp 下的路径
+#[tauri::command]
+pub fn cleanup_drag_staging(
+    paths: Vec<String>,
+    state: State<'_, Arc<AppState>>,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let Ok(tmp) = inner.download_dir.read().unwrap().join("tmp").canonicalize() else {
+        return Ok(());
+    };
+    for raw in paths {
+        let Ok(path) = PathBuf::from(raw).canonicalize() else {
+            continue;
+        };
+        if !path.starts_with(&tmp) {
+            continue;
+        }
+        let _ = if path.is_dir() {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+    }
+    Ok(())
+}
+
+/// 清空接收目录 tmp 中的拖拽/复制暂存内容（目录本身保留）
+#[tauri::command]
+pub fn clear_receive_tmp(state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let tmp = inner.download_dir.read().unwrap().join("tmp");
+    if !tmp.exists() {
+        std::fs::create_dir_all(&tmp).map_err(|err| err.to_string())?;
+        return Ok(());
+    }
+    for entry in std::fs::read_dir(&tmp)
+        .map_err(|err| err.to_string())?
+        .flatten()
+    {
+        let path = entry.path();
+        let _ = if path.is_dir() {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+    }
+    Ok(())
+}
+
 /// 将文件复制到可分享目录，返回手机可访问的局域网 URL
 #[tauri::command]
 pub fn prepare_file_share(
@@ -122,9 +204,10 @@ pub fn exit_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
     app.exit(0);
 }
 
-/// 重置应用：清除本地配置、聊天记录与临时文件，然后重启应用加载全新默认配置
+/// 重置应用：清除全部模块的数据文件并重启；delete_files 为 true 时同时删除接收到的所有文件
 #[tauri::command]
-pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
+pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>, delete_files: Option<bool>) {
+    let delete_files = delete_files.unwrap_or(false);
     let inner = state.inner().clone();
     let data_dir = inner.data_dir.clone();
     let _ = crate::backup::import::create_backup(
@@ -132,17 +215,60 @@ pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
         &std::collections::BTreeMap::new(),
         &[],
     );
+
+    // 勾选删除文件时先收集已接收文件路径：聊天记录与回收站里的接收文件
+    let mut received_files: Vec<std::path::PathBuf> = Vec::new();
+    if delete_files {
+        let download_dir = inner.download_dir.read().unwrap().clone();
+        for message in inner.history.all() {
+            if message.direction == "in" && message.kind == "file" {
+                if let Some(path) = message.file_path.as_deref() {
+                    let path = std::path::PathBuf::from(path);
+                    // 只删接收目录内本应用收到的文件，避免误删用户另存到别处的副本
+                    if path.starts_with(&download_dir) {
+                        received_files.push(path);
+                    }
+                }
+            }
+        }
+        for path in inner.trash.received_files() {
+            if path.starts_with(&download_dir) {
+                received_files.push(path);
+            }
+        }
+    }
+
+    // 停掉历史后台合并写并锁住消息表：删除数据文件期间不允许重建 history.json
+    let history_guard = inner.history.lock_for_reset();
+
     for name in [
         "config.json",
         "history.json",
         "trust.json",
         "notes.json",
         "trash.json",
+        // 批次收藏与待撤销信任队列此前未清理，导致重置后收藏夹残留
+        "batch_favorites.json",
+        "pending_trust_revocations.json",
     ] {
         let _ = std::fs::remove_file(data_dir.join(name));
     }
+    // 清理各存储写盘时遗留的 *.json.tmp 临时文件
+    if let Ok(entries) = std::fs::read_dir(&data_dir) {
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().ends_with(".json.tmp") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
     let _ = std::fs::remove_dir_all(data_dir.join("share"));
     let _ = std::fs::remove_dir_all(data_dir.join("long-text"));
+    if delete_files {
+        for path in received_files {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    drop(history_guard);
     app.restart();
 }
 

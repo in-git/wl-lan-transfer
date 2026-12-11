@@ -3,9 +3,10 @@ import {
   useRef,
   useState,
   type DragEvent,
+  type KeyboardEvent,
   type MouseEvent,
 } from 'react'
-import { Download, ExternalLink, LayoutGrid, Package, QrCode } from 'lucide-react'
+import { Download, ExternalLink, LayoutGrid, Loader2, Package, QrCode, Save } from 'lucide-react'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -14,6 +15,7 @@ import {
 import QrCodeModal from '../../components/QrCodeModal'
 import { TaskDock } from '../../components/TaskDock'
 import { useT } from '../../i18n'
+import { api } from '../../lib/api'
 import { formatSize } from '../../lib/format'
 import type {
   RemoteDownloadEvent,
@@ -51,6 +53,8 @@ interface RemoteExplorerProps {
   onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string[] | null>
   onOpenFile: (path: string) => void
   onNativeDrag: (paths: string[]) => void
+  onToast: (text: string) => void
+  onSaveAs: (path: string, fileName?: string) => Promise<void>
   remoteTasks: RemoteDownloadEvent[]
   onPauseDownload: (id: string) => void
   onResumeDownload: (id: string) => void
@@ -70,6 +74,8 @@ export default function RemoteExplorer({
   onPrepareDrag,
   onOpenFile,
   onNativeDrag,
+  onToast,
+  onSaveAs,
   remoteTasks,
   onPauseDownload,
   onResumeDownload,
@@ -85,6 +91,7 @@ export default function RemoteExplorer({
   const [error, setError] = useState('')
   const [downloading, setDownloading] = useState<Set<string>>(new Set())
   const [zipping, setZipping] = useState(false)
+  const [savingAs, setSavingAs] = useState(false)
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
   const [qrTarget, setQrTarget] = useState<{ path: string; title: string } | null>(null)
   /** 通过根目录列表获取真实显示名（安卓为 content URI，需用对方返回的名称） */
@@ -145,7 +152,7 @@ export default function RemoteExplorer({
     },
   })
 
-  const { treeChildren, treeExpanded, treeLoading, toggleNode } = useDirectoryTree({
+  const { treeChildren, treeExpanded, treeLoading, toggleNode, expandNode } = useDirectoryTree({
     fetchListing,
     crumbs,
     currentPath,
@@ -158,7 +165,7 @@ export default function RemoteExplorer({
     onPreviewUrl,
   })
 
-  const { preparingPaths, prepareDrag, prefetchDrag, queueHoverPrefetch, cancelHoverPrefetch } =
+  const { prepareDrag, prefetchDrag, queueHoverPrefetch, cancelHoverPrefetch } =
     useDragPrefetch({
       peerId,
       onPrepareDrag,
@@ -214,6 +221,7 @@ export default function RemoteExplorer({
   }
 
   const selectNode = (node: RemoteEntry) => {
+    expandNode(node)
     navigateTo([
       { name: t('remote.authorizedFolders'), path: '' },
       { name: node.name, path: node.path },
@@ -255,9 +263,10 @@ export default function RemoteExplorer({
     if (local) onOpenFile(local)
   }
 
-  /** 双击仅进入文件夹，不再把文件保存到本机；仅双击进入记录浏览轨迹 */
+  /** 双击进入文件夹；文件用系统默认程序打开，可执行文件走共享安全确认弹窗 */
   const handleDoubleClick = (entry: RemoteEntry) => {
     if (entry.isDir) enterFolder(entry, true)
+    else void openEntry(entry)
   }
 
   const showQr = async (entry: RemoteEntry) => {
@@ -354,6 +363,50 @@ export default function RemoteExplorer({
     })
   }
 
+  /** 把选中项暂存到接收目录 tmp 并写入系统剪贴板，可在资源管理器中粘贴 */
+  const copySelection = () => {
+    if (isMarqueeActive() || selectedEntries.length === 0) return
+    void onPrepareDrag(peerId, selectedEntries.map(toSelection))
+      .then((local) => {
+        if (!local?.length) return
+        api.copyFilesToClipboard(local)
+          .then(() => onToast(`已复制 ${local.length} 个文件，可在系统中粘贴`))
+          .catch((err) => setError(String(err)))
+      })
+  }
+
+  /** Ctrl+C / Ctrl+V 快捷键触发复制 */
+  const copySelectionToClipboard = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return
+    const key = event.key.toLowerCase()
+    if (key !== 'c' && key !== 'v') return
+    if (selectedEntries.length === 0) return
+    event.preventDefault()
+    copySelection()
+  }
+
+  /** 另存为：单文件下载后选择位置；文件夹/多选打包 zip 后选择位置 */
+  const saveSelectionAs = async () => {
+    if (selectedPaths.size === 0 || savingAs) return
+    setSavingAs(true)
+    try {
+      if (selectedEntries.length === 1 && !selectedEntries[0].isDir) {
+        const entry = selectedEntries[0]
+        const local = await ensureLocal(entry)
+        if (!local) return
+        await onSaveAs(local, entry.name)
+        return
+      }
+      const zip = await onZipDownload(peerId, selectedEntries.map(toSelection))
+      if (!zip) return
+      await onSaveAs(zip, zip.split(/[\\/]/).pop() ?? 'archive.zip')
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setSavingAs(false)
+    }
+  }
+
   const prefetchOnPointerDown = (entry: RemoteEntry, event: { button: number; detail: number }) => {
     if (event.button !== 0 || event.detail > 1) return
     prefetchDrag(
@@ -416,6 +469,7 @@ export default function RemoteExplorer({
         onGoTo={goTo}
         onChangeView={setViewMode}
         onDownloadSelection={() => void downloadSelection()}
+        onCopySelection={copySelection}
         onShareSelectionQr={() => void shareSelectionQr()}
         onToggleSelectAll={toggleSelectAll}
       />
@@ -480,6 +534,8 @@ export default function RemoteExplorer({
               ref={gridRef}
               className="explorer-grid"
               style={{ gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))` }}
+              tabIndex={0}
+              onKeyDown={copySelectionToClipboard}
               onPointerDown={startMarquee}
               onPointerMove={moveMarquee}
               onPointerUp={endMarquee}
@@ -514,7 +570,6 @@ export default function RemoteExplorer({
                   key={entry.path}
                   entry={entry}
                   selected={cardSelected(entry.path)}
-                  preparing={preparingPaths.has(entry.path)}
                   mediaUrl={mediaUrls[entry.path]}
                   mediaFailed={Boolean(mediaFailed[entry.path])}
                   contextMenu={contextItems(entry)}
@@ -555,6 +610,16 @@ export default function RemoteExplorer({
             : ''}
         </span>
         <div className="explorer-footer-actions">
+          <button
+            type="button"
+            className="explorer-tool"
+            aria-label="另存为"
+            title="另存为"
+            disabled={selectedPaths.size === 0 || savingAs || zipping}
+            onClick={() => void saveSelectionAs()}
+          >
+            {savingAs || zipping ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+          </button>
           {viewMode === 'grid' && (
             <label className="explorer-columns" title={t('remote.fileColumns')}>
               <LayoutGrid size={13} />

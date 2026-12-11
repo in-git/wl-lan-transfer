@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, CircleStop, FolderSync } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { ShareFilesAnimation } from '../../components/animations'
+import { api } from '../../lib/api'
 import { useT } from '../../i18n'
 import {
   Tooltip,
@@ -39,6 +40,8 @@ interface RemoteFilesViewProps {
   onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string[] | null>
   onOpenFile: (path: string) => void
   onNativeDrag: (paths: string[]) => void
+  onToast: (text: string) => void
+  onSaveAs: (path: string, fileName?: string) => Promise<void>
   remoteTasks: RemoteDownloadEvent[]
   onPauseDownload: (id: string) => void
   onResumeDownload: (id: string) => void
@@ -64,6 +67,8 @@ export default function RemoteFilesView({
   onPrepareDrag,
   onOpenFile,
   onNativeDrag,
+  onToast,
+  onSaveAs,
   remoteTasks,
   onPauseDownload,
   onResumeDownload,
@@ -98,6 +103,11 @@ export default function RemoteFilesView({
     return () => window.clearInterval(timer)
   }, [pendingDeadline])
 
+  // 首次进入远程文件页时初始化接收目录下的 tmp 与 截图 子目录
+  useEffect(() => {
+    api.ensureReceiveWorkspace().catch(() => {})
+  }, [])
+
   return (
     <div className="remote-module">
       <header className="remote-module-head">
@@ -116,7 +126,6 @@ export default function RemoteFilesView({
             <TooltipContent>{t('remote.backToChat')}</TooltipContent>
           </Tooltip>
           <div className="remote-module-heading">
-            <h1>{selected ? selected.name : t('remote.title')}</h1>
             {selected && session?.status === 'granted' && (
               <p>
                 {t('remote.readOnly')} ·{' '}
@@ -183,6 +192,8 @@ export default function RemoteFilesView({
             onPrepareDrag={onPrepareDrag}
             onOpenFile={onOpenFile}
             onNativeDrag={onNativeDrag}
+            onToast={onToast}
+            onSaveAs={onSaveAs}
             remoteTasks={remoteTasks}
             onPauseDownload={onPauseDownload}
             onResumeDownload={onResumeDownload}

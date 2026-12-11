@@ -436,7 +436,10 @@
   position: relative;
   inset: auto;
   width: 100%;
-  height: 100%;
+  /* 卡片高度链是 auto，height: 100% 无法生效；改用 4:3 随列宽自适应，
+     避免图片按原始比例把卡片撑得参差不齐 */
+  height: auto;
+  aspect-ratio: 4 / 3;
   min-height: 0;
   border-radius: 0;
 }
@@ -465,7 +468,8 @@
   width: 100%;
   height: 100%;
   max-height: none;
-  object-fit: cover;
+  /* 自适应显示：图片完整缩放进预览区，不裁切、不变形 */
+  object-fit: contain;
 }
 
 /* ---------- 连续文件 3x3 宫格 ---------- */

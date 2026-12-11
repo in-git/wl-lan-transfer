@@ -27,7 +27,7 @@ use self::message::{api_send_file, api_send_text, receive_text, remove_message};
 use self::meta::{devices, health, index, info};
 use self::remote::{
     access_download, access_download_cancel, access_ended, access_list, access_request,
-    access_respond, access_revoke, remote_preview, spawn_grant_watchdog,
+    access_request_cancel, access_respond, access_revoke, remote_preview, spawn_grant_watchdog,
 };
 use self::shared::shared_file;
 use self::trust::{trust_cancel, trust_request, trust_respond, trust_revoke};
@@ -109,6 +109,7 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/trust/cancel", post(trust_cancel))
         .route("/api/trust/revoke", post(trust_revoke))
         .route("/api/access/request", post(access_request))
+        .route("/api/access/request-cancel", post(access_request_cancel))
         .route("/api/access/respond", post(access_respond))
         .route("/api/access/revoke", post(access_revoke))
         .route("/api/access/ended", post(access_ended))

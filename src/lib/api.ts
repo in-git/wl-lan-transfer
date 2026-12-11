@@ -47,7 +47,7 @@ const fetchConfig = (): Promise<ConfigOut> => {
 export const api = {
   getConfig: fetchConfig,
   exitApp: () => invoke<void>('exit_app'),
-  resetApp: () => invoke<void>('reset_app'),
+  resetApp: (deleteFiles: boolean) => invoke<void>('reset_app', { deleteFiles }),
   startApp: (nickname: string, downloadDir?: string) =>
     invoke<SelfInfo>('start_app', { nickname, downloadDir }),
   setDownloadDir: (path: string) => invoke<SelfInfo>('set_download_dir', { path }),
@@ -219,6 +219,10 @@ export const api = {
     invoke<void>('set_receive_batch_paused', { batchId, peerId, paused }),
   revealInFolder: (path: string) => invoke<void>('reveal_in_folder', { path }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
+  ensureReceiveWorkspace: () => invoke<void>('ensure_receive_workspace'),
+  cleanupDragStaging: (paths: string[]) => invoke<void>('cleanup_drag_staging', { paths }),
+  copyFilesToClipboard: (paths: string[]) => invoke<void>('copy_files_to_clipboard', { paths }),
+  clearReceiveTmp: () => invoke<void>('clear_receive_tmp'),
   startNativeDrag: (paths: string[] | string, onDragEnd?: (result: DragResult) => void) =>
     startDrag(
       {

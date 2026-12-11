@@ -7,6 +7,7 @@ import type {
   PeerCancelReceiveEvent,
   PeerRecallEvent,
   RemoteAccessIncomingRequest,
+  RemoteAccessRequestCancelledEvent,
   RemoteAccessStateEvent,
   RemoteDownloadEvent,
   RemoteSharedAccessState,
@@ -46,6 +47,7 @@ interface LanEventsOptions {
   onTrustCancel: (requestId: string) => void
   onTrustRevoked: (event: TrustRevokedEvent) => void
   onAccessRequest: (request: RemoteAccessIncomingRequest) => void
+  onAccessRequestCancelled: (event: RemoteAccessRequestCancelledEvent) => void
   onAccessState: (state: RemoteAccessStateEvent) => void
   onAccessShared: (state: RemoteSharedAccessState) => void
   onRemoteDownload: (event: RemoteDownloadEvent) => void
@@ -76,6 +78,7 @@ export function useLanEvents({
   onTrustCancel,
   onTrustRevoked,
   onAccessRequest,
+  onAccessRequestCancelled,
   onAccessState,
   onAccessShared,
   onRemoteDownload,
@@ -104,6 +107,7 @@ export function useLanEvents({
     onTrustCancel,
     onTrustRevoked,
     onAccessRequest,
+    onAccessRequestCancelled,
     onAccessState,
     onAccessShared,
     onRemoteDownload,
@@ -130,6 +134,7 @@ export function useLanEvents({
     onTrustCancel,
     onTrustRevoked,
     onAccessRequest,
+    onAccessRequestCancelled,
     onAccessState,
     onAccessShared,
     onRemoteDownload,
@@ -248,6 +253,11 @@ export function useLanEvents({
           break
         case 'access-request':
           handlers.current.onAccessRequest(value as RemoteAccessIncomingRequest)
+          break
+        case 'access-request-cancelled':
+          handlers.current.onAccessRequestCancelled(
+            value as RemoteAccessRequestCancelledEvent,
+          )
           break
         case 'access-state':
           handlers.current.onAccessState(value as RemoteAccessStateEvent)

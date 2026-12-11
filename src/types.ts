@@ -121,6 +121,13 @@ export interface RemoteAccessStateEvent {
   message?: string | null
 }
 
+/** 对端取消了远程访问申请 */
+export interface RemoteAccessRequestCancelledEvent {
+  requestId: string
+  from: string
+  fromName: string
+}
+
 /** 远程目录项 */
 export interface RemoteEntry {
   name: string

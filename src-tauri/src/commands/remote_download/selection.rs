@@ -130,7 +130,8 @@ pub async fn prepare_remote_drag(
         .cloned()
         .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
 
-    let drag_dir = inner.data_dir.join("drag-export");
+    // 拖拽暂存放在接收目录下的 tmp，随目录初始化与清理策略统一管理
+    let drag_dir = inner.download_dir.read().unwrap().join("tmp");
     tokio::fs::create_dir_all(&drag_dir)
         .await
         .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;

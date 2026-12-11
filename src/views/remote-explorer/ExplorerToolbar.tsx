@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Copy,
   Download,
   LayoutGrid,
   List,
@@ -35,6 +36,7 @@ interface ExplorerToolbarProps {
   onGoTo: (index: number) => void
   onChangeView: (mode: 'list' | 'grid') => void
   onDownloadSelection: () => void
+  onCopySelection: () => void
   onShareSelectionQr: () => void
   onToggleSelectAll: () => void
 }
@@ -57,6 +59,7 @@ export default function ExplorerToolbar({
   onGoTo,
   onChangeView,
   onDownloadSelection,
+  onCopySelection,
   onShareSelectionQr,
   onToggleSelectAll,
 }: ExplorerToolbarProps) {
@@ -147,6 +150,20 @@ export default function ExplorerToolbar({
                 </button>
               </TooltipTrigger>
               <TooltipContent>{t('remote.downloadSelected')}</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="explorer-tool"
+                  aria-label="复制到剪贴板"
+                  title="复制到剪贴板"
+                  onClick={onCopySelection}
+                >
+                  <Copy size={14} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>复制到剪贴板</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>

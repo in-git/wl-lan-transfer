@@ -474,7 +474,11 @@ export default function App() {
           onZipDownload={lan.downloadRemoteSelection}
           onPrepareDrag={lan.prepareRemoteDrag}
           onOpenFile={lan.openFile}
-          onNativeDrag={(paths) => lan.startNativeDrag(paths, false)}
+          onNativeDrag={(paths) =>
+            lan.startNativeDrag(paths, false, () => void api.cleanupDragStaging(paths))
+          }
+          onToast={lan.showToast}
+          onSaveAs={lan.saveAs}
           remoteTasks={Object.values(lan.remoteDownloads)}
           onPauseDownload={lan.pauseRemoteDownload}
           onResumeDownload={lan.resumeRemoteDownload}
@@ -671,9 +675,9 @@ export default function App() {
               await lan.setDownloadDir(path)
               if (nickname !== self.nickname) await lan.setNickname(nickname)
             }}
-            onReset={() => {
+            onReset={(deleteFiles) => {
               setSettingsOpen(false)
-              void lan.resetApp()
+              void lan.resetApp(deleteFiles)
             }}
             onOpenDir={() => {
               setSettingsOpen(false)

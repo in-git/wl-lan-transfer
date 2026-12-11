@@ -95,12 +95,20 @@
 }
 
 .explorer-tree {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   flex: none;
   width: 220px;
   padding: 6px;
-  overflow: auto;
   border-right: 1px solid var(--separator);
   background: color-mix(in srgb, var(--fill) 60%, transparent);
+}
+
+.explorer-tree-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .explorer-tree-row {
@@ -137,6 +145,38 @@
 
 .explorer-tree-arrow.open {
   transform: rotate(90deg);
+}
+
+.explorer-tree-arrow-placeholder {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.explorer-tree-loading {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid color-mix(in srgb, var(--label) 22%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: lanlink-spin 0.9s linear infinite;
+}
+
+.explorer-tree-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  z-index: 6;
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.explorer-tree-resizer:hover,
+.explorer-tree-resizer:active {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .explorer-tree-name {
@@ -885,6 +925,16 @@
   opacity: 0.55;
 }
 
+.remote-module .explorer-tree-loading {
+  width: 12px;
+  height: 12px;
+}
+
+.remote-module .explorer-tree-arrow-placeholder {
+  width: 14px;
+  height: 14px;
+}
+
 .remote-module .explorer-tree-row.selected .explorer-tree-arrow {
   color: var(--accent);
   opacity: 0.9;
@@ -1170,17 +1220,15 @@
   object-fit: cover;
 }
 
-.explorer-card-preparing {
-  position: absolute;
-  inset: 0;
-  width: 16px;
-  height: 16px;
-  margin: auto;
-  border: 2px solid color-mix(in srgb, var(--label) 22%, transparent);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  pointer-events: none;
-  animation: lanlink-spin 0.9s linear infinite;
+.explorer-card-preview .mac-folder-icon {
+  width: 60%;
+  height: auto;
+}
+
+.explorer-card-preview .material-file-icon {
+  width: 46%;
+  height: auto;
+  max-height: 82%;
 }
 
 .explorer-card-info {

@@ -16,10 +16,10 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use crate::common::util::{notify_incoming, now_ms};
 use crate::core::state::{AppState, SharedDownloadTask};
 use crate::net::access::{
-    self, AccessDownloadCancelPayload, AccessEndedPayload, AccessRequestEvent,
-    AccessRequestPayload, AccessRespondPayload, AccessRevokePayload, AccessSession,
-    AccessSharedEvent, AccessStateEvent, IncomingAccessRequest, RemoteListing,
-    SharedActivityEvent, SharedDownloadEvent,
+    self, AccessDownloadCancelPayload, AccessEndedPayload, AccessRequestCancelledEvent,
+    AccessRequestCancelPayload, AccessRequestEvent, AccessRequestPayload, AccessRespondPayload,
+    AccessRevokePayload, AccessSession, AccessSharedEvent, AccessStateEvent,
+    IncomingAccessRequest, RemoteListing, SharedActivityEvent, SharedDownloadEvent,
 };
 use crate::net::discovery;
 use crate::t;
@@ -253,6 +253,31 @@ pub(super) async fn access_request(
         },
     );
     notify_incoming(&ctx.app);
+    Json(json!({ "ok": true }))
+}
+
+/// 控制方取消了申请：移除待处理项并通知前端关闭授权弹窗
+pub(super) async fn access_request_cancel(
+    State(ctx): State<Ctx>,
+    Json(payload): Json<AccessRequestCancelPayload>,
+) -> Json<Value> {
+    let removed = ctx
+        .state
+        .access_requests
+        .lock()
+        .unwrap()
+        .remove(&payload.request_id);
+    let Some(request) = removed else {
+        return Json(json!({ "ok": true }));
+    };
+    let _ = ctx.app.emit(
+        "access-request-cancelled",
+        AccessRequestCancelledEvent {
+            request_id: payload.request_id,
+            from: request.from,
+            from_name: request.from_name,
+        },
+    );
     Json(json!({ "ok": true }))
 }
 

@@ -965,6 +965,18 @@ const EXTRA_ROWS: &[(&str, &str, &str, &str)] = &[
         "将永久删除 {count} 条便签，且无法恢复。",
         "Permanently deletes {count} notes. This cannot be undone.",
     ),
+    (
+        "settings",
+        "settings.resetDeleteFiles",
+        "同时删除接收到的所有文件",
+        "Also delete all received files",
+    ),
+    (
+        "settings",
+        "settings.resetDeleteFilesHint",
+        "勾选后将删除接收目录中本应用收到的全部文件（含回收站里的文件），不可恢复。",
+        "Deletes every file the app received in the download folder (including items in trash). This cannot be undone.",
+    ),
 ];
 
 /// 初始化翻译数据库：首次运行时从旧版 Excel（若存在）或内置模板导入，
