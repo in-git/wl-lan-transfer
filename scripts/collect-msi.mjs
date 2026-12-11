@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -48,6 +48,9 @@ mkdirSync(releaseDir, { recursive: true })
 
 // 只取最新一个，避免把历史安装包一起复制
 const source = candidates[0]
-const destination = join(releaseDir, source.split(/[\\/]/).pop())
+const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
+const arch = source.match(/_(x64|arm64|x86|ia32)_[^\\/]+\.msi$/i)?.[1] ?? 'x64'
+const destination = join(releaseDir, `wenlong-file-transfer-${version}-${arch}.msi`)
+if (existsSync(destination)) rmSync(destination, { force: true })
 copyFileSync(source, destination)
 console.log(`已生成：${destination}`)
