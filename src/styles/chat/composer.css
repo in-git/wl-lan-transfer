@@ -11,7 +11,7 @@
   background: var(--glass);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-}
+} 
 
 .composer-toolbar {
   display: flex;

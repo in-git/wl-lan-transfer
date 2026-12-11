@@ -106,7 +106,15 @@ export default function FileFolderCard({
                     draggable={false}
                   />
                 ) : (
-                  <FileTypeIcon fileName={file.fileName} size={18} />
+                  <span className="file-folder-cell-info">
+                    <FileTypeIcon fileName={file.fileName} size={18} />
+                    {file.fileName ? (
+                      <span className="file-folder-cell-name">{file.fileName}</span>
+                    ) : null}
+                    {(file.fileSize ?? 0) > 0 ? (
+                      <span className="file-folder-cell-size">{formatSize(file.fileSize)}</span>
+                    ) : null}
+                  </span>
                 )}
               </button>
             )

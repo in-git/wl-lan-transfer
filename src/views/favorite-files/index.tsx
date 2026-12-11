@@ -72,6 +72,8 @@ interface FavoriteFilesViewProps {
   onFileOpening?: () => void
   onRetryFile?: (file: ChatMessage) => void
   onScanStatuses?: () => void
+  /** 便签预览里链接的打开方式，走系统浏览器 */
+  onOpenUrl?: (url: string) => void
 }
 
 const NOTE_IDS = new Set<string>(NOTE_COLORS.map((color) => color.id))
@@ -154,6 +156,7 @@ export default function FavoriteFilesView({
   onFileOpening,
   onRetryFile,
   onScanStatuses,
+  onOpenUrl,
 }: FavoriteFilesViewProps) {
   const { pickDevice } = useDevicePicker()
   const t = useT()
@@ -793,6 +796,7 @@ export default function FavoriteFilesView({
         onDownload={previewNote ? () => void downloadNote(previewNote) : undefined}
         onSend={previewNote ? () => void sendNote(previewNote) : undefined}
         onOpenExternal={previewNote ? () => void openNote(previewNote) : undefined}
+        onOpenUrl={onOpenUrl}
         onToggleFavorite={
           previewNote && previewNote.source === 'message'
             ? () => {

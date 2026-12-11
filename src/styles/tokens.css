@@ -155,6 +155,7 @@
   --file-tier-large: var(--system-purple);
   --file-tier-large-soft: rgba(175, 82, 222, 0.13);
   --file-tier-large-text: #7a2fa8;
+  --file-tier-large-bg:  linear-gradient(125deg, #f8f8f8 0%, #efefef 100%);
   --avatar-offline-bg: #e5e5ea;
   --avatar-offline-fg: #8e8e93;
   --glass: rgba(255, 255, 255, 0.72);
@@ -224,6 +225,7 @@
   --file-tier-large: var(--system-purple);
   --file-tier-large-soft: rgba(191, 90, 242, 0.22);
   --file-tier-large-text: #dfa6ff;
+  --file-tier-large-bg: linear-gradient(to right, #4facfe 0%, #00f2fe 100%);
   --avatar-offline-bg: #3a3a3c;
   --avatar-offline-fg: #8e8e93;
   --glass: rgba(28, 28, 30, 0.78);

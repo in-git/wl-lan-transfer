@@ -448,6 +448,7 @@ export default function App() {
           onNativeDrag={lan.startNativeDrag}
           onRetryFile={lan.retryFile}
           onScanStatuses={lan.scanFileStatuses}
+          onOpenUrl={lan.openUrl}
         />
       )
     }

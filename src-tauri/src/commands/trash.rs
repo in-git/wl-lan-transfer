@@ -2,13 +2,13 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
-use crate::core::model::{ChatMessage, TrashItem};
+use crate::core::model::{ChatMessage, TrashItemSummary};
 use crate::core::state::AppState;
 
-/// 回收站列表：按删除顺序倒序，最新删除的在最前
+/// 回收站列表：按删除顺序倒序，最新删除的在最前；批量文件只返回元信息，不整批拉取
 #[tauri::command]
-pub fn get_trash_items(state: State<'_, Arc<AppState>>) -> Vec<TrashItem> {
-    state.trash.all()
+pub fn get_trash_items(state: State<'_, Arc<AppState>>) -> Vec<TrashItemSummary> {
+    state.trash.summaries()
 }
 
 /// 恢复回收站条目：写回聊天记录并广播，让已打开的会话即时更新

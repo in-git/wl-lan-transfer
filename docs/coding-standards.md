@@ -102,6 +102,7 @@ src-tauri/src/
 - 常量、事件名、默认值抽到 `constants.ts`，避免魔法字符串散落。
 - 状态更新保持不可变，事件监听在 `useEffect` 中注册并正确清理。
 - TS 严格模式，新增代码不得使用 `any`（确需时写明原因）。
+- **禁止用 `<React.StrictMode>` 包裹 `App`**：开发模式下 React 会把组件挂载 effect 双调用（mount→cleanup→mount），导致 `getTrashItems()` 等挂载期请求被执行两次，重载荷直接翻倍。
 
 ---
 

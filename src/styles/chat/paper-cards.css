@@ -29,6 +29,8 @@
   --tier: var(--file-tier-large);
   --tier-text: var(--file-tier-large-text);
   --tier-soft: var(--file-tier-large-soft);
+  /* 大文件卡片：企业蓝灰渐变（透明收尾）叠在底色上，明暗主题各有一套色值 */
+  background: var(--file-tier-large-bg), var(--file-item-bg);
 }
 
 /* 大文件：模块便当布局（图标 / 信息 / 环形进度 + 独立状态行） */

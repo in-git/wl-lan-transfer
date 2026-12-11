@@ -102,6 +102,51 @@
   overflow: hidden;
 }
 
+/* 视频链接预览加载中：SVG 旋转动画 + 骨架条占位，加载完成前不显示原始链接气泡 */
+.link-card.is-loading {
+  pointer-events: none;
+}
+
+.link-card.is-loading .link-thumb {
+  background: var(--fill);
+}
+
+.link-loading-spinner {
+  animation: link-card-spin 0.8s linear infinite;
+}
+
+@keyframes link-card-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.link-skeleton-bar {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--fill);
+  animation: link-card-pulse 1.2s ease-in-out infinite;
+}
+
+.link-skeleton-bar:first-child {
+  width: 56%;
+}
+
+.link-skeleton-bar:last-child {
+  width: 82%;
+  margin-top: 4px;
+}
+
+@keyframes link-card-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
 /* ---------- 多文件组合消息（迷你模式） ---------- */
 
 .msg-row.out .file-group {

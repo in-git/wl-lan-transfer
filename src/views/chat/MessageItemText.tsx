@@ -86,6 +86,7 @@ export default function MessageItemText({
   const [textExpanded, setTextExpanded] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [linkPreview, setLinkPreview] = useState<LinkPreview | null>(null)
+  const [linkLoading, setLinkLoading] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
   const [contentWidth, setContentWidth] = useState<number | null>(null)
   const [resizing, setResizing] = useState(false)
@@ -148,16 +149,24 @@ export default function MessageItemText({
       ? (parts.find((part) => part.url && isVideoLinkUrl(part.url))?.url ?? null)
       : null
 
-  // 命中 B 站 / 抖音链接时拉取封面与标题，成功后用卡片替代原始链接
+  // 命中 B 站 / 抖音链接时拉取封面与标题；加载中先用 SVG 动画占位卡片，失败则回退为原始链接气泡
   useEffect(() => {
-    setLinkPreview(videoUrl ? (linkPreviewCache.get(videoUrl) ?? null) : null)
-    if (!videoUrl || linkPreviewCache.has(videoUrl)) return
+    const cached = videoUrl ? linkPreviewCache.get(videoUrl) : undefined
+    setLinkPreview(cached ?? null)
+    if (!videoUrl || cached) {
+      setLinkLoading(false)
+      return
+    }
+    setLinkLoading(true)
     let alive = true
     requestLinkPreview(videoUrl)
       .then((preview) => {
         if (alive && preview) setLinkPreview(preview)
       })
       .catch(() => {})
+      .finally(() => {
+        if (alive) setLinkLoading(false)
+      })
     return () => {
       alive = false
     }
@@ -366,6 +375,29 @@ export default function MessageItemText({
                     style={textClampStyle}
                     dangerouslySetInnerHTML={{ __html: markdownHtml }}
                   />
+                </div>
+              ) : videoUrl && linkLoading ? (
+                <div className="link-card link-video-card is-loading" aria-busy="true">
+                  <span className="link-thumb">
+                    <svg
+                      className="link-loading-spinner"
+                      viewBox="0 0 24 24"
+                      width="22"
+                      height="22"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="12" r="9" opacity="0.25" />
+                      <path d="M21 12a9 9 0 0 0-9-9" />
+                    </svg>
+                  </span>
+                  <span className="link-main">
+                    <span className="link-skeleton-bar" />
+                    <span className="link-skeleton-bar" />
+                  </span>
                 </div>
               ) : linkPreview ? null : (
                 <div

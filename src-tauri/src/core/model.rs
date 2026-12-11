@@ -293,6 +293,23 @@ fn default_trash_source() -> String {
     "manual".to_string()
 }
 
+/// 回收站列表摘要：只带列表卡片需要的元信息；批量文件不整批返回，避免拉取全量消息
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashItemSummary {
+    pub id: String,
+    /// 删除时刻（毫秒）
+    pub deleted_at: i64,
+    /// "manual"：手动删除；"clear"：清空聊天记录
+    pub source: String,
+    /// 条目内消息总数：批量文件为整批文件数
+    pub total: usize,
+    /// 文件条目的字节总大小
+    pub total_size: u64,
+    /// 展示用的首条消息；批量文件仅含首条，恢复/删除仍按 id 由后端取完整数据
+    pub message: ChatMessage,
+}
+
 /// 聊天页中文件批次的摘要，只带宫格预览所需的少量文件
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

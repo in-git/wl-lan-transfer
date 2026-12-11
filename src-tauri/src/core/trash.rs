@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use crate::common::util;
-use crate::core::model::{ChatMessage, TrashItem};
+use crate::core::model::{ChatMessage, TrashItem, TrashItemSummary};
 
 /// 回收站最多保留的条目数：超出后丢弃最早删除的记录，避免 trash.json 无限增长
 const MAX_ITEMS: usize = 500;
@@ -122,9 +122,27 @@ impl Trash {
         *items = fresh;
     }
 
-    /// 按删除顺序倒序返回全部条目
-    pub fn all(&self) -> Vec<TrashItem> {
-        self.items.lock().unwrap().clone()
+    /// 列表摘要：只返回首条消息与总数/总大小，批量文件不整批克隆，避免列表页拉取全量消息
+    pub fn summaries(&self) -> Vec<TrashItemSummary> {
+        self.items
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|item| !item.messages.is_empty())
+            .map(|item| TrashItemSummary {
+                id: item.id.clone(),
+                deleted_at: item.deleted_at,
+                source: item.source.clone(),
+                total: item.messages.len(),
+                total_size: item
+                    .messages
+                    .iter()
+                    .filter(|message| message.kind == "file")
+                    .map(|message| message.file_size.unwrap_or(0))
+                    .sum(),
+                message: item.messages[0].clone(),
+            })
+            .collect()
     }
 
     /// 条目数量，供启动摘要计数，避免克隆整个列表

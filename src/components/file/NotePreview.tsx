@@ -161,7 +161,7 @@ export default function NotePreview({
               dangerouslySetInnerHTML={{ __html: html }}
             />
           ) : (
-            <pre className="note-preview-text">
+            <div className="note-preview-text">
               {parseLinkText(note.text ?? '').map((part, index) =>
                 part.url ? (
                   <a
@@ -179,7 +179,7 @@ export default function NotePreview({
                   <span key={index}>{part.text}</span>
                 ),
               )}
-            </pre>
+            </div>
           )}
         </div>
 

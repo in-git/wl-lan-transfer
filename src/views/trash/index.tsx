@@ -50,10 +50,9 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
 
   /** 列表标题：批量展示批次名或文件数量，文本取首个非空行，文件取文件名 */
   const itemTitle = (item: TrashItem) => {
-    const first = item.messages[0]
-    if (!first) return t('trash.untitledText')
-    if (item.messages.length > 1) {
-      return first.batchName?.trim() || t('chat.fileCount', { count: item.messages.length })
+    const first = item.message
+    if (item.total > 1) {
+      return first.batchName?.trim() || t('chat.fileCount', { count: item.total })
     }
     if (first.kind === 'file') {
       return first.fileName?.trim() || t('trash.untitledFile')
@@ -66,13 +65,6 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
       .find(Boolean)
     return line || t('trash.untitledText')
   }
-
-  /** 条目里的文件总大小，批量条目按整批累加 */
-  const itemSize = (item: TrashItem) =>
-    item.messages.reduce(
-      (sum, message) => sum + (message.kind === 'file' ? (message.fileSize ?? 0) : 0),
-      0,
-    )
 
   const restore = async (id: string) => {
     if (busy) return
@@ -151,9 +143,9 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
           <div className="flex flex-col gap-1.5">
             {items.map((item) => {
               const title = itemTitle(item)
-              const first = item.messages[0]
+              const first = item.message
               const isFile = first?.kind === 'file'
-              const size = itemSize(item)
+              const size = item.totalSize
               return (
                 <div
                   className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 transition-colors duration-[120ms] hover:bg-muted"
@@ -168,7 +160,7 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
                     {isFile ? <FileIcon size={16} /> : <MessageSquare size={16} />}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] font-semibold text-foreground" title={title}>
+                    <div className="truncate text-[13px] text-foreground md:max-w-[220px]" title={title}>
                       {title}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1 overflow-hidden whitespace-nowrap text-[11px] text-[color:var(--label-3)]">

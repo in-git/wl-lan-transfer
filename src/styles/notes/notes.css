@@ -419,6 +419,32 @@
   object-fit: cover;
 }
 
+/* 文件格在图标下方展示文件名与大小；图片格仍只显示缩略图 */
+.file-folder-cell-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 4px;
+}
+
+.file-folder-cell-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-folder-cell-size {
+  font-size: 9px;
+  line-height: 1.2;
+  color: var(--label-3);
+}
+
 .file-folder-cell.is-empty {
   border-style: dashed;
   background: transparent;

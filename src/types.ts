@@ -323,16 +323,20 @@ export interface Note {
   createdAt: number
 }
 
-/** 回收站条目：本机删除的消息快照 */
+/** 回收站条目摘要：列表只拉元信息，批量文件不整批返回，避免拉取全量消息 */
 export interface TrashItem {
   /** 回收站条目 ID，与消息 ID 无关 */
   id: string
-  /** 被删除消息的完整副本；同一批次的文件作为一条记录整体保存与恢复 */
-  messages: ChatMessage[]
   /** 删除时刻 */
   deletedAt: number
   /** manual：手动删除；clear：清空聊天记录 */
   source: 'manual' | 'clear'
+  /** 条目内消息总数：批量文件为整批文件数 */
+  total: number
+  /** 文件条目的字节总大小 */
+  totalSize: number
+  /** 展示用的首条消息；批量文件仅含首条，恢复/删除按 id 由后端取完整数据 */
+  message: ChatMessage
 }
 
 export interface TransferEvent {

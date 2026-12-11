@@ -39,10 +39,7 @@ if (windowLabel === 'screenshot') {
   void initI18n()
 } else {
   void initI18n().finally(() => {
-    root.render(
-      <React.StrictMode>
-        <App />
-      </React.StrictMode>,
-    )
+    // 不用 StrictMode：开发模式会把挂载 effect 双调用，回收站等重数据页面被拉取两次
+    root.render(<App />)
   })
 }
