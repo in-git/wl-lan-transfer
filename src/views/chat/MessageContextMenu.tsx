@@ -146,7 +146,7 @@ export default function MessageContextMenu({
               onSelect={() => onCancelReceive(message.id, message.peerId)}
             >
               <CircleStop size={14} />
-              {t('chat.cancelReceive')}
+              {isOut ? '取消' : t('chat.cancelReceive')}
             </ContextMenuItem>
           )}
         </>

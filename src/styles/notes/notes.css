@@ -379,6 +379,7 @@
   gap: 6px;
   border-radius: 10px;
   background: var(--panel);
+  cursor: pointer;
 }
 
 .file-folder-grid {
@@ -421,7 +422,6 @@
 .file-folder-cell.is-empty {
   border-style: dashed;
   background: transparent;
-  cursor: default;
 }
 
 .file-folder-cell.is-missing {

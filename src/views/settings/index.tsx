@@ -532,10 +532,10 @@ export default function SettingsView({
             aria-modal="true"
             aria-label={t('settings.dialogTitle')}
           >
-            <div className="settings-window-controls">
+            <div className="absolute top-2 right-2 z-[5] flex h-[30px]">
               <button
                 type="button"
-                className="settings-window-btn close"
+                className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg text-muted-foreground! transition-[background,color] duration-150 ease-spring hover:bg-[#e81123]! hover:text-white!"
                 aria-label={t('settings.close')}
                 onMouseDown={(event) => event.stopPropagation()}
                 onClick={onClose}
@@ -585,7 +585,11 @@ export default function SettingsView({
               </header>
 
               <div className="settings-body">
-                {error && <div className="settings-error">{error}</div>}
+                {error && (
+                  <div className="m-0 mb-4 ml-2.5 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                    {error}
+                  </div>
+                )}
 {page === 'data' ? <DataPanel onReset={onReset} /> : page === 'about' ? aboutPage : page === 'language' ? languagePage : page === 'shortcuts' ? shortcutsPage : generalPage}
               </div>
             </div>

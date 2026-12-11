@@ -133,6 +133,7 @@ export default function ComposerInput({
                 {richMode ? (
                   <span className="send-btn-shortcut" aria-hidden="true">
                     <span className="send-btn-key">Ctrl</span>
+                    <span>+</span>
                     <CornerDownLeft size={12} strokeWidth={2.2} />
                   </span>
                 ) : (

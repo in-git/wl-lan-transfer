@@ -48,25 +48,6 @@
   color: var(--label);
 }
 
-.settings-window-controls {
-  top: 8px;
-  right: 8px;
-  height: 30px;
-}
-
-.settings-window-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  color: var(--label-2);
-  transition: background 150ms var(--spring), color 150ms var(--spring);
-}
-
-.settings-window-btn:hover {
-  background: var(--fill-strong);
-  color: var(--label);
-}
-
 .settings-body {
   padding: 20px 20px 32px;
   background: #f5f5f7;
@@ -273,15 +254,6 @@
 
 .settings-switch.on span {
   transform: translateX(14px);
-}
-
-.settings-error {
-  margin: 0 0 16px 10px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: rgba(255, 59, 48, 0.1);
-  font-size: 12px;
-  color: var(--red);
 }
 
 @media (max-width: 768px) {

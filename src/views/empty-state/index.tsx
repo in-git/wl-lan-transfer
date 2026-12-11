@@ -1,4 +1,5 @@
 import LanDevicesAnimation from '../../components/animations/LanDevicesAnimation'
+import { cn } from '../../lib/utils'
 import { useLang, useT } from '../../i18n'
 
 export default function EmptyStateView() {
@@ -6,10 +7,17 @@ export default function EmptyStateView() {
   const [lang, setLang] = useLang()
   return (
     <div className="relative flex flex-1 flex-col items-center justify-center bg-background p-10 text-center">
-      <div className="nickname-lang empty-lang" role="group" aria-label={t('settings.language')}>
+      <div
+        className="absolute top-[18px] right-5 z-[2] inline-flex rounded-lg border border-border bg-muted p-0.5"
+        role="group"
+        aria-label={t('settings.language')}
+      >
         <button
           type="button"
-          className={lang === 'zh-CN' ? 'active' : ''}
+          className={cn(
+            'h-6 rounded-md bg-transparent! px-2! text-[11px] font-medium text-muted-foreground! transition-[background,color] duration-150 ease-spring hover:text-foreground!',
+            lang === 'zh-CN' && 'bg-card! text-foreground! shadow-[0_1px_2px_rgba(0,0,0,0.08)]',
+          )}
           aria-pressed={lang === 'zh-CN'}
           onClick={() => setLang('zh-CN')}
         >
@@ -17,7 +25,10 @@ export default function EmptyStateView() {
         </button>
         <button
           type="button"
-          className={lang === 'en-US' ? 'active' : ''}
+          className={cn(
+            'h-6 rounded-md bg-transparent! px-2! text-[11px] font-medium text-muted-foreground! transition-[background,color] duration-150 ease-spring hover:text-foreground!',
+            lang === 'en-US' && 'bg-card! text-foreground! shadow-[0_1px_2px_rgba(0,0,0,0.08)]',
+          )}
           aria-pressed={lang === 'en-US'}
           onClick={() => setLang('en-US')}
         >

@@ -3,6 +3,7 @@ import { RotateCcw } from 'lucide-react'
 import { listenShared as listen } from '../../lib/tauriEvents'
 import { confirm, open, save } from '@tauri-apps/plugin-dialog'
 import { api } from '../../lib/api'
+import { cn } from '../../lib/utils'
 import { useT } from '../../i18n'
 import type { BackupInfo, DataUsage, ImportPreview } from '../../types'
 
@@ -243,11 +244,20 @@ export default function DataPanel({ onReset }: DataPanelProps) {
 
   return (
     <>
-      {error && !preview && <div className="settings-error">{error}</div>}
-      {notice && <div className="data-notice">{notice}</div>}
+      {error &&
+        !preview && (
+          <div className="m-0 mb-4 ml-2.5 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {error}
+          </div>
+        )}
+      {notice && (
+        <div className="mb-4 rounded-md bg-accent-soft px-3.5 py-2.5 text-[13px] text-foreground break-all">
+          {notice}
+        </div>
+      )}
       {restartMessage && (
-        <div className="data-restart">
-          <span className="settings-row-hint">{restartMessage}</span>
+        <div className="mb-6 flex items-center justify-between gap-3 rounded-lg border border-settings-divider bg-settings-card px-4 py-3">
+          <span className="settings-row-hint m-0">{restartMessage}</span>
           <button type="button" className="settings-outline-btn" onClick={() => void api.restartApp()}>
             {t('settings.data.restartNow')}
           </button>
@@ -265,11 +275,15 @@ export default function DataPanel({ onReset }: DataPanelProps) {
           <div className="settings-row-copy">
             <div className="settings-row-title">{t('settings.data.range')}</div>
           </div>
-          <div className="settings-row-control data-checks">
+          <div className="settings-row-control flex flex-wrap justify-end gap-x-4 gap-y-2 max-w-[420px]">
             {INCLUDE_KEYS.map(({ key, label }) => (
-              <label className="data-check" key={key}>
+              <label
+                className="inline-flex cursor-pointer select-none items-center gap-1.5 text-[13px] text-foreground"
+                key={key}
+              >
                 <input
                   type="checkbox"
+                  className="accent-primary"
                   checked={include[key]}
                   disabled={!!busy}
                   onChange={(event) =>
@@ -365,14 +379,18 @@ export default function DataPanel({ onReset }: DataPanelProps) {
 
       {preview && (
         <div
-          className="data-modal-backdrop"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/32"
           onClick={(event) => {
             if (event.target === event.currentTarget && !busy) setPreview(null)
           }}
         >
-          <div className="data-modal" role="dialog" aria-modal="true">
-            <h3>{t('settings.data.importTitle')}</h3>
-            <div className="data-modal-summary">
+          <div
+            className="flex w-[420px] max-w-[calc(100vw-48px)] flex-col gap-3.5 rounded-xl bg-settings-card p-5 shadow-[0_20px_60px_rgba(0,0,0,0.28)]"
+            role="dialog"
+            aria-modal="true"
+          >
+            <h3 className="m-0 text-base font-semibold">{t('settings.data.importTitle')}</h3>
+            <div className="flex flex-col gap-1 text-[13px] text-foreground">
               <div>
                 {t('settings.data.importSummary', {
                   name: preview.deviceName || preview.deviceId,
@@ -385,15 +403,19 @@ export default function DataPanel({ onReset }: DataPanelProps) {
                   files: preview.files,
                 })}
               </div>
-              <div className="settings-row-hint">
+              <div className="settings-row-hint m-0">
                 {formatSize(preview.fileBytes)}
                 {preview.encrypted ? ` · ${t('settings.data.encrypted')}` : ''}
               </div>
             </div>
-            {error && <div className="settings-error">{error}</div>}
+            {error && (
+              <div className="m-0 mb-4 ml-2.5 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {error}
+              </div>
+            )}
             {preview.encrypted && (
               <input
-                className="settings-input data-modal-input"
+                className="settings-input w-full!"
                 type="password"
                 autoFocus
                 autoComplete="current-password"
@@ -402,21 +424,24 @@ export default function DataPanel({ onReset }: DataPanelProps) {
                 onChange={(event) => setImportPassword(event.target.value)}
               />
             )}
-            <div className="data-mode-group" role="radiogroup" aria-label={t('settings.data.mode')}>
+            <div className="flex gap-2.5" role="radiogroup" aria-label={t('settings.data.mode')}>
               {(['replace', 'merge'] as const).map((value) => (
                 <button
                   type="button"
                   key={value}
                   role="radio"
                   aria-checked={mode === value}
-                  className={`data-mode${mode === value ? ' active' : ''}`}
+                  className={cn(
+                    'flex flex-1 cursor-pointer flex-col gap-1 rounded-lg border! border-settings-divider! bg-transparent! px-3! py-2.5! text-left disabled:cursor-default disabled:opacity-60',
+                    mode === value && 'border-primary! bg-accent-soft!',
+                  )}
                   disabled={!!busy}
                   onClick={() => setMode(value)}
                 >
-                  <span className="data-mode-title">
+                  <span className="text-[13px] font-semibold text-foreground">
                     {t(value === 'replace' ? 'settings.data.modeReplace' : 'settings.data.modeMerge')}
                   </span>
-                  <span className="data-mode-hint">
+                  <span className="text-[11px] leading-[1.4] text-muted-foreground">
                     {t(
                       value === 'replace'
                         ? 'settings.data.modeReplaceHint'
@@ -426,7 +451,7 @@ export default function DataPanel({ onReset }: DataPanelProps) {
                 </button>
               ))}
             </div>
-            <div className="data-modal-actions">
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 className="settings-outline-btn"
@@ -437,7 +462,7 @@ export default function DataPanel({ onReset }: DataPanelProps) {
               </button>
               <button
                 type="button"
-                className="data-primary-btn"
+                className="min-h-8 rounded-md bg-primary! px-3.5! text-[13px] font-semibold text-primary-foreground! disabled:cursor-default disabled:opacity-60"
                 disabled={busy === 'import'}
                 onClick={() => void handleStartImport()}
               >

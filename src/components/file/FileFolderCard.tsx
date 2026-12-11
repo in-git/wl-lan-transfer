@@ -53,8 +53,15 @@ export default function FileFolderCard({
 
   if (variant === 'list') {
     return (
-      <div className="file-folder-card is-list">
-        <button type="button" className="file-folder-list-main" onClick={onShowAll}>
+      <div className="file-folder-card is-list" onClick={onShowAll}>
+        <button
+          type="button"
+          className="file-folder-list-main"
+          onClick={(event) => {
+            event.stopPropagation()
+            onShowAll()
+          }}
+        >
           <span className="file-folder-list-icon">
             <Folder size={20} />
           </span>
@@ -71,7 +78,7 @@ export default function FileFolderCard({
   }
 
   return (
-    <div className="file-folder-card">
+    <div className="file-folder-card" onClick={onShowAll}>
       <div className="file-folder-grid">
         {Array.from({ length: 4 }, (_, index) => {
           const file = cells[index]
@@ -85,7 +92,10 @@ export default function FileFolderCard({
                 className={`file-folder-cell${missing ? ' is-missing' : ''}`}
                 title={file.fileName ?? undefined}
                 aria-label={file.fileName ?? undefined}
-                onClick={() => onOpenFile(file)}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onOpenFile(file)
+                }}
               >
                 {thumbnail ? (
                   <img
@@ -108,7 +118,10 @@ export default function FileFolderCard({
                 type="button"
                 className="file-folder-cell is-more"
                 aria-label={t('chat.viewAllFiles')}
-                onClick={onShowAll}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onShowAll()
+                }}
               >
                 +{totalCount - 3}
               </button>
