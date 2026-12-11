@@ -148,6 +148,7 @@ function ContextShareBridge({
   const { pickDevice } = useDevicePicker()
   const sendRef = useRef(onSend)
   const sentRef = useRef(onSent)
+  const shareTakenRef = useRef(false)
   sendRef.current = onSend
   sentRef.current = onSent
 
@@ -172,7 +173,11 @@ function ContextShareBridge({
       void api.takePendingShare().then(share).catch(() => {})
     }
 
-    take()
+    // 启动检查只做一次：StrictMode 双挂载会重复取走同一个分享请求
+    if (!shareTakenRef.current) {
+      shareTakenRef.current = true
+      take()
+    }
     // 右键分享事件已并入 lan-event，复用同一个底层监听，减少一次事件注册
     void listen<{ event: string; payload: unknown }>('lan-event', (event) => {
       const name = event.payload?.event

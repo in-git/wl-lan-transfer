@@ -12,10 +12,13 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, Math.round(value)))
 }
 
+/** 窗口初始化（恢复尺寸、显示、注册 resize）只跑一次：StrictMode 双挂载会重复 IPC */
+let booted = false
+
 export function useWindowSize() {
   useEffect(() => {
-    let disposed = false
-    let unlisten: (() => void) | null = null
+    if (booted) return
+    booted = true
     let timer: number | null = null
 
     const boot = async () => {
@@ -25,6 +28,7 @@ export function useWindowSize() {
       } catch {
         return
       }
+
       try {
         const raw = localStorage.getItem(SIZE_KEY)
         if (raw) {
@@ -55,34 +59,31 @@ export function useWindowSize() {
         // 权限受限时忽略，窗口仍由系统/托盘逻辑控制
       }
 
-      unlisten = await win.onResized(({ payload }) => {
-        if (disposed) return
-        if (timer) window.clearTimeout(timer)
-        timer = window.setTimeout(() => {
-          if (disposed || payload.width < MIN_W || payload.height < MIN_H) return
-          localStorage.setItem(
-            SIZE_KEY,
-            JSON.stringify({
-              width: clamp(payload.width, MIN_W, MAX_W),
-              height: clamp(payload.height, MIN_H, MAX_H),
-            }),
-          )
-        }, 240)
-      })
-      // 注册期间组件可能已卸载（StrictMode 双挂载 / 热更新）：
-      // 此时必须立刻注销，否则会残留一个底层 resize 监听，每次挂载都多一次 IPC
-      if (disposed) {
-        unlisten()
-        unlisten = null
+      try {
+        // 监听随窗口生命周期常驻：StrictMode 的模拟卸载不会注销它，
+        // 否则会出现“注册后又注销”的重复 IPC
+        await win.onResized(({ payload }) => {
+          if (timer) window.clearTimeout(timer)
+          timer = window.setTimeout(() => {
+            if (payload.width < MIN_W || payload.height < MIN_H) return
+            localStorage.setItem(
+              SIZE_KEY,
+              JSON.stringify({
+                width: clamp(payload.width, MIN_W, MAX_W),
+                height: clamp(payload.height, MIN_H, MAX_H),
+              }),
+            )
+          }, 240)
+        })
+      } catch {
+        // 注册失败时忽略，尺寸仍可手动调整
       }
     }
 
     void boot()
 
     return () => {
-      disposed = true
       if (timer) window.clearTimeout(timer)
-      unlisten?.()
     }
   }, [])
 }

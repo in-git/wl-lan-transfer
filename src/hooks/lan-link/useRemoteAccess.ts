@@ -45,13 +45,22 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
   const lastSharedToastRef = useRef(0)
   /** 远程访问申请超时定时器，按设备 ID */
   const accessTimersRef = useRef<Record<string, number>>({})
+  /** 无待处理远程申请时是否已取消过窗口置顶 */
+  const topResetRef = useRef(false)
 
   useEffect(() => {
     remoteAccessRef.current = remoteAccess
   }, [remoteAccess])
 
   useEffect(() => {
-    if (accessIncoming) return
+    if (accessIncoming) {
+      // 有待处理申请时窗口可能被置顶，复位标记等结束再取消置顶
+      topResetRef.current = false
+      return
+    }
+    // 同一次“无申请”状态只取消一次置顶，避免 StrictMode 或重复渲染重复 IPC
+    if (topResetRef.current) return
+    topResetRef.current = true
     void getCurrentWindow().setAlwaysOnTop(false).catch(() => {})
   }, [accessIncoming])
 
