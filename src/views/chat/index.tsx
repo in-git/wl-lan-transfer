@@ -56,10 +56,11 @@ interface ChatViewProps {
   onBack: () => void
   onSendText: (text: string, rich?: boolean) => void
   onPickFiles: () => void
-  onSendFiles: (peerId: string, paths: string[]) => void
+  onSendFiles: (peerId: string, paths: string[], viaDrop?: boolean) => void
   onOpen: (path: string) => void
   onFileOpening?: () => void
   onReveal: (path: string) => void
+  onOpenFolder: (path: string) => void
   onOpenDownloadDir: () => void
   onOpenUrl: (url: string) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
@@ -114,6 +115,7 @@ export default function ChatView({
   onOpen,
   onFileOpening,
   onReveal,
+  onOpenFolder,
   onOpenDownloadDir,
   onOpenUrl,
   onDelete,
@@ -447,6 +449,7 @@ export default function ChatView({
         onOpen={onOpen}
         onOpenImage={openImage}
         onReveal={onReveal}
+        onOpenFolder={onOpenFolder}
         onOpenUrl={onOpenUrl}
         onDelete={onDelete}
         onDeleteMany={onDeleteMany}

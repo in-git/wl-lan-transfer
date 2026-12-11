@@ -56,15 +56,40 @@ export default function FileGridDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, batchId])
 
-  // 收藏页使用静态列表：取消收藏后父级列表变化，模态框要跟随更新
+  // 无真实批次号（收藏页 / 聊天页连续单文件聚合）时只有内存列表，跟随父级更新
   useEffect(() => {
     if (!open || batchId) return
     setFiles(initialFiles)
     setTotalCount(initialFiles.length)
   }, [open, batchId, initialFiles])
 
+  // 打开期间跟随同批次文件的实时状态：已加载的条目用最新数据覆盖，分页条目保留
+  useEffect(() => {
+    if (!open) return
+    setFiles((prev) => {
+      if (prev.length === 0) return initialFiles
+      const live = new Map(initialFiles.map((file) => [file.id, file]))
+      let changed = false
+      const next = prev.map((file) => {
+        const fresh = live.get(file.id)
+        if (!fresh) return file
+        if (
+          fresh.status === file.status &&
+          (fresh.transferred ?? 0) === (file.transferred ?? 0) &&
+          (fresh.fileSize ?? 0) === (file.fileSize ?? 0)
+        ) {
+          return file
+        }
+        changed = true
+        return { ...file, ...fresh }
+      })
+      return changed ? next : prev
+    })
+  }, [open, initialFiles])
+
   const loadMore = useCallback(async () => {
-    if (loading || files.length >= totalCount) return
+    // 无真实批次号（收藏页 / 连续单文件聚合）时只有内存列表，不做分页
+    if (!batchId || loading || files.length >= totalCount) return
     setLoading(true)
     try {
       const page = await api.getBatchFilesPage(batchId, files.length, pageSize)
@@ -93,7 +118,7 @@ export default function FileGridDialog({
     void loadMore()
   }
 
-  const hasMore = files.length < totalCount
+  const hasMore = Boolean(batchId) && files.length < totalCount
   const remaining = Math.max(0, totalCount - files.length)
 
   return (

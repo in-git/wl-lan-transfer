@@ -19,6 +19,9 @@ import type {
 } from '../../types'
 import { PAGE_SIZE } from './constants'
 
+/** 批次摘要进度同步的最小间隔：逐帧进度按此频率重算摘要，终态立即同步 */
+const BATCH_SUMMARY_SYNC_MS = 200
+
 interface ChatMessagesDeps {
   showToast: (text: string) => void
   /** 清空指定设备的共享系统提示 */
@@ -113,13 +116,29 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         const total = Math.max(existing?.total ?? 0, files.length)
         if (total <= 1) continue
         const previewFiles = files.slice(0, 40)
+        // 已知消息覆盖整批时精确统计；历史上只加载了预览文件时保留原完成数，避免回退
+        const doneKnown = files.filter((file) => file.status === 'done').length
+        const done =
+          files.length >= total ? doneKnown : Math.max(existing?.done ?? 0, doneKnown)
+        const batchName =
+          existing?.batchName ?? files.find((file) => file.batchName)?.batchName ?? null
+        // 进度和状态也要参与比较，否则同一批文件的后续更新会被当作“没变化”丢弃
         const unchanged =
           existing &&
           existing.total === total &&
+          (existing.done ?? 0) === done &&
+          (existing.batchName ?? null) === batchName &&
           existing.previewFiles.length === previewFiles.length &&
-          existing.previewFiles.every((file, index) => file.id === previewFiles[index].id)
+          existing.previewFiles.every((file, index) => {
+            const fresh = previewFiles[index]
+            return (
+              file.id === fresh.id &&
+              file.status === fresh.status &&
+              (file.transferred ?? 0) === (fresh.transferred ?? 0)
+            )
+          })
         if (unchanged) continue
-        next = { ...next, [batchId]: { batchId, total, previewFiles } }
+        next = { ...next, [batchId]: { batchId, batchName, total, done, previewFiles } }
       }
       return next
     })
@@ -236,6 +255,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
 
   const pendingTransfersRef = useRef(new Map<string, TransferEvent>())
   const transferFrameRef = useRef<number | null>(null)
+  /** 摘要进度同步节流时间，避免大批量传输时逐帧重算整个批次 */
+  const batchSyncAtRef = useRef(0)
 
   /** 把一帧内累积的进度事件合并成一次状态更新 */
   const flushTransfers = useCallback(() => {
@@ -264,6 +285,34 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       }
       return next
     })
+    // 进度同步进批次摘要：宫格和文件弹层都以摘要为渲染源，不能只更新聊天消息
+    const now = performance.now()
+    const terminalUpdate = updates.some(
+      (transfer) => transfer.status !== 'sending' && transfer.status !== 'receiving',
+    )
+    if (terminalUpdate || now - batchSyncAtRef.current >= BATCH_SUMMARY_SYNC_MS) {
+      batchSyncAtRef.current = now
+      const peerIndexes = new Map<string, Map<string, ChatMessage>>()
+      const batchUpdates: ChatMessage[] = []
+      for (const transfer of updates) {
+        let index = peerIndexes.get(transfer.peerId)
+        if (!index) {
+          index = new Map(
+            (byPeerRef.current[transfer.peerId] ?? []).map((item) => [item.id, item]),
+          )
+          peerIndexes.set(transfer.peerId, index)
+        }
+        const source = index.get(transfer.id)
+        if (!source?.batchId) continue
+        batchUpdates.push({
+          ...source,
+          transferred: transfer.transferred,
+          fileSize: source.fileSize ?? transfer.size,
+          status: transfer.status as ChatMessage['status'],
+        })
+      }
+      if (batchUpdates.length > 0) noteBatchMessages(batchUpdates)
+    }
     const active = activeRef.current
     if (!active) return
     const activeUpdates = updates.filter((transfer) => transfer.peerId === active)
@@ -284,7 +333,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       })
       return changed ? updated : prev
     })
-  }, [])
+  }, [noteBatchMessages])
 
   const handleTransfer = useCallback(
     (transfer: TransferEvent) => {
@@ -312,20 +361,32 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       const filtered = prev.filter((message) => !removed.has(message.id))
       return filtered.length === prev.length ? prev : filtered
     })
-    for (const map of batchMessagesRef.current.values()) {
-      for (const id of removed) map.delete(id)
+    // 批次缓存里一并清掉被删除的消息，并记录各批次减少的总数与完成数
+    const removedByBatch = new Map<string, { count: number; done: number }>()
+    for (const [batchId, map] of batchMessagesRef.current) {
+      let count = 0
+      let doneCount = 0
+      for (const id of removed) {
+        const message = map.get(id)
+        if (!message) continue
+        if (message.status === 'done') doneCount += 1
+        map.delete(id)
+        count += 1
+      }
+      if (count > 0) removedByBatch.set(batchId, { count, done: doneCount })
     }
     setBatchFiles((prev) => {
       let changed = false
       const next: typeof prev = {}
       for (const [batchId, summary] of Object.entries(prev)) {
         const previewFiles = summary.previewFiles.filter((file) => !removed.has(file.id))
-        const removedCount = summary.previewFiles.length - previewFiles.length
-        if (removedCount > 0) {
+        const removedInfo = removedByBatch.get(batchId)
+        if (removedInfo) {
           changed = true
-          const total = Math.max(0, summary.total - removedCount)
+          const total = Math.max(0, summary.total - removedInfo.count)
+          const done = Math.max(0, (summary.done ?? 0) - removedInfo.done)
           if (total > 1 && previewFiles.length > 0) {
-            next[batchId] = { ...summary, total, previewFiles }
+            next[batchId] = { ...summary, total, done, previewFiles }
           }
           continue
         }

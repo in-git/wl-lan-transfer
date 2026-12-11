@@ -167,6 +167,45 @@ pub fn sanitize_file_name(file_name: &str) -> String {
     if name.is_empty() { crate::common::i18n::tr("common.unnamedFile") } else { name }
 }
 
+/// 批量传输的文件夹名：含文件夹时取文件夹名，多文件时取「第一个文件名等N个文件」
+pub fn batch_folder_name(paths: &[PathBuf]) -> Option<String> {
+    if paths.len() <= 1 {
+        return None;
+    }
+    let raw = if let Some(dir) = paths.iter().find(|path| path.is_dir()) {
+        dir.file_name().and_then(|name| name.to_str())?.to_string()
+    } else {
+        let first = paths.iter().find(|path| path.is_file())?;
+        let stem = first
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or("")
+            .trim();
+        if stem.is_empty() {
+            return None;
+        }
+        crate::common::i18n::trf(
+            "backend.sender.batchFolderName",
+            &[
+                ("name", stem.to_string()),
+                ("count", paths.len().to_string()),
+            ],
+        )
+    };
+    // 文件夹名过长时截断，避免超过文件系统限制
+    Some(sanitize_file_name(&raw).chars().take(80).collect())
+}
+
+/// 大文件阈值：≥100MB 的文件不参与批量合并（与前端 LARGE_FILE_THRESHOLD 保持一致）
+pub const BATCH_FILE_SIZE_LIMIT: u64 = 100 * 1024 * 1024;
+
+/// 是否属于可参与批量合并的小文件：大文件单独成条发送，避免批量标题与宫格数量不一致
+pub fn is_batch_small_file(path: &Path) -> bool {
+    std::fs::metadata(path)
+        .map(|meta| meta.is_file() && meta.len() < BATCH_FILE_SIZE_LIMIT)
+        .unwrap_or(false)
+}
+
 /// 接收文件的设备专属目录：<接收目录>/<昵称>-<设备ID后 6 位>
 pub fn device_download_dir(root: &Path, peer_name: &str, peer_id: &str) -> PathBuf {
     let name: String = peer_name

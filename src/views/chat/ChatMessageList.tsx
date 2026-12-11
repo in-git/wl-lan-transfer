@@ -41,6 +41,7 @@ interface ChatMessageListProps {
   onOpen: (path: string) => void
   onOpenImage: (path: string) => void
   onReveal: (path: string) => void
+  onOpenFolder: (path: string) => void
   onOpenUrl: (url: string) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onDeleteMany: (ids: string[], peerId: string, recall: boolean) => void
@@ -82,6 +83,7 @@ export default function ChatMessageList({
   onOpen,
   onOpenImage,
   onReveal,
+  onOpenFolder,
   onOpenUrl,
   onDelete,
   onDeleteMany,
@@ -197,6 +199,7 @@ export default function ChatMessageList({
                 onDeleteBatch={onDeleteBatch}
                 onToggleFavorite={onToggleFavorite}
                 onNativeDrag={onNativeDrag}
+                onOpenFolder={onOpenFolder}
                 onSend={() => onSendToDevice((entry.group as BatchUploadMessage).previewFiles)}
                 onRetryFile={onRetryFile}
                 onScanStatuses={onScanStatuses}

@@ -185,10 +185,22 @@ impl History {
                 if total <= 1 {
                     return None;
                 }
+                // 完成数按整批统计，预览文件截断后仍然准确
+                let done = files.iter().filter(|message| message.status == "done").count();
+                let batch_name = files
+                    .iter()
+                    .find_map(|message| {
+                        message
+                            .batch_name
+                            .clone()
+                            .filter(|name| !name.trim().is_empty())
+                    });
                 files.truncate(40);
                 Some(BatchSummary {
                     batch_id,
+                    batch_name,
                     total,
+                    done,
                     preview_files: files,
                 })
             })

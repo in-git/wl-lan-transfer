@@ -55,6 +55,21 @@ export function groupHistory(history: ChatMessage[]): Record<string, ChatMessage
   return grouped
 }
 
+/** 聊天页连续单个小文件的聚合时间窗：超过该间隔视为两次独立发送 */
+export const SEQUENTIAL_FILE_WINDOW_MS = 60_000
+
+/** 未带批次号的小文件：聊天页可把连续发送的它们聚合成宫格 */
+function isStandaloneSmallFile(
+  message: ChatMessage | BatchUploadMessage,
+): message is ChatMessage {
+  return (
+    message.kind === 'file' &&
+    !isLargeFileMessage(message) &&
+    message.status !== 'confirm' &&
+    !message.batchId
+  )
+}
+
 /** 把同一批次的消息包装成一条“批量上传”展示消息，明细由摘要提供 */
 export function groupFileMessages(
   messages: ChatMessage[],
@@ -89,11 +104,29 @@ export function groupFileMessages(
         item.status !== 'confirm' &&
         !isLargeFileMessage(item),
     )
-    const previewFiles =
-      summary && summary.previewFiles.length > 0
-        ? summary.previewFiles
-        : sameBatch.slice(0, 40)
-    const total = summary && summary.total > 1 ? summary.total : sameBatch.length
+    // 历史批次可能仍把大文件并入同一批次：展示时剔除，避免宫格与单文件卡片重复
+    const summaryFiles = summary
+      ? summary.previewFiles.filter((file) => !isLargeFileMessage(file))
+      : []
+    const largeCount = (summary?.previewFiles.length ?? 0) - summaryFiles.length
+    const largeDone = summary
+      ? summary.previewFiles.filter(
+          (file) => isLargeFileMessage(file) && file.status === 'done',
+        ).length
+      : 0
+    const previewFiles = (() => {
+      // 摘要可能落后于实时进度：当前已加载的消息优先，摘要只补充本页之外的文件
+      const merged = new Map<string, ChatMessage>()
+      for (const file of summaryFiles) merged.set(file.id, file)
+      for (const file of sameBatch) merged.set(file.id, file)
+      return Array.from(merged.values())
+        .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
+        .slice(0, 40)
+    })()
+    const total = Math.max(
+      sameBatch.length,
+      summary ? Math.max(1, summary.total - largeCount) : 0,
+    )
     if (total <= 1 || previewFiles.length === 0) {
       groups.push(message)
       continue
@@ -101,10 +134,20 @@ export function groupFileMessages(
     seenBatches.add(batchId)
 
     const first = previewFiles[0] ?? message
+    // 完成数按整批统计，避免预览文件被截断后停在 40
+    const done = Math.max(
+      Math.max(0, (summary?.done ?? 0) - largeDone),
+      sameBatch.filter((file) => file.status === 'done').length,
+    )
+    const batchName =
+      summary?.batchName ??
+      previewFiles.find((file) => file.batchName)?.batchName ??
+      null
     groups.push({
       id: `batch:${batchId}`,
       kind: 'batch',
       batchId,
+      batchName,
       peerId: first.peerId,
       peerName: first.peerName,
       direction: first.direction,
@@ -112,29 +155,69 @@ export function groupFileMessages(
       seq: first.seq,
       senderTs: first.senderTs,
       total,
+      done,
       previewFiles,
     })
   }
 
-  return groups
+  // 连续发送的单个小文件没有批次号：聊天页按“相邻 + 时间窗”聚合成宫格
+  const clustered: Array<ChatMessage | BatchUploadMessage> = []
+  let pending: ChatMessage[] = []
+  const flush = () => {
+    if (pending.length === 0) return
+    if (pending.length === 1) {
+      clustered.push(pending[0])
+    } else {
+      const first = pending[0]
+      clustered.push({
+        id: `cluster:${first.id}`,
+        kind: 'batch',
+        batchId: '',
+        cluster: true,
+        batchName: null,
+        peerId: first.peerId,
+        peerName: first.peerName,
+        direction: first.direction,
+        ts: first.ts,
+        seq: first.seq,
+        senderTs: first.senderTs,
+        total: pending.length,
+        done: pending.filter((file) => file.status === 'done').length,
+        previewFiles: pending,
+      })
+    }
+    pending = []
+  }
+  for (const group of groups) {
+    if (!isStandaloneSmallFile(group)) {
+      flush()
+      clustered.push(group)
+      continue
+    }
+    const previous = pending[pending.length - 1]
+    if (
+      previous &&
+      (previous.peerId !== group.peerId ||
+        previous.direction !== group.direction ||
+        group.ts - previous.ts > SEQUENTIAL_FILE_WINDOW_MS)
+    ) {
+      flush()
+    }
+    pending.push(group)
+  }
+  flush()
+  return clustered
 }
 
-/** 收藏文件按发送批次聚合；无批次号的旧数据回退到连续发送的时间窗 */
+/** 收藏文件按真实批次号聚合；连续单文件不合并，保持一条一个 */
 export function groupFilesByBatch(messages: ChatMessage[]): ChatMessage[][] {
   const groups: ChatMessage[][] = []
-  const WINDOW = 30_000
   for (const message of messages) {
     if (message.kind !== 'file') continue
     const group = groups[groups.length - 1]
     const prev = group ? group[group.length - 1] : undefined
     const sameBatch = Boolean(message.batchId) && prev?.batchId === message.batchId
-    const nearInTime =
-      Boolean(prev) &&
-      !message.batchId &&
-      !prev?.batchId &&
-      prev?.direction === message.direction &&
-      Math.abs((prev?.ts ?? 0) - message.ts) <= WINDOW
-    if (group && (sameBatch || nearInTime)) group.push(message)
+    if (group && sameBatch) group.push(message)
     else groups.push([message])
   }
   return groups

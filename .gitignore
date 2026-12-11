@@ -14,3 +14,21 @@ release/
 
 # 主页提供下载的安装包（全局规则忽略 *.msi，这里放行）
 !home-page/downloads/*.msi
+
+# 图标脚本 scripts/make-icon.mjs 生成的图片（克隆后先执行 npm run icons 再构建）；只保留源图 assets/logo.png
+/assets/icon.png
+/assets/icon-bg.png
+/assets/icon-fg.png
+/assets/icon-monochrome.png
+/assets/icon-manifest.json
+/src-tauri/icons/
+/home-page/assets/logo.png
+/home-page/assets/icon-192.png
+/home-page/assets/apple-touch-icon.png
+/home-page/assets/favicon.ico
+/android-google/app/src/main/res/mipmap-*/
+/android-google/app/src/main/res/drawable/ic_launcher_background.xml
+/android-google/app/src/main/res/drawable/ic_launcher_foreground.xml
+/android-google/app/src/main/res/drawable/ic_launcher_monochrome.png
+/android-google/app/src/main/res/drawable/img_app_icon_fg.png
+/android-google/app/src/main/res/values/ic_launcher_background.xml

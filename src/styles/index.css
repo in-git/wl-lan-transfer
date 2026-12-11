@@ -32,6 +32,7 @@
 @import './remote/explorer.css';
 @import './transfer/tasks.css';
 @import './transfer/shared-monitor.css';
+@import './transfer/batch-send.css';
 @import './i18n/i18n.css';
 @import './data/data.css';
 

@@ -203,6 +203,18 @@ export interface ChatMessage {
   durationMs?: number
   /** 同一批多文件发送共享的批次 ID，用于合并提醒 */
   batchId?: string | null
+  /** 批量传输的文件夹名，空值表示未命名 */
+  batchName?: string | null
+}
+
+/** 大批量拖入发送时的全屏进度弹窗状态 */
+export interface BatchSendState {
+  peerId: string
+  peerName: string
+  /** 本批次的批次号，用于定位同批消息 */
+  batchId: string | null
+  /** 本批次创建时的文件快照：id 用于对齐实时进度，size 用于计算总进度 */
+  files: Array<{ id: string; size: number }>
 }
 
 /** 聊天流中的批量上传展示消息：把一组文件消息包装成一条消息 */
@@ -216,7 +228,13 @@ export interface BatchUploadMessage {
   seq: number
   senderTs?: number
   batchId: string
+  /** 聊天页把连续发送的单个小文件临时聚合：没有真实批次号，仅用于展示 */
+  cluster?: boolean
+  /** 批量文件夹名，空值表示未命名 */
+  batchName?: string | null
   total: number
+  /** 已完成传输的文件数 */
+  done: number
   previewFiles: ChatMessage[]
 }
 
@@ -299,7 +317,11 @@ export interface ConversationTarget {
 
 export interface BatchSummary {
   batchId: string
+  /** 批量文件夹名，空值表示未命名 */
+  batchName?: string | null
   total: number
+  /** 已完成传输的文件数，按整批统计 */
+  done?: number
   previewFiles: ChatMessage[]
 }
 

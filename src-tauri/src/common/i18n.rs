@@ -214,6 +214,8 @@ const CONCISE_TEXT_MIGRATIONS: &[(&str, &str)] = &[
     ("backend.commands.remoteTrustRequired", "仅互信设备可远程访问"),
     ("chat.copyText", "复制文本"),
     ("file.richNote", "富文本便签"),
+    ("remoteAccess.confirm", "确认共享"),
+    ("remoteAccess.confirmCount", "确认共享（{count}）"),
 ];
 
 /// 共享提示不再显示设备名，统一称「对方」：仅在仍为旧默认值时替换
@@ -397,6 +399,23 @@ const EXTRA_ROWS: &[(&str, &str, &str, &str)] = &[
     ("chat", "chat.appCenter", "应用中心", "App center"),
     ("chat", "chat.appCenter.show", "显示到聊天栏", "Show in chat bar"),
     ("chat", "chat.appCenter.hide", "从聊天栏隐藏", "Hide from chat bar"),
+    ("chat", "chat.openFolder", "打开文件夹", "Open folder"),
+    ("chat", "chat.batchSendTitle", "正在发送", "Sending"),
+    ("chat", "chat.batchSendTarget", "发送到 {name}", "To {name}"),
+    ("chat", "chat.batchSendQueued", "对方离线，已加入发送队列", "Peer offline, queued to send"),
+    ("chat", "chat.batchSendFailed", "{count} 个文件发送失败", "{count} files failed"),
+    (
+        "backend",
+        "backend.sender.batchFolderName",
+        "{name}等{count}个文件",
+        "{name} + {count} files",
+    ),
+    (
+        "backend",
+        "backend.sender.batchFolderFallback",
+        "批量文件-{id}",
+        "Batch files-{id}",
+    ),
     (
         "chat",
         "chat.loadMore",

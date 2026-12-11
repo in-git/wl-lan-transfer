@@ -1,7 +1,7 @@
 {
   "name": "lanlink",
   "private": true,
-  "version": "0.1.169",
+  "version": "0.1.170",
   "type": "module",
   "description": "文龙文件传输 - 局域网文件传输桌面应用",
   "scripts": {
@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "lint:css": "stylelint \"src/styles/**/*.css\"",
     "preview": "vite preview",
+    "icons": "node scripts/make-icon.mjs",
     "tauri": "tauri",
     "build:exe": "tauri build --no-bundle && node scripts/copy-release.mjs",
     "build:msi": "tauri build --bundles msi && node scripts/collect-msi.mjs",

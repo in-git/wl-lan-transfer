@@ -290,7 +290,7 @@ pub async fn send_text(
         let path = dir.join(&file_name);
         std::fs::write(&path, text.as_bytes())
             .map_err(|err| t!("backend.commands.saveLongTextFailed", err = err))?;
-        return sender::start_send_file(&app, &inner, &peer, path, None);
+        return sender::start_send_file(&app, &inner, &peer, path, None, None);
     }
 
     sender::send_text(&app, &inner, &peer, text, is_rich).await
@@ -314,8 +314,8 @@ pub async fn send_files(
     };
 
     let mut messages = Vec::new();
-    // 一次多文件发送归为同一批，接收端只提醒一次
-    let batch_id = Some(uuid::Uuid::new_v4().to_string());
+    // 一次多文件发送归为同一批，接收端只提醒一次并归入同一文件夹
+    let batch_id = (paths.len() > 1).then(|| uuid::Uuid::new_v4().to_string());
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     messages.extend(sender::start_send_files(
         &app,

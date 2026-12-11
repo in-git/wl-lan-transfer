@@ -89,15 +89,15 @@
   white-space: nowrap;
 }
 
-/* 底部操作栏：左侧传输信息 / 耗时，右侧操作按钮，与上方动画用横线隔开 */
+/* 底部操作栏：传输信息独占一行，操作按钮换行到下一行并右对齐 */
 .paper-file-card.tier-large .paper-bottom-actions {
   grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--separator);
 }
 
 .paper-bottom-time {
@@ -108,13 +108,19 @@
   white-space: nowrap;
 }
 
+/* 传输信息独占整行，操作按钮因此换到下一行 */
 .paper-file-card.tier-large .paper-bottom-actions .paper-transfer-info {
+  flex: 1 1 100%;
   min-width: 0;
-  margin-right: auto;
 }
 
+/* 底部操作按钮铺满整行，图标在行内均匀分布，顶部横线与传输信息分隔 */
 .paper-bottom-actions .file-actions {
+  flex: 1 1 100%;
+  justify-content: space-evenly;
   margin-top: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--separator);
 }
 
 /* 大文件传输动画：设备之间飞行的文件，速度随网速变化 */
@@ -142,6 +148,7 @@
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
+  text-align: center;
 }
 
 .paper-transfer-info.is-paused {

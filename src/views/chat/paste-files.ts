@@ -42,6 +42,8 @@ export interface PendingFile {
   ext: string
   isImage: boolean
   thumbSrc?: string
+  /** 是否由拖入加入待发送区：仅拖入的大批量发送才展示全屏进度 */
+  viaDrop?: boolean
 }
 
 export interface PasteFilesOptions {
@@ -49,9 +51,11 @@ export interface PasteFilesOptions {
   expectedPeerId: string
   beginPaste: () => void
   endPaste: () => void
-  buildPending: (paths: string[]) => Promise<PendingFile[]>
+  buildPending: (paths: string[], viaDrop?: boolean) => Promise<PendingFile[]>
   appendPending: (files: PendingFile[], peerId: string) => void
   showToast?: (message: string) => void
+  /** 本次加入的来源是拖入 */
+  viaDrop?: boolean
 }
 
 /** 收集剪贴板里的图片项；items 和 files 可能指向同一图片，按 size+type+name 去重 */
@@ -100,7 +104,7 @@ function collectLanlinkPaths(clipboard: DataTransfer): string[] {
  * 返回 true 表示事件已消费，调用方应 preventDefault 且不要再插入纯文本。
  */
 export function handlePasteFiles(options: PasteFilesOptions): boolean {
-  const { clipboard, expectedPeerId, beginPaste, endPaste, buildPending, appendPending, showToast } = options
+  const { clipboard, expectedPeerId, beginPaste, endPaste, buildPending, appendPending, showToast, viaDrop } = options
   if (!clipboard) return false
 
   const imageFiles = collectImageFiles(clipboard)
@@ -124,13 +128,13 @@ export function handlePasteFiles(options: PasteFilesOptions): boolean {
         )
         const failed = results.length - saved.length
         if (failed) showToast?.(t('chat.pasteImagesFailed', { count: failed }))
-        appendPending(await buildPending(saved), expectedPeerId)
+        appendPending(await buildPending(saved, viaDrop), expectedPeerId)
         return
       }
 
       // 内部拖拽只有路径没有 File，直接按路径加入待发送区
       if (lanlinkPaths.length > 0) {
-        appendPending(await buildPending(lanlinkPaths), expectedPeerId)
+        appendPending(await buildPending(lanlinkPaths, viaDrop), expectedPeerId)
         return
       }
 
@@ -140,7 +144,7 @@ export function handlePasteFiles(options: PasteFilesOptions): boolean {
           window.setTimeout(() => reject(new Error(t('chat.clipboardTimeout'))), 1200),
         ),
       ])
-      if (paths?.length) appendPending(await buildPending(paths), expectedPeerId)
+      if (paths?.length) appendPending(await buildPending(paths, viaDrop), expectedPeerId)
     } catch (err) {
       if (imageFiles.length > 0) showToast?.(t('chat.pasteImageError', { error: String(err) }))
       else if (lanlinkPaths.length > 0) showToast?.(t('chat.addFilesError', { error: String(err) }))

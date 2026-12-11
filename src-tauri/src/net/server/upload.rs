@@ -42,6 +42,43 @@ fn sanitize_file_id(id: &str) -> String {
         .collect()
 }
 
+/// 批量文件的接收目录：<设备目录>/<批量文件名>；无批次 ID 时沿用设备目录
+async fn batch_download_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
+    let raw = match meta
+        .batch_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        Some(name) => name.to_string(),
+        None => {
+            // 有批次 ID 但没有名称：用 ID 生成稳定的默认文件夹名
+            let Some(batch_id) = meta
+                .batch_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+            else {
+                return Ok(base.to_path_buf());
+            };
+            let short: String = batch_id
+                .chars()
+                .filter(|ch| ch.is_ascii_alphanumeric())
+                .take(8)
+                .collect();
+            crate::common::i18n::trf(
+                "backend.sender.batchFolderFallback",
+                &[("id", short)],
+            )
+        }
+    };
+    let dir = base.join(sanitize_file_name(&raw));
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
+    Ok(dir)
+}
+
 async fn save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSession) {
     let path = upload_meta_path(ctx, id);
     if let Some(parent) = path.parent() {
@@ -167,7 +204,17 @@ pub(super) async fn receive_file(
         )
             .into_response();
     }
-    let target = unique_path(&device_dir, &file_name);
+    let target = match batch_download_dir(&device_dir, &meta).await {
+        Ok(dir) => unique_path(&dir, &file_name),
+        Err(error) => {
+            eprintln!("[lanlink] 创建批量接收目录失败：{error}");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "ok": false, "error": error })),
+            )
+                .into_response();
+        }
+    };
     let ts = now_ms();
     let sender_ts = if meta.ts > 0 { meta.ts } else { ts };
 
@@ -195,6 +242,7 @@ pub(super) async fn receive_file(
         transferred: 0,
         duration_ms: 0,
         batch_id: meta.batch_id.clone(),
+        batch_name: meta.batch_name.clone(),
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -376,7 +424,13 @@ async fn begin_upload(
                 t!("backend.commands.createReceiveDirFailed", err = err),
             )
         })?;
-    let final_path = unique_path(&device_dir, &file_name);
+    let batch_dir = batch_download_dir(&device_dir, &meta).await.map_err(|err| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            err,
+        )
+    })?;
+    let final_path = unique_path(&batch_dir, &file_name);
     let temp_path = part_path(&final_path);
     tokio::fs::File::create(&temp_path)
         .await
@@ -408,6 +462,7 @@ async fn begin_upload(
         transferred: 0,
         duration_ms: 0,
         batch_id: meta.batch_id.clone(),
+        batch_name: meta.batch_name.clone(),
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -910,6 +965,7 @@ fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
             .and_then(|value| value.parse().ok())
             .unwrap_or(0),
         batch_id: header_str(headers, "x-batch-id").map(decode_header_value),
+        batch_name: header_str(headers, "x-batch-name").map(decode_header_value),
     });
     if meta.from_ip.trim().is_empty() {
         meta.from_ip = remote_ip.to_string();

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { Download, ExternalLink, QrCode, RotateCcw, Send, Share2, Star, Trash2, Undo2 } from 'lucide-react'
+import { Download, ExternalLink, FolderOpen, QrCode, RotateCcw, Send, Share2, Star, Trash2, Undo2 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { FilePreviewTile } from '../../components/file/FilePreview'
 import FileTile from '../../components/file/FileTile'
@@ -86,6 +86,7 @@ interface FileGroupItemProps {
   onDeleteBatch: (batchId: string, peerId: string, recall: boolean) => void
   onToggleFavorite: (id: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
+  onOpenFolder: (path: string) => void
   onSend: () => void
   onRetryFile: (file: ChatMessage) => void
   onScanStatuses?: () => void
@@ -109,6 +110,7 @@ export default function FileGroupItem({
   onDeleteBatch,
   onToggleFavorite,
   onNativeDrag,
+  onOpenFolder,
   onSend,
   onRetryFile,
   onScanStatuses,
@@ -172,22 +174,32 @@ export default function FileGroupItem({
   const overflowFiles = hasOverflow ? files.slice(8, 11) : []
   const extra = Math.max(0, batch.total - 11)
   const sizeTotal = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
-  const done = files.filter((file) => file.status === 'done').length
+  const done = batch.done ?? files.filter((file) => file.status === 'done').length
   const missingCount = files.filter(
     (file) => file.filePath && missingFiles.has(file.filePath),
   ).length
   const allFavorited = files.every((file) => file.favorited)
   const hasOutgoing = files.some((file) => file.direction === 'out')
+  // 批量文件所在目录：批量接收时即批次文件夹；发送时取第一个文件的来源目录
+  const folderPath = (() => {
+    const file = files.find((item) => item.filePath && !missingFiles.has(item.filePath))
+    if (!file?.filePath) return null
+    return file.filePath.replace(/[\\/][^\\/]*$/, '')
+  })()
   const toggleAllFavorites = () => {
     files
       .filter((file) => (allFavorited ? file.favorited : !file.favorited))
       .forEach((file) => onToggleFavorite(file.id))
   }
   const recallAll = () => {
-    if (hasOutgoing) onDeleteBatch(batch.batchId, first.peerId, true)
+    if (!hasOutgoing) return
+    // 连续单文件聚合没有真实批次号，按消息 id 批量撤回
+    if (batch.cluster) onDeleteMany(files.map((file) => file.id), first.peerId, true)
+    else onDeleteBatch(batch.batchId, first.peerId, true)
   }
   const deleteAll = () => {
-    onDeleteBatch(batch.batchId, first.peerId, false)
+    if (batch.cluster) onDeleteMany(files.map((file) => file.id), first.peerId, false)
+    else onDeleteBatch(batch.batchId, first.peerId, false)
   }
   // 打开文件列表前先扫描状态，避免显示卡住的旧传输进度
   const openModal = () => {
@@ -378,6 +390,16 @@ export default function FileGroupItem({
               onClick: toggleAllFavorites,
               className: allFavorited ? 'starred' : undefined,
             },
+            ...(folderPath
+              ? [
+                  {
+                    icon: FolderOpen,
+                    label: t('chat.openFolder'),
+                    tooltip: t('chat.openFolder'),
+                    onClick: () => onOpenFolder(folderPath),
+                  },
+                ]
+              : []),
             ...(hasOutgoing
               ? [
                   {
@@ -411,11 +433,11 @@ export default function FileGroupItem({
     <FileGridDialog
       open={modalOpen}
       onOpenChange={setModalOpen}
-      batchId={batch.batchId}
+      batchId={batch.cluster ? '' : batch.batchId}
       initialFiles={files}
       total={batch.total}
       initialMissing={missingFiles}
-      title={t('chat.fileCount', { count: batch.total })}
+      title={batch.batchName || t('chat.fileCount', { count: batch.total })}
       description={
         <>
           {t('chat.doneOfTotal', { done, total: batch.total })}

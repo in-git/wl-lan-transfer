@@ -5,11 +5,18 @@ import { t } from '../../i18n'
 import { api } from '../../lib/api'
 import { isShadowPeer, shadowMessage } from '../../lib/shadowPeers'
 import type {
+  BatchSendState,
   ChatMessage,
   FileSendConfirm,
   Peer,
   TrustedPeer,
 } from '../../types'
+import { BATCH_SEND_DIALOG_THRESHOLD } from './constants'
+
+/** 发送入口可标记为拖入：仅拖入大批量文件时弹出全屏进度 */
+interface SendFilesOptions {
+  viaDrop?: boolean
+}
 
 interface SendingDeps {
   showToast: (text: string) => void
@@ -42,6 +49,8 @@ export function useSending({
   trustedRef,
 }: SendingDeps) {
   const [fileSendConfirm, setFileSendConfirm] = useState<FileSendConfirm | null>(null)
+  /** 大批量拖入发送的全屏进度弹窗 */
+  const [batchSend, setBatchSend] = useState<BatchSendState | null>(null)
   /** 陌生设备发文件确认弹窗的回调 */
   const fileConfirmResolveRef = useRef<((approved: boolean) => void) | null>(null)
 
@@ -76,7 +85,7 @@ export function useSending({
   )
 
   const sendFilesTo = useCallback(
-    async (peerId: string, paths: string[]) => {
+    async (peerId: string, paths: string[], options?: SendFilesOptions) => {
       if (paths.length === 0) return false
       if (isShadowPeer(peerId)) {
         const name = shadowName(peerId)
@@ -115,6 +124,15 @@ export function useSending({
         // 返回的是创建时快照（状态固定为 sending）；小文件可能在 invoke 返回前就已传完，
         // 用快照合并时不能把本地 done/failed 覆盖回 sending。
         upsertSnapshots(messages)
+        // 拖入的大批量文件改用全屏进度弹窗展示，不再依赖聊天宫格
+        if (options?.viaDrop && messages.length > BATCH_SEND_DIALOG_THRESHOLD) {
+          setBatchSend({
+            peerId,
+            peerName: messages[0].peerName,
+            batchId: messages[0].batchId ?? null,
+            files: messages.map((message) => ({ id: message.id, size: message.fileSize ?? 0 })),
+          })
+        }
         // 对方离线时后端直接排队（状态 pending），上线后自动上传
         if (messages.length > 0 && messages.every((message) => message.status === 'pending')) {
           showToast(t('status.peerOfflineQueued'))
@@ -137,6 +155,33 @@ export function useSending({
       byPeerRef,
     ],
   )
+
+  /** 关闭全屏发送进度弹窗（全部结束后由弹窗调用） */
+  const closeBatchSend = useCallback(() => setBatchSend(null), [])
+
+  /** 取消本批次仍在传输或排队的文件，已完成 / 已失败的文件保持原样 */
+  const cancelBatchSend = useCallback(async () => {
+    const current = batchSend
+    if (!current) return
+    setBatchSend(null)
+    const statusById = new Map(
+      (byPeerRef.current[current.peerId] ?? []).map((message) => [message.id, message.status]),
+    )
+    const cancellable = current.files
+      .map((file) => file.id)
+      .filter((id) => {
+        const status = statusById.get(id)
+        return (
+          status === 'pending' ||
+          status === 'sending' ||
+          status === 'receiving' ||
+          status === 'paused'
+        )
+      })
+    await Promise.all(
+      cancellable.map((id) => api.cancelReceive(id, current.peerId).catch(() => {})),
+    )
+  }, [batchSend, byPeerRef])
 
   const sendText = useCallback(
     async (text: string, rich = false) => {
@@ -243,6 +288,9 @@ export function useSending({
   return {
     fileSendConfirm,
     resolveFileSendConfirm,
+    batchSend,
+    cancelBatchSend,
+    closeBatchSend,
     sendFilesTo,
     sendText,
     sendMessagesTo,

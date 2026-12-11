@@ -167,6 +167,9 @@ pub struct ChatMessage {
     /// 同一批多文件发送共享的批次 ID，接收端据此合并提醒；旧版本无该字段
     #[serde(default)]
     pub batch_id: Option<String>,
+    /// 批量传输的文件夹名，接收端据此归入同一目录；空值表示不建文件夹
+    #[serde(default)]
+    pub batch_name: Option<String>,
 }
 
 /// 收藏便签：独立于聊天消息收藏状态的便签表
@@ -206,7 +209,13 @@ fn default_note_source() -> String {
 #[serde(rename_all = "camelCase")]
 pub struct BatchSummary {
     pub batch_id: String,
+    /// 批量文件夹名，空值表示未命名
+    #[serde(default)]
+    pub batch_name: Option<String>,
     pub total: usize,
+    /// 批次中已传输完成的文件数，供宫格与文件弹层展示进度
+    #[serde(default)]
+    pub done: usize,
     pub preview_files: Vec<ChatMessage>,
 }
 
@@ -338,6 +347,9 @@ pub struct UploadMeta {
     /// 同一批多文件发送共享的批次 ID，旧版本与安卓端不发送
     #[serde(default)]
     pub batch_id: Option<String>,
+    /// 批量文件夹名，接收端据此建子目录；旧版本与安卓端不发送
+    #[serde(default)]
+    pub batch_name: Option<String>,
 }
 
 /// 对方接收目录同名文件检测请求

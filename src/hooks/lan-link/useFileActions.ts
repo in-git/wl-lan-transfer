@@ -68,6 +68,14 @@ export function useFileActions({ showToast, handleRemoved, selfDragRef }: FileAc
     [showToast],
   )
 
+  /** 打开文件夹（path 传目录时直接打开该目录） */
+  const openFolder = useCallback(
+    (path: string) => {
+      void api.openPath(path).catch(() => showToast(t('status.fileInvalid')))
+    },
+    [showToast],
+  )
+
   const downloadFile = useCallback(
     async (path: string) => {
       try {
@@ -197,6 +205,7 @@ export function useFileActions({ showToast, handleRemoved, selfDragRef }: FileAc
     resolveExecutableOpen,
     openFile,
     revealFile,
+    openFolder,
     downloadFile,
     saveAs,
     startNativeDrag,

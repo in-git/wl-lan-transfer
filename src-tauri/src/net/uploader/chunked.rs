@@ -30,6 +30,7 @@ pub(super) async fn chunked_upload(
         from_ip: primary_ip(),
         ts: message.ts,
         batch_id: message.batch_id.clone(),
+        batch_name: message.batch_name.clone(),
     };
 
     let init_started = std::time::Instant::now();

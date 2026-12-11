@@ -8,7 +8,11 @@ import { dropPeerAt, elementAt } from './dragUtils'
 interface DropZoneDeps {
   showToast: (text: string) => void
   activeRef: MutableRefObject<string | null>
-  sendFilesTo: (peerId: string, paths: string[]) => Promise<boolean>
+  sendFilesTo: (
+    peerId: string,
+    paths: string[],
+    options?: { viaDrop?: boolean },
+  ) => Promise<boolean>
   setDropRequest: (request: DropRequest | null) => void
 }
 
@@ -39,7 +43,7 @@ export function useDropZone({ showToast, activeRef, sendFilesTo, setDropRequest 
       const dropPeerId =
         dragOverPeerRef.current ?? dropPeerAt(elementAt(screenX, screenY))
       if (dropPeerId) {
-        void sendFilesTo(dropPeerId, paths)
+        void sendFilesTo(dropPeerId, paths, { viaDrop: true })
         return
       }
 
@@ -68,7 +72,7 @@ export function useDropZone({ showToast, activeRef, sendFilesTo, setDropRequest 
         setDropRequest({ id: dropRequestIdRef.current, peerId, paths })
       } else {
         // 外部文件落在消息窗口区域 → 直接发送
-        void sendFilesTo(peerId, paths)
+        void sendFilesTo(peerId, paths, { viaDrop: true })
       }
     },
     [sendFilesTo, showToast, activeRef, setDropRequest],

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { listenShared as listen } from './lib/tauriEvents'
 import { ShieldAlert } from 'lucide-react'
 import ChatView from './views/chat'
@@ -21,6 +22,7 @@ import {
   AlertDialogTitle,
 } from './components/ui/alert-dialog'
 import { TooltipProvider } from './components/ui/tooltip'
+import BatchSendDialog from './components/BatchSendDialog'
 import { AbsoluteTrustDialog, TrustRequestDialog } from './components/TrustDialogs'
 import { RemoteAccessRequestDialog } from './components/RemoteAccessRequestDialog'
 import { SharedAccessBanner } from './components/SharedAccessBanner'
@@ -202,19 +204,49 @@ function ContextShareBridge({
   return null
 }
 
+/** 应用外壳：标题栏 + 窗口框架，各分支共用同一层 Provider */
+function AppFrame({ children }: { children: ReactNode }) {
+  return (
+    <TooltipProvider delayDuration={180}>
+      <div className="app-frame">
+        <TitleBar />
+        {children}
+      </div>
+    </TooltipProvider>
+  )
+}
+
+/** 主区域面板；聊天由 useLanLink 的 activePeer 驱动，这里只管理其余视图 */
+type Panel =
+  | { type: 'favorites'; mode: 'files' | 'messages' }
+  | { type: 'remote'; peerId: string | null }
+  | { type: 'shared'; peerId: string }
+  | { type: 'translation' }
+
 export default function App() {
   const t = useT()
   useWindowSize()
   const lan = useLanLink()
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [favoriteMode, setFavoriteMode] = useState<'files' | 'messages' | null>(null)
-  const [remoteOpen, setRemoteOpen] = useState(false)
-  const [remotePeerId, setRemotePeerId] = useState<string | null>(null)
-  const [sharedOpen, setSharedOpen] = useState(false)
-  const [sharedPeerId, setSharedPeerId] = useState<string | null>(null)
-  const [translationOpen, setTranslationOpen] = useState(false)
+  const [panel, setPanel] = useState<Panel | null>(null)
   const [openingFile, setOpeningFile] = useState(false)
   const openingTimer = useRef(0)
+
+  const favoriteMode = panel && panel.type === 'favorites' ? panel.mode : null
+  const remoteOpen = panel !== null && panel.type === 'remote'
+  const remotePeerId = panel && panel.type === 'remote' ? panel.peerId : null
+  const sharedPeerId = panel && panel.type === 'shared' ? panel.peerId : null
+  const panelPeerId =
+    panel && (panel.type === 'remote' || panel.type === 'shared') ? panel.peerId : null
+
+  /** 聊天与收藏页共用同一份过滤结果，避免每次渲染重复计算 */
+  const favoriteFileItems = useMemo(
+    () =>
+      lan.favoriteFiles.filter(
+        (message) => message.kind !== 'text' && !isRichTextFileName(message.fileName),
+      ),
+    [lan.favoriteFiles],
+  )
 
   useEffect(() => () => window.clearTimeout(openingTimer.current), [])
 
@@ -222,8 +254,7 @@ export default function App() {
     const closed = lan.remoteClosed
     if (!closed) return
     if (remoteOpen && remotePeerId === closed.peerId) {
-      setRemoteOpen(false)
-      setRemotePeerId(null)
+      setPanel(null)
       lan.openChat(closed.peerId)
     }
     lan.clearRemoteClosed()
@@ -241,7 +272,7 @@ export default function App() {
   /** 离开收藏视图：关闭可见标记，之后收藏变更不再自动重拉完整列表 */
   const closeFavorites = () => {
     lan.setFavoritesVisible(false)
-    setFavoriteMode(null)
+    setPanel(null)
   }
 
   const markFileOpening = () => {
@@ -254,34 +285,32 @@ export default function App() {
     const configured = Boolean(lan.prefill.trim())
     if (!lan.configReady || (configured && lan.starting)) {
       return (
-        <TooltipProvider delayDuration={180}>
-          <div className="app-frame">
-            <TitleBar />
-            <div className="app-loading">
-              <div className="app-loading-mark" />
-              <span>{t('app.loading')}</span>
-            </div>
+        <AppFrame>
+          <div className="app-loading">
+            <div className="app-loading-mark" />
+            <span>{t('app.loading')}</span>
           </div>
-        </TooltipProvider>
+        </AppFrame>
       )
     }
     return (
-      <TooltipProvider delayDuration={180}>
-        <div className="app-frame">
-          <TitleBar />
-          <NicknameView
-            initialNickname={lan.prefill}
-            initialDownloadDir={lan.prefillDownloadDir}
-            busy={lan.starting}
-            configReady={lan.configReady}
-            onSubmit={(nickname, downloadDir) => void lan.start(nickname, downloadDir)}
-          />
-        </div>
-      </TooltipProvider>
+      <AppFrame>
+        <NicknameView
+          initialNickname={lan.prefill}
+          initialDownloadDir={lan.prefillDownloadDir}
+          busy={lan.starting}
+          configReady={lan.configReady}
+          onSubmit={(nickname, downloadDir) => void lan.start(nickname, downloadDir)}
+        />
+      </AppFrame>
     )
   }
 
   const self = lan.self
+  const batchSend = lan.batchSend
+  const batchSendPlatform = batchSend
+    ? lan.peers.find((peer) => peer.id === batchSend.peerId)?.platform
+    : undefined
   const sharedInfo = sharedPeerId ? lan.sharedAccess[sharedPeerId] ?? null : null
   const sharedPeerName =
     sharedInfo?.peerName ??
@@ -290,331 +319,330 @@ export default function App() {
     lan.offline.find((item) => item.id === sharedPeerId)?.name ??
     t('app.peerDevice')
 
+  const renderMain = () => {
+    if (lan.activePeer) {
+      return (
+        <ChatView
+          peer={lan.activePeer}
+          self={self}
+          messages={lan.chatMessages}
+          batchFiles={lan.batchFiles}
+          hasMore={lan.hasMore}
+          loadingMore={lan.loadingMore}
+          onLoadMore={lan.loadMoreMessages}
+          dragging={lan.dragging}
+          dropOverComposer={lan.dragOverComposer}
+          dropRequest={lan.dropRequest}
+          onBack={() => {
+            lan.closeChat()
+            closeFavorites()
+          }}
+          onSendText={lan.sendText}
+          onPickFiles={lan.pickFiles}
+          onSendFiles={(peerId, paths, viaDrop) =>
+            void lan.sendFilesTo(peerId, paths, { viaDrop })
+          }
+          onOpen={(path) => {
+            markFileOpening()
+            lan.openFile(path)
+          }}
+          onFileOpening={markFileOpening}
+          onReveal={lan.revealFile}
+          onOpenFolder={lan.openFolder}
+          onOpenDownloadDir={lan.openDownloadDir}
+          onOpenUrl={lan.openUrl}
+          onDelete={lan.deleteMessage}
+          onDeleteMany={lan.deleteMessages}
+          onDeleteBatch={lan.deleteBatch}
+          onDownload={lan.downloadFile}
+          onSaveAs={lan.saveAs}
+          onCopyImage={lan.copyImage}
+          onNativeDrag={lan.startNativeDrag}
+          onToggleFavorite={(id) => {
+            void lan.toggleFavorite(id).then(() => lan.scanFileStatuses())
+          }}
+          onCancelReceive={lan.cancelReceive}
+          onSetSendPaused={lan.setSendPaused}
+          onSetReceivePaused={lan.setReceivePaused}
+          onSendMessages={lan.sendMessagesTo}
+          onRetrySend={lan.retrySend}
+          onRetryFile={lan.retryFile}
+          onScanStatuses={lan.scanFileStatuses}
+          onClear={lan.clearMessages}
+          trustLevel={lan.trustLevelOf(lan.activePeer.id)}
+          remoteAccess={lan.remoteAccess[lan.activePeer.id] ?? null}
+          onOpenRemoteFiles={(peerId) => {
+            lan.closeChat()
+            closeFavorites()
+            setPanel({ type: 'remote', peerId })
+            if (!lan.remoteAccess[peerId]) void lan.startRemoteAccess(peerId)
+          }}
+          onStopRemoteAccess={(peerId) => void lan.stopRemoteAccess(peerId)}
+          sharedAccess={lan.sharedAccess[lan.activePeer.id] ?? null}
+          notices={lan.systemNotices[lan.activePeer.id] ?? []}
+          onOpenSharedAccess={(peerId) => {
+            lan.closeChat()
+            closeFavorites()
+            setPanel({ type: 'shared', peerId })
+          }}
+          favoriteFiles={favoriteFileItems}
+          favoriteNotes={lan.notes}
+        />
+      )
+    }
+
+    if (panel?.type === 'favorites') {
+      return (
+        <FavoriteFilesView
+          mode={panel.mode}
+          files={favoriteFileItems}
+          favoriteMessages={lan.favoriteFiles}
+          notes={lan.notes}
+          onOpen={(path) => {
+            markFileOpening()
+            lan.openFile(path)
+          }}
+          onFileOpening={markFileOpening}
+          onReveal={lan.revealFile}
+          onToggleFavorite={(id) => {
+            void lan.toggleFavorite(id).then(() => lan.scanFileStatuses())
+          }}
+          onSendMessages={lan.sendMessagesTo}
+          onCreateNote={(title, content, color) => void lan.createNote(title, content, color)}
+          onUpdateNote={(id, title, content, color) =>
+            void lan.updateNote(id, title, content, color)
+          }
+          onDeleteNote={(note) => void lan.deleteNote(note)}
+          onChangeNoteColor={(id, color) => void lan.changeNoteColor(id, color)}
+          onReorderNotes={lan.reorderNotes}
+          onDownload={lan.downloadFile}
+          onNativeDrag={lan.startNativeDrag}
+          onRetryFile={lan.retryFile}
+          onScanStatuses={lan.scanFileStatuses}
+        />
+      )
+    }
+
+    if (panel?.type === 'remote') {
+      return (
+        <RemoteFilesView
+          peers={lan.peers}
+          trustedPeers={lan.trustedPeers}
+          selectedPeerId={panel.peerId}
+          remoteAccess={lan.remoteAccess}
+          onStartRemoteAccess={(peerId) => void lan.startRemoteAccess(peerId)}
+          onRequestReselect={(peerId) => void lan.requestRemoteReselect(peerId)}
+          onStopRemoteAccess={(peerId) => void lan.stopRemoteAccess(peerId)}
+          onListRemoteAccess={lan.listRemoteAccess}
+          onPreviewUrl={lan.remoteAccessPreviewUrl}
+          onDownloadRemoteFile={lan.downloadRemoteFile}
+          onStartRemoteDownload={lan.startRemoteDownload}
+          onZipDownload={lan.downloadRemoteSelection}
+          onPrepareDrag={lan.prepareRemoteDrag}
+          onOpenFile={lan.openFile}
+          onNativeDrag={(paths) => lan.startNativeDrag(paths, false)}
+          remoteTasks={Object.values(lan.remoteDownloads)}
+          onPauseDownload={lan.pauseRemoteDownload}
+          onResumeDownload={lan.resumeRemoteDownload}
+          onCancelDownload={lan.cancelRemoteDownload}
+          onDismissDownload={lan.dismissRemoteDownload}
+          onBack={() => {
+            if (panel.peerId) lan.openChat(panel.peerId)
+            setPanel(null)
+          }}
+        />
+      )
+    }
+
+    if (panel?.type === 'shared') {
+      return (
+        <SharedAccessView
+          peerId={panel.peerId}
+          peerName={sharedPeerName}
+          roots={sharedInfo?.roots ?? []}
+          sharing={Boolean(sharedInfo)}
+          activity={lan.sharedActivity}
+          downloads={Object.values(lan.sharedDownloads)}
+          onPauseDownload={lan.pauseSharedDownload}
+          onResumeDownload={lan.resumeSharedDownload}
+          onCancelDownload={lan.cancelSharedDownload}
+          onDismissDownload={lan.dismissSharedDownload}
+          onDisconnect={(peerId) => {
+            void lan.disconnectSharedAccess(peerId)
+            setPanel(null)
+            lan.openChat(peerId)
+          }}
+          onBack={() => {
+            if (panel.peerId) lan.openChat(panel.peerId)
+            setPanel(null)
+          }}
+        />
+      )
+    }
+
+    if (panel?.type === 'translation') {
+      return (
+        <TranslationView
+          onBack={() => {
+            setPanel(null)
+            setSettingsOpen(true)
+          }}
+        />
+      )
+    }
+
+    return <EmptyStateView />
+  }
+
   return (
-    <TooltipProvider delayDuration={180}>
-    <DevicePickerProvider
-      peers={lan.peers}
-      trustedPeers={lan.trustedPeers}
-      offline={lan.offline}
-      shadowPeers={lan.shadowPeers}
-    >
-    <ContextShareBridge
-      onSend={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}
-      onSent={(peerId) => lan.openChat(peerId)}
-    />
-    <div className="app-frame">
-      <TitleBar />
-      <div
-        className={`app-shell${
-          lan.activePeer || favoriteMode || remoteOpen || sharedOpen || translationOpen
-            ? ' chat-open'
-            : ''
-        }`}
-      >
-      <SidebarView
-        self={lan.self}
-        onlineDevices={lan.peers}
+    <AppFrame>
+      <DevicePickerProvider
+        peers={lan.peers}
         trustedPeers={lan.trustedPeers}
         offline={lan.offline}
-        activePeerId={
-          lan.activePeerId ?? (remoteOpen ? remotePeerId : sharedOpen ? sharedPeerId : null)
-        }
-        externalDragPeerId={lan.dragOverPeerId}
-        externalDragSection={lan.dragOverSection}
-        externalDragOverSidebar={lan.dragOverSidebar}
-        unread={lan.unread}
-        transferringPeerIds={Object.keys(lan.sharedAccess)}
-        favoriteMode={favoriteMode}
-        favoriteFileCount={lan.summary?.favoriteFiles ?? 0}
-        favoriteMessageCount={lan.summary?.notes ?? 0}
-        onOpen={(peerId) => {
-          closeFavorites()
-          setRemoteOpen(false)
-          setSharedOpen(false)
-          setTranslationOpen(false)
-          lan.openChat(peerId)
-        }}
-        onOpenFavoriteFiles={() => {
-          lan.closeChat()
-          setRemoteOpen(false)
-          setSharedOpen(false)
-          setTranslationOpen(false)
-          void lan.ensureFavoritesLoaded()
-          setFavoriteMode('files')
-        }}
-        onOpenFavoriteMessages={() => {
-          lan.closeChat()
-          setRemoteOpen(false)
-          setSharedOpen(false)
-          setTranslationOpen(false)
-          void lan.ensureFavoritesLoaded()
-          setFavoriteMode('messages')
-        }}
-        onDropFiles={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}
-        onSetTrust={(peerId, nickname, level) => void lan.setTrustLevel(peerId, nickname, level)}
-        aliases={lan.aliases}
-        onSetAlias={lan.setDeviceAlias}
-        onStartAbsoluteTrust={(peerId, nickname) => void lan.startAbsoluteTrust(peerId, nickname)}
-        onOpenSharedFiles={(peerId) => {
-          lan.closeChat()
-          closeFavorites()
-          setRemoteOpen(false)
-          setSharedOpen(false)
-          setTranslationOpen(false)
-          setRemotePeerId(peerId)
-          setRemoteOpen(true)
-          if (!lan.remoteAccess[peerId]) void lan.startRemoteAccess(peerId)
-        }}
         shadowPeers={lan.shadowPeers}
-        onCreateShadow={lan.createShadowDevice}
-        onDeleteShadow={lan.deleteShadowDevice}
-        onReorderShadow={lan.reorderShadowDevice}
-        onToggleShadowPin={lan.toggleShadowPin}
-        onDeleteOffline={lan.deleteOfflineConversation}
-        onRefresh={lan.refreshPeers}
-        onOpenSettings={() => setSettingsOpen(true)}
-      />
-
-      <main className="chat-area">
-        {lan.activePeer ? (
-          <ChatView
-            peer={lan.activePeer}
+      >
+        <ContextShareBridge
+          onSend={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}
+          onSent={(peerId) => lan.openChat(peerId)}
+        />
+        <div className={`app-shell${lan.activePeer || panel ? ' chat-open' : ''}`}>
+          <SidebarView
             self={lan.self}
-            messages={lan.chatMessages}
-            batchFiles={lan.batchFiles}
-            hasMore={lan.hasMore}
-            loadingMore={lan.loadingMore}
-            onLoadMore={lan.loadMoreMessages}
-            dragging={lan.dragging}
-            dropOverComposer={lan.dragOverComposer}
-            dropRequest={lan.dropRequest}
-            onBack={() => {
-              lan.closeChat()
-              closeFavorites()
-              setRemoteOpen(false)
-              setSharedOpen(false)
-            }}
-            onSendText={lan.sendText}
-            onPickFiles={lan.pickFiles}
-            onSendFiles={lan.sendFilesTo}
-            onOpen={(path) => {
-              markFileOpening()
-              lan.openFile(path)
-            }}
-            onFileOpening={markFileOpening}
-            onReveal={lan.revealFile}
-            onOpenDownloadDir={lan.openDownloadDir}
-            onOpenUrl={lan.openUrl}
-            onDelete={lan.deleteMessage}
-            onDeleteMany={lan.deleteMessages}
-            onDeleteBatch={lan.deleteBatch}
-            onDownload={lan.downloadFile}
-            onSaveAs={lan.saveAs}
-            onCopyImage={lan.copyImage}
-            onNativeDrag={lan.startNativeDrag}
-            onToggleFavorite={(id) => {
-              void lan.toggleFavorite(id).then(() => lan.scanFileStatuses())
-            }}
-            onCancelReceive={lan.cancelReceive}
-            onSetSendPaused={lan.setSendPaused}
-            onSetReceivePaused={lan.setReceivePaused}
-            onSendMessages={lan.sendMessagesTo}
-            onRetrySend={lan.retrySend}
-            onRetryFile={lan.retryFile}
-            onScanStatuses={lan.scanFileStatuses}
-            onClear={lan.clearMessages}
-            trustLevel={lan.trustLevelOf(lan.activePeer.id)}
-            remoteAccess={lan.remoteAccess[lan.activePeer.id] ?? null}
-            onOpenRemoteFiles={(peerId) => {
-              lan.closeChat()
-              closeFavorites()
-              setSharedOpen(false)
-              setRemotePeerId(peerId)
-              setRemoteOpen(true)
-              if (!lan.remoteAccess[peerId]) void lan.startRemoteAccess(peerId)
-            }}
-            onStopRemoteAccess={(peerId) => void lan.stopRemoteAccess(peerId)}
-            sharedAccess={lan.sharedAccess[lan.activePeer.id] ?? null}
-            notices={lan.systemNotices[lan.activePeer.id] ?? []}
-            onOpenSharedAccess={(peerId) => {
-              lan.closeChat()
-              closeFavorites()
-              setRemoteOpen(false)
-              setSharedPeerId(peerId)
-              setSharedOpen(true)
-            }}
-            favoriteFiles={lan.favoriteFiles.filter(
-              (message) => message.kind !== 'text' && !isRichTextFileName(message.fileName),
-            )}
-            favoriteNotes={lan.notes}
-          />
-        ) : favoriteMode ? (
-          <FavoriteFilesView
-            mode={favoriteMode}
-            files={lan.favoriteFiles.filter(
-              (message) => message.kind !== 'text' && !isRichTextFileName(message.fileName),
-            )}
-            favoriteMessages={lan.favoriteFiles}
-            notes={lan.notes}
-            onOpen={(path) => {
-              markFileOpening()
-              lan.openFile(path)
-            }}
-            onFileOpening={markFileOpening}
-            onReveal={lan.revealFile}
-            onToggleFavorite={(id) => {
-              void lan.toggleFavorite(id).then(() => lan.scanFileStatuses())
-            }}
-            onSendMessages={lan.sendMessagesTo}
-            onCreateNote={(title, content, color) => void lan.createNote(title, content, color)}
-            onUpdateNote={(id, title, content, color) =>
-              void lan.updateNote(id, title, content, color)
-            }
-            onDeleteNote={(note) => void lan.deleteNote(note)}
-            onChangeNoteColor={(id, color) => void lan.changeNoteColor(id, color)}
-            onReorderNotes={lan.reorderNotes}
-            onDownload={lan.downloadFile}
-            onNativeDrag={lan.startNativeDrag}
-            onRetryFile={lan.retryFile}
-            onScanStatuses={lan.scanFileStatuses}
-          />
-        ) : remoteOpen ? (
-          <RemoteFilesView
-            peers={lan.peers}
+            onlineDevices={lan.peers}
             trustedPeers={lan.trustedPeers}
-            selectedPeerId={remotePeerId}
-            remoteAccess={lan.remoteAccess}
-            onStartRemoteAccess={(peerId) => void lan.startRemoteAccess(peerId)}
-            onRequestReselect={(peerId) => void lan.requestRemoteReselect(peerId)}
-            onStopRemoteAccess={(peerId) => void lan.stopRemoteAccess(peerId)}
-            onListRemoteAccess={lan.listRemoteAccess}
-            onPreviewUrl={lan.remoteAccessPreviewUrl}
-            onDownloadRemoteFile={lan.downloadRemoteFile}
-            onStartRemoteDownload={lan.startRemoteDownload}
-            onZipDownload={lan.downloadRemoteSelection}
-            onPrepareDrag={lan.prepareRemoteDrag}
-            onOpenFile={lan.openFile}
-            onNativeDrag={(paths) => lan.startNativeDrag(paths, false)}
-            remoteTasks={Object.values(lan.remoteDownloads)}
-            onPauseDownload={lan.pauseRemoteDownload}
-            onResumeDownload={lan.resumeRemoteDownload}
-            onCancelDownload={lan.cancelRemoteDownload}
-            onDismissDownload={lan.dismissRemoteDownload}
-            onBack={() => {
-              if (remotePeerId) lan.openChat(remotePeerId)
-              setRemoteOpen(false)
-              setRemotePeerId(null)
-            }}
-          />
-        ) : sharedOpen && sharedPeerId ? (
-          <SharedAccessView
-            peerId={sharedPeerId}
-            peerName={sharedPeerName}
-            roots={sharedInfo?.roots ?? []}
-            sharing={Boolean(sharedInfo)}
-            activity={lan.sharedActivity}
-            downloads={Object.values(lan.sharedDownloads)}
-            onPauseDownload={lan.pauseSharedDownload}
-            onResumeDownload={lan.resumeSharedDownload}
-            onCancelDownload={lan.cancelSharedDownload}
-            onDismissDownload={lan.dismissSharedDownload}
-            onDisconnect={(peerId) => {
-              void lan.disconnectSharedAccess(peerId)
-              setSharedOpen(false)
-              setSharedPeerId(null)
+            offline={lan.offline}
+            activePeerId={lan.activePeerId ?? panelPeerId}
+            externalDragPeerId={lan.dragOverPeerId}
+            externalDragSection={lan.dragOverSection}
+            externalDragOverSidebar={lan.dragOverSidebar}
+            unread={lan.unread}
+            transferringPeerIds={Object.keys(lan.sharedAccess)}
+            favoriteMode={favoriteMode}
+            favoriteFileCount={lan.summary?.favoriteFiles ?? 0}
+            favoriteMessageCount={lan.summary?.notes ?? 0}
+            onOpen={(peerId) => {
+              closeFavorites()
               lan.openChat(peerId)
             }}
-            onBack={() => {
-              if (sharedPeerId) lan.openChat(sharedPeerId)
-              setSharedOpen(false)
+            onOpenFavoriteFiles={() => {
+              lan.closeChat()
+              void lan.ensureFavoritesLoaded()
+              setPanel({ type: 'favorites', mode: 'files' })
+            }}
+            onOpenFavoriteMessages={() => {
+              lan.closeChat()
+              void lan.ensureFavoritesLoaded()
+              setPanel({ type: 'favorites', mode: 'messages' })
+            }}
+            onDropFiles={(peerId, paths) => void lan.sendFilesTo(peerId, paths, { viaDrop: true })}
+            onSetTrust={(peerId, nickname, level) => void lan.setTrustLevel(peerId, nickname, level)}
+            aliases={lan.aliases}
+            onSetAlias={lan.setDeviceAlias}
+            onStartAbsoluteTrust={(peerId, nickname) => void lan.startAbsoluteTrust(peerId, nickname)}
+            onOpenSharedFiles={(peerId) => {
+              lan.closeChat()
+              closeFavorites()
+              setPanel({ type: 'remote', peerId })
+              if (!lan.remoteAccess[peerId]) void lan.startRemoteAccess(peerId)
+            }}
+            shadowPeers={lan.shadowPeers}
+            onCreateShadow={lan.createShadowDevice}
+            onDeleteShadow={lan.deleteShadowDevice}
+            onReorderShadow={lan.reorderShadowDevice}
+            onToggleShadowPin={lan.toggleShadowPin}
+            onDeleteOffline={lan.deleteOfflineConversation}
+            onRefresh={lan.refreshPeers}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+
+          <main className="chat-area">{renderMain()}</main>
+
+          {lan.toast && (
+            <div className="toast" role="status" aria-live="polite">
+              {lan.toast}
+            </div>
+          )}
+
+          {batchSend && (
+            <BatchSendDialog
+              state={batchSend}
+              messages={lan.byPeer[batchSend.peerId] ?? []}
+              peerPlatform={batchSendPlatform}
+              onCancel={() => void lan.cancelBatchSend()}
+              onClose={lan.closeBatchSend}
+            />
+          )}
+
+          {openingFile && (
+            <div className="file-opening-overlay" role="status" aria-live="polite">
+              <span className="toast">{t('app.openingFile')}</span>
+            </div>
+          )}
+
+          <SendConfirmDialog
+            request={lan.fileSendConfirm}
+            onResolve={(approved, trust) => void lan.resolveFileSendConfirm(approved, trust)}
+          />
+
+          <ExecutableConfirmDialog
+            request={lan.executableOpen}
+            onResolve={lan.resolveExecutableOpen}
+          />
+
+          <AbsoluteTrustDialog
+            state={lan.trustPairing}
+            onCancel={() => void lan.cancelAbsoluteTrust()}
+            onClose={lan.closeAbsoluteTrust}
+          />
+
+          <TrustRequestDialog
+            request={lan.trustIncoming}
+            onSubmit={(code, accept) =>
+              lan.respondTrustRequest(lan.trustIncoming?.requestId ?? '', code, accept)
+            }
+          />
+
+          <RemoteAccessRequestDialog
+            request={lan.accessIncoming}
+            onSubmit={lan.respondAccessRequest}
+          />
+
+          <SharedAccessBanner
+            items={Object.entries(lan.sharedAccess).map(([peerId, item]) => ({
+              peerId,
+              ...item,
+            }))}
+            onDisconnect={(peerId) => void lan.disconnectSharedAccess(peerId)}
+          />
+
+          <SettingsView
+            open={settingsOpen}
+            nickname={lan.self.nickname}
+            deviceCode={deviceCode(lan.self.id)}
+            downloadDir={lan.self.downloadDir}
+            onClose={() => setSettingsOpen(false)}
+            onSave={async (path, nickname) => {
+              await lan.setDownloadDir(path)
+              if (nickname !== self.nickname) await lan.setNickname(nickname)
+            }}
+            onReset={() => {
+              setSettingsOpen(false)
+              void lan.resetApp()
+            }}
+            onOpenDir={() => {
+              setSettingsOpen(false)
+              lan.openDownloadDir()
+            }}
+            onOpenTranslations={() => {
+              setSettingsOpen(false)
+              closeFavorites()
+              lan.closeChat()
+              setPanel({ type: 'translation' })
             }}
           />
-        ) : translationOpen ? (
-          <TranslationView
-            onBack={() => {
-              setTranslationOpen(false)
-              setSettingsOpen(true)
-            }}
-          />
-        ) : (
-          <EmptyStateView />
-        )}
-      </main>
-
-      {lan.toast && <div className="toast">{lan.toast}</div>}
-
-      {openingFile && (
-        <div className="file-opening-overlay" role="status" aria-live="polite">
-          <span className="toast">{t('app.openingFile')}</span>
         </div>
-      )}
-
-      <SendConfirmDialog
-        request={lan.fileSendConfirm}
-        onResolve={(approved, trust) => void lan.resolveFileSendConfirm(approved, trust)}
-      />
-
-      <ExecutableConfirmDialog
-        request={lan.executableOpen}
-        onResolve={lan.resolveExecutableOpen}
-      />
-
-      <AbsoluteTrustDialog
-        state={lan.trustPairing}
-        onCancel={() => void lan.cancelAbsoluteTrust()}
-        onClose={lan.closeAbsoluteTrust}
-      />
-
-      <TrustRequestDialog
-        request={lan.trustIncoming}
-        onSubmit={(code, accept) =>
-          lan.respondTrustRequest(lan.trustIncoming?.requestId ?? '', code, accept)
-        }
-      />
-
-      <RemoteAccessRequestDialog
-        request={lan.accessIncoming}
-        onSubmit={lan.respondAccessRequest}
-      />
-
-      <SharedAccessBanner
-        items={Object.entries(lan.sharedAccess).map(([peerId, item]) => ({
-          peerId,
-          ...item,
-        }))}
-        onDisconnect={(peerId) => void lan.disconnectSharedAccess(peerId)}
-      />
-
-      <SettingsView
-        open={settingsOpen}
-        nickname={lan.self.nickname}
-        deviceCode={deviceCode(lan.self.id)}
-        downloadDir={lan.self.downloadDir}
-        onClose={() => setSettingsOpen(false)}
-        onSave={async (path, nickname) => {
-          await lan.setDownloadDir(path)
-          if (nickname !== self.nickname) await lan.setNickname(nickname)
-        }}
-        onReset={() => {
-          setSettingsOpen(false)
-          void lan.resetApp()
-        }}
-        onOpenDir={() => {
-          setSettingsOpen(false)
-          lan.openDownloadDir()
-        }}
-        onOpenTranslations={() => {
-          setSettingsOpen(false)
-          closeFavorites()
-          setRemoteOpen(false)
-          setSharedOpen(false)
-          lan.closeChat()
-          setTranslationOpen(true)
-        }}
-      />
-      </div>
-    </div>
-    </DevicePickerProvider>
-    </TooltipProvider>
+      </DevicePickerProvider>
+    </AppFrame>
   )
 }

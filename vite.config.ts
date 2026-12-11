@@ -22,6 +22,7 @@ export default defineConfig({
         '**/android-google',
         '**/android-google/**',
         '**/release/**',
+        "**/scripts/**"
       ],
     },
   },

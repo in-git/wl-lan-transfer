@@ -10,6 +10,9 @@
   <meta name="application-name" content="文龙文件传输" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <meta name="theme-color" content="#05080a" />
+  <link rel="icon" href="./assets/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="文龙文件传输" />
   <meta property="og:locale" content="zh_CN" />
@@ -163,19 +166,15 @@
     }
 
     .brand-logo {
-      color: #fff;
       display: block;
       flex: 0 0 auto;
       height: 32px;
-      width: auto;
-    }
-
-    .brand-logo path {
-      fill: currentColor;
+      width: 32px;
     }
 
     .brand-logo-cn {
       height: 36px;
+      width: 36px;
     }
 
     .brand-divider {
@@ -740,6 +739,7 @@
 
       .brand-logo {
         height: 24px;
+        width: 24px;
       }
 
       .brand-divider {
@@ -819,9 +819,7 @@
     <section class="content" aria-labelledby="desktop-download-title">
       <div class="identity-row">
         <a class="logo-link" href="#" aria-label="返回首页" data-i18n-aria-label="backHome">
-          <svg class="brand-logo brand-logo-cn" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5.2 4.2C9.8 6.4 13.7 7.1 20.4 6.5C15.9 9.5 14.3 12.6 14.6 19.6C11.4 15.1 8.8 13.4 3.4 13.8C7.6 11.4 7.8 8.6 5.2 4.2Z" />
-          </svg>
+          <img class="brand-logo brand-logo-cn" src="./assets/logo.png" width="36" height="36" alt="文龙文件传输" />
         </a>
         <span class="brand-divider" aria-hidden="true"></span>
         <div class="product-name" id="desktop-download-title" data-i18n="brand">文龙文件传输</div>

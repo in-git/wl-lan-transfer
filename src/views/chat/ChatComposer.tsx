@@ -47,7 +47,7 @@ interface ChatComposerProps {
   /** 收藏消息（便签，可复制） */
   favoriteNotes: Note[]
   onSendText: (text: string, rich?: boolean) => void
-  onSendFiles: (peerId: string, paths: string[]) => void
+  onSendFiles: (peerId: string, paths: string[], viaDrop?: boolean) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onShowToast?: (msg: string) => void
 }
@@ -106,7 +106,7 @@ export default function ChatComposer({
     setFavoritesSection(null)
   }, [peer.id])
 
-  const buildPending = async (paths: string[]): Promise<PendingFile[]> => {
+  const buildPending = async (paths: string[], viaDrop = false): Promise<PendingFile[]> => {
     const seen = new Set(pendingFilesRef.current.map((f) => f.path))
     const unique: string[] = []
     for (const rawPath of paths) {
@@ -129,6 +129,7 @@ export default function ChatComposer({
         ext,
         isImage: kind === 'image',
         thumbSrc: kind === 'image' ? convertFileSrc(meta.path) : undefined,
+        viaDrop,
       }
     })
   }
@@ -241,6 +242,7 @@ export default function ChatComposer({
       buildPending,
       appendPending,
       showToast: onShowToast,
+      viaDrop: true,
     })
     if (isTextarea) {
       console.log('[chat][textarea] handlePasteFiles result', {
@@ -259,7 +261,7 @@ export default function ChatComposer({
       }
       if (!Array.isArray(paths) || paths.length === 0) return
       void (async () => {
-        const added = await buildPending(paths)
+        const added = await buildPending(paths, true)
         appendPending(added, peer.id)
         if (added.length > 0) onShowToast?.(t('chat.filesAdded', { count: added.length }))
       })()
@@ -374,7 +376,7 @@ export default function ChatComposer({
     if (dropRequest.peerId !== peer.id) return
     handledDropIdRef.current = dropRequest.id
     void (async () => {
-      const added = await buildPending(dropRequest.paths)
+      const added = await buildPending(dropRequest.paths, true)
       appendPending(added, dropRequest.peerId)
       if (added.length > 0) onShowToast?.(t('chat.filesAdded', { count: added.length }))
     })()
@@ -451,9 +453,11 @@ export default function ChatComposer({
     const files = pendingFilesRef.current
     if (files.length === 0) return
     const paths = files.map((f) => f.path)
+    // 只有整批都来自拖入才走全屏发送进度
+    const viaDrop = files.every((file) => file.viaDrop)
     pendingFilesRef.current = []
     setPendingFiles([])
-    onSendFiles(peer.id, paths)
+    onSendFiles(peer.id, paths, viaDrop)
   }
 
   /** 统一发送：输入内容与待发送附件一次性发出，附件为空时只发文本 */

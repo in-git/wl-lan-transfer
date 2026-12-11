@@ -7,7 +7,9 @@ use super::uploader::{emit_transfer, spawn_upload};
 use crate::core::model::{ChatMessage, IncomingText, Peer};
 use crate::core::state::AppState;
 use crate::t;
-use crate::common::util::{now_ms, primary_ip};
+use crate::common::util::{
+    batch_folder_name, is_batch_small_file, now_ms, primary_ip, BATCH_FILE_SIZE_LIMIT,
+};
 
 /// 发送文本消息
 pub async fn send_text(
@@ -42,6 +44,7 @@ pub async fn send_text(
         transferred: 0,
         duration_ms: 0,
         batch_id: None,
+        batch_name: None,
     };
 
     deliver_text(app, state, peer, message, text, false).await
@@ -79,6 +82,7 @@ pub fn queue_text(
         transferred: 0,
         duration_ms: 0,
         batch_id: None,
+        batch_name: None,
     };
 
     let stored = state.history.upsert(message);
@@ -95,9 +99,25 @@ pub fn queue_files(
 ) -> Result<Vec<ChatMessage>, String> {
     let mut queued = Vec::new();
     // 同一批离线排队文件共享批次 ID，上线补发时接收端只提醒一次
-    let batch_id = Some(uuid::Uuid::new_v4().to_string());
-    for path in paths {
-        let source = PathBuf::from(path);
+    let sources: Vec<PathBuf> = paths
+        .into_iter()
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+        .collect();
+    // 大文件单独成条，不参与批量合并；批量标题只统计小文件
+    let batch_sources: Vec<PathBuf> = sources
+        .iter()
+        .filter(|path| is_batch_small_file(path))
+        .cloned()
+        .collect();
+    let share_batch = batch_sources.len() > 1;
+    let batch_id = share_batch.then(|| uuid::Uuid::new_v4().to_string());
+    let batch_name = if share_batch {
+        batch_folder_name(&batch_sources)
+    } else {
+        None
+    };
+    for source in sources {
         let Ok(meta) = std::fs::metadata(&source) else {
             continue;
         };
@@ -105,6 +125,8 @@ pub fn queue_files(
             continue;
         }
         let size = meta.len();
+        // 只有小文件共享批次，大文件不写入批次信息
+        let shared = share_batch && size < BATCH_FILE_SIZE_LIMIT;
         let file_name = source
             .file_name()
             .and_then(|name| name.to_str())
@@ -133,7 +155,8 @@ pub fn queue_files(
             rich: false,
             transferred: 0,
             duration_ms: 0,
-            batch_id: batch_id.clone(),
+            batch_id: if shared { batch_id.clone() } else { None },
+            batch_name: if shared { batch_name.clone() } else { None },
         });
     }
     // 一次性写入内存并标脏，避免逐条重写整份历史
@@ -250,6 +273,7 @@ pub fn start_send_file(
     peer: &Peer,
     path: PathBuf,
     batch_id: Option<String>,
+    batch_name: Option<String>,
 ) -> Result<ChatMessage, String> {
     if peer.port == 0 {
         return Err(t!("common.peerPortPending"));
@@ -288,6 +312,7 @@ pub fn start_send_file(
         transferred: 0,
         duration_ms: 0,
         batch_id,
+        batch_name,
     };
 
     state.clear_upload_cancel(&message.id);
@@ -321,6 +346,26 @@ pub fn start_send_files(
     if peer.port == 0 {
         return Err(t!("common.peerPortPending"));
     }
+    let paths: Vec<PathBuf> = paths
+        .into_iter()
+        .filter(|path| path.is_file())
+        .collect();
+    if paths.is_empty() {
+        return Err(t!("backend.sender.filesOnly"));
+    }
+    // 大文件单独成条，不参与批量合并；批量标题只统计小文件
+    let batch_paths: Vec<PathBuf> = paths
+        .iter()
+        .filter(|path| is_batch_small_file(path))
+        .cloned()
+        .collect();
+    let share_batch = batch_paths.len() > 1;
+    let batch_id = if share_batch { batch_id } else { None };
+    let batch_name = if share_batch {
+        batch_folder_name(&batch_paths)
+    } else {
+        None
+    };
     let mut prepared = Vec::with_capacity(paths.len());
     for path in paths {
         let Ok(meta) = std::fs::metadata(&path) else {
@@ -330,6 +375,8 @@ pub fn start_send_files(
             continue;
         }
         let size = meta.len();
+        // 只有小文件共享批次，大文件不写入批次信息
+        let shared = share_batch && size < BATCH_FILE_SIZE_LIMIT;
         let file_name = path
             .file_name()
             .and_then(|name| name.to_str())
@@ -355,7 +402,8 @@ pub fn start_send_files(
             rich: false,
             transferred: 0,
             duration_ms: 0,
-            batch_id: batch_id.clone(),
+            batch_id: if shared { batch_id.clone() } else { None },
+            batch_name: if shared { batch_name.clone() } else { None },
         });
     }
     if prepared.is_empty() {
