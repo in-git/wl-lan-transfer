@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { t } from '../i18n'
+import { api } from '../lib/api'
 import { buildOfflineConversations, resolveActivePeer } from '../lib/conversations'
 import { loadDeviceAliases, saveDeviceAliases } from '../lib/deviceAliases'
 import { isShadowPeer } from '../lib/shadowPeers'
@@ -104,10 +105,7 @@ export function useLanLink() {
     setSelf,
     setPeers,
     setByPeer: messages.setByPeer,
-    setFavoriteFiles: messages.setFavoriteFiles,
-    setNotes: notes.setNotes,
-    collectFavoriteFiles: messages.collectFavoriteFiles,
-    migrateFavoriteNotes: notes.migrateFavoriteNotes,
+    setSummary: messages.setSummary,
     setTrustedPeers: trust.setTrustedPeers,
     trustedRef: trust.trustedRef,
     setPrefill,
@@ -178,6 +176,35 @@ export function useLanLink() {
     await messages.scanFileStatuses()
     void messages.loadFavoriteFiles()
   }, [messages.scanFileStatuses, messages.loadFavoriteFiles])
+
+  /**
+   * 打开收藏视图时才加载列表与便签。
+   * 启动阶段只拉计数；旧收藏到便签的迁移也推迟到第一次打开时执行。
+   */
+  const ensureFavoritesLoaded = useCallback(async () => {
+    messages.setFavoritesVisible(true)
+    try {
+      const favorites = await messages.collectFavoriteFiles()
+      messages.setFavoriteFiles(favorites)
+      const stored = await api.getNotes()
+      notes.setNotes(await notes.migrateFavoriteNotes(favorites, stored))
+      const summary = await api.getAppSummary()
+      messages.setSummary(summary)
+      // 只有存在中断/卡住的传输时才做全库扫描，避免每次进收藏页都扫一遍
+      if (summary.staleTransfers > 0) void messages.scanFileStatuses()
+    } catch (err) {
+      showToast(String(err))
+    }
+  }, [
+    messages.collectFavoriteFiles,
+    messages.scanFileStatuses,
+    messages.setFavoriteFiles,
+    messages.setFavoritesVisible,
+    messages.setSummary,
+    notes.migrateFavoriteNotes,
+    notes.setNotes,
+    showToast,
+  ])
 
   // —— 展示数据（应用本机别名，仅影响界面显示） ——
   const displayPeers = useMemo(
@@ -340,6 +367,9 @@ export function useLanLink() {
     retrySend: sending.retrySend,
     retryFile,
     scanFileStatuses,
+    summary: messages.summary,
+    ensureFavoritesLoaded,
+    setFavoritesVisible: messages.setFavoritesVisible,
     pickFiles: sending.pickFiles,
     openFile: fileActions.openFile,
     revealFile: fileActions.revealFile,

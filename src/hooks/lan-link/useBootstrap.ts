@@ -4,8 +4,8 @@ import { t } from '../../i18n'
 import { api } from '../../lib/api'
 import { groupHistory } from '../../lib/conversations'
 import type {
+  AppSummary,
   ChatMessage,
-  Note,
   Peer,
   SelfInfo,
   TrustedPeer,
@@ -17,10 +17,7 @@ interface BootstrapDeps {
   setSelf: (info: SelfInfo) => void
   setPeers: (peers: Peer[]) => void
   setByPeer: (history: Record<string, ChatMessage[]>) => void
-  setFavoriteFiles: (files: ChatMessage[]) => void
-  setNotes: (notes: Note[]) => void
-  collectFavoriteFiles: () => Promise<ChatMessage[]>
-  migrateFavoriteNotes: (favorites: ChatMessage[], existing: Note[]) => Promise<Note[]>
+  setSummary: (summary: AppSummary) => void
   setTrustedPeers: (peers: TrustedPeer[]) => void
   trustedRef: MutableRefObject<TrustedPeer[]>
   setPrefill: (value: string) => void
@@ -38,10 +35,7 @@ export function useBootstrap({
   setSelf,
   setPeers,
   setByPeer,
-  setFavoriteFiles,
-  setNotes,
-  collectFavoriteFiles,
-  migrateFavoriteNotes,
+  setSummary,
   setTrustedPeers,
   trustedRef,
   setPrefill,
@@ -58,18 +52,18 @@ export function useBootstrap({
       setStarting(true)
       try {
         const info = await api.startApp(nickname, downloadDir)
-        const [peerList, summaries, favorites, trusted, storedNotes] = await Promise.all([
+        // 启动只取标量摘要：收藏列表、便签正文都在打开对应视图时才拉取。
+        // 摘要失败不影响启动，界面按 0 计数显示。
+        const [peerList, summaries, trusted, summary] = await Promise.all([
           api.getPeers(),
           api.getHistorySummaries(),
-          collectFavoriteFiles(),
           api.getTrustedPeers(),
-          api.getNotes(),
+          api.getAppSummary().catch(() => null),
         ])
         setSelf(info)
         setPeers(peerList)
         setByPeer(groupHistory(summaries))
-        setFavoriteFiles(favorites)
-        setNotes(await migrateFavoriteNotes(favorites, storedNotes))
+        if (summary) setSummary(summary)
         trustedRef.current = trusted
         setTrustedPeers(trusted)
       } catch (err) {
@@ -81,14 +75,11 @@ export function useBootstrap({
     },
     [
       autoStarted,
-      collectFavoriteFiles,
-      migrateFavoriteNotes,
       setByPeer,
-      setFavoriteFiles,
-      setNotes,
       setPeers,
       setSelf,
       setStarting,
+      setSummary,
       setTrustedPeers,
       showToast,
       startingRef,

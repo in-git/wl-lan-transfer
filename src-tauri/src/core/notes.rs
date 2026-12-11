@@ -46,6 +46,11 @@ impl Notes {
         notes
     }
 
+    /// 便签数量，供启动摘要计数，避免克隆整个列表
+    pub fn len(&self) -> usize {
+        self.notes.lock().unwrap().len()
+    }
+
     /// 新增便签；来源为消息时按 sourceMessageId 去重，避免重复迁移
     pub fn create(
         &self,

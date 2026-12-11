@@ -237,11 +237,6 @@ pub async fn cancel_receive(
     Ok(())
 }
 
-#[tauri::command]
-pub fn get_history(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
-    state.history.all()
-}
-
 /// 仅返回每个设备的最新一条消息，用于会话列表
 #[tauri::command]
 pub fn get_history_summaries(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {

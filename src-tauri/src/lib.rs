@@ -191,7 +191,7 @@ pub fn run() {
             commands::files::open_url,
             commands::app::get_self,
             commands::app::get_peers,
-            commands::messages::get_history,
+            commands::summary::get_app_summary,
             commands::messages::get_history_summaries,
             commands::messages::get_history_page,
             commands::messages::send_text,

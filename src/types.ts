@@ -423,3 +423,16 @@ export interface BackupInfo {
   size: number
   createdAt: number
 }
+
+/** 启动时的一次性计数：只含标量，不含任何列表 */
+export interface AppSummary {
+  /** 收藏文件数（排除纯文本消息与富文本卡片） */
+  favoriteFiles: number
+  /** 收藏条目总数（文件 + 消息） */
+  favoriteItems: number
+  /** 便签数，界面上对应"收藏消息"数量 */
+  notes: number
+  trustedPeers: number
+  /** 中断或卡住、可被 scan_file_statuses 修复的传输数 */
+  staleTransfers: number
+}

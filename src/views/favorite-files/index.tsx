@@ -148,10 +148,8 @@ export default function FavoriteFilesView({
   )
   const [colorFilter, setColorFilter] = useState<NoteColorId | 'all'>('all')
 
-  // 进入收藏页时扫描一次，修复可能卡住的接收状态
-  useEffect(() => {
-    onScanStatuses?.()
-  }, [onScanStatuses])
+  // 进入收藏页时的扫描由 App 的 ensureFavoritesLoaded 按 staleTransfers 条件触发，
+  // 这里不再无条件扫描，避免每次打开都遍历全部历史。
   const changeFileView = (next: 'grid' | 'list') => {
     setFileView(next)
     localStorage.setItem(FILE_VIEW_KEY, next)

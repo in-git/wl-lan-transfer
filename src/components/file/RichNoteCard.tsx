@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { FileText } from 'lucide-react'
 import NotePreview from './NotePreview'
@@ -49,9 +49,31 @@ export default function RichNoteCard({
   const [html, setHtml] = useState(() => (path ? htmlCache.get(path) ?? '' : ''))
   const [failed, setFailed] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  /** 卡片进入视口附近才读取 HTML，避免一次性发起大量文件请求 */
+  const [visible, setVisible] = useState(false)
 
   useEffect(() => {
-    if (!path || missing) return
+    setVisible(false)
+    const element = rootRef.current
+    if (!element || typeof IntersectionObserver === 'undefined') {
+      setVisible(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        setVisible(true)
+        observer.disconnect()
+      },
+      { rootMargin: '300px' },
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [path])
+
+  useEffect(() => {
+    if (!path || missing || !visible) return
     setFailed(false)
     const cached = htmlCache.get(path)
     if (cached !== undefined) {
@@ -77,7 +99,7 @@ export default function RichNoteCard({
     return () => {
       cancelled = true
     }
-  }, [path, missing])
+  }, [path, missing, visible])
 
   const title = useMemo(() => {
     if (!html) return ''
@@ -133,6 +155,7 @@ export default function RichNoteCard({
   return (
     <>
       <div
+        ref={rootRef}
         className="file-card rich-note-card"
         draggable={draggable}
         onDragStart={onDragStart}

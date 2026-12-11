@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import FileTypeIcon from './FileTypeIcon'
 import { fileExt } from '../../lib/format'
@@ -37,8 +37,31 @@ export default function TextFileCard({
 }: TextFileCardProps) {
   const t = useT()
   const [text, setText] = useState<string | null>(() => textCache.get(path) ?? null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  /** 卡片进入视口附近才读取文件，避免一次性发起大量 IPC */
+  const [visible, setVisible] = useState(false)
 
   useEffect(() => {
+    setVisible(false)
+    const element = rootRef.current
+    if (!element || typeof IntersectionObserver === 'undefined') {
+      setVisible(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        setVisible(true)
+        observer.disconnect()
+      },
+      { rootMargin: '300px' },
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [path])
+
+  useEffect(() => {
+    if (!visible) return
     const cached = textCache.get(path)
     if (cached !== undefined) {
       setText(cached)
@@ -59,7 +82,7 @@ export default function TextFileCard({
     return () => {
       cancelled = true
     }
-  }, [path])
+  }, [path, visible])
 
   const lines = useMemo(() => {
     if (!text) return []
@@ -77,6 +100,7 @@ export default function TextFileCard({
 
   return (
     <div
+      ref={rootRef}
       className="file-card kind-archive text-file-card"
       draggable={draggable}
       onDragStart={onDragStart}

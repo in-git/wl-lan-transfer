@@ -10,6 +10,7 @@ import {
   saveShadowMessages,
 } from '../../lib/shadowPeers'
 import type {
+  AppSummary,
   BatchSummary,
   ChatMessage,
   DropRequest,
@@ -32,6 +33,30 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [favoriteFiles, setFavoriteFiles] = useState<ChatMessage[]>([])
+  /** 收藏/便签/信任的计数摘要：启动与事件后只取标量，不拉列表 */
+  const [summary, setSummary] = useState<AppSummary | null>(null)
+  /** 收藏视图是否打开：只有打开时才需要重拉完整收藏列表 */
+  const favoritesVisibleRef = useRef(false)
+
+  const setFavoritesVisible = useCallback((visible: boolean) => {
+    favoritesVisibleRef.current = visible
+  }, [])
+
+  const refreshSummary = useCallback(async () => {
+    try {
+      setSummary(await api.getAppSummary())
+    } catch {
+      /* 计数失败不阻断界面 */
+    }
+  }, [])
+
+  /** 收藏变化后：计数必刷，列表仅在收藏页可见时重拉 */
+  const refreshFavorites = useCallback(() => {
+    if (favoritesVisibleRef.current) {
+      void api.getFavoriteFiles().then(setFavoriteFiles).catch(() => {})
+    }
+    void refreshSummary()
+  }, [refreshSummary])
   /** history page 携带的批次摘要，不参与聊天分页游标 */
   const [batchFiles, setBatchFiles] = useState<Record<string, BatchSummary>>({})
   const [activePeerId, setActivePeerId] = useState<string | null>(null)
@@ -308,8 +333,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       }
       return changed ? next : prev
     })
-    void api.getFavoriteFiles().then(setFavoriteFiles).catch(() => {})
-  }, [])
+    refreshFavorites()
+  }, [refreshFavorites])
 
   const handleRemoved = useCallback(
     (id: string) => handleRemovedMany([id]),
@@ -347,9 +372,9 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         setChatMessages(messages)
         setHasMore(false)
       }
-      void api.getFavoriteFiles().then(setFavoriteFiles).catch(() => {})
+      refreshFavorites()
     },
-    [clearNotices],
+    [clearNotices, refreshFavorites],
   )
 
   const loadPage = useCallback(
@@ -564,9 +589,9 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     try {
       const files = await api.scanFileStatuses()
       files.forEach(upsertMessage)
-      if (files.length > 0) setFavoriteFiles(await collectFavoriteFiles())
+      if (files.length > 0) refreshFavorites()
     } catch { /* 扫描失败时保持现状 */ }
-  }, [upsertMessage, collectFavoriteFiles])
+  }, [upsertMessage, refreshFavorites])
 
   return {
     byPeer,
@@ -574,6 +599,11 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     hasMore,
     loadingMore,
     favoriteFiles,
+    summary,
+    setSummary,
+    refreshSummary,
+    refreshFavorites,
+    setFavoritesVisible,
     batchFiles,
     activePeerId,
     unread,

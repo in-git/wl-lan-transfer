@@ -229,6 +229,12 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [remoteOpen, remotePeerId, lan.checkRemoteAccess])
 
+  /** 离开收藏视图：关闭可见标记，之后收藏变更不再自动重拉完整列表 */
+  const closeFavorites = () => {
+    lan.setFavoritesVisible(false)
+    setFavoriteMode(null)
+  }
+
   const markFileOpening = () => {
     setOpeningFile(true)
     window.clearTimeout(openingTimer.current)
@@ -310,14 +316,10 @@ export default function App() {
         unread={lan.unread}
         transferringPeerIds={Object.keys(lan.sharedAccess)}
         favoriteMode={favoriteMode}
-        favoriteFileCount={
-          lan.favoriteFiles.filter(
-            (message) => message.kind !== 'text' && !isRichTextFileName(message.fileName),
-          ).length
-        }
-        favoriteMessageCount={lan.notes.length}
+        favoriteFileCount={lan.summary?.favoriteFiles ?? 0}
+        favoriteMessageCount={lan.summary?.notes ?? 0}
         onOpen={(peerId) => {
-          setFavoriteMode(null)
+          closeFavorites()
           setRemoteOpen(false)
           setSharedOpen(false)
           setTranslationOpen(false)
@@ -328,7 +330,7 @@ export default function App() {
           setRemoteOpen(false)
           setSharedOpen(false)
           setTranslationOpen(false)
-          void lan.loadFavoriteFiles()
+          void lan.ensureFavoritesLoaded()
           setFavoriteMode('files')
         }}
         onOpenFavoriteMessages={() => {
@@ -336,7 +338,7 @@ export default function App() {
           setRemoteOpen(false)
           setSharedOpen(false)
           setTranslationOpen(false)
-          void lan.loadFavoriteFiles()
+          void lan.ensureFavoritesLoaded()
           setFavoriteMode('messages')
         }}
         onDropFiles={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}
@@ -346,7 +348,7 @@ export default function App() {
         onStartAbsoluteTrust={(peerId, nickname) => void lan.startAbsoluteTrust(peerId, nickname)}
         onOpenSharedFiles={(peerId) => {
           lan.closeChat()
-          setFavoriteMode(null)
+          closeFavorites()
           setRemoteOpen(false)
           setSharedOpen(false)
           setTranslationOpen(false)
@@ -379,7 +381,7 @@ export default function App() {
             dropRequest={lan.dropRequest}
             onBack={() => {
               lan.closeChat()
-              setFavoriteMode(null)
+              closeFavorites()
               setRemoteOpen(false)
               setSharedOpen(false)
             }}
@@ -416,7 +418,7 @@ export default function App() {
             remoteAccess={lan.remoteAccess[lan.activePeer.id] ?? null}
             onOpenRemoteFiles={(peerId) => {
               lan.closeChat()
-              setFavoriteMode(null)
+              closeFavorites()
               setSharedOpen(false)
               setRemotePeerId(peerId)
               setRemoteOpen(true)
@@ -427,7 +429,7 @@ export default function App() {
             notices={lan.systemNotices[lan.activePeer.id] ?? []}
             onOpenSharedAccess={(peerId) => {
               lan.closeChat()
-              setFavoriteMode(null)
+              closeFavorites()
               setRemoteOpen(false)
               setSharedPeerId(peerId)
               setSharedOpen(true)
@@ -594,7 +596,7 @@ export default function App() {
         }}
         onOpenTranslations={() => {
           setSettingsOpen(false)
-          setFavoriteMode(null)
+          closeFavorites()
           setRemoteOpen(false)
           setSharedOpen(false)
           lan.closeChat()

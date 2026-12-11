@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { startDrag, type DragResult } from '@crabnebula/tauri-plugin-drag'
 import type {
+  AppSummary,
   BackupInfo,
   BatchFilesPage,
   ChatMessage,
@@ -181,7 +182,7 @@ export const api = {
       : invoke<void>('open_url', { url }),
   getSelf: () => invoke<SelfInfo>('get_self'),
   getPeers: () => invoke<Peer[]>('get_peers'),
-  getHistory: () => invoke<ChatMessage[]>('get_history'),
+  getAppSummary: () => invoke<AppSummary>('get_app_summary'),
   getHistorySummaries: () => invoke<ChatMessage[]>('get_history_summaries'),
   getHistoryPage: (peerId: string, beforeId: string | null, limit: number) =>
     invoke<HistoryPage>('get_history_page', { peerId, beforeId, limit }),

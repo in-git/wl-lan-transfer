@@ -51,6 +51,11 @@ impl TrustStore {
         list
     }
 
+    /// 信任设备数量，供启动摘要计数，避免克隆整个列表
+    pub fn len(&self) -> usize {
+        self.peers.lock().unwrap().len()
+    }
+
     /// 设置信任级别；level 为 0 时移除记录。返回更新后的完整列表。
     pub fn set_level(&self, peer_id: &str, nickname: &str, level: u8) -> Vec<TrustedPeer> {
         let mut peers = self.peers.lock().unwrap();
