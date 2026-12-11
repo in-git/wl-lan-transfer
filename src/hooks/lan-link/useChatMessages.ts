@@ -11,6 +11,7 @@ import {
 } from '../../lib/shadowPeers'
 import type {
   AppSummary,
+  BatchFavorite,
   BatchSummary,
   ChatMessage,
   DropRequest,
@@ -36,6 +37,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [favoriteFiles, setFavoriteFiles] = useState<ChatMessage[]>([])
+  /** 批次级收藏：一批文件只对应一条记录，列表只在收藏页可见时拉取 */
+  const [batchFavorites, setBatchFavorites] = useState<BatchFavorite[]>([])
+  /** 已收藏的批次 id，聊天宫格只靠它判断星标状态 */
+  const [favoriteBatchIds, setFavoriteBatchIds] = useState<Set<string>>(() => new Set())
   /** 收藏/便签/信任的计数摘要：启动与事件后只取标量，不拉列表 */
   const [summary, setSummary] = useState<AppSummary | null>(null)
   /** 收藏视图是否打开：只有打开时才需要重拉完整收藏列表 */
@@ -58,8 +63,28 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     if (favoritesVisibleRef.current) {
       void api.getFavoriteFiles().then(setFavoriteFiles).catch(() => {})
     }
+    void api.getBatchFavoriteIds().then((ids) => setFavoriteBatchIds(new Set(ids))).catch(() => {})
     void refreshSummary()
   }, [refreshSummary])
+
+  /** 收藏页打开时拉取完整的批次收藏记录（含展示快照） */
+  const loadBatchFavorites = useCallback(async () => {
+    try {
+      const list = await api.getBatchFavorites()
+      setBatchFavorites(list)
+      setFavoriteBatchIds(new Set(list.map((item) => item.batchId)))
+    } catch {
+      /* 列表失败时保持现状 */
+    }
+  }, [])
+
+  // 启动只取已收藏批次 id，让聊天宫格立即显示正确星标
+  useEffect(() => {
+    void api
+      .getBatchFavoriteIds()
+      .then((ids) => setFavoriteBatchIds(new Set(ids)))
+      .catch(() => {})
+  }, [])
   /** history page 携带的批次摘要，不参与聊天分页游标 */
   const [batchFiles, setBatchFiles] = useState<Record<string, BatchSummary>>({})
   const [activePeerId, setActivePeerId] = useState<string | null>(null)
@@ -678,6 +703,11 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     hasMore,
     loadingMore,
     favoriteFiles,
+    batchFavorites,
+    favoriteBatchIds,
+    setBatchFavorites,
+    setFavoriteBatchIds,
+    loadBatchFavorites,
     summary,
     setSummary,
     refreshSummary,

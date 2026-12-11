@@ -248,6 +248,124 @@
   min-width: 0;
 }
 
+/* ---------- 文件类型卡（非媒体）：整卡类型色 + 居中大图标 + 底部常驻信息条 ---------- */
+.file-tile-card:not(.is-media) {
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.file-tile-card:not(.is-media) .file-tile-card-cover {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 0;
+}
+
+/* 图标区：整块类型色，作为卡片上半部分 */
+.file-tile-card:not(.is-media) .file-tile-card-badge {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--file-tint, var(--accent)) 13%, var(--panel));
+}
+
+.file-tile-card:not(.is-media) .file-tile-card-badge svg {
+  width: clamp(32px, 40cqw, 52px);
+  height: clamp(32px, 40cqw, 52px);
+}
+
+/* 信息条：卡片底部的独立白条，文件名常驻可见 */
+.file-tile-card:not(.is-media) .file-tile-card-caption {
+  position: static;
+  flex: none;
+  gap: 1px;
+  padding: 8px 10px 9px;
+  background: var(--panel);
+}
+
+.file-tile-card:not(.is-media) .file-tile-card-cover .file-tile-name {
+  -webkit-line-clamp: 2;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--label);
+}
+
+.file-tile-card:not(.is-media) .file-tile-card-cover .file-tile-sub {
+  font-size: 10.5px;
+  color: var(--label-3);
+}
+
+/* 操作组：悬停时从右上滑出，纵向排列 */
+.file-tile-card:not(.is-media) .file-tile-card-actions.is-under {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: auto;
+  left: auto;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 4px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  transform: translateX(6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.file-tile-card:not(.is-media):hover .file-tile-card-actions.is-under,
+.file-tile-card:not(.is-media):focus-within .file-tile-card-actions.is-under {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.file-tile-card:not(.is-media) .file-tile-card-actions.is-under .file-actions {
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 0;
+}
+
+.file-tile-card:not(.is-media) .file-tile-card-actions.is-under .file-icon-btn {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--label-2);
+}
+
+.file-tile-card:not(.is-media) .file-tile-card-actions.is-under .file-icon-btn:hover {
+  background: var(--fill-strong);
+  color: var(--label);
+}
+
+/* 星标常驻左上角 */
+.file-tile-card:not(.is-media) .file-tile-star {
+  top: 8px;
+  right: auto;
+  left: 8px;
+  z-index: 3;
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.file-tile-card:not(.is-media) .file-tile-star.is-on {
+  background: var(--favorite-soft);
+  color: var(--favorite);
+}
+
 .file-tile-card-cover .file-tile-name {
   max-width: 100%;
   text-align: left;

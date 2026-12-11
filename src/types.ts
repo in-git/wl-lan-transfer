@@ -209,6 +209,33 @@ export interface ChatMessage {
   batchTotal?: number | null
 }
 
+/** 批次收藏中的文件快照：只保留卡片渲染需要的字段 */
+export interface BatchFavoriteFile {
+  id: string
+  fileName?: string | null
+  fileSize?: number | null
+  filePath?: string | null
+  status: string
+  ts: number
+  seq: number
+}
+
+/** 批次级收藏：一批文件只存一条记录（批次 id + 元信息 + 待展示快照） */
+export interface BatchFavorite {
+  id: string
+  batchId: string
+  peerId: string
+  peerName: string
+  direction: 'in' | 'out'
+  batchName?: string | null
+  total: number
+  totalBytes: number
+  ts: number
+  senderTs: number
+  favoritedAt: number
+  previewFiles: BatchFavoriteFile[]
+}
+
 /** 大批量拖入发送时的全屏进度弹窗状态 */
 export interface BatchSendState {
   peerId: string

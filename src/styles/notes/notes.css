@@ -632,16 +632,15 @@
   height: 100%;
 }
 
-/* 收藏页普通文件：白卡留白，缩略区、信息与操作分离 */
+/* 收藏页普通文件：整卡类型色，卡片自身负责底色与圆角 */
 .important-file-grid-cell:has(> .file-tile-card:not(.is-media)) {
   background: transparent;
 }
 
 .important-file-grid-cell > .file-tile-card:not(.is-media) {
   gap: 0;
-  padding: 7px;
-  border: 1px solid var(--separator);
-  border-radius: 16px;
+  padding: 0;
+  border-radius: 14px;
   background: var(--panel) !important;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
   transition: border-color 0.18s ease;
@@ -667,113 +666,7 @@
   transform: none;
 }
 
-.important-file-grid-cell > .file-tile-card:not(.is-media) .file-tile-card-cover {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 7px;
-  min-height: 0;
-  padding: 0;
-}
-
-.important-file-grid-cell > .file-tile-card:not(.is-media) .file-tile-card-badge {
-  flex: 1 1 auto;
-  width: 100%;
-  height: auto;
-  min-height: 0;
-  border: 0;
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--file-tint, var(--accent)) 11%, var(--panel));
-}
-
-.important-file-grid-cell > .file-tile-card:not(.is-media) .file-tile-card-badge svg {
-  width: 34px;
-  height: 34px;
-}
-
-.important-file-grid-cell > .file-tile-card:not(.is-media) .file-tile-card-caption {
-  position: static;
-  gap: 1px;
-  padding: 0 2px 1px;
-  background: none;
-  color: var(--label);
-}
-
-.important-file-grid-cell > .file-tile-card:not(.is-media) .file-tile-card-cover .file-tile-name {
-  color: var(--label);
-  font-size: 12.5px;
-}
-
-.important-file-grid-cell > .file-tile-card:not(.is-media) .file-tile-card-cover .file-tile-sub {
-  font-size: 10.5px;
-}
-
-.important-file-grid-cell > .file-tile-card:not(.is-media) .file-tile-card-actions.is-under {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  display: block;
-  margin: 0;
-  padding: 0;
-  opacity: 1;
-  pointer-events: none;
-  transition: none;
-}
-
-.important-file-grid-cell > .file-tile-card:not(.is-media) .file-tile-card-actions.is-under .file-actions {
-  position: absolute;
-  left: 7px;
-  right: 7px;
-  bottom: 38px;
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s ease;
-}
-
-.important-file-grid-cell > .file-tile-card:not(.is-media):hover .file-tile-card-actions.is-under .file-actions,
-.important-file-grid-cell > .file-tile-card:not(.is-media):focus-within .file-tile-card-actions.is-under .file-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.important-file-grid-cell > .file-tile-card:not(.is-media) .file-tile-card-actions.is-under .file-icon-btn {
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  border-radius: 8px;
-  background: rgba(20, 20, 22, 0.55);
-  color: #fff;
-}
-
-.important-file-grid-cell > .file-tile-card:not(.is-media) .file-tile-card-actions.is-under .file-icon-btn:hover {
-  background: rgba(20, 20, 22, 0.78);
-  color: #fff;
-}
-
-.important-file-grid-cell > .file-tile-card:not(.is-media) .file-tile-card-actions.is-under .file-tile-star {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  z-index: 3;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--fill);
-  box-shadow: none;
-  pointer-events: auto;
-}
-
-.important-file-grid-cell > .file-tile-card:not(.is-media) .file-tile-card-actions.is-under .file-tile-star.is-on {
-  background: var(--favorite-soft);
-  color: var(--favorite);
-}
+/* 文件类型卡样式统一由 chat/file-cards.css 提供，收藏页与弹窗共用同一套 */
 
 /* 文件夹卡片与普通卡片一致，保持正方形 */
 .important-file-grid-cell.is-folder {

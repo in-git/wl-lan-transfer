@@ -65,6 +65,9 @@ pub fn run() {
 
             let history = History::load(data_dir.join("history.json"));
             let notes = crate::core::notes::Notes::load(data_dir.join("notes.json"));
+            let batch_favorites = crate::core::batch_favorites::BatchFavorites::load(
+                data_dir.join("batch_favorites.json"),
+            );
             let trash = crate::core::trash::Trash::load(data_dir.join("trash.json"));
             let trust = crate::core::trust::TrustStore::load(data_dir.join("trust.json"));
             let state = Arc::new(AppState::new(
@@ -73,6 +76,7 @@ pub fn run() {
                 download_dir,
                 history,
                 notes,
+                batch_favorites,
                 trash,
                 trust,
             ));
@@ -150,8 +154,13 @@ pub fn run() {
             commands::messages::set_message_favorite,
             commands::messages::set_messages_favorite,
             commands::messages::get_favorite_files,
+            commands::messages::set_batch_favorite,
+            commands::messages::get_batch_favorites,
+            commands::messages::get_batch_favorite_ids,
+            commands::messages::remove_batch_favorites,
             commands::trash::get_trash_items,
             commands::trash::restore_trash_items,
+            commands::trash::delete_trash_items,
             commands::trash::clear_trash,
             commands::notes::get_notes,
             commands::notes::create_note,

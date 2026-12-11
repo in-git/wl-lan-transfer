@@ -175,6 +175,51 @@ pub struct ChatMessage {
     pub batch_total: Option<u32>,
 }
 
+/// 批次收藏里用于展示的文件快照，只保留卡片渲染需要的字段
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchFavoriteFile {
+    pub id: String,
+    #[serde(default)]
+    pub file_name: Option<String>,
+    #[serde(default)]
+    pub file_size: Option<u64>,
+    #[serde(default)]
+    pub file_path: Option<String>,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub ts: i64,
+    #[serde(default)]
+    pub seq: i64,
+}
+
+/// 批次级收藏：一批文件只存一条记录（批次 id + 元信息 + 待展示快照）
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchFavorite {
+    /// 与 batch_id 一致，前端按它判断宫格是否已收藏
+    pub id: String,
+    pub batch_id: String,
+    pub peer_id: String,
+    pub peer_name: String,
+    pub direction: String,
+    #[serde(default)]
+    pub batch_name: Option<String>,
+    #[serde(default)]
+    pub total: u32,
+    #[serde(default)]
+    pub total_bytes: u64,
+    #[serde(default)]
+    pub ts: i64,
+    #[serde(default)]
+    pub sender_ts: i64,
+    #[serde(default)]
+    pub favorited_at: i64,
+    #[serde(default)]
+    pub preview_files: Vec<BatchFavoriteFile>,
+}
+
 /// 收藏便签：独立于聊天消息收藏状态的便签表
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

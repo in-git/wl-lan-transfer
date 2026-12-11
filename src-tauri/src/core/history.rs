@@ -527,11 +527,20 @@ impl History {
         }
     }
 
-    /// 清空指定设备的聊天记录；keep_favorite 为 true 时保留已收藏的文件
-    pub fn clear_peer(&self, peer_id: &str, keep_favorite: bool) {
+    /// 清空指定设备的聊天记录；keep_favorite 为 true 时保留已收藏的文件与收藏批次
+    pub fn clear_peer(&self, peer_id: &str, keep_favorite: bool, keep_batches: &HashSet<String>) {
         let mut messages = self.messages.lock().unwrap();
         let before = messages.len();
-        messages.retain(|message| message.peer_id != peer_id || (keep_favorite && message.favorited));
+        messages.retain(|message| {
+            message.peer_id != peer_id
+                || (keep_favorite
+                    && (message.favorited
+                        || message
+                            .batch_id
+                            .as_deref()
+                            .map(|batch_id| keep_batches.contains(batch_id))
+                            .unwrap_or(false)))
+        });
         if messages.len() != before {
             self.mark_dirty();
         }

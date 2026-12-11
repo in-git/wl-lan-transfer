@@ -853,6 +853,8 @@ const EXTRA_ROWS: &[(&str, &str, &str, &str)] = &[
     ),
     ("trash", "trash.restore", "恢复", "Restore"),
     ("trash", "trash.restored", "已恢复该消息", "Message restored"),
+    ("trash", "trash.delete", "彻底删除", "Delete permanently"),
+    ("trash", "trash.deleted", "已彻底删除该消息", "Message deleted permanently"),
     ("trash", "trash.clear", "一键清理", "Empty trash"),
     ("trash", "trash.cleared", "已清空回收站", "Trash emptied"),
     (

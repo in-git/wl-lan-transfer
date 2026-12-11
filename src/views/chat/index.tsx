@@ -71,6 +71,10 @@ interface ChatViewProps {
   onCopyImage: (path: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
   onToggleFavorite: (id: string) => void
+  /** 已整批收藏的批次 id 集合 */
+  favoriteBatchIds: Set<string>
+  onToggleBatchFavorite: (batchId: string, favorited: boolean) => void
+  onToggleFilesFavorite: (ids: string[], favorited: boolean) => void
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
   onSetReceivePaused: (id: string, paused: boolean) => void
@@ -128,6 +132,9 @@ export default function ChatView({
   onCopyImage,
   onNativeDrag,
   onToggleFavorite,
+  favoriteBatchIds,
+  onToggleBatchFavorite,
+  onToggleFilesFavorite,
   onCancelReceive,
   onSetSendPaused,
   onSetReceivePaused,
@@ -463,6 +470,9 @@ export default function ChatView({
         onCopyImage={onCopyImage}
         onNativeDrag={onNativeDrag}
         onToggleFavorite={onToggleFavorite}
+        favoriteBatchIds={favoriteBatchIds}
+        onToggleBatchFavorite={onToggleBatchFavorite}
+        onToggleFilesFavorite={onToggleFilesFavorite}
         onCancelReceive={onCancelReceive}
         onSetSendPaused={onSetSendPaused}
         onSetReceivePaused={onSetReceivePaused}

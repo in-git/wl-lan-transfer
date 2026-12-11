@@ -9,6 +9,7 @@ use tokio::sync::{Notify, Semaphore};
 use crate::net::access::{
     AccessGrant, AccessSession, IncomingAccessRequest, OutgoingAccessRequest, SharedActivityEvent,
 };
+use crate::core::batch_favorites::BatchFavorites;
 use crate::core::history::History;
 use crate::core::model::Peer;
 use crate::core::notes::Notes;
@@ -228,6 +229,8 @@ pub struct AppState {
     pub pending_share: Mutex<Option<PendingShare>>,
     pub history: History,
     pub notes: Notes,
+    /// 批次级收藏：一批文件只存一条记录
+    pub batch_favorites: BatchFavorites,
     /// 被本机删除的消息，支持恢复与一键清理
     pub trash: Trash,
     pub trust: TrustStore,
@@ -271,6 +274,7 @@ impl AppState {
         download_dir: PathBuf,
         history: History,
         notes: Notes,
+        batch_favorites: BatchFavorites,
         trash: Trash,
         trust: TrustStore,
     ) -> Self {
@@ -310,6 +314,7 @@ impl AppState {
             pending_share: Mutex::new(None),
             history,
             notes,
+            batch_favorites,
             trash,
             trust,
             trust_incoming: Mutex::new(HashMap::new()),

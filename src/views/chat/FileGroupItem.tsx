@@ -85,6 +85,12 @@ interface FileGroupItemProps {
   onDeleteMany: (ids: string[], peerId: string, recall: boolean) => void
   onDeleteBatch: (batchId: string, peerId: string, recall: boolean) => void
   onToggleFavorite: (id: string) => void
+  /** 该批次是否已整批收藏 */
+  batchFavorited: boolean
+  /** 整批收藏：一次只写一条批次记录 */
+  onToggleBatchFavorite: (batchId: string, favorited: boolean) => void
+  /** 无真实批次号的聚合组：一次批量处理组内文件 */
+  onToggleFilesFavorite: (ids: string[], favorited: boolean) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
   onOpenFolder: (path: string) => void
   onSend: () => void
@@ -113,6 +119,9 @@ export default function FileGroupItem({
   onDeleteMany,
   onDeleteBatch,
   onToggleFavorite,
+  batchFavorited,
+  onToggleBatchFavorite,
+  onToggleFilesFavorite,
   onNativeDrag,
   onOpenFolder,
   onSend,
@@ -186,7 +195,8 @@ export default function FileGroupItem({
   const missingCount = files.filter(
     (file) => file.filePath && missingFiles.has(file.filePath),
   ).length
-  const allFavorited = files.every((file) => file.favorited)
+  const allFavorited =
+    batch.cluster || !batch.batchId ? files.every((file) => file.favorited) : batchFavorited
   const hasOutgoing = files.some((file) => file.direction === 'out')
   // 批量文件所在目录：批量接收时即批次文件夹；发送时取第一个文件的来源目录
   const folderPath = (() => {
@@ -195,9 +205,15 @@ export default function FileGroupItem({
     return file.filePath.replace(/[\\/][^\\/]*$/, '')
   })()
   const toggleAllFavorites = () => {
-    files
-      .filter((file) => (allFavorited ? file.favorited : !file.favorited))
-      .forEach((file) => onToggleFavorite(file.id))
+    if (batch.cluster || !batch.batchId) {
+      const next = !allFavorited
+      onToggleFilesFavorite(
+        files.filter((file) => (next ? !file.favorited : file.favorited)).map((file) => file.id),
+        next,
+      )
+      return
+    }
+    onToggleBatchFavorite(batch.batchId, !allFavorited)
   }
   /** 执行删除类操作：等待后端返回期间在按钮上转圈，结束后恢复 */
   const runDeleteAction = (kind: 'recall' | 'delete', action: () => void | Promise<void>) => {
@@ -673,23 +689,25 @@ export default function FileGroupItem({
                               </TooltipTrigger>
                               <TooltipContent>{t('chat.qrCode')}</TooltipContent>
                             </Tooltip>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={`${file.favorited ? t('chat.unfavorite') : t('chat.favorite')} ${file.fileName ?? t('chat.unnamedFile')}`}
-                                  className={file.favorited ? 'starred' : undefined}
-                                  onClick={() => onToggleFavorite(file.id)}
-                                >
-                                  <Star size={14} fill={file.favorited ? 'currentColor' : 'none'} />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>{file.favorited ? t('chat.unfavorite') : t('chat.favorite')}</TooltipContent>
-                            </Tooltip>
+                            {!batchFavorited && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={`${file.favorited ? t('chat.unfavorite') : t('chat.favorite')} ${file.fileName ?? t('chat.unnamedFile')}`}
+                                    className={file.favorited ? 'starred' : undefined}
+                                    onClick={() => onToggleFavorite(file.id)}
+                                  >
+                                    <Star size={14} fill={file.favorited ? 'currentColor' : 'none'} />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>{file.favorited ? t('chat.unfavorite') : t('chat.favorite')}</TooltipContent>
+                              </Tooltip>
+                            )}
                           </>
                         )}
-                        {!file.favorited && (
+                        {!file.favorited && !batchFavorited && (
                           <>
                             {file.direction === 'out' && (
                               <Tooltip>

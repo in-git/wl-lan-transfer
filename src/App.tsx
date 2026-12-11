@@ -34,7 +34,7 @@ import { api } from './lib/api'
 import { useT } from './i18n'
 import { useLanLink } from './hooks/useLanLink'
 import { useWindowSize } from './hooks/useWindowSize'
-import type { FileSendConfirm, ShareRequest } from './types'
+import type { ChatMessage, FileSendConfirm, ShareRequest } from './types'
 
 /** 向陌生设备发送文件前的确认弹窗 */
 function SendConfirmDialog({
@@ -250,6 +250,29 @@ export default function App() {
     [lan.favoriteFiles],
   )
 
+  /** 批次收藏的快照文件：仅用于输入框收藏弹层，不进入收藏页网格 */
+  const composerFavoriteFiles = useMemo(() => {
+    const snapshots: ChatMessage[] = lan.batchFavorites.flatMap((record) =>
+      record.previewFiles.map((file) => ({
+        id: file.id,
+        peerId: record.peerId,
+        peerName: record.peerName,
+        direction: record.direction,
+        kind: 'file',
+        fileName: file.fileName,
+        fileSize: file.fileSize,
+        filePath: file.filePath,
+        status: file.status as ChatMessage['status'],
+        ts: file.ts,
+        seq: file.seq,
+        senderTs: record.senderTs,
+        batchId: record.batchId,
+        batchName: record.batchName,
+      })),
+    )
+    return [...favoriteFileItems, ...snapshots].sort((a, b) => b.ts - a.ts)
+  }, [favoriteFileItems, lan.batchFavorites])
+
   useEffect(() => () => window.clearTimeout(openingTimer.current), [])
 
   useEffect(() => {
@@ -360,9 +383,10 @@ export default function App() {
           onSaveAs={lan.saveAs}
           onCopyImage={lan.copyImage}
           onNativeDrag={lan.startNativeDrag}
-          onToggleFavorite={(id) => {
-            void lan.toggleFavorite(id).then(() => lan.scanFileStatuses())
-          }}
+          onToggleFavorite={lan.toggleFavorite}
+          favoriteBatchIds={lan.favoriteBatchIds}
+          onToggleBatchFavorite={lan.toggleBatchFavorite}
+          onToggleFilesFavorite={lan.toggleFilesFavorite}
           onCancelReceive={lan.cancelReceive}
           onSetSendPaused={lan.setSendPaused}
           onSetReceivePaused={lan.setReceivePaused}
@@ -389,7 +413,7 @@ export default function App() {
             closeFavorites()
             setPanel({ type: 'shared', peerId })
           }}
-          favoriteFiles={favoriteFileItems}
+          favoriteFiles={composerFavoriteFiles}
           favoriteNotes={lan.notes}
         />
       )
@@ -400,18 +424,18 @@ export default function App() {
         <FavoriteFilesView
           mode={panel.mode}
           files={favoriteFileItems}
+          batchFavorites={lan.batchFavorites}
           favoriteMessages={lan.favoriteFiles}
           notes={lan.notes}
           onUnfavoriteFiles={(ids) => void lan.unfavoriteMessages(ids)}
+          onUnfavoriteBatches={(batchIds) => void lan.unfavoriteBatches(batchIds)}
           onOpen={(path) => {
             markFileOpening()
             lan.openFile(path)
           }}
           onFileOpening={markFileOpening}
           onReveal={lan.revealFile}
-          onToggleFavorite={(id) => {
-            void lan.toggleFavorite(id).then(() => lan.scanFileStatuses())
-          }}
+          onToggleFavorite={lan.toggleFavorite}
           onSendMessages={lan.sendMessagesTo}
           onCreateNote={(title, content, color) => void lan.createNote(title, content, color)}
           onUpdateNote={(id, title, content, color) =>

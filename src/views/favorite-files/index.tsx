@@ -43,12 +43,14 @@ import { useT } from '../../i18n'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import NoteEditorDialog from './NoteEditorDialog'
 import ImportantNoteMedia from './ImportantNoteMedia'
-import type { ChatMessage, Note } from '../../types'
+import type { BatchFavorite, ChatMessage, Note } from '../../types'
 
 interface FavoriteFilesViewProps {
   /** files：只显示收藏文件；messages：只显示收藏便签 */
   mode: 'files' | 'messages'
   files: ChatMessage[]
+  /** 批次收藏：一批文件一条记录，直接按快照渲染 */
+  batchFavorites?: BatchFavorite[]
   /** 全部收藏消息（含文本），用于回填补齐历史便签的来源设备名 */
   favoriteMessages?: ChatMessage[]
   notes: Note[]
@@ -57,6 +59,8 @@ interface FavoriteFilesViewProps {
   onToggleFavorite: (id: string) => void
   /** 文件夹卡片整体取消收藏：一次处理同批全部文件 */
   onUnfavoriteFiles: (ids: string[]) => void
+  /** 批次收藏整体取消：一次删除多条批次记录 */
+  onUnfavoriteBatches?: (batchIds: string[]) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onCreateNote: (title: string, content: string, color: string) => void
   onUpdateNote: (id: string, title: string, content: string, color: string) => void
@@ -131,12 +135,14 @@ function LazyGridCell({ children, className }: { children: ReactNode; className?
 export default function FavoriteFilesView({
   mode,
   files,
+  batchFavorites = [],
   favoriteMessages,
   notes,
   onOpen,
   onReveal,
   onToggleFavorite,
   onUnfavoriteFiles,
+  onUnfavoriteBatches,
   onSendMessages,
   onCreateNote,
   onUpdateNote,
@@ -180,16 +186,59 @@ export default function FavoriteFilesView({
     }, 0)
   }
   const fileMessages = files.filter((file) => file.kind !== 'text')
-  const fileGroups = groupFilesByBatch(fileMessages)
+  /** 收藏页分组视图：批次收藏一条记录一组，旧数据仍按消息聚合 */
+  const fileGroups: Array<{
+    key: string
+    files: ChatMessage[]
+    batchId?: string
+    total?: number
+    totalSize?: number
+  }> = [
+    ...batchFavorites.map((record) => ({
+      key: `batch:${record.batchId}`,
+      batchId: record.batchId,
+      total: record.total,
+      totalSize: record.totalBytes,
+      files: record.previewFiles.map(
+        (file): ChatMessage => ({
+          id: file.id,
+          peerId: record.peerId,
+          peerName: record.peerName,
+          direction: record.direction,
+          kind: 'file',
+          fileName: file.fileName,
+          fileSize: file.fileSize,
+          filePath: file.filePath,
+          status: file.status as ChatMessage['status'],
+          ts: file.ts,
+          seq: file.seq,
+          senderTs: record.senderTs,
+          favorited: true,
+          batchId: record.batchId,
+          batchName: record.batchName,
+        }),
+      ),
+    })),
+    ...groupFilesByBatch(fileMessages).map((group) => ({
+      key: group[0].id,
+      files: group,
+      total: group.length,
+    })),
+  ]
+  const fileCount =
+    files.length + batchFavorites.reduce((sum, record) => sum + record.total, 0)
   /** 模态框只记住分组标识，文件列表实时跟随当前收藏状态更新 */
-  const modalFiles = fileGroupModalId
-    ? (fileGroups.find((group) => group[0]?.id === fileGroupModalId) ?? [])
-    : []
-  const paths = fileMessages
-    .map((file) => file.filePath)
-    .filter((path): path is string => Boolean(path))
+  const modalGroup = fileGroupModalId
+    ? fileGroups.find((group) => group.key === fileGroupModalId)
+    : undefined
+  const modalFiles = modalGroup?.files ?? []
+  const paths = [
+    ...fileMessages.map((file) => file.filePath),
+    ...batchFavorites.flatMap((record) => record.previewFiles.map((file) => file.filePath)),
+  ].filter((path): path is string => Boolean(path))
   const missingFiles = useMissingFiles(paths)
-  const imagePaths = fileMessages
+  const imagePaths = fileGroups
+    .flatMap((group) => group.files)
     .filter((file) => file.filePath && fileKind(file.fileName) === 'image')
     .map((file) => file.filePath as string)
   const openImage = (path: string) => {
@@ -217,19 +266,19 @@ export default function FavoriteFilesView({
     onReorderNotes(notes.map((note) => (visibleIds.has(note.id) ? ids[cursor++] : note.id)))
   }
 
-  /** 一键删除的当前目标：文件取全部收藏文件，便签取当前筛选结果 */
-  const clearIds =
-    mode === 'files'
-      ? fileMessages.map((file) => file.id)
-      : visibleNotes.map((note) => note.id)
+  /** 一键删除的当前目标数量：文件含批次总数，便签取当前筛选结果 */
+  const clearCount = mode === 'files' ? fileCount : visibleNotes.length
 
   const clearAll = () => {
     setClearOpen(false)
     if (mode === 'files') {
-      onUnfavoriteFiles(clearIds)
-    } else {
-      visibleNotes.forEach((note) => onDeleteNote(note))
+      if (fileMessages.length > 0) onUnfavoriteFiles(fileMessages.map((file) => file.id))
+      if (batchFavorites.length > 0) {
+        onUnfavoriteBatches?.(batchFavorites.map((record) => record.batchId))
+      }
+      return
     }
+    visibleNotes.forEach((note) => onDeleteNote(note))
   }
 
   const copyText = async (value: string) => {
@@ -472,7 +521,7 @@ export default function FavoriteFilesView({
     )
   }
 
-  const count = mode === 'files' ? files.length : notes.length
+  const count = mode === 'files' ? fileCount : notes.length
   const previewText = previewNote ? noteText(previewNote) : ''
 
   const renderFile = (
@@ -562,7 +611,7 @@ export default function FavoriteFilesView({
                 variant="ghost"
                 className="important-clear-btn"
                 aria-label={t('favorite.clear')}
-                disabled={clearIds.length === 0}
+                disabled={clearCount === 0}
                 onClick={() => setClearOpen(true)}
               >
                 <Trash2 size={15} />
@@ -620,7 +669,7 @@ export default function FavoriteFilesView({
               </Reorder.Group>
             </MotionConfig>
           )
-        ) : files.length === 0 ? (
+        ) : fileGroups.length === 0 ? (
           <div className="important-empty">
             <FavoriteFilesAnimation />
           </div>
@@ -629,43 +678,55 @@ export default function FavoriteFilesView({
             {fileView === 'grid' ? (
               <div className="important-file-grid">
                 {fileGroups.map((group) =>
-                  group.length > 1 ? (
-                    <LazyGridCell key={group[0].id} className="is-folder">
+                  group.batchId || group.files.length > 1 ? (
+                    <LazyGridCell key={group.key} className="is-folder">
                       <FileFolderCard
-                        files={group}
+                        files={group.files}
+                        total={group.total}
+                        totalSize={group.totalSize}
                         missingFiles={missingFiles}
                         onOpenFile={openFile}
-                        onUnfavorite={() => onUnfavoriteFiles(group.map((file) => file.id))}
+                        onUnfavorite={() =>
+                          group.batchId
+                            ? onUnfavoriteBatches?.([group.batchId])
+                            : onUnfavoriteFiles(group.files.map((file) => file.id))
+                        }
                         onShowAll={() => {
                           onScanStatuses?.()
-                          setFileGroupModalId(group[0]?.id ?? null)
+                          setFileGroupModalId(group.key)
                         }}
                       />
                     </LazyGridCell>
                   ) : (
-                    <LazyGridCell key={group[0].id}>{renderFile(group[0])}</LazyGridCell>
+                    <LazyGridCell key={group.key}>{renderFile(group.files[0])}</LazyGridCell>
                   ),
                 )}
               </div>
             ) : (
               <div className="important-file-list">
                 {fileGroups.map((group) =>
-                  group.length > 1 ? (
-                    <div key={group[0].id}>
+                  group.batchId || group.files.length > 1 ? (
+                    <div key={group.key}>
                       <FileFolderCard
                         variant="list"
-                        files={group}
+                        files={group.files}
+                        total={group.total}
+                        totalSize={group.totalSize}
                         missingFiles={missingFiles}
                         onOpenFile={openFile}
-                        onUnfavorite={() => onUnfavoriteFiles(group.map((file) => file.id))}
+                        onUnfavorite={() =>
+                          group.batchId
+                            ? onUnfavoriteBatches?.([group.batchId])
+                            : onUnfavoriteFiles(group.files.map((file) => file.id))
+                        }
                         onShowAll={() => {
                           onScanStatuses?.()
-                          setFileGroupModalId(group[0]?.id ?? null)
+                          setFileGroupModalId(group.key)
                         }}
                       />
                     </div>
                   ) : (
-                    <div key={group[0].id}>{renderFile(group[0])}</div>
+                    <div key={group.key}>{renderFile(group.files[0])}</div>
                   ),
                 )}
               </div>
@@ -675,17 +736,18 @@ export default function FavoriteFilesView({
       </div>
 
       <FileGridDialog
-        open={modalFiles.length > 0}
+        open={Boolean(modalGroup)}
         onOpenChange={(open) => {
           if (!open) setFileGroupModalId(null)
         }}
-        batchId=""
+        batchId={modalGroup?.batchId ?? ''}
         initialFiles={modalFiles}
-        total={modalFiles.length}
+        total={modalGroup?.total ?? modalFiles.length}
         title={t('chat.filesWithSize', {
-          count: modalFiles.length,
+          count: modalGroup?.total ?? modalFiles.length,
           size: formatSize(
-            modalFiles.reduce((sum, file) => sum + (file.fileSize ?? 0), 0),
+            modalGroup?.totalSize ??
+              modalFiles.reduce((sum, file) => sum + (file.fileSize ?? 0), 0),
           ),
         })}
         description={
@@ -765,8 +827,8 @@ export default function FavoriteFilesView({
           </AlertDialogHeader>
           <AlertDialogDescription>
             {mode === 'files'
-              ? t('favorite.clearFilesConfirmDesc', { count: clearIds.length })
-              : t('favorite.clearNotesConfirmDesc', { count: clearIds.length })}
+              ? t('favorite.clearFilesConfirmDesc', { count: clearCount })
+              : t('favorite.clearNotesConfirmDesc', { count: clearCount })}
           </AlertDialogDescription>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>

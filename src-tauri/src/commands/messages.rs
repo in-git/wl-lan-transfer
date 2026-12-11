@@ -5,8 +5,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::core::model::{
-    BatchFilesPage, ChatMessage, HistoryPage, MessageAction, MessagesCleared, TransferEvent,
-    TransferPause,
+    BatchFavorite, BatchFilesPage, ChatMessage, HistoryPage, MessageAction, MessagesCleared,
+    TransferEvent, TransferPause,
 };
 use crate::core::state::AppState;
 use crate::common::util;
@@ -63,7 +63,18 @@ pub async fn delete_message(
         .all()
         .into_iter()
         .find(|message| message.id == id);
-    if target.as_ref().map(|message| message.favorited).unwrap_or(false) {
+    let favorited = target
+        .as_ref()
+        .map(|message| {
+            message.favorited
+                || message
+                    .batch_id
+                    .as_deref()
+                    .map(|batch_id| inner.batch_favorites.is_favorited(batch_id))
+                    .unwrap_or(false)
+        })
+        .unwrap_or(false);
+    if favorited {
         return Err(t!("backend.commands.favoritedCannotDelete"));
     }
     inner.history.remove(&id);
@@ -96,7 +107,14 @@ pub async fn delete_messages(
         .into_iter()
         .filter(|message| ids.contains(&message.id))
         .collect();
-    if targets.iter().any(|message| message.favorited) {
+    if targets.iter().any(|message| {
+        message.favorited
+            || message
+                .batch_id
+                .as_deref()
+                .map(|batch_id| inner.batch_favorites.is_favorited(batch_id))
+                .unwrap_or(false)
+    }) {
         return Err(t!("backend.commands.favoritedCannotDelete"));
     }
     inner.history.remove_many(&ids);
@@ -130,6 +148,9 @@ pub async fn delete_batch(
     recall: bool,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
+    if inner.batch_favorites.is_favorited(&batch_id) {
+        return Err(t!("backend.commands.favoritedCannotDelete"));
+    }
     let batch: Vec<ChatMessage> = inner
         .history
         .all()
@@ -183,7 +204,41 @@ pub fn set_messages_favorite(
 /// 获取全部收藏消息
 #[tauri::command]
 pub fn get_favorite_files(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
-    state.history.favorite_messages()
+    let inner = state.inner().clone();
+    inner.batch_favorites.migrate(&inner.history);
+    inner.history.favorite_messages()
+}
+
+/// 收藏 / 取消收藏整批文件：只写一条批次记录，不逐条修改消息
+#[tauri::command]
+pub fn set_batch_favorite(
+    state: State<'_, Arc<AppState>>,
+    batch_id: String,
+    favorited: bool,
+) -> Option<BatchFavorite> {
+    state.batch_favorites.set(&state.history, &batch_id, favorited)
+}
+
+/// 全部批次收藏（打开收藏页时调用，顺带把传输进度合并回快照）
+#[tauri::command]
+pub fn get_batch_favorites(state: State<'_, Arc<AppState>>) -> Vec<BatchFavorite> {
+    let inner = state.inner().clone();
+    inner.batch_favorites.migrate(&inner.history);
+    inner.batch_favorites.refresh(&inner.history)
+}
+
+/// 已收藏的批次 id 列表：聊天页启动时只取这个判断星标状态
+#[tauri::command]
+pub fn get_batch_favorite_ids(state: State<'_, Arc<AppState>>) -> Vec<String> {
+    let inner = state.inner().clone();
+    inner.batch_favorites.migrate(&inner.history);
+    inner.batch_favorites.ids()
+}
+
+/// 批量取消批次收藏：收藏页一键清空时一次完成
+#[tauri::command]
+pub fn remove_batch_favorites(state: State<'_, Arc<AppState>>, batch_ids: Vec<String>) {
+    state.batch_favorites.remove_many(&batch_ids);
 }
 
 /// 清空当前设备的聊天记录；keep_favorite 为 true 时保留收藏文件
@@ -195,16 +250,28 @@ pub fn clear_messages(
     keep_favorite: bool,
 ) -> Vec<ChatMessage> {
     let inner = state.inner().clone();
-    // 清空前先留档：保留收藏时只收集真正被清掉的消息
+    // 清空前先留档：保留收藏时，收藏批次内的文件也视为保留
+    let keep_batches = inner.batch_favorites.batch_ids();
+    let kept = |message: &ChatMessage| {
+        keep_favorite
+            && (message.favorited
+                || message
+                    .batch_id
+                    .as_deref()
+                    .map(|batch_id| keep_batches.contains(batch_id))
+                    .unwrap_or(false))
+    };
     let removed: Vec<ChatMessage> = inner
         .history
         .all()
         .into_iter()
-        .filter(|message| {
-            message.peer_id == peer_id && !(keep_favorite && message.favorited)
-        })
+        .filter(|message| message.peer_id == peer_id && !kept(message))
         .collect();
-    inner.history.clear_peer(&peer_id, keep_favorite);
+    inner.history.clear_peer(&peer_id, keep_favorite, &keep_batches);
+    // 连带删除会话时，批次收藏也一并清掉，避免留下已失效的收藏卡
+    if !keep_favorite {
+        inner.batch_favorites.remove_peer(&peer_id);
+    }
     if !removed.is_empty() {
         inner.trash.add(removed, "clear");
     }

@@ -84,6 +84,8 @@ fn is_stale(inner: &AppState, message: &ChatMessage) -> bool {
 #[tauri::command]
 pub fn get_app_summary(state: State<'_, Arc<AppState>>) -> AppSummary {
     let inner = state.inner().clone();
+    // 旧数据先迁移成批次收藏，避免逐条与整批重复计数
+    inner.batch_favorites.migrate(&inner.history);
     let messages = inner.history.all();
     let mut favorite_files = 0;
     let mut favorite_items = 0;
@@ -98,6 +100,11 @@ pub fn get_app_summary(state: State<'_, Arc<AppState>>) -> AppSummary {
         if is_stale(inner.as_ref(), message) {
             stale_transfers += 1;
         }
+    }
+    // 批次收藏按一个收藏项计入，文件数按批次总数计入
+    for batch in inner.batch_favorites.all() {
+        favorite_items += 1;
+        favorite_files += batch.total as usize;
     }
     AppSummary {
         favorite_files,

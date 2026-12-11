@@ -43,6 +43,12 @@ pub fn restore_trash_items(
     restored
 }
 
+/// 彻底删除回收站条目：不写回聊天记录，返回删除的条目数
+#[tauri::command]
+pub fn delete_trash_items(state: State<'_, Arc<AppState>>, ids: Vec<String>) -> usize {
+    state.trash.remove(&ids)
+}
+
 /// 一键清理：彻底清空回收站，返回清理掉的条目数
 #[tauri::command]
 pub fn clear_trash(state: State<'_, Arc<AppState>>) -> usize {

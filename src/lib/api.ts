@@ -3,6 +3,7 @@ import { startDrag, type DragResult } from '@crabnebula/tauri-plugin-drag'
 import type {
   AppSummary,
   BackupInfo,
+  BatchFavorite,
   BatchFilesPage,
   ChatMessage,
   ConfigOut,
@@ -74,9 +75,16 @@ export const api = {
   setMessagesFavorite: (ids: string[], favorited: boolean) =>
     invoke<ChatMessage[]>('set_messages_favorite', { ids, favorited }),
   getFavoriteFiles: () => invoke<ChatMessage[]>('get_favorite_files'),
+  setBatchFavorite: (batchId: string, favorited: boolean) =>
+    invoke<BatchFavorite | null>('set_batch_favorite', { batchId, favorited }),
+  getBatchFavorites: () => invoke<BatchFavorite[]>('get_batch_favorites'),
+  getBatchFavoriteIds: () => invoke<string[]>('get_batch_favorite_ids'),
+  removeBatchFavorites: (batchIds: string[]) =>
+    invoke<void>('remove_batch_favorites', { batchIds }),
   getTrashItems: () => invoke<TrashItem[]>('get_trash_items'),
   restoreTrashItems: (ids: string[]) =>
     invoke<ChatMessage[]>('restore_trash_items', { ids }),
+  deleteTrashItems: (ids: string[]) => invoke<number>('delete_trash_items', { ids }),
   clearTrash: () => invoke<number>('clear_trash'),
   peerFolderInfo: (peerId: string) => invoke<string | null>('peer_folder_info', { peerId }),
   ensurePeerFolder: (peerId: string, name: string) =>

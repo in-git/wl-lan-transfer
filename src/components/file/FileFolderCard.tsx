@@ -12,6 +12,10 @@ interface FileFolderCardProps {
   onShowAll: () => void
   /** 整体取消收藏：同一个批次在卡片上一次性处理 */
   onUnfavorite: () => void
+  /** 批次收藏的文件总数，缺省按当前文件数 */
+  total?: number
+  /** 批次收藏的总大小，缺省按当前文件求和 */
+  totalSize?: number
   /** grid：2x2 缩略格；list：收藏列表里的一行 */
   variant?: 'grid' | 'list'
 }
@@ -23,11 +27,14 @@ export default function FileFolderCard({
   onOpenFile,
   onShowAll,
   onUnfavorite,
+  total,
+  totalSize: totalSizeProp,
   variant = 'grid',
 }: FileFolderCardProps) {
   const t = useT()
-  const totalSize = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
-  const hasMore = files.length > 3
+  const totalCount = total ?? files.length
+  const totalSize = totalSizeProp ?? files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
+  const hasMore = totalCount > 3
   const cells = hasMore ? files.slice(0, 3) : files
   const unfavoriteButton = (
     <button
@@ -53,7 +60,7 @@ export default function FileFolderCard({
           </span>
           <span className="file-folder-list-text">
             <span className="file-folder-list-name">
-              {t('chat.fileCount', { count: files.length })}
+              {t('chat.fileCount', { count: totalCount })}
             </span>
             <span className="file-folder-list-size">{formatSize(totalSize)}</span>
           </span>
@@ -103,7 +110,7 @@ export default function FileFolderCard({
                 aria-label={t('chat.viewAllFiles')}
                 onClick={onShowAll}
               >
-                +{files.length - 3}
+                +{totalCount - 3}
               </button>
             )
           }
@@ -111,7 +118,7 @@ export default function FileFolderCard({
         })}
       </div>
       <div className="file-folder-meta">
-        <span>{t('chat.fileCount', { count: files.length })}</span>
+        <span>{t('chat.fileCount', { count: totalCount })}</span>
         <span className="file-folder-meta-end">
           <span>{formatSize(totalSize)}</span>
           {unfavoriteButton}

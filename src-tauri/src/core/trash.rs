@@ -157,6 +157,22 @@ impl Trash {
         taken
     }
 
+    /// 彻底删除指定条目，不写回聊天记录，返回删除的条目数
+    pub fn remove(&self, ids: &[String]) -> usize {
+        if ids.is_empty() {
+            return 0;
+        }
+        let mut items = self.items.lock().unwrap();
+        let before = items.len();
+        items.retain(|item| !ids.contains(&item.id));
+        let removed = before - items.len();
+        if removed == 0 {
+            return 0;
+        }
+        self.save(&items);
+        removed
+    }
+
     /// 清空回收站，返回清理掉的条目数
     pub fn clear(&self) -> usize {
         let mut items = self.items.lock().unwrap();

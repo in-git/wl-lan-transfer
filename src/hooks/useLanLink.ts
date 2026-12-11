@@ -71,6 +71,9 @@ export function useLanLink() {
     byPeer: messages.byPeer,
     favoriteFiles: messages.favoriteFiles,
     setFavoriteFiles: messages.setFavoriteFiles,
+    setBatchFavorites: messages.setBatchFavorites,
+    setFavoriteBatchIds: messages.setFavoriteBatchIds,
+    refreshSummary: messages.refreshSummary,
     upsertMessage: messages.upsertMessage,
     loadFavoriteFiles: messages.loadFavoriteFiles,
   })
@@ -186,6 +189,7 @@ export function useLanLink() {
     try {
       const favorites = await messages.collectFavoriteFiles()
       messages.setFavoriteFiles(favorites)
+      await messages.loadBatchFavorites()
       const stored = await api.getNotes()
       notes.setNotes(await notes.migrateFavoriteNotes(favorites, stored))
       const summary = await api.getAppSummary()
@@ -197,6 +201,7 @@ export function useLanLink() {
     }
   }, [
     messages.collectFavoriteFiles,
+    messages.loadBatchFavorites,
     messages.scanFileStatuses,
     messages.setFavoriteFiles,
     messages.setFavoritesVisible,
@@ -286,8 +291,14 @@ export function useLanLink() {
     loadingMore: messages.loadingMore,
     loadMoreMessages: messages.loadMoreMessages,
     favoriteFiles: displayFavoriteFiles,
+    batchFavorites: messages.batchFavorites,
+    favoriteBatchIds: messages.favoriteBatchIds,
     loadFavoriteFiles: messages.loadFavoriteFiles,
+    loadBatchFavorites: messages.loadBatchFavorites,
     toggleFavorite: notes.toggleFavorite,
+    toggleBatchFavorite: notes.toggleBatchFavorite,
+    unfavoriteBatches: notes.unfavoriteBatches,
+    toggleFilesFavorite: notes.toggleFilesFavorite,
     unfavoriteMessages: notes.unfavoriteMany,
     notes: notes.notes,
     createNote: notes.createNote,

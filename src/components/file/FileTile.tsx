@@ -54,6 +54,11 @@ export default function FileTile({
   const isMedia = isImage || kind === 'video'
   const canOpen = Boolean(file.filePath && !missing)
   const fileTint = isMedia ? '' : resolveFileIcon(file.fileName).color
+  /** 类型色变量：非媒体卡用它给图标区上色 */
+  const tintVars: CSSProperties | undefined = fileTint
+    ? ({ '--file-tint': fileTint } as CSSProperties)
+    : undefined
+  /** 整卡染色：仅宫格变体使用，卡片变体由各自样式控制底色 */
   const tint: CSSProperties | undefined = fileTint
     ? ({
         background: `color-mix(in srgb, ${fileTint} 12%, var(--panel))`,
@@ -108,7 +113,8 @@ export default function FileTile({
 
   const rootProps = {
     className: `file-tile file-tile-${variant}${isMedia ? ' is-media' : ''}${className ? ` ${className}` : ''}`,
-    style: variant === 'list' ? undefined : tint,
+    // 卡片变体由样式表分配底色（图标区着色 + 底部信息条），只注入类型色变量
+    style: variant === 'list' ? undefined : variant === 'card' ? tintVars : tint,
     draggable: canOpen && Boolean(onNativeDrag),
     onDragStart: (event: DragEvent<HTMLDivElement>) => {
       if (!canOpen || !file.filePath || !onNativeDrag) return
@@ -188,7 +194,7 @@ export default function FileTile({
         <div className="file-tile-card-media">
           <button type="button" className="file-tile-card-cover" onClick={open}>
             <span className="file-tile-card-badge">
-              <FileTypeIcon fileName={file.fileName} size={36} />
+              <FileTypeIcon fileName={file.fileName} size={44} />
             </span>
             <span className="file-tile-card-caption">
               <span className="file-tile-name">{file.fileName ?? t('file.untitled')}</span>
@@ -198,12 +204,12 @@ export default function FileTile({
               </span>
             </span>
           </button>
-          {cardActions.length > 0 || starNode ? (
+          {starNode}
+          {cardActions.length > 0 && (
             <div className="file-tile-card-actions is-under">
-              {cardActions.length > 0 && <FileActions actions={cardActions} />}
-              {starNode}
+              <FileActions actions={cardActions} />
             </div>
-          ) : null}
+          )}
           {children}
         </div>
       </div>,

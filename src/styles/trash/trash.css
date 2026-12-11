@@ -65,6 +65,27 @@
   white-space: nowrap;
 }
 
+.trash-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.trash-row-action {
+  color: var(--label-2);
+}
+
+.trash-row-action:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.trash-row-action.is-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+
 .trash-clear-desc {
   margin: 0;
   font-size: 13px;

@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from '../../components/ui/alert-dialog'
 import { Button } from '../../components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { formatSize, formatTime } from '../../lib/format'
 import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
 import { api } from '../../lib/api'
@@ -80,6 +81,22 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
       setItems((prev) => prev.filter((item) => item.id !== id))
       onChanged()
       onToast(t('trash.restored'))
+    } catch (err) {
+      onToast(String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** 彻底删除单条：条目直接从回收站移除，不写回聊天记录 */
+  const remove = async (id: string) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await api.deleteTrashItems([id])
+      setItems((prev) => prev.filter((item) => item.id !== id))
+      onChanged()
+      onToast(t('trash.deleted'))
     } catch (err) {
       onToast(String(err))
     } finally {
@@ -159,15 +176,38 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
                       ) : null}
                     </div>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => void restore(item.id)}
-                  >
-                    <RotateCcw size={14} />
-                    {t('trash.restore')}
-                  </Button>
+                  <div className="trash-row-actions">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          className="trash-row-action"
+                          aria-label={t('trash.restore')}
+                          disabled={busy}
+                          onClick={() => void restore(item.id)}
+                        >
+                          <RotateCcw size={15} />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="left">{t('trash.restore')}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          className="trash-row-action is-danger"
+                          aria-label={t('trash.delete')}
+                          disabled={busy}
+                          onClick={() => void remove(item.id)}
+                        >
+                          <Trash2 size={15} />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="left">{t('trash.delete')}</TooltipContent>
+                    </Tooltip>
+                  </div>
                 </div>
               )
             })}

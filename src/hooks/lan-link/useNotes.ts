@@ -12,7 +12,7 @@ import {
   loadShadowPeers,
   saveShadowMessages,
 } from '../../lib/shadowPeers'
-import type { ChatMessage, Note } from '../../types'
+import type { BatchFavorite, ChatMessage, Note } from '../../types'
 
 interface NotesDeps {
   showToast: (text: string) => void
@@ -20,6 +20,9 @@ interface NotesDeps {
   byPeer: Record<string, ChatMessage[]>
   favoriteFiles: ChatMessage[]
   setFavoriteFiles: (updater: (prev: ChatMessage[]) => ChatMessage[]) => void
+  setBatchFavorites: (updater: (prev: BatchFavorite[]) => BatchFavorite[]) => void
+  setFavoriteBatchIds: (updater: (prev: Set<string>) => Set<string>) => void
+  refreshSummary: () => void
   upsertMessage: (message: ChatMessage) => void
   loadFavoriteFiles: () => Promise<void>
 }
@@ -31,6 +34,9 @@ export function useNotes({
   byPeer,
   favoriteFiles,
   setFavoriteFiles,
+  setBatchFavorites,
+  setFavoriteBatchIds,
+  refreshSummary,
   upsertMessage,
   loadFavoriteFiles,
 }: NotesDeps) {
@@ -300,6 +306,108 @@ export function useNotes({
     [favoriteFiles, loadFavoriteFiles, setFavoriteFiles, showToast, upsertMessage],
   )
 
+  /** 整批收藏 / 取消收藏：一次 IPC 只写一条批次记录 */
+  const toggleBatchFavorite = useCallback(
+    async (batchId: string, favorited: boolean) => {
+      if (!batchId) return
+      try {
+        const record = await api.setBatchFavorite(batchId, favorited)
+        setFavoriteBatchIds((prev) => {
+          const next = new Set(prev)
+          if (favorited) next.add(batchId)
+          else next.delete(batchId)
+          return next
+        })
+        setBatchFavorites((prev) =>
+          record
+            ? [record, ...prev.filter((item) => item.batchId !== batchId)]
+            : prev.filter((item) => item.batchId !== batchId),
+        )
+        refreshSummary()
+        showToast(favorited ? t('status.favorited') : t('status.unfavorited'))
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [refreshSummary, setBatchFavorites, setFavoriteBatchIds, showToast],
+  )
+
+  /** 批量取消批次收藏：收藏页一键清空走一次 IPC */
+  const unfavoriteBatches = useCallback(
+    async (batchIds: string[]) => {
+      if (batchIds.length === 0) return
+      try {
+        await api.removeBatchFavorites(batchIds)
+        const removed = new Set(batchIds)
+        setFavoriteBatchIds((prev) => {
+          const next = new Set(prev)
+          for (const batchId of batchIds) next.delete(batchId)
+          return next
+        })
+        setBatchFavorites((prev) => prev.filter((item) => !removed.has(item.batchId)))
+        refreshSummary()
+        showToast(t('status.unfavorited'))
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [refreshSummary, setBatchFavorites, setFavoriteBatchIds, showToast],
+  )
+
+  /** 无真实批次号的聚合组：一次批量 IPC 完成整组收藏 */
+  const toggleFilesFavorite = useCallback(
+    async (ids: string[], favorited: boolean) => {
+      if (ids.length === 0) return
+      const wanted = new Set(ids)
+      const find = (id: string) =>
+        chatMessages.find((message) => message.id === id) ??
+        Object.values(byPeer).flat().find((message) => message.id === id) ??
+        favoriteFiles.find((message) => message.id === id)
+      const shadowPeers = new Set<string>()
+      for (const id of ids) {
+        const message = find(id)
+        if (message && isShadowPeer(message.peerId)) shadowPeers.add(message.peerId)
+      }
+      if (shadowPeers.size > 0) {
+        for (const peerId of shadowPeers) {
+          saveShadowMessages(
+            peerId,
+            loadShadowMessages(peerId).map((message) =>
+              wanted.has(message.id) ? { ...message, favorited } : message,
+            ),
+          )
+          for (const message of loadShadowMessages(peerId)) {
+            if (wanted.has(message.id)) upsertMessage(message)
+          }
+        }
+      }
+      const normal = ids.filter((id) => {
+        const message = find(id)
+        return !message || !isShadowPeer(message.peerId)
+      })
+      try {
+        if (normal.length > 0) {
+          const updated = await api.setMessagesFavorite(normal, favorited)
+          for (const message of updated) upsertMessage(message)
+        }
+        await loadFavoriteFiles()
+        refreshSummary()
+        showToast(favorited ? t('status.favorited') : t('status.unfavorited'))
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [
+      byPeer,
+      chatMessages,
+      favoriteFiles,
+      loadFavoriteFiles,
+      refreshSummary,
+      showToast,
+      upsertMessage,
+    ],
+  )
+
   return {
     notes,
     setNotes,
@@ -310,6 +418,9 @@ export function useNotes({
     changeNoteColor,
     reorderNotes,
     toggleFavorite,
+    toggleBatchFavorite,
+    unfavoriteBatches,
+    toggleFilesFavorite,
     unfavoriteMany,
   }
 }
