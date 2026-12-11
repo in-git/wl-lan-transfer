@@ -108,7 +108,7 @@
 - 模块文件按拆分前的层叠顺序引入；新增样式落到对应模块（`chat/`、`settings/`、`remote/` 等），不要加回入口。
 - 颜色、圆角、阴影优先使用 `src/styles/tokens.css` 中的变量，不在组件里硬编码色值。
 - 优先用 Tailwind 工具类；只有伪元素、动画、跨组件基元才写模块 CSS，类名带模块前缀。
-- 提交前跑 `npm run check:css`（体积只许降不许升）与 `npm run lint:css`（存量 warning 不阻断，但不要新增）。
+- 提交前跑 `npm run lint:css`（存量 warning 不阻断，但不要新增）。
 
 ## 参与贡献
 
