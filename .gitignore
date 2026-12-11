@@ -11,3 +11,6 @@ release/
 .playwright-cli/
 .trae-html-share-packages/
 .tmp-npm-cache/
+
+# 主页提供下载的安装包（全局规则忽略 *.msi，这里放行）
+!home-page/*.msi

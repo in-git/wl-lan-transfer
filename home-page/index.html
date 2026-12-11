@@ -232,7 +232,9 @@
       border: 1px solid hsla(0, 0%, 100%, .08);
       border-radius: 24px;
       color: #fff;
+      cursor: pointer;
       display: flex;
+      font: inherit;
       gap: 12px;
       height: 76px;
       isolation: isolate;
@@ -377,6 +379,117 @@
     .download-icon svg {
       height: 15.8347px;
       width: 15px;
+    }
+
+    .download-wrap {
+      position: relative;
+      width: 300px;
+    }
+
+    .download-wrap .download-button {
+      width: 100%;
+    }
+
+    .download-chevron svg {
+      transition: transform .16s ease;
+    }
+
+    .download-wrap.open .download-chevron svg {
+      transform: rotate(180deg);
+    }
+
+    .download-menu {
+      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(20px);
+      background: rgba(18, 22, 27, .94);
+      border: 1px solid hsla(0, 0%, 100%, .12);
+      border-radius: 18px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, .45);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      left: 0;
+      margin-top: 8px;
+      padding: 6px;
+      position: absolute;
+      right: 0;
+      top: 100%;
+      z-index: 5;
+    }
+
+    .download-menu[hidden] {
+      display: none;
+    }
+
+    .download-wrap.drop-up .download-menu {
+      bottom: calc(100% + 8px);
+      margin-top: 0;
+      top: auto;
+    }
+
+    .download-option {
+      align-items: center;
+      border-radius: 12px;
+      color: #fff;
+      display: flex;
+      gap: 12px;
+      justify-content: space-between;
+      padding: 10px 12px;
+      text-decoration: none;
+      transition: background .16s ease, color .16s ease;
+    }
+
+    .download-option:hover,
+    .download-option:focus-visible {
+      background: #fff;
+      color: #000;
+    }
+
+    .download-option:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 2px;
+    }
+
+    .download-option-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .download-option-copy strong {
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 17px;
+    }
+
+    .download-option-copy small {
+      color: hsla(0, 0%, 100%, .6);
+      font-size: 11px;
+      letter-spacing: .4px;
+      line-height: 14px;
+      transition: color .16s ease;
+    }
+
+    .download-option:hover .download-option-copy small,
+    .download-option:focus-visible .download-option-copy small {
+      color: #8c8c8c;
+    }
+
+    .download-option-badge {
+      background: hsla(0, 0%, 100%, .12);
+      border-radius: 999px;
+      flex: 0 0 auto;
+      font-size: 10px;
+      letter-spacing: .4px;
+      line-height: 14px;
+      padding: 3px 8px;
+      transition: background .16s ease;
+    }
+
+    .download-option:hover .download-option-badge,
+    .download-option:focus-visible .download-option-badge {
+      background: rgba(0, 0, 0, .08);
     }
 
     .toast {
@@ -633,6 +746,10 @@
         flex: none;
         width: 100%;
       }
+
+      .download-wrap {
+        width: 100%;
+      }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -642,8 +759,12 @@
 
       .download-button,
       .download-button::after,
+      .download-chevron svg,
       .download-copy small,
       .download-icon,
+      .download-option,
+      .download-option-badge,
+      .download-option-copy small,
       .platform-icon,
       .poster {
         transition: none;
@@ -678,22 +799,39 @@
       <p class="subtitle" data-i18n="subtitle">手机PC多端互传，无需注册登录免费无广，开源安全，局域网自动发现设备</p>
 
       <div class="downloads" role="group" aria-label="下载客户端" data-i18n-aria-label="downloadGroup">
-        <a class="download-button" href="#windows" data-pkg="Windows 版（Windows 10 及以上）" data-pkg-key="windowsPkg">
-          <span class="platform-icon platform-icon-windows">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z" />
-            </svg>
-          </span>
-          <span class="download-copy">
-            <strong data-i18n="windowsStrong">下载 Windows 版</strong>
-            <small data-i18n="windowsSmall">Windows 10 及以上版本</small>
-          </span>
-          <span class="download-icon">
-            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M8 2.5v7.5m0 0-2.8-2.8M8 10l2.8-2.8M3 13h10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </span>
-        </a>
+        <div class="download-wrap" id="windowsDownload">
+          <button class="download-button" type="button" id="windowsButton" aria-haspopup="true" aria-expanded="false" aria-controls="windowsMenu">
+            <span class="platform-icon platform-icon-windows">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z" />
+              </svg>
+            </span>
+            <span class="download-copy">
+              <strong data-i18n="windowsStrong">下载 Windows 版</strong>
+              <small data-i18n="windowsSmall">Windows 10 及以上版本</small>
+            </span>
+            <span class="download-icon download-chevron">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4 6.5 8 10.5l4-4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+          </button>
+          <div class="download-menu" id="windowsMenu" role="menu" aria-labelledby="windowsButton" hidden>
+            <a class="download-option" role="menuitem" href="./wenlong-file-transfer-0.1.169-x64.msi" download="wenlong-file-transfer-0.1.169-x64.msi">
+              <span class="download-option-copy">
+                <strong data-i18n="winMsiName">MSI 安装版</strong>
+                <small data-i18n="winMsiDesc">标准安装流程，自动创建快捷方式</small>
+              </span>
+              <span class="download-option-badge" data-i18n="winRecommended">推荐</span>
+            </a>
+            <a class="download-option" role="menuitem" href="./wenlong-file-transfer-0.1.169.exe" download="wenlong-file-transfer-0.1.169.exe">
+              <span class="download-option-copy">
+                <strong data-i18n="winExeName">免安装版（exe）</strong>
+                <small data-i18n="winExeDesc">解压即用，无需安装</small>
+              </span>
+            </a>
+          </div>
+        </div>
 
         <a class="download-button" href="#android" data-pkg="Android 版（Android 7.0 及以上）" data-pkg-key="androidPkg">
           <span class="platform-icon platform-icon-android">
@@ -761,6 +899,12 @@
         windowsStrong: "下载 Windows 版",
         windowsSmall: "Windows 10 及以上版本",
         windowsPkg: "Windows 版（Windows 10 及以上）",
+        winMsiName: "MSI 安装版",
+        winMsiDesc: "标准安装流程，自动创建快捷方式",
+        winRecommended: "推荐",
+        winExeName: "免安装版（exe）",
+        winExeDesc: "解压即用，无需安装",
+        downloading: "开始下载：{name}",
         androidStrong: "下载 Android 版",
         androidSmall: "Android 7.0 及以上",
         androidPkg: "Android 版（Android 7.0 及以上）",
@@ -785,6 +929,12 @@
         windowsStrong: "Download for Windows",
         windowsSmall: "Windows 10 or later",
         windowsPkg: "Windows version (Windows 10 or later)",
+        winMsiName: "MSI installer",
+        winMsiDesc: "Standard setup with shortcuts",
+        winRecommended: "Recommended",
+        winExeName: "Portable (exe)",
+        winExeDesc: "No installation required",
+        downloading: "Downloading: {name}",
         androidStrong: "Download for Android",
         androidSmall: "Android 7.0 or later",
         androidPkg: "Android version (Android 7.0 or later)",
@@ -894,13 +1044,81 @@
     const toast = document.getElementById("toast");
     let toastTimer;
 
-    document.querySelectorAll(".download-button").forEach((btn) => {
+    const showToast = (message) => {
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+    };
+
+    const windowsDownload = document.getElementById("windowsDownload");
+    const windowsButton = document.getElementById("windowsButton");
+    const windowsMenu = document.getElementById("windowsMenu");
+
+    const closeWindowsMenu = () => {
+      if (windowsMenu.hidden) return;
+      windowsMenu.hidden = true;
+      windowsDownload.classList.remove("open", "drop-up");
+      windowsButton.setAttribute("aria-expanded", "false");
+    };
+
+    const openWindowsMenu = () => {
+      windowsMenu.hidden = false;
+      windowsDownload.classList.add("open");
+      windowsButton.setAttribute("aria-expanded", "true");
+      const rect = windowsMenu.getBoundingClientRect();
+      windowsDownload.classList.toggle("drop-up", rect.bottom > window.innerHeight - 12);
+    };
+
+    windowsButton.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (windowsMenu.hidden) openWindowsMenu();
+      else closeWindowsMenu();
+    });
+
+    windowsButton.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      if (windowsMenu.hidden) openWindowsMenu();
+      windowsMenu.querySelector(".download-option").focus();
+    });
+
+    windowsMenu.addEventListener("click", (e) => {
+      const option = e.target.closest(".download-option");
+      if (!option) return;
+      showToast(dict.downloading.replace("{name}", option.querySelector("strong").textContent));
+      closeWindowsMenu();
+    });
+
+    windowsMenu.addEventListener("keydown", (e) => {
+      const items = Array.from(windowsMenu.querySelectorAll(".download-option"));
+      const index = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const offset = e.key === "ArrowDown" ? 1 : -1;
+        items[(index + offset + items.length) % items.length].focus();
+      }
+      if (e.key === "Escape") {
+        closeWindowsMenu();
+        windowsButton.focus();
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!windowsDownload.contains(e.target)) closeWindowsMenu();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !windowsMenu.hidden) {
+        closeWindowsMenu();
+        windowsButton.focus();
+      }
+    });
+
+    document.querySelectorAll(".download-button[data-pkg-key]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.preventDefault();
-        toast.textContent = dict.toast.replace("{pkg}", btn.dataset.pkg);
-        toast.classList.add("show");
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+        showToast(dict.toast.replace("{pkg}", btn.dataset.pkg));
       });
     });
   </script>
