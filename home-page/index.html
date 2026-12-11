@@ -303,6 +303,38 @@
       outline-offset: 3px;
     }
 
+    .download-button:disabled {
+      cursor: not-allowed;
+      opacity: .55;
+    }
+
+    .download-button:disabled:hover,
+    .download-button:disabled:active {
+      background: hsla(0, 0%, 100%, .2);
+      color: #fff;
+    }
+
+    .download-button:disabled:hover::after,
+    .download-button:disabled:active::after {
+      opacity: 0;
+    }
+
+    .download-button:disabled:hover .platform-icon,
+    .download-button:disabled:active .platform-icon {
+      background: hsla(0, 0%, 100%, .08);
+    }
+
+    .download-button:disabled:hover .download-copy small,
+    .download-button:disabled:active .download-copy small {
+      color: hsla(0, 0%, 100%, .6);
+    }
+
+    .download-button:disabled:hover .download-icon,
+    .download-button:disabled:active .download-icon {
+      color: rgba(255, 255, 255, .85);
+      opacity: .7;
+    }
+
     .platform-icon,
     .download-icon {
       align-items: center;
@@ -795,7 +827,7 @@
         <div class="product-name" id="desktop-download-title" data-i18n="brand">文龙文件传输</div>
       </div>
 
-      <h1 class="hero-title" data-i18n="heroTitle">局域网传输，发送文件跟复制粘贴一样快</h1>
+      <h1 class="hero-title" data-i18n="heroTitle">发送文件跟复制粘贴一样快</h1>
       <p class="subtitle" data-i18n="subtitle">手机PC多端互传，无需注册登录免费无广，开源安全，局域网自动发现设备</p>
 
       <div class="downloads" role="group" aria-label="下载客户端" data-i18n-aria-label="downloadGroup">
@@ -833,7 +865,8 @@
           </div>
         </div>
 
-        <a class="download-button" href="#android" data-pkg="Android 版（Android 7.0 及以上）" data-pkg-key="androidPkg">
+        <!-- 安卓版暂未开放：恢复下载时改回 <a href="#android"> 并补回 data-pkg-key -->
+        <button class="download-button" type="button" disabled>
           <span class="platform-icon platform-icon-android">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-1.33-.62-2.83-.96-4.43-.96s-3.1.34-4.43.96L5.73 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z" />
@@ -841,14 +874,14 @@
           </span>
           <span class="download-copy">
             <strong data-i18n="androidStrong">下载 Android 版</strong>
-            <small data-i18n="androidSmall">Android 7.0 及以上</small>
+            <small data-i18n="androidSmall">暂未开放</small>
           </span>
           <span class="download-icon">
             <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M8 2.5v7.5m0 0-2.8-2.8M8 10l2.8-2.8M3 13h10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </span>
-        </a>
+        </button>
       </div>
     </section>
   </main>
@@ -891,14 +924,13 @@
         title: "局域网传输工具 - 文龙文件传输，开源免费文件互传",
         description: "文龙文件传输是一款开源免费的局域网传输工具，同一 Wi-Fi 下自动发现设备，支持 Windows 与 Android 之间高速互传文件、图片、视频和消息，点对点直传不经过云端，无需注册登录。",
         brand: "文龙文件传输",
-        heroTitle: "局域网传输，发送文件跟复制粘贴一样快",
+        heroTitle: "发送文件跟复制粘贴一样快",
         subtitle: "手机PC多端互传，无需注册登录免费无广，开源安全，局域网自动发现设备",
         backHome: "返回首页",
         posterAlt: "文龙文件传输界面背景",
         downloadGroup: "下载客户端",
         windowsStrong: "下载 Windows 版",
         windowsSmall: "Windows 10 及以上版本",
-        windowsPkg: "Windows 版（Windows 10 及以上）",
         winMsiName: "MSI 安装版",
         winMsiDesc: "标准安装流程，自动创建快捷方式",
         winRecommended: "推荐",
@@ -906,14 +938,12 @@
         winExeDesc: "解压即用，无需安装",
         downloading: "开始下载：{name}",
         androidStrong: "下载 Android 版",
-        androidSmall: "Android 7.0 及以上",
-        androidPkg: "Android 版（Android 7.0 及以上）",
+        androidSmall: "暂未开放",
         openSource: "开源地址",
         bilibili: "B站",
         privacy: "隐私政策",
         langLabel: "切换语言",
-        langMenu: "选择语言",
-        toast: "已选择：{pkg}（安装包地址待配置）"
+        langMenu: "选择语言"
       },
       en: {
         htmlLang: "en",
@@ -928,7 +958,6 @@
         downloadGroup: "Download clients",
         windowsStrong: "Download for Windows",
         windowsSmall: "Windows 10 or later",
-        windowsPkg: "Windows version (Windows 10 or later)",
         winMsiName: "MSI installer",
         winMsiDesc: "Standard setup with shortcuts",
         winRecommended: "Recommended",
@@ -936,14 +965,12 @@
         winExeDesc: "No installation required",
         downloading: "Downloading: {name}",
         androidStrong: "Download for Android",
-        androidSmall: "Android 7.0 or later",
-        androidPkg: "Android version (Android 7.0 or later)",
+        androidSmall: "Not available yet",
         openSource: "Open Source",
         bilibili: "Bilibili",
         privacy: "Privacy Policy",
         langLabel: "Change language",
-        langMenu: "Select language",
-        toast: "Selected: {pkg} (download link pending)"
+        langMenu: "Select language"
       }
     };
 
@@ -977,9 +1004,6 @@
       });
       document.querySelectorAll("[data-i18n-alt]").forEach((el) => {
         el.setAttribute("alt", dict[el.dataset.i18nAlt]);
-      });
-      document.querySelectorAll("[data-pkg-key]").forEach((el) => {
-        el.dataset.pkg = dict[el.dataset.pkgKey];
       });
       langCurrent.textContent = lang === "en" ? "English" : "中文";
       langButton.setAttribute("aria-label", dict.langLabel);
@@ -1115,12 +1139,6 @@
       }
     });
 
-    document.querySelectorAll(".download-button[data-pkg-key]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.preventDefault();
-        showToast(dict.toast.replace("{pkg}", btn.dataset.pkg));
-      });
-    });
   </script>
 </body>
 </html>
