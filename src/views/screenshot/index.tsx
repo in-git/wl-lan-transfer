@@ -101,6 +101,7 @@ export default function ScreenshotOverlay() {
 
   // 复用常驻浮层：每次截图由后端推送新的画面并重置状态
   useEffect(() => {
+    let disposed = false
     let unlisten: (() => void) | undefined
     void listen<CaptureInfo>('screenshot-refresh', (event) => {
       busyRef.current = false
@@ -113,14 +114,19 @@ export default function ScreenshotOverlay() {
       if (event.payload) setInfo(event.payload)
     })
       .then((fn) => {
-        unlisten = fn
+        if (disposed) fn()
+        else unlisten = fn
       })
       .catch(() => {})
-    return () => unlisten?.()
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
   }, [])
 
   // 鼠标移动时高亮光标下的应用窗口
   useEffect(() => {
+    let disposed = false
     let unlisten: (() => void) | undefined
     void listen<{ x: number; y: number; width: number; height: number } | null>(
       'screenshot-hover',
@@ -143,10 +149,14 @@ export default function ScreenshotOverlay() {
       },
     )
       .then((fn) => {
-        unlisten = fn
+        if (disposed) fn()
+        else unlisten = fn
       })
       .catch(() => {})
-    return () => unlisten?.()
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
   }, [])
 
   const scaleX = info ? info.width / window.innerWidth : 1

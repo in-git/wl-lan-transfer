@@ -69,6 +69,12 @@ export function useWindowSize() {
           )
         }, 240)
       })
+      // 注册期间组件可能已卸载（StrictMode 双挂载 / 热更新）：
+      // 此时必须立刻注销，否则会残留一个底层 resize 监听，每次挂载都多一次 IPC
+      if (disposed) {
+        unlisten()
+        unlisten = null
+      }
     }
 
     void boot()

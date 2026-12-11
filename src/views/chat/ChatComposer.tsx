@@ -414,16 +414,21 @@ export default function ChatComposer({
 
   // 框选截图完成后由后端通知主窗口，加入待发送预览
   useEffect(() => {
+    let disposed = false
     let unlisten: (() => void) | undefined
     void listen<{ path: string }>('screenshot-captured', (event) => {
       const path = event.payload?.path
       if (path) screenshotHandlerRef.current(path)
     })
       .then((fn) => {
-        unlisten = fn
+        if (disposed) fn()
+        else unlisten = fn
       })
       .catch(() => {})
-    return () => unlisten?.()
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
   }, [])
 
   /** 发送输入区内容：富文本按 HTML 发送，纯文本按普通消息发送 */

@@ -182,7 +182,11 @@ function ContextShareBridge({
         const payload = event.payload.payload as { peerId?: string } | null
         if (payload?.peerId) sentRef.current(payload.peerId)
       }
-    }).then((stop) => stops.push(stop))
+    }).then((stop) => {
+      // 卸载后才注册完成时立刻注销，避免 handler 残留在共享监听上
+      if (alive) stops.push(stop)
+      else stop()
+    })
 
     return () => {
       alive = false

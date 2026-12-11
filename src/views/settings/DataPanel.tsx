@@ -97,6 +97,7 @@ export default function DataPanel({ onReset }: DataPanelProps) {
   }, [refresh])
 
   useEffect(() => {
+    let disposed = false
     let stop: (() => void) | undefined
     void listen<Progress>('backup://progress', (event) => {
       const { transferred, total } = event.payload
@@ -104,9 +105,13 @@ export default function DataPanel({ onReset }: DataPanelProps) {
         setPercent(Math.min(100, Math.round((transferred / total) * 100)))
       }
     }).then((fn) => {
-      stop = fn
+      if (disposed) fn()
+      else stop = fn
     })
-    return () => stop?.()
+    return () => {
+      disposed = true
+      stop?.()
+    }
   }, [])
 
   const estimate = usage

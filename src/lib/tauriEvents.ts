@@ -52,3 +52,14 @@ export function listenShared<T>(
     registry.get(event)?.handlers.delete(shared)
   })
 }
+
+// 开发期热更新会重建本模块，旧 registry 随之丢失但底层监听仍在；
+// 不清理会让同一事件在每次热更新后重复注册一次 IPC。
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    for (const entry of registry.values()) {
+      entry.unlisten?.()
+    }
+    registry.clear()
+  })
+}
