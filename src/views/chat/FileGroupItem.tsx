@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { Download, ExternalLink, FolderOpen, QrCode, RotateCcw, Send, Share2, Star, Trash2, Undo2 } from 'lucide-react'
+import { Download, ExternalLink, FolderOpen, Loader2, Pause, Play, QrCode, RotateCcw, Send, Share2, Star, Trash2, Undo2, X } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { FilePreviewTile } from '../../components/file/FilePreview'
 import FileTile from '../../components/file/FileTile'
@@ -90,6 +90,10 @@ interface FileGroupItemProps {
   onSend: () => void
   onRetryFile: (file: ChatMessage) => void
   onScanStatuses?: () => void
+  /** 整批暂停 / 继续接收（对方正在传输的批量文件） */
+  onSetReceiveBatchPaused: (batchId: string, peerId: string, paused: boolean) => void
+  /** 取消整批接收：卡片消失并让对方停止剩余文件 */
+  onCancelReceiveBatch: (batchId: string, peerId: string) => void
 }
 
 /** 宫格默认宽度，作为拖拽最小宽度 */
@@ -114,6 +118,8 @@ export default function FileGroupItem({
   onSend,
   onRetryFile,
   onScanStatuses,
+  onSetReceiveBatchPaused,
+  onCancelReceiveBatch,
 }: FileGroupItemProps) {
   const t = useT()
   const files = batch.previewFiles
@@ -121,6 +127,8 @@ export default function FileGroupItem({
   const [qrPath, setQrPath] = useState<string | null>(null)
   const [gridWidth, setGridWidth] = useState<number | null>(null)
   const [resizing, setResizing] = useState(false)
+  /** 正在等待删除/撤回结果的按钮，用于显示转圈并阻止重复触发 */
+  const [pendingAction, setPendingAction] = useState<'recall' | 'delete' | null>(null)
   const resizeState = useRef<{
     startX: number
     startWidth: number
@@ -191,15 +199,99 @@ export default function FileGroupItem({
       .filter((file) => (allFavorited ? file.favorited : !file.favorited))
       .forEach((file) => onToggleFavorite(file.id))
   }
+  /** 执行删除类操作：等待后端返回期间在按钮上转圈，结束后恢复 */
+  const runDeleteAction = (kind: 'recall' | 'delete', action: () => void | Promise<void>) => {
+    if (pendingAction) return
+    setPendingAction(kind)
+    Promise.resolve()
+      .then(action)
+      .catch(() => {})
+      .finally(() => setPendingAction(null))
+  }
   const recallAll = () => {
     if (!hasOutgoing) return
     // 连续单文件聚合没有真实批次号，按消息 id 批量撤回
-    if (batch.cluster) onDeleteMany(files.map((file) => file.id), first.peerId, true)
-    else onDeleteBatch(batch.batchId, first.peerId, true)
+    runDeleteAction('recall', () =>
+      batch.cluster
+        ? onDeleteMany(files.map((file) => file.id), first.peerId, true)
+        : onDeleteBatch(batch.batchId, first.peerId, true),
+    )
   }
   const deleteAll = () => {
-    if (batch.cluster) onDeleteMany(files.map((file) => file.id), first.peerId, false)
-    else onDeleteBatch(batch.batchId, first.peerId, false)
+    runDeleteAction('delete', () =>
+      batch.cluster
+        ? onDeleteMany(files.map((file) => file.id), first.peerId, false)
+        : onDeleteBatch(batch.batchId, first.peerId, false),
+    )
+  }
+  const failed = batch.failed ?? files.filter((file) => file.status === 'failed').length
+  const doneFiles = batch.done ?? files.filter((file) => file.status === 'done').length
+  const inFlight = files.some(
+    (file) =>
+      file.status === 'receiving' ||
+      file.status === 'sending' ||
+      file.status === 'pending' ||
+      file.status === 'paused',
+  )
+  // 对方还在传：先只显示占位卡片，等收齐后再显示完整文件宫格
+  const receivingMode =
+    first.direction === 'in' && !batch.cluster && (inFlight || doneFiles + failed < batch.total)
+  const batchPaused =
+    files.some((file) => file.status === 'paused') &&
+    !files.some((file) => file.status === 'receiving')
+  if (receivingMode) {
+    const percent =
+      batch.total > 0 ? Math.min(100, Math.round((doneFiles / batch.total) * 100)) : 0
+    return (
+      <div className={`msg-row ${isOut ? 'out' : 'in'}`}>
+        <Avatar name={displayName} size={36} />
+        <div className="msg-body">
+          <div className="msg-meta">
+            <span className="msg-time">{formatTime(first.senderTs || first.ts)} · </span>
+            {displayName}
+          </div>
+          <div className="batch-receiving-card">
+            <div className="batch-receiving-head">
+              <span className="batch-receiving-anim" aria-hidden="true">
+                {batchPaused ? <Pause size={18} /> : <Loader2 size={18} className="spin" />}
+              </span>
+              <div className="batch-receiving-text">
+                <div className="batch-receiving-title">{t('chat.batchReceivingTitle')}</div>
+                <div className="batch-receiving-sub">
+                  {batch.batchName?.trim() || t('chat.batchReceivingHint')}
+                </div>
+              </div>
+            </div>
+            <div className="batch-receiving-track">
+              <span style={{ width: `${percent}%` }} />
+            </div>
+            <div className="batch-receiving-meta">
+              <span>{t('chat.batchReceivingProgress', { done: doneFiles, total: batch.total })}</span>
+              <span>{percent}%</span>
+            </div>
+            <div className="batch-receiving-actions">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => onSetReceiveBatchPaused(batch.batchId, first.peerId, !batchPaused)}
+              >
+                {batchPaused ? <Play size={14} /> : <Pause size={14} />}
+                {batchPaused ? t('chat.batchResume') : t('chat.batchPause')}
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                className="batch-receiving-cancel"
+                onClick={() => onCancelReceiveBatch(batch.batchId, first.peerId)}
+              >
+                <X size={14} />
+                {t('chat.batchCancelReceive')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
   }
   // 打开文件列表前先扫描状态，避免显示卡住的旧传输进度
   const openModal = () => {
@@ -407,6 +499,7 @@ export default function FileGroupItem({
                     label: t('chat.recall'),
                     tooltip: t('chat.recall'),
                     onClick: recallAll,
+                    loading: pendingAction === 'recall',
                   },
                 ]
               : []),
@@ -415,6 +508,7 @@ export default function FileGroupItem({
               label: t('common.delete'),
               tooltip: t('common.delete'),
               onClick: deleteAll,
+              loading: pendingAction === 'delete',
             },
             {
               icon: Send,

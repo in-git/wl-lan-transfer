@@ -726,3 +726,83 @@
   align-items: center;
   flex: none;
 }
+
+/* ---------- 批量接收占位卡片 ---------- */
+/* 对方还在传时只显示这一张卡片，收齐后再换成完整的文件宫格 */
+
+.batch-receiving-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 320px;
+  max-width: 100%;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--separator);
+}
+
+.batch-receiving-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.batch-receiving-anim {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--accent);
+}
+
+.batch-receiving-text {
+  min-width: 0;
+}
+
+.batch-receiving-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label);
+}
+
+.batch-receiving-sub {
+  font-size: 12px;
+  color: var(--label-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.batch-receiving-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fill);
+  overflow: hidden;
+}
+
+.batch-receiving-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.batch-receiving-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--label-2);
+}
+
+.batch-receiving-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

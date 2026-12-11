@@ -24,6 +24,23 @@
   flex: none;
 }
 
+.important-header-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 一键删除：图标按钮悬停时变危险色，和普通操作区分开 */
+.important-clear-btn {
+  color: var(--label-2);
+}
+
+.important-clear-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+
 .important-color-filter {
   flex: none;
   display: flex;

@@ -255,6 +255,51 @@ export function useNotes({
     ],
   )
 
+  /** 收藏页文件夹整体取消收藏：影分身写本地存储，其余一次 IPC 完成 */
+  const unfavoriteMany = useCallback(
+    async (ids: string[]) => {
+      if (ids.length === 0) return
+      const wanted = new Set(ids)
+      const shadowPeers = new Set(
+        favoriteFiles
+          .filter((message) => wanted.has(message.id) && isShadowPeer(message.peerId))
+          .map((message) => message.peerId),
+      )
+      if (shadowPeers.size > 0) {
+        for (const peerId of shadowPeers) {
+          saveShadowMessages(
+            peerId,
+            loadShadowMessages(peerId).map((message) =>
+              wanted.has(message.id) ? { ...message, favorited: false } : message,
+            ),
+          )
+        }
+        for (const message of favoriteFiles) {
+          if (wanted.has(message.id) && isShadowPeer(message.peerId)) {
+            upsertMessage({ ...message, favorited: false })
+          }
+        }
+      }
+      const normal = ids.filter((id) => {
+        const message = favoriteFiles.find((item) => item.id === id)
+        return !message || !isShadowPeer(message.peerId)
+      })
+      if (normal.length > 0) {
+        try {
+          const updated = await api.setMessagesFavorite(normal, false)
+          for (const message of updated) upsertMessage(message)
+        } catch (err) {
+          showToast(String(err))
+          return
+        }
+      }
+      setFavoriteFiles((prev) => prev.filter((message) => !wanted.has(message.id)))
+      await loadFavoriteFiles()
+      showToast(t('status.unfavorited'))
+    },
+    [favoriteFiles, loadFavoriteFiles, setFavoriteFiles, showToast, upsertMessage],
+  )
+
   return {
     notes,
     setNotes,
@@ -265,5 +310,6 @@ export function useNotes({
     changeNoteColor,
     reorderNotes,
     toggleFavorite,
+    unfavoriteMany,
   }
 }

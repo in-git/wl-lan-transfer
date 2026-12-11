@@ -1,0 +1,181 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use crate::common::util;
+use crate::core::model::{ChatMessage, TrashItem};
+
+/// 回收站最多保留的条目数：超出后丢弃最早删除的记录，避免 trash.json 无限增长
+const MAX_ITEMS: usize = 500;
+
+/// 回收站：保存本机删除的消息，持久化到 app_data/trash.json
+pub struct Trash {
+    path: PathBuf,
+    /// 最新的条目在最前，同一批删除保持原消息顺序
+    items: Mutex<Vec<TrashItem>>,
+}
+
+impl Trash {
+    pub fn load(path: PathBuf) -> Self {
+        let mut items: Vec<TrashItem> = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Vec<TrashItem>>(&raw).ok())
+            .unwrap_or_default();
+        let mut needs_save = false;
+        for item in items.iter_mut() {
+            if item.deleted_at == 0 {
+                item.deleted_at = item.messages.first().map(|message| message.ts).unwrap_or(0);
+                needs_save = true;
+            }
+            if item.id.trim().is_empty() {
+                item.id = uuid::Uuid::new_v4().to_string();
+                needs_save = true;
+            }
+            // 兼容旧版本的单条 message 字段
+            if item.normalize() {
+                needs_save = true;
+            }
+        }
+        let before = items.len();
+        items.retain(|item| !item.messages.is_empty());
+        if items.len() != before {
+            needs_save = true;
+        }
+        // 历史数据里同一批次是逐条存的，读取时合并成一条批量记录
+        let mut merged: Vec<TrashItem> = Vec::with_capacity(items.len());
+        let mut batch_slot: HashMap<String, usize> = HashMap::new();
+        for item in items {
+            let batch_id = item
+                .messages
+                .first()
+                .and_then(|message| message.batch_id.clone())
+                .filter(|id| !id.is_empty());
+            match batch_id {
+                Some(batch_id) => match batch_slot.get(&batch_id) {
+                    Some(&index) if merged[index].source == item.source => {
+                        merged[index].messages.extend(item.messages);
+                        needs_save = true;
+                    }
+                    Some(_) => merged.push(item),
+                    None => {
+                        batch_slot.insert(batch_id, merged.len());
+                        merged.push(item);
+                    }
+                },
+                None => merged.push(item),
+            }
+        }
+        let mut items = merged;
+        if items.len() > MAX_ITEMS {
+            items.truncate(MAX_ITEMS);
+            needs_save = true;
+        }
+        let store = Self {
+            path,
+            items: Mutex::new(items),
+        };
+        if needs_save {
+            let items = store.items.lock().unwrap();
+            store.save(&items);
+        }
+        store
+    }
+
+    /// 把刚被删除的消息放进回收站；source 区分手动删除与清空聊天记录
+    ///
+    /// 同一批次的文件合成一条记录，回收站里只显示「一批文件」而不是逐个文件。
+    pub fn add(&self, messages: Vec<ChatMessage>, source: &str) {
+        if messages.is_empty() {
+            return;
+        }
+        let deleted_at = util::now_ms();
+        let mut group_index: HashMap<String, usize> = HashMap::new();
+        let mut groups: Vec<Vec<ChatMessage>> = Vec::new();
+        for message in messages {
+            match message.batch_id.as_deref().filter(|id| !id.is_empty()) {
+                Some(batch_id) => match group_index.get(batch_id) {
+                    Some(&index) => groups[index].push(message),
+                    None => {
+                        group_index.insert(batch_id.to_string(), groups.len());
+                        groups.push(vec![message]);
+                    }
+                },
+                None => groups.push(vec![message]),
+            }
+        }
+        let mut items = self.items.lock().unwrap();
+        let mut fresh: Vec<TrashItem> = groups
+            .into_iter()
+            .map(|messages| TrashItem {
+                id: uuid::Uuid::new_v4().to_string(),
+                messages,
+                deleted_at,
+                source: source.to_string(),
+                legacy_message: None,
+            })
+            .collect();
+        fresh.append(&mut items);
+        if fresh.len() > MAX_ITEMS {
+            fresh.truncate(MAX_ITEMS);
+        }
+        self.save(&fresh);
+        *items = fresh;
+    }
+
+    /// 按删除顺序倒序返回全部条目
+    pub fn all(&self) -> Vec<TrashItem> {
+        self.items.lock().unwrap().clone()
+    }
+
+    /// 条目数量，供启动摘要计数，避免克隆整个列表
+    pub fn len(&self) -> usize {
+        self.items.lock().unwrap().len()
+    }
+
+    /// 取出并移除指定条目，返回其中的消息副本，供恢复使用
+    pub fn take(&self, ids: &[String]) -> Vec<ChatMessage> {
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        let mut items = self.items.lock().unwrap();
+        let mut taken: Vec<ChatMessage> = Vec::new();
+        let mut rest: Vec<TrashItem> = Vec::with_capacity(items.len());
+        for item in items.drain(..) {
+            if ids.contains(&item.id) {
+                // 批量条目恢复时把整批消息一起写回
+                taken.extend(item.messages);
+            } else {
+                rest.push(item);
+            }
+        }
+        if taken.is_empty() {
+            *items = rest;
+            return taken;
+        }
+        self.save(&rest);
+        *items = rest;
+        taken
+    }
+
+    /// 清空回收站，返回清理掉的条目数
+    pub fn clear(&self) -> usize {
+        let mut items = self.items.lock().unwrap();
+        let removed = items.len();
+        if removed == 0 {
+            return 0;
+        }
+        items.clear();
+        self.save(&items);
+        removed
+    }
+
+    fn save(&self, items: &[TrashItem]) {
+        let Ok(raw) = serde_json::to_string(items) else {
+            return;
+        };
+        let tmp = self.path.with_extension("json.tmp");
+        if std::fs::write(&tmp, raw).is_ok() {
+            let _ = std::fs::rename(&tmp, &self.path);
+        }
+    }
+}

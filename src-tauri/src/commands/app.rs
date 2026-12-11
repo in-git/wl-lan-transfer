@@ -132,7 +132,13 @@ pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
         &std::collections::BTreeMap::new(),
         &[],
     );
-    for name in ["config.json", "history.json", "trust.json", "notes.json"] {
+    for name in [
+        "config.json",
+        "history.json",
+        "trust.json",
+        "notes.json",
+        "trash.json",
+    ] {
         let _ = std::fs::remove_file(data_dir.join(name));
     }
     let _ = std::fs::remove_dir_all(data_dir.join("share"));

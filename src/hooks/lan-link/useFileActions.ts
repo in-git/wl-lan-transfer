@@ -196,6 +196,31 @@ export function useFileActions({ showToast, handleRemoved, selfDragRef }: FileAc
     [showToast],
   )
 
+  /** 整批暂停 / 继续接收：本地与对方一起暂停，避免剩余排队文件继续开传 */
+  const setReceiveBatchPaused = useCallback(
+    async (batchId: string, peerId: string, paused: boolean) => {
+      try {
+        await api.setReceiveBatchPaused(batchId, peerId, paused)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  /** 取消整批接收：删除该批次的接收卡片，并让对方停止剩余文件 */
+  const cancelReceiveBatch = useCallback(
+    async (batchId: string, peerId: string) => {
+      try {
+        await api.cancelReceiveBatch(batchId, peerId)
+        showToast(t('chat.batchReceiveCancelled'))
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
   const openUrl = useCallback((url: string) => {
     api.openUrl(url).catch(() => window.open(url, '_blank', 'noopener,noreferrer'))
   }, [])
@@ -213,6 +238,8 @@ export function useFileActions({ showToast, handleRemoved, selfDragRef }: FileAc
     cancelReceive,
     setSendPaused,
     setReceivePaused,
+    setReceiveBatchPaused,
+    cancelReceiveBatch,
     openUrl,
   }
 }

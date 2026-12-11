@@ -32,8 +32,9 @@ use self::remote::{
 use self::shared::shared_file;
 use self::trust::{trust_cancel, trust_request, trust_respond, trust_revoke};
 use self::upload::{
-    cancel_upload, pause_upload, receive_file, restore_uploads, retry_upload,
-    spawn_upload_watchdog, upload_abort, upload_check, upload_chunk, upload_complete, upload_init,
+    cancel_batch, cancel_upload, pause_batch, pause_upload, receive_file, restore_uploads,
+    retry_upload, spawn_upload_watchdog, upload_abort, upload_check, upload_chunk, upload_complete,
+    upload_init,
 };
 
 pub(crate) use self::remote::{record_shared_activity, revoke_peer_access};
@@ -100,6 +101,8 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/upload/abort", post(upload_abort))
         .route("/api/upload/cancel", post(cancel_upload))
         .route("/api/upload/pause", post(pause_upload))
+        .route("/api/batch/pause", post(pause_batch))
+        .route("/api/batch/cancel", post(cancel_batch))
         .route("/api/upload/retry", post(retry_upload))
         .route("/api/trust/request", post(trust_request))
         .route("/api/trust/respond", post(trust_respond))

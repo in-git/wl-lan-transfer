@@ -9,3 +9,4 @@ pub mod remote_download;
 pub mod screenshot;
 pub mod summary;
 pub mod trust;
+pub mod trash;

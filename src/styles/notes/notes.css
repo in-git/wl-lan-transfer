@@ -445,6 +445,83 @@
   color: var(--label-2);
 }
 
+.file-folder-meta-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 文件夹卡片整体取消收藏：同批文件一次性处理，文件夹内单个文件不再单独取消 */
+.file-folder-unfavorite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--favorite);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.file-folder-unfavorite:hover {
+  background: var(--favorite-soft);
+}
+
+/* 列表模式下的文件夹行：与文件行同高，点击打开批次列表 */
+.file-folder-card.is-list {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--separator);
+  border-radius: 0;
+  background: transparent;
+}
+
+.file-folder-list-main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  text-align: left;
+  cursor: pointer;
+}
+
+.file-folder-list-icon {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.file-folder-list-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.file-folder-list-name {
+  font-size: 13px;
+  color: var(--label);
+}
+
+.file-folder-list-size {
+  font-size: 11.5px;
+  color: var(--label-2);
+}
+
+.important-file-list > div:last-child .file-folder-card.is-list {
+  border-bottom: 0;
+}
+
 /* 列表模式：收藏文件按行排列 */
 .important-file-list {
   display: flex;

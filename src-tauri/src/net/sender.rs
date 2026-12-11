@@ -45,6 +45,7 @@ pub async fn send_text(
         duration_ms: 0,
         batch_id: None,
         batch_name: None,
+        batch_total: None,
     };
 
     deliver_text(app, state, peer, message, text, false).await
@@ -83,6 +84,7 @@ pub fn queue_text(
         duration_ms: 0,
         batch_id: None,
         batch_name: None,
+        batch_total: None,
     };
 
     let stored = state.history.upsert(message);
@@ -157,7 +159,17 @@ pub fn queue_files(
             duration_ms: 0,
             batch_id: if shared { batch_id.clone() } else { None },
             batch_name: if shared { batch_name.clone() } else { None },
+            batch_total: None,
         });
+    }
+    // 批次总数随文件一起下发，接收端据此在收齐前显示批次占位卡片
+    let batch_total = queued.iter().filter(|message| message.batch_id.is_some()).count() as u32;
+    if batch_total > 0 {
+        for message in queued.iter_mut() {
+            if message.batch_id.is_some() {
+                message.batch_total = Some(batch_total);
+            }
+        }
     }
     // 一次性写入内存并标脏，避免逐条重写整份历史
     let messages = state.history.upsert_many(queued);
@@ -313,6 +325,7 @@ pub fn start_send_file(
         duration_ms: 0,
         batch_id,
         batch_name,
+        batch_total: None,
     };
 
     state.clear_upload_cancel(&message.id);
@@ -404,10 +417,23 @@ pub fn start_send_files(
             duration_ms: 0,
             batch_id: if shared { batch_id.clone() } else { None },
             batch_name: if shared { batch_name.clone() } else { None },
+            batch_total: None,
         });
     }
     if prepared.is_empty() {
         return Err(t!("backend.sender.filesOnly"));
+    }
+    // 批次总数随文件一起下发，接收端据此在收齐前显示批次占位卡片
+    let batch_total = prepared
+        .iter()
+        .filter(|message| message.batch_id.is_some())
+        .count() as u32;
+    if batch_total > 0 {
+        for message in prepared.iter_mut() {
+            if message.batch_id.is_some() {
+                message.batch_total = Some(batch_total);
+            }
+        }
     }
     let stored = state.history.upsert_many(prepared);
     // 只发一条批次事件，前端一次 setState 合并整批

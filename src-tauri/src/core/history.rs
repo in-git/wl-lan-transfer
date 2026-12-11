@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::core::model::{BatchFilesPage, BatchPageMeta, BatchSummary, ChatMessage, HistoryPage};
 
@@ -181,12 +181,30 @@ impl History {
                     .cloned()
                     .collect();
                 files.sort_by_key(|message| (message.seq, message.ts));
-                let total = files.len();
+                // 发送端会把批次总数随文件带过来：收齐之前总数也保持准确。
+                // 整批都结束了（完成 / 失败）就回落到实际条数，避免删掉个别文件后仍显示在传
+                let active = files
+                    .iter()
+                    .any(|message| message.status != "done" && message.status != "failed");
+                let announced = if active {
+                    files
+                        .iter()
+                        .filter_map(|message| message.batch_total)
+                        .max()
+                        .unwrap_or(0) as usize
+                } else {
+                    0
+                };
+                let total = files.len().max(announced);
                 if total <= 1 {
                     return None;
                 }
                 // 完成数按整批统计，预览文件截断后仍然准确
                 let done = files.iter().filter(|message| message.status == "done").count();
+                let failed = files
+                    .iter()
+                    .filter(|message| message.status == "failed")
+                    .count();
                 let batch_name = files
                     .iter()
                     .find_map(|message| {
@@ -201,6 +219,7 @@ impl History {
                     batch_name,
                     total,
                     done,
+                    failed,
                     preview_files: files,
                 })
             })
@@ -439,6 +458,27 @@ impl History {
         true
     }
 
+    /// 批量设置收藏状态，返回实际发生变化的消息；一次加锁完成，避免逐条扫描全表
+    pub fn set_favorited_many(&self, ids: &[String], favorited: bool) -> Vec<ChatMessage> {
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
+        let mut messages = self.messages.lock().unwrap();
+        let mut changed = Vec::new();
+        for message in messages.iter_mut() {
+            if message.favorited == favorited || !wanted.contains(message.id.as_str()) {
+                continue;
+            }
+            message.favorited = favorited;
+            changed.push(message.clone());
+        }
+        if !changed.is_empty() {
+            self.mark_dirty();
+        }
+        changed
+    }
+
     /// 全部已收藏的消息（文本与文件），按本机写入顺序倒序
     pub fn favorite_messages(&self) -> Vec<ChatMessage> {
         let mut messages: Vec<ChatMessage> = self
@@ -451,6 +491,21 @@ impl History {
             .collect();
         messages.sort_by_key(|message| std::cmp::Reverse((message.seq, message.ts)));
         messages
+    }
+
+    /// 把回收站中的消息放回历史记录：保留原序号，插入后整表按序号重排
+    pub fn restore(&self, items: Vec<ChatMessage>) -> Vec<ChatMessage> {
+        if items.is_empty() {
+            return Vec::new();
+        }
+        let mut messages = self.messages.lock().unwrap();
+        let restored: Vec<ChatMessage> = items
+            .into_iter()
+            .map(|message| self.upsert_locked(&mut messages, message))
+            .collect();
+        messages.sort_by_key(|message| (message.seq, message.ts));
+        self.mark_dirty();
+        restored
     }
 
     pub fn remove(&self, id: &str) {

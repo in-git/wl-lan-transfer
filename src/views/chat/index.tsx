@@ -74,6 +74,8 @@ interface ChatViewProps {
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
   onSetReceivePaused: (id: string, paused: boolean) => void
+  onSetReceiveBatchPaused: (batchId: string, peerId: string, paused: boolean) => void
+  onCancelReceiveBatch: (batchId: string, peerId: string) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onRetrySend: (id: string) => void
   onRetryFile: (file: ChatMessage) => void
@@ -129,6 +131,8 @@ export default function ChatView({
   onCancelReceive,
   onSetSendPaused,
   onSetReceivePaused,
+  onSetReceiveBatchPaused,
+  onCancelReceiveBatch,
   onSendMessages,
   onRetrySend,
   onRetryFile,
@@ -462,6 +466,8 @@ export default function ChatView({
         onCancelReceive={onCancelReceive}
         onSetSendPaused={onSetSendPaused}
         onSetReceivePaused={onSetReceivePaused}
+        onSetReceiveBatchPaused={onSetReceiveBatchPaused}
+        onCancelReceiveBatch={onCancelReceiveBatch}
         onSendToDevice={(items) => void sendToDevice(items)}
         onRetrySend={onRetrySend}
         onRetryFile={onRetryFile}

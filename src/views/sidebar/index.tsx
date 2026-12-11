@@ -7,7 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { MessageSquare, Star } from 'lucide-react'
+import { MessageSquare, Star, Trash2 } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { IconSettings } from '../../components/Icons'
 import { deviceCode } from '../../lib/device'
@@ -55,11 +55,15 @@ interface SidebarViewProps {
   favoriteMode: 'files' | 'messages' | null
   favoriteFileCount: number
   favoriteMessageCount: number
+  /** 回收站面板是否打开 */
+  trashOpen: boolean
+  trashCount: number
   /** 本机设备别名，仅影响显示 */
   aliases: Record<string, string>
   onOpen: (peerId: string) => void
   onOpenFavoriteFiles: () => void
   onOpenFavoriteMessages: () => void
+  onOpenTrash: () => void
   onDropFiles: (peerId: string, paths: string[]) => void
   onSetTrust: (peerId: string, nickname: string, level: number) => void
   onSetAlias: (peerId: string, alias: string) => void
@@ -89,10 +93,13 @@ export default function SidebarView({
   favoriteMode,
   favoriteFileCount,
   favoriteMessageCount,
+  trashOpen,
+  trashCount,
   aliases,
   onOpen,
   onOpenFavoriteFiles,
   onOpenFavoriteMessages,
+  onOpenTrash,
   onDropFiles,
   onSetTrust,
   onSetAlias,
@@ -401,7 +408,7 @@ export default function SidebarView({
       />
 
       <div className="section-head">
-        <span>{t('sidebar.favorites')}</span>
+        <span>{t('sidebar.quickEntries')}</span>
       </div>
 
       <div className="peer-list important-entry-list">
@@ -454,6 +461,29 @@ export default function SidebarView({
               {favoriteMessageCount > 0 && (
                 <span className="peer-sub-text">({favoriteMessageCount})</span>
               )}
+            </div>
+          </div>
+        </div>
+
+        <div
+          className={`peer-item important-entry entry-trash ${trashOpen ? 'active' : ''}`}
+          role="button"
+          tabIndex={0}
+          aria-current={trashOpen}
+          onClick={onOpenTrash}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            onOpenTrash()
+          }}
+        >
+          <EntryIcon tone="favorite">
+            <Trash2 size={20} />
+          </EntryIcon>
+          <div className="peer-info">
+            <div className="peer-name-row">
+              <span className="peer-name">{t('sidebar.trash')}</span>
+              {trashCount > 0 && <span className="peer-sub-text">({trashCount})</span>}
             </div>
           </div>
         </div>

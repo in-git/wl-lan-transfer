@@ -12,6 +12,7 @@ import SharedAccessView from './views/shared-access'
 import SidebarView from './views/sidebar'
 import TranslationView from './views/translation'
 import TitleBar from './views/title-bar'
+import TrashView from './views/trash'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -219,6 +220,7 @@ function AppFrame({ children }: { children: ReactNode }) {
 /** 主区域面板；聊天由 useLanLink 的 activePeer 驱动，这里只管理其余视图 */
 type Panel =
   | { type: 'favorites'; mode: 'files' | 'messages' }
+  | { type: 'trash' }
   | { type: 'remote'; peerId: string | null }
   | { type: 'shared'; peerId: string }
   | { type: 'translation' }
@@ -364,6 +366,8 @@ export default function App() {
           onCancelReceive={lan.cancelReceive}
           onSetSendPaused={lan.setSendPaused}
           onSetReceivePaused={lan.setReceivePaused}
+          onSetReceiveBatchPaused={lan.setReceiveBatchPaused}
+          onCancelReceiveBatch={lan.cancelReceiveBatch}
           onSendMessages={lan.sendMessagesTo}
           onRetrySend={lan.retrySend}
           onRetryFile={lan.retryFile}
@@ -398,6 +402,7 @@ export default function App() {
           files={favoriteFileItems}
           favoriteMessages={lan.favoriteFiles}
           notes={lan.notes}
+          onUnfavoriteFiles={(ids) => void lan.unfavoriteMessages(ids)}
           onOpen={(path) => {
             markFileOpening()
             lan.openFile(path)
@@ -421,6 +426,10 @@ export default function App() {
           onScanStatuses={lan.scanFileStatuses}
         />
       )
+    }
+
+    if (panel?.type === 'trash') {
+      return <TrashView onChanged={() => void lan.refreshSummary()} onToast={lan.showToast} />
     }
 
     if (panel?.type === 'remote') {
@@ -521,6 +530,13 @@ export default function App() {
             favoriteMode={favoriteMode}
             favoriteFileCount={lan.summary?.favoriteFiles ?? 0}
             favoriteMessageCount={lan.summary?.notes ?? 0}
+            trashOpen={panel?.type === 'trash'}
+            trashCount={lan.summary?.trash ?? 0}
+            onOpenTrash={() => {
+              lan.setFavoritesVisible(false)
+              lan.closeChat()
+              setPanel({ type: 'trash' })
+            }}
             onOpen={(peerId) => {
               closeFavorites()
               lan.openChat(peerId)

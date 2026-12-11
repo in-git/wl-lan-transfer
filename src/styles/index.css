@@ -17,6 +17,7 @@
 @import './chat/composer.css';
 @import './chat/favorites.css';
 @import './notes/notes.css';
+@import './trash/trash.css';
 @import './common/empty-state.css';
 @import './settings/legacy.css';
 @import './common/avatar-toast.css';

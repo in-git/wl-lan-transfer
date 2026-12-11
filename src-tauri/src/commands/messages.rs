@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, State};
 
@@ -12,6 +13,41 @@ use crate::common::util;
 use crate::net::sender;
 use crate::t;
 
+/// 单条撤回通知的超时：对端离线或长时间不回包时不能把 invoke 一直挂住
+const RECALL_NOTIFY_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// 后台通知对方删除这些消息
+///
+/// 本地删除已经完成，对端是否可达不应影响本次操作返回：通知放进异步任务并逐条超时，
+/// 避免大批量撤回时前端 invoke 长时间等不到响应。
+fn notify_peer_remove(state: Arc<AppState>, peer_id: String, ids: Vec<String>) {
+    if ids.is_empty() {
+        return;
+    }
+    tokio::spawn(async move {
+        let peer = {
+            let peers = state.peers.lock().unwrap();
+            peers.get(&peer_id).cloned()
+        };
+        let Some(peer) = peer else {
+            return;
+        };
+        let url = format!("http://{}:{}/api/message/remove", peer.ip, peer.port);
+        let from_ip = util::primary_ip();
+        for id in ids {
+            let action = MessageAction {
+                id,
+                from: state.self_id.clone(),
+                from_name: state.nickname(),
+                from_ip: from_ip.clone(),
+                ts: util::now_ms(),
+            };
+            let request = state.client.post(&url).json(&action).send();
+            let _ = tokio::time::timeout(RECALL_NOTIFY_TIMEOUT, request).await;
+        }
+    });
+}
+
 /// 删除本地消息；recall 时同时通知对方删除对应消息
 #[tauri::command]
 pub async fn delete_message(
@@ -22,30 +58,22 @@ pub async fn delete_message(
     recall: bool,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
-    if inner
+    let target = inner
         .history
         .all()
-        .iter()
-        .any(|message| message.id == id && message.favorited)
-    {
+        .into_iter()
+        .find(|message| message.id == id);
+    if target.as_ref().map(|message| message.favorited).unwrap_or(false) {
         return Err(t!("backend.commands.favoritedCannotDelete"));
     }
-    if recall {
-        let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
-        if let Some(peer) = peer {
-            let action = MessageAction {
-                id: id.clone(),
-                from: inner.self_id.clone(),
-                from_name: inner.nickname(),
-                from_ip: util::primary_ip(),
-                ts: util::now_ms(),
-            };
-            let url = format!("http://{}:{}/api/message/remove", peer.ip, peer.port);
-            let _ = inner.client.post(url).json(&action).send().await;
-        }
-    }
     inner.history.remove(&id);
+    if let Some(message) = target {
+        inner.trash.add(vec![message], "manual");
+    }
     let _ = app.emit("message-removed", &id);
+    if recall {
+        notify_peer_remove(inner, peer_id, vec![id]);
+    }
     Ok(())
 }
 
@@ -62,32 +90,23 @@ pub async fn delete_messages(
         return Ok(());
     }
     let inner = state.inner().clone();
-    if inner
+    let targets: Vec<ChatMessage> = inner
         .history
         .all()
         .into_iter()
-        .any(|message| message.favorited && ids.contains(&message.id))
-    {
+        .filter(|message| ids.contains(&message.id))
+        .collect();
+    if targets.iter().any(|message| message.favorited) {
         return Err(t!("backend.commands.favoritedCannotDelete"));
     }
-    if recall {
-        let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
-        if let Some(peer) = peer {
-            let url = format!("http://{}:{}/api/message/remove", peer.ip, peer.port);
-            for id in &ids {
-                let action = MessageAction {
-                    id: id.clone(),
-                    from: inner.self_id.clone(),
-                    from_name: inner.nickname(),
-                    from_ip: util::primary_ip(),
-                    ts: util::now_ms(),
-                };
-                let _ = inner.client.post(&url).json(&action).send().await;
-            }
-        }
-    }
     inner.history.remove_many(&ids);
+    if !targets.is_empty() {
+        inner.trash.add(targets, "manual");
+    }
     let _ = app.emit("messages-removed", &ids);
+    if recall {
+        notify_peer_remove(inner, peer_id, ids);
+    }
     Ok(())
 }
 
@@ -123,27 +142,16 @@ pub async fn delete_batch(
     if batch.iter().any(|message| message.favorited) {
         return Err(t!("backend.commands.favoritedCannotDelete"));
     }
+    let peer_id = batch[0].peer_id.clone();
     let ids: Vec<String> = batch.iter().map(|message| message.id.clone()).collect();
-    if recall {
-        let peer_id = batch[0].peer_id.clone();
-        let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
-        if let Some(peer) = peer {
-            let url = format!("http://{}:{}/api/message/remove", peer.ip, peer.port);
-            for id in &ids {
-                let action = MessageAction {
-                    id: id.clone(),
-                    from: inner.self_id.clone(),
-                    from_name: inner.nickname(),
-                    from_ip: util::primary_ip(),
-                    ts: util::now_ms(),
-                };
-                let _ = inner.client.post(&url).json(&action).send().await;
-            }
-        }
-    }
+    // 先删本地、先广播，让卡片立即消失；对端通知放后台，避免逐条请求把这次 invoke 拖住
     inner.history.remove_many(&ids);
+    inner.trash.add(batch, "manual");
     let _ = app.emit("messages-removed", &ids);
     let _ = app.emit("batch-removed", &batch_id);
+    if recall {
+        notify_peer_remove(inner, peer_id, ids);
+    }
     Ok(())
 }
 
@@ -161,6 +169,17 @@ pub fn set_message_favorite(
     inner.history.all().into_iter().find(|item| item.id == id)
 }
 
+/// 批量收藏或取消收藏消息；收藏页文件夹整体取消收藏时使用
+#[tauri::command]
+pub fn set_messages_favorite(
+    state: State<'_, Arc<AppState>>,
+    ids: Vec<String>,
+    favorited: bool,
+) -> Vec<ChatMessage> {
+    let inner = state.inner().clone();
+    inner.history.set_favorited_many(&ids, favorited)
+}
+
 /// 获取全部收藏消息
 #[tauri::command]
 pub fn get_favorite_files(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
@@ -176,7 +195,19 @@ pub fn clear_messages(
     keep_favorite: bool,
 ) -> Vec<ChatMessage> {
     let inner = state.inner().clone();
+    // 清空前先留档：保留收藏时只收集真正被清掉的消息
+    let removed: Vec<ChatMessage> = inner
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.peer_id == peer_id && !(keep_favorite && message.favorited)
+        })
+        .collect();
     inner.history.clear_peer(&peer_id, keep_favorite);
+    if !removed.is_empty() {
+        inner.trash.add(removed, "clear");
+    }
     let remaining: Vec<ChatMessage> = inner
         .history
         .all()
@@ -558,6 +589,127 @@ pub async fn set_receive_paused(
     message.error_message = None;
     let stored = inner.history.upsert(message);
     let _ = app.emit("chat-message", &stored);
+    Ok(())
+}
+
+/// 通知对方整批暂停 / 取消的请求体
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchControlPayload {
+    batch_id: String,
+    paused: bool,
+    from: String,
+}
+
+/// 把整批控制请求发给对方；失败时返回错误供调用方回滚
+async fn send_batch_control(
+    inner: &Arc<AppState>,
+    peer_id: &str,
+    path: &str,
+    payload: &BatchControlPayload,
+) -> Result<(), String> {
+    let peer = inner.peers.lock().unwrap().get(peer_id).cloned();
+    let Some(peer) = peer else {
+        return Err(t!("backend.commands.notifyPeerFailed"));
+    };
+    let request = inner
+        .client
+        .post(format!("http://{}:{}{path}", peer.ip, peer.port))
+        .json(payload)
+        .send();
+    let sent = tokio::time::timeout(std::time::Duration::from_secs(3), request).await;
+    match sent {
+        Ok(Ok(response)) if response.status().is_success() => Ok(()),
+        _ => Err(t!("backend.commands.notifyPeerFailed")),
+    }
+}
+
+/// 接收方暂停 / 继续整批接收：本地标记 + 通知对方暂停该批次剩余文件
+#[tauri::command]
+pub async fn set_receive_batch_paused(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    batch_id: String,
+    peer_id: String,
+    paused: bool,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let targets: Vec<ChatMessage> = inner
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "in"
+                && message.batch_id.as_deref() == Some(batch_id.as_str())
+                && matches!(message.status.as_str(), "receiving" | "paused")
+        })
+        .collect();
+    let ids: Vec<String> = targets.iter().map(|message| message.id.clone()).collect();
+    for message in targets {
+        // 暂停期间接收看门狗不判定为传输中断
+        inner.set_upload_paused(&message.id, paused);
+        let mut message = message;
+        message.status = if paused { "paused" } else { "receiving" }.to_string();
+        message.error_message = None;
+        let stored = inner.history.upsert(message);
+        let _ = app.emit("chat-message", &stored);
+    }
+    let payload = BatchControlPayload {
+        batch_id,
+        paused,
+        from: inner.self_id.clone(),
+    };
+    if let Err(err) = send_batch_control(&inner, &peer_id, "/api/batch/pause", &payload).await {
+        // 对方没收到暂停指令就不改本地状态，避免界面显示暂停但文件还在传
+        for id in ids {
+            inner.set_upload_paused(&id, !paused);
+            if let Some(stored) = inner
+                .history
+                .set_status(&id, if paused { "receiving" } else { "paused" })
+            {
+                let _ = app.emit("chat-message", &stored);
+            }
+        }
+        return Err(err);
+    }
+    Ok(())
+}
+
+/// 接收方取消整批接收：删除本批次的接收卡片，并让对方停止剩余文件
+#[tauri::command]
+pub async fn cancel_receive_batch(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    batch_id: String,
+    peer_id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let targets: Vec<ChatMessage> = inner
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "in" && message.batch_id.as_deref() == Some(batch_id.as_str())
+        })
+        .collect();
+    let ids: Vec<String> = targets.iter().map(|message| message.id.clone()).collect();
+    for id in &ids {
+        // 标记取消后，对方对已完成分片之外的上传会被直接拒绝
+        inner.mark_upload_cancelled(id);
+        inner.set_upload_paused(id, false);
+    }
+    inner.history.remove_many(&ids);
+    let _ = app.emit("messages-removed", &ids);
+    let _ = app.emit("batch-removed", &batch_id);
+    let payload = BatchControlPayload {
+        batch_id,
+        paused: false,
+        from: inner.self_id.clone(),
+    };
+    if let Err(err) = send_batch_control(&inner, &peer_id, "/api/batch/cancel", &payload).await {
+        // 本地已清理完成，对方没收到只是提醒一下，避免剩余文件继续白传
+        let _ = app.emit("notice", err);
+    }
     Ok(())
 }
 

@@ -54,6 +54,8 @@ interface ChatMessageListProps {
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
   onSetReceivePaused: (id: string, paused: boolean) => void
+  onSetReceiveBatchPaused: (batchId: string, peerId: string, paused: boolean) => void
+  onCancelReceiveBatch: (batchId: string, peerId: string) => void
   onSendToDevice: (items: ChatMessage[]) => void
   onRetrySend: (id: string) => void
   onRetryFile: (file: ChatMessage) => void
@@ -96,6 +98,8 @@ export default function ChatMessageList({
   onCancelReceive,
   onSetSendPaused,
   onSetReceivePaused,
+  onSetReceiveBatchPaused,
+  onCancelReceiveBatch,
   onSendToDevice,
   onRetrySend,
   onRetryFile,
@@ -202,6 +206,8 @@ export default function ChatMessageList({
                 onOpenFolder={onOpenFolder}
                 onSend={() => onSendToDevice((entry.group as BatchUploadMessage).previewFiles)}
                 onRetryFile={onRetryFile}
+                onSetReceiveBatchPaused={onSetReceiveBatchPaused}
+                onCancelReceiveBatch={onCancelReceiveBatch}
                 onScanStatuses={onScanStatuses}
               />
             ) : (

@@ -20,7 +20,7 @@ interface BatchSendDialogProps {
   onClose: () => void
 }
 
-/** 拖入大批量文件后覆盖整个窗口的发送进度弹窗 */
+/** 一次发送大批量文件时先覆盖整个窗口展示准备 / 发送进度 */
 export default function BatchSendDialog({
   state,
   messages,
@@ -41,8 +41,9 @@ export default function BatchSendDialog({
     return map
   }, [messages, state.files])
 
-  const total = state.files.length
-  const totalBytes = state.files.reduce((sum, file) => sum + file.size, 0)
+  const total = state.total ?? state.files.length
+  const totalBytes =
+    state.totalBytes ?? state.files.reduce((sum, file) => sum + file.size, 0)
   const done = state.files.filter((file) => byId.get(file.id)?.status === 'done').length
   const failed = state.files.filter((file) => byId.get(file.id)?.status === 'failed').length
   const transferred = state.files.reduce((sum, file) => {
@@ -68,7 +69,9 @@ export default function BatchSendDialog({
   const active = statuses.some((status) => status === 'sending' || status === 'receiving')
   const speed = useTransferSpeed(transferred, active)
   const finished =
+    !state.preparing &&
     total > 0 &&
+    state.files.length === total &&
     state.files.every((file) => {
       const status = byId.get(file.id)?.status
       return Boolean(status && FINISHED_STATUS.has(status))

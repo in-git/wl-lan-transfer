@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Copy, Download, GripVertical, LayoutGrid, List, MessageSquare, PencilLine, Plus, Send, Star, Trash2 } from 'lucide-react'
 import { MotionConfig, Reorder } from 'framer-motion'
 import FileActions from '../../components/file/FileActions'
@@ -8,7 +8,18 @@ import FileTile from '../../components/file/FileTile'
 import NotePreview from '../../components/file/NotePreview'
 import { FavoriteFilesAnimation, FavoriteMessagesAnimation } from '../../components/animations'
 import QrCodeModal from '../../components/QrCodeModal'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../components/ui/alert-dialog'
 import { Button } from '../../components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { useDevicePicker } from '../../components/DevicePicker'
 import {
   ContextMenu,
@@ -44,6 +55,8 @@ interface FavoriteFilesViewProps {
   onOpen: (path: string) => void
   onReveal: (path: string) => void
   onToggleFavorite: (id: string) => void
+  /** 文件夹卡片整体取消收藏：一次处理同批全部文件 */
+  onUnfavoriteFiles: (ids: string[]) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onCreateNote: (title: string, content: string, color: string) => void
   onUpdateNote: (id: string, title: string, content: string, color: string) => void
@@ -123,6 +136,7 @@ export default function FavoriteFilesView({
   onOpen,
   onReveal,
   onToggleFavorite,
+  onUnfavoriteFiles,
   onSendMessages,
   onCreateNote,
   onUpdateNote,
@@ -147,6 +161,7 @@ export default function FavoriteFilesView({
     localStorage.getItem(FILE_VIEW_KEY) === 'list' ? 'list' : 'grid',
   )
   const [colorFilter, setColorFilter] = useState<NoteColorId | 'all'>('all')
+  const [clearOpen, setClearOpen] = useState(false)
 
   // 进入收藏页时的扫描由 App 的 ensureFavoritesLoaded 按 staleTransfers 条件触发，
   // 这里不再无条件扫描，避免每次打开都遍历全部历史。
@@ -200,6 +215,21 @@ export default function FavoriteFilesView({
     const visibleIds = new Set(ids)
     let cursor = 0
     onReorderNotes(notes.map((note) => (visibleIds.has(note.id) ? ids[cursor++] : note.id)))
+  }
+
+  /** 一键删除的当前目标：文件取全部收藏文件，便签取当前筛选结果 */
+  const clearIds =
+    mode === 'files'
+      ? fileMessages.map((file) => file.id)
+      : visibleNotes.map((note) => note.id)
+
+  const clearAll = () => {
+    setClearOpen(false)
+    if (mode === 'files') {
+      onUnfavoriteFiles(clearIds)
+    } else {
+      visibleNotes.forEach((note) => onDeleteNote(note))
+    }
   }
 
   const copyText = async (value: string) => {
@@ -445,7 +475,11 @@ export default function FavoriteFilesView({
   const count = mode === 'files' ? files.length : notes.length
   const previewText = previewNote ? noteText(previewNote) : ''
 
-  const renderFile = (file: ChatMessage, variant: 'card' | 'list' = fileView === 'grid' ? 'card' : 'list') => {
+  const renderFile = (
+    file: ChatMessage,
+    variant: 'card' | 'list' = fileView === 'grid' ? 'card' : 'list',
+    showFavorite = true,
+  ) => {
     const path = file.filePath
     const missing = !path || missingFiles.has(path)
     return (
@@ -466,7 +500,7 @@ export default function FavoriteFilesView({
         onShare={path && !missing ? () => void shareFile(file) : undefined}
         onShowQr={path && !missing ? () => setQrPath(path) : undefined}
         onNativeDrag={onNativeDrag ? (target) => onNativeDrag(target, false) : undefined}
-        onToggleFavorite={() => onToggleFavorite(file.id)}
+        onToggleFavorite={showFavorite ? () => onToggleFavorite(file.id) : undefined}
         onRetry={
           file.status === 'failed' && onRetryFile ? () => onRetryFile(file) : undefined
         }
@@ -486,40 +520,57 @@ export default function FavoriteFilesView({
           <span>{mode === 'files' ? t('sidebar.favoriteFiles') : t('favorite.title')}</span>
           <em>({count})</em>
         </div>
-        {mode === 'messages' ? (
-          <Button
-            size="sm"
-            className="important-add-btn"
-            onClick={() => {
-              setEditorNote(null)
-              setEditorOpen(true)
-            }}
-          >
-            <Plus size={15} />
-            {t('favorite.add')}
-          </Button>
-        ) : (
-          <div className="important-view-toggle" role="group" aria-label={t('remote.viewMode')}>
-            <button
-              type="button"
-              className={fileView === 'grid' ? 'active' : ''}
-              title={t('remote.grid')}
-              aria-label={t('remote.gridView')}
-              onClick={() => changeFileView('grid')}
+        <div className="important-header-actions">
+          {mode === 'messages' ? (
+            <Button
+              size="sm"
+              className="important-add-btn"
+              onClick={() => {
+                setEditorNote(null)
+                setEditorOpen(true)
+              }}
             >
-              <LayoutGrid size={14} />
-            </button>
-            <button
-              type="button"
-              className={fileView === 'list' ? 'active' : ''}
-              title={t('remote.list')}
-              aria-label={t('remote.listView')}
-              onClick={() => changeFileView('list')}
-            >
-              <List size={14} />
-            </button>
-          </div>
-        )}
+              <Plus size={15} />
+              {t('favorite.add')}
+            </Button>
+          ) : (
+            <div className="important-view-toggle" role="group" aria-label={t('remote.viewMode')}>
+              <button
+                type="button"
+                className={fileView === 'grid' ? 'active' : ''}
+                title={t('remote.grid')}
+                aria-label={t('remote.gridView')}
+                onClick={() => changeFileView('grid')}
+              >
+                <LayoutGrid size={14} />
+              </button>
+              <button
+                type="button"
+                className={fileView === 'list' ? 'active' : ''}
+                title={t('remote.list')}
+                aria-label={t('remote.listView')}
+                onClick={() => changeFileView('list')}
+              >
+                <List size={14} />
+              </button>
+            </div>
+          )}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="important-clear-btn"
+                aria-label={t('favorite.clear')}
+                disabled={clearIds.length === 0}
+                onClick={() => setClearOpen(true)}
+              >
+                <Trash2 size={15} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t('favorite.clear')}</TooltipContent>
+          </Tooltip>
+        </div>
       </header>
 
       {mode === 'messages' && notes.length > 0 ? (
@@ -578,32 +629,45 @@ export default function FavoriteFilesView({
             {fileView === 'grid' ? (
               <div className="important-file-grid">
                 {fileGroups.map((group) =>
-                  group.length <= 4 ? (
-                    <Fragment key={group[0].id}>
-                      {group.map((file) => (
-                        <LazyGridCell key={file.id}>{renderFile(file)}</LazyGridCell>
-                      ))}
-                    </Fragment>
-                  ) : (
+                  group.length > 1 ? (
                     <LazyGridCell key={group[0].id} className="is-folder">
                       <FileFolderCard
                         files={group}
                         missingFiles={missingFiles}
                         onOpenFile={openFile}
+                        onUnfavorite={() => onUnfavoriteFiles(group.map((file) => file.id))}
                         onShowAll={() => {
                           onScanStatuses?.()
                           setFileGroupModalId(group[0]?.id ?? null)
                         }}
                       />
                     </LazyGridCell>
+                  ) : (
+                    <LazyGridCell key={group[0].id}>{renderFile(group[0])}</LazyGridCell>
                   ),
                 )}
               </div>
             ) : (
               <div className="important-file-list">
-                {fileMessages.map((file) => (
-                  <div key={file.id}>{renderFile(file)}</div>
-                ))}
+                {fileGroups.map((group) =>
+                  group.length > 1 ? (
+                    <div key={group[0].id}>
+                      <FileFolderCard
+                        variant="list"
+                        files={group}
+                        missingFiles={missingFiles}
+                        onOpenFile={openFile}
+                        onUnfavorite={() => onUnfavoriteFiles(group.map((file) => file.id))}
+                        onShowAll={() => {
+                          onScanStatuses?.()
+                          setFileGroupModalId(group[0]?.id ?? null)
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div key={group[0].id}>{renderFile(group[0])}</div>
+                  ),
+                )}
               </div>
             )}
           </section>
@@ -631,7 +695,9 @@ export default function FavoriteFilesView({
         }
       >
         {(visibleFiles) =>
-          visibleFiles.map((file) => <div key={file.id}>{renderFile(file, 'card')}</div>)
+          visibleFiles.map((file) => (
+            <div key={file.id}>{renderFile(file, 'card', false)}</div>
+          ))
         }
       </FileGridDialog>
 
@@ -687,6 +753,33 @@ export default function FavoriteFilesView({
           else onCreateNote(title, content, color)
         }}
       />
+
+      <AlertDialog open={clearOpen} onOpenChange={setClearOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {mode === 'files'
+                ? t('favorite.clearFilesConfirmTitle')
+                : t('favorite.clearNotesConfirmTitle')}
+            </AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogDescription>
+            {mode === 'files'
+              ? t('favorite.clearFilesConfirmDesc', { count: clearIds.length })
+              : t('favorite.clearNotesConfirmDesc', { count: clearIds.length })}
+          </AlertDialogDescription>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              className="modal-danger-btn"
+              onClick={clearAll}
+            >
+              {t('common.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   )
 }

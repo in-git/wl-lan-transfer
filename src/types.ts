@@ -205,6 +205,8 @@ export interface ChatMessage {
   batchId?: string | null
   /** 批量传输的文件夹名，空值表示未命名 */
   batchName?: string | null
+  /** 本批次文件总数：发送端下发，接收端收齐前也据此显示批次占位卡片 */
+  batchTotal?: number | null
 }
 
 /** 大批量拖入发送时的全屏进度弹窗状态 */
@@ -215,6 +217,12 @@ export interface BatchSendState {
   batchId: string | null
   /** 本批次创建时的文件快照：id 用于对齐实时进度，size 用于计算总进度 */
   files: Array<{ id: string; size: number }>
+  /** 准备阶段：弹窗已弹出但后端尚未创建消息，files 为空，进度只看 total / totalBytes */
+  preparing?: boolean
+  /** 本批次文件总数，准备阶段用它代替 files.length */
+  total?: number
+  /** 本批次文件总字节数，准备阶段用它代替按 files 求和 */
+  totalBytes?: number
 }
 
 /** 聊天流中的批量上传展示消息：把一组文件消息包装成一条消息 */
@@ -235,6 +243,8 @@ export interface BatchUploadMessage {
   total: number
   /** 已完成传输的文件数 */
   done: number
+  /** 已失败的文件数，用于判断整批是否已经结束 */
+  failed?: number
   previewFiles: ChatMessage[]
 }
 
@@ -264,6 +274,18 @@ export interface Note {
   sourceName?: string
   sourceMessageId?: string | null
   createdAt: number
+}
+
+/** 回收站条目：本机删除的消息快照 */
+export interface TrashItem {
+  /** 回收站条目 ID，与消息 ID 无关 */
+  id: string
+  /** 被删除消息的完整副本；同一批次的文件作为一条记录整体保存与恢复 */
+  messages: ChatMessage[]
+  /** 删除时刻 */
+  deletedAt: number
+  /** manual：手动删除；clear：清空聊天记录 */
+  source: 'manual' | 'clear'
 }
 
 export interface TransferEvent {
@@ -322,6 +344,8 @@ export interface BatchSummary {
   total: number
   /** 已完成传输的文件数，按整批统计 */
   done?: number
+  /** 已失败的文件数，按整批统计 */
+  failed?: number
   previewFiles: ChatMessage[]
 }
 
@@ -457,4 +481,6 @@ export interface AppSummary {
   trustedPeers: number
   /** 中断或卡住、可被 scan_file_statuses 修复的传输数 */
   staleTransfers: number
+  /** 回收站条目数 */
+  trash: number
 }

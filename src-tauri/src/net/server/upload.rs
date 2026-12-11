@@ -243,6 +243,7 @@ pub(super) async fn receive_file(
         duration_ms: 0,
         batch_id: meta.batch_id.clone(),
         batch_name: meta.batch_name.clone(),
+        batch_total: meta.batch_total,
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -463,6 +464,7 @@ async fn begin_upload(
         duration_ms: 0,
         batch_id: meta.batch_id.clone(),
         batch_name: meta.batch_name.clone(),
+        batch_total: meta.batch_total,
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -903,6 +905,84 @@ pub(super) async fn retry_upload(
     Ok(Json(json!({ "ok": true })))
 }
 
+/// 接收方对整批文件的操作请求（暂停 / 取消）
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct BatchControl {
+    pub batch_id: String,
+    #[serde(default)]
+    pub paused: bool,
+}
+
+/// 接收方请求：暂停 / 继续整批发送中的文件，含尚未开始上传的排队文件
+pub(super) async fn pause_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
+    let targets: Vec<ChatMessage> = ctx
+        .state
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "out"
+                && message.batch_id.as_deref() == Some(action.batch_id.as_str())
+        })
+        .collect();
+    for mut message in targets {
+        if !matches!(message.status.as_str(), "sending" | "paused" | "pending") {
+            continue;
+        }
+        // 排队中的文件还没有发送控制句柄，跳过即可，轮到它时按状态位等待
+        if let Some(control) = ctx.state.send_control(&message.id) {
+            let _ = control.set_paused(action.paused);
+        }
+        message.status = if action.paused { "paused" } else { "sending" }.to_string();
+        message.error_message = None;
+        let stored = ctx.state.history.upsert(message);
+        let _ = ctx.app.emit("chat-message", &stored);
+    }
+    Json(json!({ "ok": true }))
+}
+
+/// 接收方请求：取消整批文件，尚未上传的文件也一并作废
+pub(super) async fn cancel_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
+    let targets: Vec<ChatMessage> = ctx
+        .state
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "out"
+                && message.batch_id.as_deref() == Some(action.batch_id.as_str())
+        })
+        .collect();
+    for mut message in targets {
+        ctx.state.mark_upload_cancelled(&message.id);
+        if let Some(control) = ctx.state.send_control(&message.id) {
+            let _ = control.set_paused(false);
+            control.wake();
+        }
+        if message.status == "done" || message.status == "failed" {
+            continue;
+        }
+        message.status = "failed".to_string();
+        message.error_message = Some(t!("common.receiverCancelled"));
+        let stored = ctx.state.history.upsert(message);
+        let _ = ctx.app.emit("chat-message", &stored);
+        let _ = ctx.app.emit(
+            "transfer",
+            TransferEvent {
+                id: stored.id.clone(),
+                peer_id: stored.peer_id.clone(),
+                direction: "out".to_string(),
+                file_name: stored.file_name.clone().unwrap_or_default(),
+                size: stored.file_size.unwrap_or(0),
+                transferred: stored.transferred,
+                status: "failed".to_string(),
+            },
+        );
+    }
+    Json(json!({ "ok": true }))
+}
+
 fn notice_id(id: &str) -> String {
     format!("{id}-notice")
 }
@@ -966,6 +1046,7 @@ fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
             .unwrap_or(0),
         batch_id: header_str(headers, "x-batch-id").map(decode_header_value),
         batch_name: header_str(headers, "x-batch-name").map(decode_header_value),
+        batch_total: header_str(headers, "x-batch-total").and_then(|value| value.parse().ok()),
     });
     if meta.from_ip.trim().is_empty() {
         meta.from_ip = remote_ip.to_string();

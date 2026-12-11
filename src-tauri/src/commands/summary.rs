@@ -23,6 +23,8 @@ pub struct AppSummary {
     pub trusted_peers: usize,
     /// 中断或卡住、可被 scan_file_statuses 修复的传输数
     pub stale_transfers: usize,
+    /// 回收站条目数
+    pub trash: usize,
 }
 
 /// 富文本卡片的文件名判定，需与前端 src/lib/richHtml.ts 的 RICH_FILE_NAME 保持一致
@@ -103,5 +105,6 @@ pub fn get_app_summary(state: State<'_, Arc<AppState>>) -> AppSummary {
         notes: inner.notes.len(),
         trusted_peers: inner.trust.len(),
         stale_transfers,
+        trash: inner.trash.len(),
     }
 }

@@ -170,6 +170,9 @@ pub struct ChatMessage {
     /// 批量传输的文件夹名，接收端据此归入同一目录；空值表示不建文件夹
     #[serde(default)]
     pub batch_name: Option<String>,
+    /// 本批次文件总数：发送端写入，接收端据此在收齐前显示批次占位卡片
+    #[serde(default)]
+    pub batch_total: Option<u32>,
 }
 
 /// 收藏便签：独立于聊天消息收藏状态的便签表
@@ -204,6 +207,47 @@ fn default_note_source() -> String {
     "manual".to_string()
 }
 
+/// 回收站条目：本机删除的消息快照，持久化到 app_data/trash.json
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashItem {
+    /// 回收站条目 ID，与消息 ID 无关，避免恢复后再次删除时冲突
+    pub id: String,
+    /// 被删除消息的完整副本；同一批次的文件作为一条记录整体保存与恢复
+    #[serde(default)]
+    pub messages: Vec<ChatMessage>,
+    /// 删除时刻（毫秒）
+    #[serde(default)]
+    pub deleted_at: i64,
+    /// "manual"：手动删除；"clear"：清空聊天记录
+    #[serde(default = "default_trash_source")]
+    pub source: String,
+    /// 旧版本 trash.json 的单条消息字段，只在读取时兼容，不再写出
+    #[serde(default, rename = "message", skip_serializing)]
+    pub legacy_message: Option<ChatMessage>,
+}
+
+impl TrashItem {
+    /// 把旧版本的单条 message 字段并进 messages，保证只有一种数据形态
+    pub fn normalize(&mut self) -> bool {
+        if self.messages.is_empty() {
+            if let Some(message) = self.legacy_message.take() {
+                self.messages.push(message);
+                return true;
+            }
+        }
+        if self.legacy_message.is_some() {
+            self.legacy_message = None;
+            return true;
+        }
+        false
+    }
+}
+
+fn default_trash_source() -> String {
+    "manual".to_string()
+}
+
 /// 聊天页中文件批次的摘要，只带宫格预览所需的少量文件
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -216,6 +260,9 @@ pub struct BatchSummary {
     /// 批次中已传输完成的文件数，供宫格与文件弹层展示进度
     #[serde(default)]
     pub done: usize,
+    /// 批次中已失败的文件数，收齐判断用它区分「仍在传」和「已结束」
+    #[serde(default)]
+    pub failed: usize,
     pub preview_files: Vec<ChatMessage>,
 }
 
@@ -350,6 +397,9 @@ pub struct UploadMeta {
     /// 批量文件夹名，接收端据此建子目录；旧版本与安卓端不发送
     #[serde(default)]
     pub batch_name: Option<String>,
+    /// 本批次文件总数；旧版本与安卓端不发送
+    #[serde(default)]
+    pub batch_total: Option<u32>,
 }
 
 /// 对方接收目录同名文件检测请求

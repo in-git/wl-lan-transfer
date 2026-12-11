@@ -65,6 +65,7 @@ pub fn run() {
 
             let history = History::load(data_dir.join("history.json"));
             let notes = crate::core::notes::Notes::load(data_dir.join("notes.json"));
+            let trash = crate::core::trash::Trash::load(data_dir.join("trash.json"));
             let trust = crate::core::trust::TrustStore::load(data_dir.join("trust.json"));
             let state = Arc::new(AppState::new(
                 config,
@@ -72,6 +73,7 @@ pub fn run() {
                 download_dir,
                 history,
                 notes,
+                trash,
                 trust,
             ));
             app.manage(state.clone());
@@ -146,7 +148,11 @@ pub fn run() {
             commands::messages::delete_batch,
             commands::messages::get_batch_files_page,
             commands::messages::set_message_favorite,
+            commands::messages::set_messages_favorite,
             commands::messages::get_favorite_files,
+            commands::trash::get_trash_items,
+            commands::trash::restore_trash_items,
+            commands::trash::clear_trash,
             commands::notes::get_notes,
             commands::notes::create_note,
             commands::notes::delete_note,
@@ -180,6 +186,8 @@ pub fn run() {
             commands::remote_access::list_local_folders,
             commands::messages::clear_messages,
             commands::messages::cancel_receive,
+            commands::messages::set_receive_batch_paused,
+            commands::messages::cancel_receive_batch,
             commands::files::download_file,
             commands::files::save_file_as,
             commands::files::file_exists,

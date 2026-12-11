@@ -13,7 +13,7 @@ import type {
 } from '../../types'
 import { BATCH_SEND_DIALOG_THRESHOLD } from './constants'
 
-/** 发送入口可标记为拖入：仅拖入大批量文件时弹出全屏进度 */
+/** 发送入口的附加信息：viaDrop 只标记来源，批量弹窗改为按文件数判定 */
 interface SendFilesOptions {
   viaDrop?: boolean
 }
@@ -53,6 +53,8 @@ export function useSending({
   const [batchSend, setBatchSend] = useState<BatchSendState | null>(null)
   /** 陌生设备发文件确认弹窗的回调 */
   const fileConfirmResolveRef = useRef<((approved: boolean) => void) | null>(null)
+  /** 准备阶段用户点了取消：后端创建完消息后立即撤销，避免取消无效 */
+  const batchAbortRef = useRef(false)
 
   const requestFileSendConfirm = useCallback(
     (peerId: string, peerName: string, paths: string[]) =>
@@ -117,21 +119,55 @@ export function useSending({
       }
       try {
         const metas = await api.inspectFiles(paths)
-        const valid = metas.filter((item) => item.exists).map((item) => item.path)
+        const validMetas = metas.filter((item) => item.exists)
+        const valid = validMetas.map((item) => item.path)
         if (valid.length < paths.length) showToast(t('status.fileInvalid'))
         if (valid.length === 0) return false
+        // 大批量文件先弹全屏进度弹窗，再做发送逻辑，避免发送瞬间聊天页先冒出一堆文件
+        const batch = valid.length > BATCH_SEND_DIALOG_THRESHOLD
+        if (batch) {
+          const peer = peersRef.current.find((item) => item.id === peerId)
+          const history = byPeerRef.current[peerId] ?? []
+          batchAbortRef.current = false
+          setBatchSend({
+            peerId,
+            peerName:
+              peer?.nickname ?? history[history.length - 1]?.peerName ?? t('status.unknownDevice'),
+            batchId: null,
+            files: [],
+            preparing: true,
+            total: valid.length,
+            totalBytes: validMetas.reduce((sum, item) => sum + item.size, 0),
+          })
+        }
         const messages = await api.sendFiles(peerId, valid)
+        // 准备阶段点了取消：消息已创建，直接撤销本批次，不再进入传输
+        if (batch && batchAbortRef.current) {
+          batchAbortRef.current = false
+          setBatchSend(null)
+          await Promise.all(
+            messages.map((message) => api.cancelReceive(message.id, peerId).catch(() => {})),
+          )
+          return false
+        }
         // 返回的是创建时快照（状态固定为 sending）；小文件可能在 invoke 返回前就已传完，
         // 用快照合并时不能把本地 done/failed 覆盖回 sending。
         upsertSnapshots(messages)
-        // 拖入的大批量文件改用全屏进度弹窗展示，不再依赖聊天宫格
-        if (options?.viaDrop && messages.length > BATCH_SEND_DIALOG_THRESHOLD) {
-          setBatchSend({
-            peerId,
-            peerName: messages[0].peerName,
-            batchId: messages[0].batchId ?? null,
-            files: messages.map((message) => ({ id: message.id, size: message.fileSize ?? 0 })),
-          })
+        if (batch) {
+          // 拿到真实消息 id 后把弹窗从准备态切到进度态
+          if (messages.length === 0) {
+            setBatchSend(null)
+          } else {
+            setBatchSend({
+              peerId,
+              peerName: messages[0].peerName,
+              batchId: messages[0].batchId ?? null,
+              files: messages.map((message) => ({
+                id: message.id,
+                size: message.fileSize ?? 0,
+              })),
+            })
+          }
         }
         // 对方离线时后端直接排队（状态 pending），上线后自动上传
         if (messages.length > 0 && messages.every((message) => message.status === 'pending')) {
@@ -139,6 +175,8 @@ export function useSending({
         }
         return messages.length > 0
       } catch (err) {
+        // 准备阶段就失败时把弹窗收掉，别停在 0% 上
+        setBatchSend((prev) => (prev?.preparing ? null : prev))
         showToast(String(err))
         return false
       }
@@ -163,6 +201,8 @@ export function useSending({
   const cancelBatchSend = useCallback(async () => {
     const current = batchSend
     if (!current) return
+    // 准备阶段还没有消息 id，先立标记，等 sendFiles 返回后由发送流程自行撤销
+    batchAbortRef.current = true
     setBatchSend(null)
     const statusById = new Map(
       (byPeerRef.current[current.peerId] ?? []).map((message) => [message.id, message.status]),

@@ -113,13 +113,24 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         const files = Array.from(map.values()).sort(
           (a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts,
         )
-        const total = Math.max(existing?.total ?? 0, files.length)
+        // 发送端下发的批次总数让接收端在收齐前也能显示正确总数；
+        // 整批都结束后回落到实际条数，避免删掉个别文件后总数不缩
+        const active = files.some(
+          (file) => file.status !== 'done' && file.status !== 'failed',
+        )
+        const announced = active
+          ? files.reduce((max, file) => Math.max(max, file.batchTotal ?? 0), 0)
+          : 0
+        const total = Math.max(files.length, announced, existing?.total ?? 0)
         if (total <= 1) continue
         const previewFiles = files.slice(0, 40)
         // 已知消息覆盖整批时精确统计；历史上只加载了预览文件时保留原完成数，避免回退
         const doneKnown = files.filter((file) => file.status === 'done').length
         const done =
           files.length >= total ? doneKnown : Math.max(existing?.done ?? 0, doneKnown)
+        const failedKnown = files.filter((file) => file.status === 'failed').length
+        const failed =
+          files.length >= total ? failedKnown : Math.max(existing?.failed ?? 0, failedKnown)
         const batchName =
           existing?.batchName ?? files.find((file) => file.batchName)?.batchName ?? null
         // 进度和状态也要参与比较，否则同一批文件的后续更新会被当作“没变化”丢弃
@@ -127,6 +138,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           existing &&
           existing.total === total &&
           (existing.done ?? 0) === done &&
+          (existing.failed ?? 0) === failed &&
           (existing.batchName ?? null) === batchName &&
           existing.previewFiles.length === previewFiles.length &&
           existing.previewFiles.every((file, index) => {
@@ -138,7 +150,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
             )
           })
         if (unchanged) continue
-        next = { ...next, [batchId]: { batchId, batchName, total, done, previewFiles } }
+        next = { ...next, [batchId]: { batchId, batchName, total, done, failed, previewFiles } }
       }
       return next
     })
@@ -539,11 +551,13 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       try {
         // 后端会广播 message-removed，UI 由事件统一更新，避免重复刷新收藏
         await api.deleteMessage(id, peerId, recall)
+        // 回收站计数随之变化，只刷新标量摘要
+        void refreshSummary()
       } catch (err) {
         showToast(String(err))
       }
     },
-    [handleRemoved, showToast],
+    [handleRemoved, refreshSummary, showToast],
   )
 
   const deleteMessages = useCallback(
@@ -561,11 +575,12 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       try {
         // 后端一次广播 messages-removed，前端只刷新一次
         await api.deleteMessages(ids, peerId, recall)
+        void refreshSummary()
       } catch (err) {
         showToast(String(err))
       }
     },
-    [handleRemovedMany, showToast],
+    [handleRemovedMany, refreshSummary, showToast],
   )
 
   const deleteBatch = useCallback(
@@ -585,11 +600,12 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       }
       try {
         await api.deleteBatch(batchId, recall)
+        void refreshSummary()
       } catch (err) {
         showToast(String(err))
       }
     },
-    [handleBatchRemoved, handleRemovedMany, showToast],
+    [handleBatchRemoved, handleRemovedMany, refreshSummary, showToast],
   )
 
   const clearMessages = useCallback(
@@ -604,12 +620,13 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         const remaining = await api.clearMessages(peerId, true)
         if (deleteFiles) await api.deletePeerFolder(peerId)
         handleCleared({ peerId, messages: remaining })
+        void refreshSummary()
         showToast(t('status.chatCleared'))
       } catch (err) {
         showToast(String(err))
       }
     },
-    [handleCleared, showToast],
+    [handleCleared, refreshSummary, showToast],
   )
 
   const deleteOfflineConversation = useCallback(
@@ -618,13 +635,14 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         const remaining = await api.clearMessages(peerId, false)
         if (deleteFolder) await api.deletePeerFolder(peerId)
         handleCleared({ peerId, messages: remaining })
+        void refreshSummary()
         if (activeRef.current === peerId) closeChat()
         showToast(t('status.offlineChatDeleted'))
       } catch (err) {
         showToast(String(err))
       }
     },
-    [closeChat, handleCleared, showToast],
+    [closeChat, handleCleared, refreshSummary, showToast],
   )
 
   /** 收藏列表：后端持久化收藏 + 本机影分身收藏 */

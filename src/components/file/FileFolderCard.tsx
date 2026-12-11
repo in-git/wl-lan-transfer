@@ -1,4 +1,5 @@
 import { convertFileSrc } from '@tauri-apps/api/core'
+import { Folder, Star } from 'lucide-react'
 import FileTypeIcon from './FileTypeIcon'
 import { fileKind, formatSize } from '../../lib/format'
 import { useT } from '../../i18n'
@@ -9,6 +10,10 @@ interface FileFolderCardProps {
   missingFiles: Set<string>
   onOpenFile: (file: ChatMessage) => void
   onShowAll: () => void
+  /** 整体取消收藏：同一个批次在卡片上一次性处理 */
+  onUnfavorite: () => void
+  /** grid：2x2 缩略格；list：收藏列表里的一行 */
+  variant?: 'grid' | 'list'
 }
 
 /** 收藏文件按批次聚合后的文件夹卡片：2x2 缩略格，超出部分收进 +N */
@@ -17,11 +22,46 @@ export default function FileFolderCard({
   missingFiles,
   onOpenFile,
   onShowAll,
+  onUnfavorite,
+  variant = 'grid',
 }: FileFolderCardProps) {
   const t = useT()
   const totalSize = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
   const hasMore = files.length > 3
   const cells = hasMore ? files.slice(0, 3) : files
+  const unfavoriteButton = (
+    <button
+      type="button"
+      className="file-folder-unfavorite"
+      title={t('file.unfavorite')}
+      aria-label={t('file.unfavorite')}
+      onClick={(event) => {
+        event.stopPropagation()
+        onUnfavorite()
+      }}
+    >
+      <Star size={13} fill="currentColor" />
+    </button>
+  )
+
+  if (variant === 'list') {
+    return (
+      <div className="file-folder-card is-list">
+        <button type="button" className="file-folder-list-main" onClick={onShowAll}>
+          <span className="file-folder-list-icon">
+            <Folder size={20} />
+          </span>
+          <span className="file-folder-list-text">
+            <span className="file-folder-list-name">
+              {t('chat.fileCount', { count: files.length })}
+            </span>
+            <span className="file-folder-list-size">{formatSize(totalSize)}</span>
+          </span>
+        </button>
+        {unfavoriteButton}
+      </div>
+    )
+  }
 
   return (
     <div className="file-folder-card">
@@ -72,7 +112,10 @@ export default function FileFolderCard({
       </div>
       <div className="file-folder-meta">
         <span>{t('chat.fileCount', { count: files.length })}</span>
-        <span>{formatSize(totalSize)}</span>
+        <span className="file-folder-meta-end">
+          <span>{formatSize(totalSize)}</span>
+          {unfavoriteButton}
+        </span>
       </div>
     </div>
   )

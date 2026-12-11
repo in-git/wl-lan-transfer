@@ -25,6 +25,7 @@ import type {
   RemoteSelectionItem,
   SelfInfo,
   ShareRequest,
+  TrashItem,
   TrustPairingInfo,
   TrustedPeer,
 } from '../types'
@@ -70,7 +71,13 @@ export const api = {
     invoke<ChatMessage[]>('clear_messages', { peerId, keepFavorite }),
   setMessageFavorite: (id: string, favorited: boolean) =>
     invoke<ChatMessage | null>('set_message_favorite', { id, favorited }),
+  setMessagesFavorite: (ids: string[], favorited: boolean) =>
+    invoke<ChatMessage[]>('set_messages_favorite', { ids, favorited }),
   getFavoriteFiles: () => invoke<ChatMessage[]>('get_favorite_files'),
+  getTrashItems: () => invoke<TrashItem[]>('get_trash_items'),
+  restoreTrashItems: (ids: string[]) =>
+    invoke<ChatMessage[]>('restore_trash_items', { ids }),
+  clearTrash: () => invoke<number>('clear_trash'),
   peerFolderInfo: (peerId: string) => invoke<string | null>('peer_folder_info', { peerId }),
   ensurePeerFolder: (peerId: string, name: string) =>
     invoke<string>('ensure_peer_folder', { peerId, name }),
@@ -151,6 +158,8 @@ export const api = {
     invoke<RemoteEntry[]>('list_local_folders', { path: path ?? null }),
   cancelReceive: (id: string, peerId: string) =>
     invoke<void>('cancel_receive', { id, peerId }),
+  cancelReceiveBatch: (batchId: string, peerId: string) =>
+    invoke<void>('cancel_receive_batch', { batchId, peerId }),
   downloadFile: (path: string) => invoke<string>('download_file', { path }),
   saveFileAs: (source: string, target: string) =>
     invoke<string>('save_file_as', { source, target }),
@@ -198,6 +207,8 @@ export const api = {
   scanFileStatuses: () => invoke<ChatMessage[]>('scan_file_statuses'),
   setReceivePaused: (id: string, paused: boolean) =>
     invoke<void>('set_receive_paused', { id, paused }),
+  setReceiveBatchPaused: (batchId: string, peerId: string, paused: boolean) =>
+    invoke<void>('set_receive_batch_paused', { batchId, peerId, paused }),
   revealInFolder: (path: string) => invoke<void>('reveal_in_folder', { path }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
   startNativeDrag: (paths: string[] | string, onDragEnd?: (result: DragResult) => void) =>

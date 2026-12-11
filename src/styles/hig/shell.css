@@ -187,6 +187,12 @@
   color: var(--accent);
 }
 
+/* 回收站入口保持中性灰，避免与收藏的强调色混淆 */
+.important-entry.entry-trash .important-entry-icon {
+  background: var(--fill);
+  color: var(--label-2);
+}
+
 .peer-item.important-entry {
   height: 48px;
 }

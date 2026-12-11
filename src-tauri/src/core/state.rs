@@ -14,6 +14,7 @@ use crate::core::model::Peer;
 use crate::core::notes::Notes;
 use crate::platform::shell_menu::PendingShare;
 use crate::core::trust::{IncomingTrustRequest, OutgoingTrustRequest, TrustStore};
+use crate::core::trash::Trash;
 use crate::common::util::Config;
 
 /// 全局上传并发上限：批量发送上千文件时只放行固定数量的上传，其余排队等待
@@ -227,6 +228,8 @@ pub struct AppState {
     pub pending_share: Mutex<Option<PendingShare>>,
     pub history: History,
     pub notes: Notes,
+    /// 被本机删除的消息，支持恢复与一键清理
+    pub trash: Trash,
     pub trust: TrustStore,
     pub trust_incoming: Mutex<HashMap<String, IncomingTrustRequest>>,
     pub trust_outgoing: Mutex<Option<OutgoingTrustRequest>>,
@@ -268,6 +271,7 @@ impl AppState {
         download_dir: PathBuf,
         history: History,
         notes: Notes,
+        trash: Trash,
         trust: TrustStore,
     ) -> Self {
         let client = reqwest::Client::builder()
@@ -306,6 +310,7 @@ impl AppState {
             pending_share: Mutex::new(None),
             history,
             notes,
+            trash,
             trust,
             trust_incoming: Mutex::new(HashMap::new()),
             trust_outgoing: Mutex::new(None),
