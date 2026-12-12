@@ -13,9 +13,10 @@ import type {
 } from '../../types'
 import { BATCH_SEND_DIALOG_THRESHOLD } from './constants'
 
-/** 发送入口的附加信息：viaDrop 只标记来源，批量弹窗改为按文件数判定 */
+/** 发送入口的附加信息：viaDrop 只标记来源；relPaths 与 paths 对应，接收端据此镜像目录结构 */
 interface SendFilesOptions {
   viaDrop?: boolean
+  relPaths?: (string | null)[]
 }
 
 interface SendingDeps {
@@ -123,6 +124,11 @@ export function useSending({
         const valid = validMetas.map((item) => item.path)
         if (valid.length < paths.length) showToast(t('status.fileInvalid'))
         if (valid.length === 0) return false
+        // 有效路径对应的相对路径（拖入文件夹时保留目录结构）
+        const relByPath = new Map(
+          paths.map((path, index) => [path, options?.relPaths?.[index] ?? null]),
+        )
+        const relPaths = valid.map((path) => relByPath.get(path) ?? null)
         // 普通批量上传：先弹全屏进度弹窗，再做发送逻辑，避免发送瞬间聊天页先冒出一堆文件
         const batch = valid.length > BATCH_SEND_DIALOG_THRESHOLD
         if (batch) {
@@ -140,7 +146,7 @@ export function useSending({
             totalBytes: validMetas.reduce((sum, item) => sum + item.size, 0),
           })
         }
-        const messages = await api.sendFiles(peerId, valid)
+        const messages = await api.sendFiles(peerId, valid, relPaths)
         // 准备阶段点了取消：消息已创建，直接撤销本批次，不再进入传输
         if (batch && batchAbortRef.current) {
           batchAbortRef.current = false

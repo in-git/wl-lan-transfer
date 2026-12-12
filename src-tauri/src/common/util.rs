@@ -199,6 +199,58 @@ pub fn batch_folder_name(paths: &[PathBuf]) -> Option<String> {
 /// 大文件阈值：≥100MB 的文件不参与批量合并（与前端 LARGE_FILE_THRESHOLD 保持一致）
 pub const BATCH_FILE_SIZE_LIMIT: u64 = 100 * 1024 * 1024;
 
+/// 批次内文件是否全部来自同一拖入文件夹：相对路径均 ≥2 段且首段一致时返回首段文件夹名
+fn single_folder_name(rels: &[Option<String>], indices: &[usize]) -> Option<String> {
+    let mut folder: Option<String> = None;
+    for &index in indices {
+        let rel = rels.get(index)?.as_deref()?;
+        let (first, rest) = rel.split_once('/')?;
+        if rest.is_empty() || first.is_empty() {
+            return None;
+        }
+        match &folder {
+            Some(name) if name != first => return None,
+            Some(_) => {}
+            None => folder = Some(first.to_string()),
+        }
+    }
+    folder
+}
+
+/// 批量发送的批次名与相对路径归一化：
+/// 全部小文件来自同一拖入文件夹时，批次名取该文件夹名、相对路径去掉首段（接收端在批次目录下镜像子目录）；
+/// 混合多个来源时沿用原有批次命名，相对路径保留首段以区分不同来源文件夹。
+/// 返回 (批次名, 与 sources 一一对应的相对路径)。
+pub fn batch_name_and_rels(
+    sources: &[(PathBuf, Option<String>)],
+) -> (Option<String>, Vec<Option<String>>) {
+    let mut rels: Vec<Option<String>> = sources.iter().map(|(_, rel)| rel.clone()).collect();
+    let small: Vec<usize> = sources
+        .iter()
+        .enumerate()
+        .filter(|(_, (path, _))| is_batch_small_file(path))
+        .map(|(index, _)| index)
+        .collect();
+    if small.len() <= 1 {
+        return (None, rels);
+    }
+    let paths: Vec<PathBuf> = small.iter().map(|&index| sources[index].0.clone()).collect();
+    match single_folder_name(&rels, &small) {
+        Some(folder) => {
+            let name = sanitize_file_name(&folder).chars().take(80).collect::<String>();
+            for &index in &small {
+                if let Some(rel) = &mut rels[index] {
+                    if let Some((_, rest)) = rel.split_once('/') {
+                        *rel = rest.to_string();
+                    }
+                }
+            }
+            (Some(name), rels)
+        }
+        None => (batch_folder_name(&paths), rels),
+    }
+}
+
 /// 单文件接收的日期文件夹名：中文环境按 年_月_日（如 2026_12_13），英文环境按美式 月_日_年（如 12_13_2026）
 pub fn date_folder_name(ts_ms: i64) -> String {
     let date = if ts_ms > 0 {

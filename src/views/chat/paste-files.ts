@@ -44,6 +44,8 @@ export interface PendingFile {
   thumbSrc?: string
   /** 是否由拖入加入待发送区：仅拖入的大批量发送才展示全屏进度 */
   viaDrop?: boolean
+  /** 发送方相对路径（拖入文件夹时保留目录结构） */
+  relPath?: string | null
 }
 
 export interface PasteFilesOptions {
@@ -51,7 +53,7 @@ export interface PasteFilesOptions {
   expectedPeerId: string
   beginPaste: () => void
   endPaste: () => void
-  buildPending: (paths: string[], viaDrop?: boolean) => Promise<PendingFile[]>
+  buildPending: (paths: string[], viaDrop?: boolean, relPaths?: (string | null)[]) => Promise<PendingFile[]>
   appendPending: (files: PendingFile[], peerId: string) => void
   showToast?: (message: string) => void
   /** 本次加入的来源是拖入 */

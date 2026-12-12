@@ -348,8 +348,8 @@ export default function App() {
           }}
           onSendText={lan.sendText}
           onPickFiles={lan.pickFiles}
-          onSendFiles={(peerId, paths, viaDrop) =>
-            void lan.sendFilesTo(peerId, paths, { viaDrop })
+          onSendFiles={(peerId, paths, viaDrop, relPaths) =>
+            void lan.sendFilesTo(peerId, paths, { viaDrop, relPaths: relPaths ?? undefined })
           }
           onOpen={(path) => {
             markFileOpening()

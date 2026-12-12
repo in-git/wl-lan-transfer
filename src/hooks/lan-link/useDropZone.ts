@@ -11,7 +11,7 @@ interface DropZoneDeps {
   sendFilesTo: (
     peerId: string,
     paths: string[],
-    options?: { viaDrop?: boolean },
+    options?: { viaDrop?: boolean; relPaths?: string[] },
   ) => Promise<boolean>
   setDropRequest: (request: DropRequest | null) => void
 }
@@ -33,7 +33,7 @@ export function useDropZone({ showToast, activeRef, sendFilesTo, setDropRequest 
   const dragOverPeerRef = useRef<string | null>(null)
 
   const handleDrop = useCallback(
-    (paths: string[], screenX: number, screenY: number) => {
+    (paths: string[], screenX: number, screenY: number, relPaths?: string[]) => {
       // 计算 drop 点相对于窗口底部的距离
       const windowBottom = window.screenY + window.innerHeight
       const distanceToBottom = windowBottom - screenY
@@ -43,7 +43,7 @@ export function useDropZone({ showToast, activeRef, sendFilesTo, setDropRequest 
       const dropPeerId =
         dragOverPeerRef.current ?? dropPeerAt(elementAt(screenX, screenY))
       if (dropPeerId) {
-        void sendFilesTo(dropPeerId, paths, { viaDrop: true })
+        void sendFilesTo(dropPeerId, paths, { viaDrop: true, relPaths })
         return
       }
 
@@ -69,10 +69,10 @@ export function useDropZone({ showToast, activeRef, sendFilesTo, setDropRequest 
       if (inComposer) {
         // 落在 composer / 输入框区域 → 生成预览图，不立即发送
         dropRequestIdRef.current += 1
-        setDropRequest({ id: dropRequestIdRef.current, peerId, paths })
+        setDropRequest({ id: dropRequestIdRef.current, peerId, paths, relPaths })
       } else {
         // 外部文件落在消息窗口区域 → 直接发送
-        void sendFilesTo(peerId, paths, { viaDrop: true })
+        void sendFilesTo(peerId, paths, { viaDrop: true, relPaths })
       }
     },
     [sendFilesTo, showToast, activeRef, setDropRequest],

@@ -42,6 +42,8 @@ const CF_DIBV5_FORMAT: u16 = 17;
 #[derive(Clone, serde::Serialize)]
 struct DropPayload {
     paths: Vec<String>,
+    /// 与 paths 一一对应的相对路径（相对拖入项父目录），用于接收端镜像目录结构
+    rel_paths: Vec<String>,
     x: i32,
     y: i32,
 }
@@ -141,15 +143,18 @@ impl IDropTarget_Impl for DropTarget_Impl {
         let x = pt.x;
         let y = pt.y;
         std::thread::spawn(move || {
-            let paths = expand_directories(paths);
-            if paths.is_empty() {
+            let expanded = expand_directories(paths);
+            if expanded.is_empty() {
                 let _ = app.emit("notice", crate::common::i18n::tr("backend.drag.dropUnsupported"));
             } else {
+                let (files, rels): (Vec<PathBuf>, Vec<String>) =
+                    expanded.into_iter().unzip();
                 let payload = DropPayload {
-                    paths: paths
+                    paths: files
                         .iter()
                         .map(|path| path.to_string_lossy().to_string())
                         .collect(),
+                    rel_paths: rels,
                     x,
                     y,
                 };
@@ -362,8 +367,17 @@ fn read_hdrop(data: &IDataObject) -> Vec<PathBuf> {
     paths
 }
 
-/// 把拖入的文件夹递归展开为其中的普通文件
-fn expand_directories(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+/// 相对拖入项父目录的相对路径，统一用 / 分隔；无法归位时退化为文件名
+fn rel_string(path: &Path, base: Option<&Path>) -> String {
+    let rel = base
+        .and_then(|base| path.strip_prefix(base).ok())
+        .filter(|rel| !rel.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new(path.file_name().unwrap_or_default()));
+    rel.to_string_lossy().replace('\\', "/")
+}
+
+/// 把拖入的文件夹递归展开为其中的普通文件，并记录保留目录结构的相对路径
+fn expand_directories(paths: Vec<PathBuf>) -> Vec<(PathBuf, String)> {
     const MAX_DEPTH: usize = 32;
     let mut files = Vec::new();
     for path in paths {
@@ -371,15 +385,23 @@ fn expand_directories(paths: Vec<PathBuf>) -> Vec<PathBuf> {
             continue;
         };
         if meta.is_dir() {
-            collect_dir_files(&path, &mut files, 0, MAX_DEPTH);
+            let base = path.parent().map(Path::to_path_buf);
+            collect_dir_files(&path, base.as_deref(), &mut files, 0, MAX_DEPTH);
         } else if meta.is_file() {
-            files.push(path);
+            let rel = rel_string(&path, path.parent());
+            files.push((path, rel));
         }
     }
     files
 }
 
-fn collect_dir_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize, max_depth: usize) {
+fn collect_dir_files(
+    dir: &Path,
+    base: Option<&Path>,
+    out: &mut Vec<(PathBuf, String)>,
+    depth: usize,
+    max_depth: usize,
+) {
     if depth > max_depth {
         return;
     }
@@ -398,9 +420,10 @@ fn collect_dir_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize, max_depth
             continue;
         };
         if meta.is_dir() {
-            collect_dir_files(&path, out, depth + 1, max_depth);
+            collect_dir_files(&path, base, out, depth + 1, max_depth);
         } else if meta.is_file() {
-            out.push(path);
+            let rel = rel_string(&path, base);
+            out.push((path, rel));
         }
     }
 }

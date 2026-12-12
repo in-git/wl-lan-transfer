@@ -8,7 +8,7 @@ use crate::core::model::{ChatMessage, IncomingText, Peer};
 use crate::core::state::AppState;
 use crate::t;
 use crate::common::util::{
-    batch_folder_name, is_batch_small_file, now_ms, primary_ip, BATCH_FILE_SIZE_LIMIT,
+    batch_name_and_rels, is_batch_small_file, now_ms, primary_ip, BATCH_FILE_SIZE_LIMIT,
 };
 
 /// 发送文本消息
@@ -46,6 +46,7 @@ pub async fn send_text(
         batch_id: None,
         batch_name: None,
         batch_total: None,
+        rel_path: None,
     };
 
     deliver_text(app, state, peer, message, text, false).await
@@ -85,6 +86,7 @@ pub fn queue_text(
         batch_id: None,
         batch_name: None,
         batch_total: None,
+        rel_path: None,
     };
 
     let stored = state.history.upsert(message);
@@ -97,30 +99,24 @@ pub fn queue_files(
     app: &AppHandle,
     state: &Arc<AppState>,
     peer_id: &str,
-    paths: Vec<String>,
+    sources: Vec<(PathBuf, Option<String>)>,
 ) -> Result<Vec<ChatMessage>, String> {
     let mut queued = Vec::new();
     // 同一批离线排队文件共享批次 ID，上线补发时接收端只提醒一次
-    let sources: Vec<PathBuf> = paths
+    let sources: Vec<(PathBuf, Option<String>)> = sources
         .into_iter()
-        .map(PathBuf::from)
-        .filter(|path| path.is_file())
+        .filter(|(path, _)| path.is_file())
         .collect();
     // 大文件单独成条，不参与批量合并；批量标题只统计小文件
-    let batch_sources: Vec<PathBuf> = sources
+    let share_batch = sources
         .iter()
-        .filter(|path| is_batch_small_file(path))
-        .cloned()
-        .collect();
-    let share_batch = batch_sources.len() > 1;
+        .filter(|(path, _)| is_batch_small_file(path))
+        .count()
+        > 1;
     let batch_id = share_batch.then(|| uuid::Uuid::new_v4().to_string());
-    let batch_name = if share_batch {
-        batch_folder_name(&batch_sources)
-    } else {
-        None
-    };
-    for source in sources {
-        let Ok(meta) = std::fs::metadata(&source) else {
+    let (batch_name, rels) = batch_name_and_rels(&sources);
+    for (index, (source, _)) in sources.iter().enumerate() {
+        let Ok(meta) = std::fs::metadata(source) else {
             continue;
         };
         if !meta.is_file() {
@@ -160,6 +156,7 @@ pub fn queue_files(
             batch_id: if shared { batch_id.clone() } else { None },
             batch_name: if shared { batch_name.clone() } else { None },
             batch_total: None,
+            rel_path: rels.get(index).cloned().flatten(),
         });
     }
     // 批次总数随文件一起下发，接收端据此在收齐前显示批次占位卡片
@@ -326,6 +323,7 @@ pub fn start_send_file(
         batch_id,
         batch_name,
         batch_total: None,
+        rel_path: None,
     };
 
     state.clear_upload_cancel(&message.id);
@@ -350,36 +348,32 @@ pub fn start_send_file(
 /// 批量消息准备：过滤无效路径、构建消息卡片并填好批次信息（立即发送 / 延迟发送共用）
 fn prepare_batch_messages(
     peer: &Peer,
-    paths: Vec<PathBuf>,
+    sources: Vec<(PathBuf, Option<String>)>,
     batch_id: Option<String>,
     status: &str,
 ) -> Result<Vec<ChatMessage>, String> {
     if peer.port == 0 {
         return Err(t!("common.peerPortPending"));
     }
-    let paths: Vec<PathBuf> = paths
+    let sources: Vec<(PathBuf, Option<String>)> = sources
         .into_iter()
-        .filter(|path| path.is_file())
+        .filter(|(path, _)| path.is_file())
         .collect();
-    if paths.is_empty() {
+    if sources.is_empty() {
         return Err(t!("backend.sender.filesOnly"));
     }
     // 大文件单独成条，不参与批量合并；批量标题只统计小文件
-    let batch_paths: Vec<PathBuf> = paths
+    let share_batch = sources
         .iter()
-        .filter(|path| is_batch_small_file(path))
-        .cloned()
-        .collect();
-    let share_batch = batch_paths.len() > 1;
+        .filter(|(path, _)| is_batch_small_file(path))
+        .count()
+        > 1;
     let batch_id = if share_batch { batch_id } else { None };
-    let batch_name = if share_batch {
-        batch_folder_name(&batch_paths)
-    } else {
-        None
-    };
-    let mut prepared = Vec::with_capacity(paths.len());
-    for path in paths {
-        let Ok(meta) = std::fs::metadata(&path) else {
+    // 拖入单个文件夹时批次名取文件夹名、相对路径去掉首段，接收端在批次目录下镜像子目录
+    let (batch_name, rels) = batch_name_and_rels(&sources);
+    let mut prepared = Vec::with_capacity(sources.len());
+    for (index, (path, _)) in sources.iter().enumerate() {
+        let Ok(meta) = std::fs::metadata(path) else {
             continue;
         };
         if !meta.is_file() {
@@ -416,6 +410,7 @@ fn prepare_batch_messages(
             batch_id: if shared { batch_id.clone() } else { None },
             batch_name: if shared { batch_name.clone() } else { None },
             batch_total: None,
+            rel_path: rels.get(index).cloned().flatten(),
         });
     }
     if prepared.is_empty() {
@@ -442,10 +437,10 @@ pub fn start_send_files(
     app: &AppHandle,
     state: &Arc<AppState>,
     peer: &Peer,
-    paths: Vec<PathBuf>,
+    sources: Vec<(PathBuf, Option<String>)>,
     batch_id: Option<String>,
 ) -> Result<Vec<ChatMessage>, String> {
-    let prepared = prepare_batch_messages(peer, paths, batch_id, "sending")?;
+    let prepared = prepare_batch_messages(peer, sources, batch_id, "sending")?;
     let stored = state.history.upsert_many(prepared);
     // 只发一条批次事件，前端一次 setState 合并整批
     let _ = app.emit("chat-messages", &stored);

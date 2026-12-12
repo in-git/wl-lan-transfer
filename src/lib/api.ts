@@ -68,8 +68,8 @@ export const api = {
     invoke<void>('delete_batch', { batchId, recall }),
   getBatchFilesPage: (batchId: string, offset: number, limit: number) =>
     invoke<BatchFilesPage>('get_batch_files_page', { batchId, offset, limit }),
-  clearMessages: (peerId: string, keepFavorite: boolean) =>
-    invoke<ChatMessage[]>('clear_messages', { peerId, keepFavorite }),
+  clearMessages: (peerId: string, keepFavorite: boolean, intoTrash: boolean) =>
+    invoke<ChatMessage[]>('clear_messages', { peerId, keepFavorite, intoTrash }),
   setMessageFavorite: (id: string, favorited: boolean) =>
     invoke<ChatMessage | null>('set_message_favorite', { id, favorited }),
   setMessagesFavorite: (ids: string[], favorited: boolean) =>
@@ -227,8 +227,8 @@ export const api = {
   fetchLinkPreview: (url: string) => invoke<LinkPreview | null>('fetch_link_preview', { url }),
   sendText: (peerId: string, text: string, rich = false) =>
     invoke<ChatMessage>('send_text', { peerId, text, rich }),
-  sendFiles: (peerId: string, paths: string[]) =>
-    invoke<ChatMessage[]>('send_files', { peerId, paths }),
+  sendFiles: (peerId: string, paths: string[], relPaths?: (string | null)[]) =>
+    invoke<ChatMessage[]>('send_files', { peerId, paths, relPaths: relPaths ?? null }),
   setSendPaused: (id: string, paused: boolean) =>
     invoke<void>('set_send_paused', { id, paused }),
   retrySend: (id: string) => invoke<ChatMessage>('retry_send', { id }),

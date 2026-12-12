@@ -234,6 +234,8 @@ export interface ChatMessage {
   batchName?: string | null
   /** 本批次文件总数：发送端下发，接收端收齐前也据此显示批次占位卡片 */
   batchTotal?: number | null
+  /** 发送方相对路径（拖入文件夹时保留目录结构），接收端据此镜像子目录 */
+  relPath?: string | null
 }
 
 /** 批次收藏中的文件快照：只保留卡片渲染需要的字段 */
@@ -437,6 +439,8 @@ export interface DropRequest {
   id: number
   peerId: string
   paths: string[]
+  /** 与 paths 一一对应的相对路径，用于接收端镜像目录结构 */
+  relPaths?: string[]
 }
 
 export interface PcUpdateInfo {

@@ -56,7 +56,12 @@ interface ChatViewProps {
   onBack: () => void
   onSendText: (text: string, rich?: boolean) => void
   onPickFiles: () => void
-  onSendFiles: (peerId: string, paths: string[], viaDrop?: boolean) => void
+  onSendFiles: (
+    peerId: string,
+    paths: string[],
+    viaDrop?: boolean,
+    relPaths?: (string | null)[],
+  ) => void
   onOpen: (path: string) => void
   onFileOpening?: () => void
   onReveal: (path: string) => void
@@ -519,7 +524,7 @@ export default function ChatView({
               checked={clearFilesChecked}
               onChange={(event) => setClearFilesChecked(event.target.checked)}
             />
-            <span>{t('chat.clearFilesOption')}</span>
+            <span>彻底删除对话和文件，且不放入回收站</span>
           </label>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>

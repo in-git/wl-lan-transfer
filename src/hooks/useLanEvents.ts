@@ -53,7 +53,7 @@ interface LanEventsOptions {
   onRemoteDownload: (event: RemoteDownloadEvent) => void
   onSharedDownload: (event: SharedDownloadEvent) => void
   onSharedActivity: (entry: SharedActivityEntry) => void
-  onDrop: (paths: string[], screenX: number, screenY: number) => void
+  onDrop: (paths: string[], screenX: number, screenY: number, relPaths?: string[]) => void
   /** 外部文件拖拽移动时上报屏幕坐标（来自主窗口自定义 drop target） */
   onDragOver?: (screenX: number, screenY: number) => void
   /** 原生拖拽结束（放下或取消） */
@@ -289,11 +289,11 @@ export function useLanEvents({
           break
         }
         case 'external-drop': {
-          const payload = value as { paths?: string[]; x?: number; y?: number } | null
+          const payload = value as { paths?: string[]; relPaths?: string[]; x?: number; y?: number } | null
           setDragging(false)
           const paths = payload?.paths ?? []
           if (paths.length > 0) {
-            handlers.current.onDrop(paths, payload?.x ?? 0, payload?.y ?? 0)
+            handlers.current.onDrop(paths, payload?.x ?? 0, payload?.y ?? 0, payload?.relPaths)
           }
           break
         }

@@ -173,6 +173,9 @@ pub struct ChatMessage {
     /// 本批次文件总数：发送端写入，接收端据此在收齐前显示批次占位卡片
     #[serde(default)]
     pub batch_total: Option<u32>,
+    /// 发送方相对路径（拖入文件夹时保留目录结构），接收端据此镜像子目录；旧版本不发送
+    #[serde(default)]
+    pub rel_path: Option<String>,
 }
 
 /// 批次收藏里用于展示的文件快照，只保留卡片渲染需要的字段
@@ -486,6 +489,9 @@ pub struct UploadMeta {
     /// 本批次文件总数；旧版本与安卓端不发送
     #[serde(default)]
     pub batch_total: Option<u32>,
+    /// 文件相对发送方拖入目录的路径，接收端据此镜像目录结构；旧版本与安卓端不发送
+    #[serde(default)]
+    pub rel_path: Option<String>,
 }
 
 /// 对方接收目录同名文件检测请求

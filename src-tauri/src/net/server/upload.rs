@@ -79,6 +79,36 @@ async fn batch_download_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, S
     Ok(dir)
 }
 
+/// 按发送方相对路径在批次目录下镜像子目录；只取文件名之前的目录段，出现 .. 退回平铺
+async fn rel_download_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
+    let Some(rel) = meta
+        .rel_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(base.to_path_buf());
+    };
+    let comps: Vec<&str> = rel
+        .split(['/', '\\'])
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .collect();
+    // 最后一段是文件名，目录段最多 16 层，防路径穿越
+    let dir_count = comps.len().saturating_sub(1);
+    let mut dir = base.to_path_buf();
+    for comp in comps[..dir_count].iter().take(16) {
+        if *comp == ".." || *comp == "." {
+            return Ok(base.to_path_buf());
+        }
+        dir = dir.join(sanitize_file_name(comp));
+    }
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
+    Ok(dir)
+}
+
 pub(super) async fn save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSession) {
     let path = upload_meta_path(ctx, id);
     if let Some(parent) = path.parent() {
@@ -208,7 +238,17 @@ pub(super) async fn receive_file(
             .into_response();
     }
     let target = match batch_download_dir(&device_dir, &meta).await {
-        Ok(dir) => unique_path(&dir, &file_name),
+        Ok(dir) => match rel_download_dir(&dir, &meta).await {
+            Ok(dir) => unique_path(&dir, &file_name),
+            Err(error) => {
+                eprintln!("[lanlink] 创建接收子目录失败：{error}");
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "ok": false, "error": error })),
+                )
+                    .into_response();
+            }
+        },
         Err(error) => {
             eprintln!("[lanlink] 创建批量接收目录失败：{error}");
             return (
@@ -247,6 +287,7 @@ pub(super) async fn receive_file(
         batch_id: meta.batch_id.clone(),
         batch_name: meta.batch_name.clone(),
         batch_total: meta.batch_total,
+        rel_path: meta.rel_path.clone(),
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -449,7 +490,13 @@ async fn begin_upload(
             err,
         )
     })?;
-    let final_path = unique_path(&batch_dir, &file_name);
+    let final_dir = rel_download_dir(&batch_dir, &meta).await.map_err(|err| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            err,
+        )
+    })?;
+    let final_path = unique_path(&final_dir, &file_name);
     let temp_path = part_path(&final_path);
     tokio::fs::File::create(&temp_path)
         .await
@@ -483,6 +530,7 @@ async fn begin_upload(
         batch_id: meta.batch_id.clone(),
         batch_name: meta.batch_name.clone(),
         batch_total: meta.batch_total,
+        rel_path: meta.rel_path.clone(),
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -1146,6 +1194,7 @@ fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
         batch_id: header_str(headers, "x-batch-id").map(decode_header_value),
         batch_name: header_str(headers, "x-batch-name").map(decode_header_value),
         batch_total: header_str(headers, "x-batch-total").and_then(|value| value.parse().ok()),
+        rel_path: None,
     });
     if meta.from_ip.trim().is_empty() {
         meta.from_ip = remote_ip.to_string();

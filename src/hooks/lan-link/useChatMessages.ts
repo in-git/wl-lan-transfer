@@ -663,7 +663,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         return
       }
       try {
-        const remaining = await api.clearMessages(peerId, true)
+        // 勾选「彻底删除对话和文件」：不保留收藏、不放入回收站，并删除该设备的接收文件夹；
+        // 未勾选时维持原行为：保留收藏、删除的记录进回收站
+        const keepFavorite = !deleteFiles
+        const remaining = await api.clearMessages(peerId, keepFavorite, !deleteFiles)
         if (deleteFiles) await api.deletePeerFolder(peerId)
         handleCleared({ peerId, messages: remaining })
         void refreshSummary()
@@ -678,7 +681,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const deleteOfflineConversation = useCallback(
     async (peerId: string, deleteFolder = false) => {
       try {
-        const remaining = await api.clearMessages(peerId, false)
+        const remaining = await api.clearMessages(peerId, false, true)
         if (deleteFolder) await api.deletePeerFolder(peerId)
         handleCleared({ peerId, messages: remaining })
         void refreshSummary()

@@ -241,13 +241,15 @@ pub fn remove_batch_favorites(state: State<'_, Arc<AppState>>, batch_ids: Vec<St
     state.batch_favorites.remove_many(&batch_ids);
 }
 
-/// 清空当前设备的聊天记录；keep_favorite 为 true 时保留收藏文件
+/// 清空当前设备的聊天记录；keep_favorite 为 true 时保留收藏文件；
+/// into_trash 为 false 时彻底删除（不放入回收站），配合「彻底删除对话和文件」选项
 #[tauri::command]
 pub fn clear_messages(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     keep_favorite: bool,
+    into_trash: bool,
 ) -> Vec<ChatMessage> {
     let inner = state.inner().clone();
     // 清空前先留档：保留收藏时，收藏批次内的文件也视为保留
@@ -272,7 +274,7 @@ pub fn clear_messages(
     if !keep_favorite {
         inner.batch_favorites.remove_peer(&peer_id);
     }
-    if !removed.is_empty() {
+    if !removed.is_empty() && into_trash {
         inner.trash.add(removed, "clear");
     }
     let remaining: Vec<ChatMessage> = inner
@@ -425,26 +427,34 @@ pub async fn send_files(
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     paths: Vec<String>,
+    // 与 paths 一一对应的相对路径（拖入文件夹时保留目录结构），可为空或含空值
+    rel_paths: Option<Vec<Option<String>>>,
 ) -> Result<Vec<ChatMessage>, String> {
     let inner = state.inner().clone();
     let peer = {
         let peers = inner.peers.lock().unwrap();
         peers.get(&peer_id).cloned()
     };
+    let rels = rel_paths.unwrap_or_default();
+    // 相对路径与路径一一配对，后续过滤无效文件时同步丢弃
+    let sources: Vec<(PathBuf, Option<String>)> = paths
+        .into_iter()
+        .enumerate()
+        .map(|(index, path)| (PathBuf::from(path), rels.get(index).cloned().flatten()))
+        .collect();
     let Some(peer) = peer else {
         // 对方离线：文件进入待发队列，等其上线后自动上传
-        return sender::queue_files(&app, &inner, &peer_id, paths);
+        return sender::queue_files(&app, &inner, &peer_id, sources);
     };
 
     let mut messages = Vec::new();
     // 一次多文件发送归为同一批，接收端只提醒一次并归入同一文件夹
-    let batch_id = (paths.len() > 1).then(|| uuid::Uuid::new_v4().to_string());
-    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    let batch_id = (sources.len() > 1).then(|| uuid::Uuid::new_v4().to_string());
     messages.extend(sender::start_send_files(
         &app,
         &inner,
         &peer,
-        paths,
+        sources,
         batch_id,
     )?);
     Ok(messages)
