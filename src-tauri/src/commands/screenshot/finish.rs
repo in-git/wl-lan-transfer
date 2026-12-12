@@ -6,7 +6,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::core::state::AppState;
 
 use super::overlay::{hide_overlay, restore_main_focus};
-use super::state::{capture_slot, timestamp, CaptureInfo, CropRect};
+use super::state::{capture_origin, capture_slot, timestamp, CaptureInfo, CropRect};
 
 /// 框选窗口读取当前截图信息
 #[tauri::command]
@@ -65,9 +65,8 @@ pub async fn finish_screenshot(
         Ok(target.to_string_lossy().to_string())
     });
 
-    // 立即收起浮层并恢复主窗口焦点，不必等待编码完成
+    // 立即收起浮层；完成后默认不拉起主窗口，由用户自行切回查看
     hide_overlay(&app);
-    restore_main_focus(&app);
 
     let path = task.await.map_err(|err| err.to_string())??;
     let _ = app.emit_to("main", "screenshot-captured", serde_json::json!({ "path": path }));
@@ -132,6 +131,72 @@ pub fn favorite_screenshot(
         String::new(),
     );
     Ok(())
+}
+
+/// 把框选区域保存为 PNG 到接收目录的截图文件夹，返回图片路径与屏幕物理坐标/尺寸，
+/// 贴图窗口由前端创建（Rust 异步命令里建窗口在 Windows 上会阻塞死锁）
+#[tauri::command]
+pub async fn pin_screenshot(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    rect: CropRect,
+) -> Result<serde_json::Value, String> {
+    let info = capture_slot()
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| crate::t!("backend.screenshot.expired"))?;
+    let (origin_x, origin_y) = *capture_origin().lock().unwrap();
+    let receive_dir = state.download_dir.read().unwrap().clone();
+    let full_path = info.path.clone();
+
+    // 裁剪与编码为阻塞操作，放到后台线程避免卡住主线程
+    let task = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        use image::ImageEncoder;
+        use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+
+        let image = image::open(&full_path)
+            .map_err(|err| crate::t!("backend.screenshot.readFailed", err = err))?;
+        let x = rect.x.min(image.width().saturating_sub(1));
+        let y = rect.y.min(image.height().saturating_sub(1));
+        let width = rect.width.min(image.width() - x).max(1);
+        let height = rect.height.min(image.height() - y).max(1);
+        let cropped = image.crop_imm(x, y, width, height);
+
+        // 贴图存入接收目录下的截图文件夹，作为截图记录保留
+        let dir = receive_dir.join("截图");
+        std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+        let target = dir.join(format!("screenshot-{}.png", timestamp()));
+        {
+            let file = std::fs::File::create(&target)
+                .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
+            let writer = std::io::BufWriter::new(file);
+            PngEncoder::new_with_quality(writer, CompressionType::Fast, FilterType::Sub)
+                .write_image(
+                    cropped.as_bytes(),
+                    cropped.width(),
+                    cropped.height(),
+                    cropped.color().into(),
+                )
+                .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
+        }
+        Ok(target.to_string_lossy().to_string())
+    });
+
+    let path = task.await.map_err(|err| err.to_string())??;
+
+    // 钉完即退出框选会话：清理临时全屏图；默认不拉起主窗口
+    let _ = std::fs::remove_file(&info.path);
+    *capture_slot().lock().unwrap() = None;
+    hide_overlay(&app);
+
+    Ok(serde_json::json!({
+        "path": path,
+        "x": origin_x + rect.x as i32,
+        "y": origin_y + rect.y as i32,
+        "width": rect.width,
+        "height": rect.height,
+    }))
 }
 
 /// 取消截图：删除临时文件并隐藏框选窗口

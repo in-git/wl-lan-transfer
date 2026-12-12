@@ -13,6 +13,7 @@ import type {
   RemoteAccessSessionState,
   RemoteAccessStateEvent,
   RemoteDownloadEvent,
+  RemoteEntry,
   RemoteSelectionItem,
   RemoteSharedAccessState,
   SharedActivityEntry,
@@ -410,6 +411,26 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
     [clearAccessAlert, showToast, accessIncoming, pushSystemNotice],
   )
 
+  /** 双击打开远程文件：size+modified 命中本地缓存直接打开，否则重新下载到 SharedFolder */
+  const openRemoteFile = useCallback(
+    async (peerId: string, entry: RemoteEntry) => {
+      try {
+        return await api.openRemoteAccessFile(
+          peerId,
+          entry.path,
+          entry.name,
+          true,
+          entry.size,
+          entry.modified,
+        )
+      } catch (err) {
+        showToast(String(err))
+        return null
+      }
+    },
+    [showToast],
+  )
+
   const listRemoteAccess = useCallback(
     (peerId: string, path: string, enter?: boolean) =>
       api.listRemoteAccess(peerId, path, enter),
@@ -594,6 +615,7 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
     clearRemoteClosed,
     respondAccessRequest,
     listRemoteAccess,
+    openRemoteFile,
     remoteAccessPreviewUrl,
     downloadRemoteFile,
     downloadRemoteSelection,

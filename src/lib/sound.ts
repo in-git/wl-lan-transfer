@@ -43,3 +43,34 @@ export function playIncomingSound(): void {
     // 音频不可用时保持静默
   }
 }
+
+/** 播放快门“咔嚓”声：两段短噪声脉冲模拟相机快门 */
+export function playShutterSound(): void {
+  if (!isSoundEnabled()) return
+  try {
+    if (!audio) audio = new AudioContext()
+    if (audio.state === 'suspended') void audio.resume()
+    const ctx = audio
+    const start = ctx.currentTime
+    const burst = (at: number, duration: number, peak: number) => {
+      const size = Math.max(1, Math.floor(ctx.sampleRate * duration))
+      const buffer = ctx.createBuffer(1, size, ctx.sampleRate)
+      const data = buffer.getChannelData(0)
+      for (let index = 0; index < size; index += 1) {
+        const decay = 1 - index / size
+        data[index] = (Math.random() * 2 - 1) * decay * decay
+      }
+      const source = ctx.createBufferSource()
+      const gain = ctx.createGain()
+      gain.gain.value = peak
+      source.buffer = buffer
+      source.connect(gain)
+      gain.connect(ctx.destination)
+      source.start(at)
+    }
+    burst(start, 0.045, 0.5)
+    burst(start + 0.085, 0.06, 0.34)
+  } catch {
+    // 音频不可用时保持静默
+  }
+}

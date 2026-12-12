@@ -14,6 +14,7 @@ import type {
   Peer,
   RemoteAccessSessionState,
   RemoteDownloadEvent,
+  RemoteEntry,
   RemoteListing,
   RemoteSelectionItem,
   TrustedPeer,
@@ -35,6 +36,7 @@ interface RemoteFilesViewProps {
     name?: string,
     open?: boolean,
   ) => Promise<string | null>
+  onOpenRemote: (peerId: string, entry: RemoteEntry) => Promise<string | null>
   onStartRemoteDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
   onZipDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
   onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string[] | null>
@@ -66,6 +68,7 @@ export default function RemoteFilesView({
   onZipDownload,
   onPrepareDrag,
   onOpenFile,
+  onOpenRemote,
   onNativeDrag,
   onToast,
   onSaveAs,
@@ -191,6 +194,7 @@ export default function RemoteFilesView({
             onZipDownload={onZipDownload}
             onPrepareDrag={onPrepareDrag}
             onOpenFile={onOpenFile}
+            onOpenRemote={onOpenRemote}
             onNativeDrag={onNativeDrag}
             onToast={onToast}
             onSaveAs={onSaveAs}

@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import App from './App'
 import ScreenshotOverlay from './views/screenshot'
+import PinWindow from './views/screenshot/PinWindow'
 import { initI18n } from './i18n'
 import '@fontsource/dm-sans/latin-400.css'
 import '@fontsource/dm-sans/latin-500.css'
@@ -37,6 +38,8 @@ if (windowLabel === 'screenshot') {
     </React.StrictMode>,
   )
   void initI18n()
+} else if (windowLabel.startsWith('pin-')) {
+  root.render(<PinWindow />)
 } else {
   void initI18n().finally(() => {
     // 不用 StrictMode：开发模式会把挂载 effect 双调用，回收站等重数据页面被拉取两次

@@ -1,14 +1,72 @@
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 use tokio::io::AsyncWriteExt;
 
 use crate::common::util;
 use crate::core::state::AppState;
+use crate::net::access::AccessSession;
 use crate::t;
 
 use super::common::remote_file_name;
+
+/// 打开缓存索引条目：记录本地文件名与下载时的 size/modified
+#[derive(Serialize, Deserialize)]
+struct CachedRemoteFile {
+    file: String,
+    size: u64,
+    modified: i64,
+}
+
+/// 从共享方拉取文件内容写入目标路径；open 为真时对方记录「查看」轨迹
+async fn fetch_remote_file_content(
+    inner: &Arc<AppState>,
+    session: &AccessSession,
+    peer_id: &str,
+    path: &str,
+    target: &Path,
+    open: bool,
+) -> Result<(), String> {
+    let url = format!(
+        "http://{}:{}/api/access/download",
+        session.peer_ip, session.peer_port
+    );
+    let response = inner
+        .client
+        .get(url)
+        .query(&[("token", session.token.as_str()), ("path", path)])
+        .query(&[("open", if open { "1" } else { "0" })])
+        .send()
+        .await
+        .map_err(|_| t!("common.peerUnreachable"))?;
+    let status = response.status();
+    if status.as_u16() == 403 {
+        inner.access_sessions.lock().unwrap().remove(peer_id);
+        return Err(t!("common.accessRevoked"));
+    }
+    if !status.is_success() {
+        return Err(t!("backend.commands.downloadFailedHttp", code = status));
+    }
+
+    let mut file = tokio::fs::File::create(target)
+        .await
+        .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|err| t!("backend.commands.downloadInterrupted", err = err))?;
+        file.write_all(&chunk)
+            .await
+            .map_err(|err| t!("backend.commands.writeFailed", err = err))?;
+    }
+    file.flush()
+        .await
+        .map_err(|err| t!("backend.commands.writeFailed", err = err))?;
+    Ok(())
+}
 
 /// 控制方下载授权目录内的文件到本机接收目录；open 为真时对方仅记录「查看」轨迹
 #[tauri::command]
@@ -31,40 +89,99 @@ pub async fn download_remote_access_file(
     let file_name = remote_file_name(&path, name);
     let download_dir = inner.download_dir.read().unwrap().clone();
     let target = util::unique_path(download_dir.as_path(), &file_name);
+    fetch_remote_file_content(
+        &inner,
+        &session,
+        &peer_id,
+        &path,
+        &target,
+        open.unwrap_or(false),
+    )
+    .await?;
+    Ok(target.to_string_lossy().to_string())
+}
 
-    let url = format!(
-        "http://{}:{}/api/access/download",
-        session.peer_ip, session.peer_port
-    );
-    let response = inner
-        .client
-        .get(url)
-        .query(&[("token", session.token.as_str()), ("path", path.as_str())])
-        .query(&[("open", if open.unwrap_or(false) { "1" } else { "0" })])
-        .send()
-        .await
-        .map_err(|_| t!("common.peerUnreachable"))?;
-    let status = response.status();
-    if status.as_u16() == 403 {
-        inner.access_sessions.lock().unwrap().remove(&peer_id);
-        return Err(t!("common.accessRevoked"));
-    }
-    if !status.is_success() {
-        return Err(t!("backend.commands.downloadFailedHttp", code = status));
-    }
+/// 双击打开远程文件：size+modified 与缓存记录一致且本地文件存在 → 直接打开缓存；
+/// 否则重新下载到接收目录 SharedFolder 下并更新索引
+#[tauri::command]
+pub async fn open_remote_access_file(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    path: String,
+    name: Option<String>,
+    open: Option<bool>,
+    size: Option<u64>,
+    modified: Option<i64>,
+) -> Result<String, String> {
+    let inner = state.inner().clone();
+    let session = inner
+        .access_sessions
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .cloned()
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
 
-    let mut file = tokio::fs::File::create(&target)
+    let file_name = remote_file_name(&path, name);
+    let root = inner.download_dir.read().unwrap().clone();
+    let cache_dir = root.join("SharedFolder");
+    tokio::fs::create_dir_all(&cache_dir)
         .await
         .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
-    let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|err| t!("backend.commands.downloadInterrupted", err = err))?;
-        file.write_all(&chunk)
-            .await
-            .map_err(|err| t!("backend.commands.writeFailed", err = err))?;
-    }
-    file.flush()
+
+    // 索引按设备分文件，避免不同设备的同名远程路径互相干扰
+    let peer_tag: String = peer_id
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+        .collect();
+    let index_path = cache_dir.join(format!(".cache-{peer_tag}.json"));
+    let mut index: HashMap<String, CachedRemoteFile> = tokio::fs::read_to_string(&index_path)
         .await
-        .map_err(|err| t!("backend.commands.writeFailed", err = err))?;
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+
+    // 缓存命中判定：记录的 size+modified 与本次一致，且本地文件仍存在
+    let want_size = size.unwrap_or(0);
+    let want_modified = modified.unwrap_or(0);
+    if let Some(cached) = index.get(&path) {
+        let local = cache_dir.join(&cached.file);
+        if cached.size == want_size
+            && cached.modified == want_modified
+            && tokio::fs::metadata(&local).await.is_ok()
+        {
+            return Ok(local.to_string_lossy().to_string());
+        }
+    }
+
+    // 未命中：重新下载并替换旧版本缓存
+    let target = util::unique_path(cache_dir.as_path(), &file_name);
+    fetch_remote_file_content(
+        &inner,
+        &session,
+        &peer_id,
+        &path,
+        &target,
+        open.unwrap_or(false),
+    )
+    .await?;
+    if let Some(old) = index.insert(
+        path.clone(),
+        CachedRemoteFile {
+            file: target
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            size: want_size,
+            modified: want_modified,
+        },
+    ) {
+        let old_path = cache_dir.join(old.file);
+        if old_path != target {
+            let _ = tokio::fs::remove_file(&old_path).await;
+        }
+    }
+    let payload = serde_json::to_string(&index).map_err(|err| err.to_string())?;
+    let _ = tokio::fs::write(&index_path, payload).await;
     Ok(target.to_string_lossy().to_string())
 }

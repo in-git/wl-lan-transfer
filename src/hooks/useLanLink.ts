@@ -402,6 +402,7 @@ export function useLanLink() {
     checkRemoteAccess: remote.checkRemoteAccess,
     respondAccessRequest: remote.respondAccessRequest,
     listRemoteAccess: remote.listRemoteAccess,
+    openRemoteFile: remote.openRemoteFile,
     remoteAccessPreviewUrl: remote.remoteAccessPreviewUrl,
     downloadRemoteFile: remote.downloadRemoteFile,
     downloadRemoteSelection: remote.downloadRemoteSelection,

@@ -43,7 +43,7 @@ pub fn set_context_menu(
 pub fn take_pending_share(
     state: State<'_, Arc<AppState>>,
 ) -> Option<crate::platform::shell_menu::ShareRequest> {
-    crate::platform::shell_menu::take_orphan(state.inner())
+    crate::platform::shell_menu::take_pending(state.inner())
 }
 
 /// 修改接收目录，新传输立即生效并写入配置
@@ -79,6 +79,9 @@ pub fn ensure_receive_workspace(state: State<'_, Arc<AppState>>) -> Result<(), S
     std::fs::create_dir_all(root.join("tmp"))
         .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
     std::fs::create_dir_all(root.join("截图"))
+        .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
+    // 双击打开的远程文件缓存目录（内置英文名）
+    std::fs::create_dir_all(root.join("SharedFolder"))
         .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
     // 清理拖拽暂存目录中超过 24 小时的残留（分片目录与最终文件）
     let tmp = root.join("tmp");

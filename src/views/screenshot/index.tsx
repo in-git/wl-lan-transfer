@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
+import type { Event } from '@tauri-apps/api/event'
 import { listenShared as listen } from '../../lib/tauriEvents'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { Check, Star, X } from 'lucide-react'
+import { Check, Pin, Star, X } from 'lucide-react'
 import { api } from '../../lib/api'
+import { playShutterSound } from '../../lib/sound'
 import { useT } from '../../i18n'
 
 interface CaptureInfo {
@@ -69,6 +72,8 @@ export default function ScreenshotOverlay() {
   const [error, setError] = useState('')
   const [favorited, setFavorited] = useState(false)
   const [favoriteBusy, setFavoriteBusy] = useState(false)
+  /** 确认后的收缩动画：记录冻结区域，0.2s 缩放后立即隐藏浮层 */
+  const [closing, setClosing] = useState<Rect | null>(null)
   const infoRef = useRef<CaptureInfo | null>(null)
   const rectRef = useRef<Rect | null>(null)
   const dragRef = useRef<DragState | null>(null)
@@ -110,6 +115,7 @@ export default function ScreenshotOverlay() {
       setHover(null)
       setFavorited(false)
       setFavoriteBusy(false)
+      setClosing(null)
       setError('')
       if (event.payload) setInfo(event.payload)
     })
@@ -170,22 +176,27 @@ export default function ScreenshotOverlay() {
     const height = Math.round(area.height * scaleY)
     if (width < 1 || height < 1) return
     busyRef.current = true
-    // 先隐藏浮层，裁剪与编码在后台完成，避免点击后长时间无响应
-    const overlayWindow = getCurrentWindow()
-    void overlayWindow.hide()
-    void api
-      .finishScreenshot({
-        x: Math.max(0, Math.round(area.left * scaleX)),
-        y: Math.max(0, Math.round(area.top * scaleY)),
-        width,
-        height,
-      })
-      .catch((err) => {
-        busyRef.current = false
-        setError(String(err))
-        void overlayWindow.show()
-        void overlayWindow.setFocus()
-      })
+    // 快门“咔嚓”音；冻结区域 0.2s 缩至 95% 后立即隐藏浮层并执行裁剪保存
+    playShutterSound()
+    setClosing(area)
+    window.setTimeout(() => {
+      setClosing(null)
+      const overlayWindow = getCurrentWindow()
+      void overlayWindow.hide()
+      void api
+        .finishScreenshot({
+          x: Math.max(0, Math.round(area.left * scaleX)),
+          y: Math.max(0, Math.round(area.top * scaleY)),
+          width,
+          height,
+        })
+        .catch((err) => {
+          busyRef.current = false
+          setError(String(err))
+          void overlayWindow.show()
+          void overlayWindow.setFocus()
+        })
+    }, 200)
   }
 
   const confirm = () => {
@@ -213,10 +224,62 @@ export default function ScreenshotOverlay() {
       .finally(() => setFavoriteBusy(false))
   }
 
+  /** 钉在桌面：裁剪存图后由前端创建置顶贴图窗口（Rust 侧建窗口在 Windows 上会死锁），钉完退出框选会话 */
+  const pin = () => {
+    const area = rectRef.current
+    if (!area || busyRef.current) return
+    busyRef.current = true
+    void api
+      .pinScreenshot({
+        x: Math.max(0, Math.round(area.left * scaleX)),
+        y: Math.max(0, Math.round(area.top * scaleY)),
+        width: Math.max(1, Math.round(area.width * scaleX)),
+        height: Math.max(1, Math.round(area.height * scaleY)),
+      })
+      .then((result) => {
+        // 物理像素 → 逻辑像素（覆盖层与虚拟屏原点在同一缩放上下文）
+        const dpr = window.devicePixelRatio || 1
+        const label = `pin-${Date.now()}-${Math.round(Math.random() * 1e6)}`
+        const pinWindow = new WebviewWindow(label, {
+          url: `index.html?pin=${encodeURIComponent(result.path)}`,
+          x: result.x / dpr,
+          y: result.y / dpr,
+          width: result.width / dpr,
+          height: result.height / dpr,
+          title: '贴图',
+          decorations: false,
+          alwaysOnTop: true,
+          skipTaskbar: true,
+          resizable: false,
+          shadow: false,
+          visible: false,
+        })
+        void pinWindow.once('tauri://error', (event: Event<unknown>) => {
+          busyRef.current = false
+          setError(String(event.payload))
+          const overlayWindow = getCurrentWindow()
+          void overlayWindow.show()
+          void overlayWindow.setFocus()
+        })
+      })
+      .catch((err) => {
+        busyRef.current = false
+        setError(String(err))
+        const overlayWindow = getCurrentWindow()
+        void overlayWindow.show()
+        void overlayWindow.setFocus()
+      })
+  }
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         void api.cancelScreenshot()
+        return
+      }
+      if (event.key === 'F3') {
+        // 框选状态下重新截图
+        void api.startScreenshot().catch(() => {})
         return
       }
       if (event.key === 'Enter') confirmRef.current()
@@ -236,7 +299,7 @@ export default function ScreenshotOverlay() {
     const top = rect.top + rect.height + 8 + 36 <= window.innerHeight
       ? rect.top + rect.height + 8
       : Math.max(8, rect.top - 44)
-    const left = clamp(rect.left + rect.width - 132, 8, window.innerWidth - 140)
+    const left = clamp(rect.left + rect.width - 166, 8, window.innerWidth - 174)
     return { left, top }
   })()
 
@@ -333,7 +396,19 @@ export default function ScreenshotOverlay() {
       {info && (
         <img className="screenshot-backdrop" src={convertFileSrc(info.path)} alt="" draggable={false} />
       )}
-      {rect ? (
+      {closing && info && (
+        <img
+          className="screenshot-closing"
+          src={convertFileSrc(info.path)}
+          alt=""
+          draggable={false}
+          style={{
+            clipPath: `inset(${closing.top}px ${Math.max(0, window.innerWidth - closing.left - closing.width)}px ${Math.max(0, window.innerHeight - closing.top - closing.height)}px ${closing.left}px)`,
+            transformOrigin: `${closing.left + closing.width / 2}px ${closing.top + closing.height / 2}px`,
+          }}
+        />
+      )}
+      {rect && !closing ? (
         <div
           className="screenshot-selection"
           style={{
@@ -350,7 +425,7 @@ export default function ScreenshotOverlay() {
             {Math.round(rect.width * scaleX)} × {Math.round(rect.height * scaleY)}
           </span>
         </div>
-      ) : hover ? (
+      ) : closing ? null : hover ? (
         <div
           className="screenshot-selection is-hover"
           style={{
@@ -363,7 +438,7 @@ export default function ScreenshotOverlay() {
       ) : (
         <div className="screenshot-dim" />
       )}
-      {rect && toolbarStyle && (
+      {rect && !closing && toolbarStyle && (
         <div
           className="screenshot-actions"
           style={toolbarStyle}
@@ -395,6 +470,19 @@ export default function ScreenshotOverlay() {
             onClick={favorite}
           >
             <Star size={16} fill={favorited ? 'currentColor' : 'none'} />
+          </button>
+          <button
+            type="button"
+            className="screenshot-action pin"
+            aria-label="钉在桌面"
+            title="钉在桌面"
+            onPointerDown={(event) => {
+              event.stopPropagation()
+              pin()
+            }}
+            onClick={pin}
+          >
+            <Pin size={16} />
           </button>
           <button
             type="button"

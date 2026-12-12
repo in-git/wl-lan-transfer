@@ -382,7 +382,6 @@ export interface ConfigOut {
 
 /** 右键菜单「分享到其他设备」待处理请求 */
 export interface ShareRequest {
-  peerId: string | null
   paths: string[]
 }
 

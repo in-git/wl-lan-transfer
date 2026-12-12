@@ -1,0 +1,66 @@
+import { useEffect, useState } from 'react'
+import { convertFileSrc } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+
+/** 桌面贴图窗口：无边框置顶展示截图，整窗可拖动，Esc 或右上角按钮关闭 */
+export default function PinWindow() {
+  const [path, setPath] = useState('')
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let value = ''
+    try {
+      value = new URLSearchParams(window.location.search).get('pin') ?? ''
+    } catch {
+      value = ''
+    }
+    if (!value) setFailed(true)
+    else setPath(value)
+  }, [])
+
+  useEffect(() => {
+    if (!path) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') void getCurrentWindow().destroy()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [path])
+
+  const close = () => void getCurrentWindow().destroy()
+
+  if (failed) {
+    return (
+      <div className="pin-window pin-failed">
+        <span>贴图加载失败</span>
+        <button type="button" className="pin-retry-close" onClick={close}>
+          关闭
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="pin-window" data-tauri-drag-region>
+      {path && (
+        <img
+          className="pin-image"
+          src={convertFileSrc(path)}
+          alt=""
+          draggable={false}
+          data-tauri-drag-region
+          onLoad={() => void getCurrentWindow().show()}
+        />
+      )}
+      <button
+        type="button"
+        className="pin-close"
+        aria-label="关闭贴图"
+        title="关闭贴图"
+        onClick={close}
+      >
+        ×
+      </button>
+    </div>
+  )
+}

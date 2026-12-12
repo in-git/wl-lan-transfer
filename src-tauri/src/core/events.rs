@@ -30,7 +30,6 @@ const LAN_EVENTS: &[&str] = &[
     "native-drag-end",
     "native-drag-log",
     "context-share-pick",
-    "context-share-sent",
 ];
 
 /// 把上述事件转发到统一的 lan-event，前端只需注册一个监听器，避免启动时一次性发起二十多条 IPC。

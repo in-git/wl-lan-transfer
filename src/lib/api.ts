@@ -150,6 +150,22 @@ export const api = {
       name: name ?? null,
       open: open ?? false,
     }),
+  openRemoteAccessFile: (
+    peerId: string,
+    path: string,
+    name: string,
+    open: boolean,
+    size: number,
+    modified: number,
+  ) =>
+    invoke<string>('open_remote_access_file', {
+      peerId,
+      path,
+      name,
+      open,
+      size,
+      modified,
+    }),
   downloadRemoteAccessSelection: (peerId: string, items: RemoteSelectionItem[]) =>
     invoke<string>('download_remote_access_selection', { peerId, items }),
   prepareRemoteDrag: (peerId: string, items: RemoteSelectionItem[]) =>
@@ -184,6 +200,11 @@ export const api = {
     rect: { x: number; y: number; width: number; height: number },
     title: string,
   ) => invoke<void>('favorite_screenshot', { rect, title }),
+  pinScreenshot: (rect: { x: number; y: number; width: number; height: number }) =>
+    invoke<{ path: string; x: number; y: number; width: number; height: number }>(
+      'pin_screenshot',
+      { rect },
+    ),
   saveRichHtmlFile: (html: string) =>
     invoke<string>('save_rich_html_file', { html }),
   saveTextNote: (text: string) =>

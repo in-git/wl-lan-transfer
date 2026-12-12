@@ -52,6 +52,7 @@ interface RemoteExplorerProps {
   onZipDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
   onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string[] | null>
   onOpenFile: (path: string) => void
+  onOpenRemote: (peerId: string, entry: RemoteEntry) => Promise<string | null>
   onNativeDrag: (paths: string[]) => void
   onToast: (text: string) => void
   onSaveAs: (path: string, fileName?: string) => Promise<void>
@@ -73,6 +74,7 @@ export default function RemoteExplorer({
   onZipDownload,
   onPrepareDrag,
   onOpenFile,
+  onOpenRemote,
   onNativeDrag,
   onToast,
   onSaveAs,
@@ -259,7 +261,8 @@ export default function RemoteExplorer({
       enterFolder(entry)
       return
     }
-    const local = await ensureLocal(entry, true)
+    // 双击打开：size+modified 命中本地缓存直接打开，否则重新下载到 SharedFolder
+    const local = await onOpenRemote(peerId, entry)
     if (local) onOpenFile(local)
   }
 

@@ -139,21 +139,13 @@ function ExecutableConfirmDialog({
   )
 }
 
-/** 处理右键菜单「分享到其他设备」的请求：选择设备并发送 */
-function ContextShareBridge({
-  onSend,
-  onSent,
-}: {
-  onSend: (peerId: string, paths: string[]) => void
-  onSent: (peerId: string) => void
-}) {
+/** 处理右键菜单「分享到其他设备」的请求：在应用内选择设备并发送 */
+function ContextShareBridge({ onSend }: { onSend: (peerId: string, paths: string[]) => void }) {
   const t = useT()
   const { pickDevice } = useDevicePicker()
   const sendRef = useRef(onSend)
-  const sentRef = useRef(onSent)
   const shareTakenRef = useRef(false)
   sendRef.current = onSend
-  sentRef.current = onSent
 
   useEffect(() => {
     let alive = true
@@ -161,10 +153,6 @@ function ContextShareBridge({
 
     const share = async (request: ShareRequest | null) => {
       if (!alive || !request || request.paths.length === 0) return
-      if (request.peerId) {
-        sendRef.current(request.peerId, request.paths)
-        return
-      }
       const peerIds = await pickDevice({
         title: t('contextShare.title'),
         description: t('contextShare.desc'),
@@ -183,12 +171,8 @@ function ContextShareBridge({
     }
     // 右键分享事件已并入 lan-event，复用同一个底层监听，减少一次事件注册
     void listen<{ event: string; payload: unknown }>('lan-event', (event) => {
-      const name = event.payload?.event
-      if (name === 'context-share-pick') {
+      if (event.payload?.event === 'context-share-pick') {
         take()
-      } else if (name === 'context-share-sent') {
-        const payload = event.payload.payload as { peerId?: string } | null
-        if (payload?.peerId) sentRef.current(payload.peerId)
       }
     }).then((stop) => {
       // 卸载后才注册完成时立刻注销，避免 handler 残留在共享监听上
@@ -470,6 +454,7 @@ export default function App() {
           onListRemoteAccess={lan.listRemoteAccess}
           onPreviewUrl={lan.remoteAccessPreviewUrl}
           onDownloadRemoteFile={lan.downloadRemoteFile}
+          onOpenRemote={lan.openRemoteFile}
           onStartRemoteDownload={lan.startRemoteDownload}
           onZipDownload={lan.downloadRemoteSelection}
           onPrepareDrag={lan.prepareRemoteDrag}
@@ -542,7 +527,6 @@ export default function App() {
       >
         <ContextShareBridge
           onSend={(peerId, paths) => void lan.sendFilesTo(peerId, paths)}
-          onSent={(peerId) => lan.openChat(peerId)}
         />
         <div className={`app-shell${lan.activePeer || panel ? ' chat-open' : ''}`}>
           <SidebarView

@@ -18,9 +18,9 @@ use crate::core::state::AppState;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if let Some((peer_id, paths)) = crate::platform::shell_menu::parse_launch_args(&args) {
+            if let Some(paths) = crate::platform::shell_menu::parse_launch_args(&args) {
                 if let Some(state) = app.try_state::<Arc<AppState>>() {
-                    crate::platform::shell_menu::queue_share(app, &state.inner().clone(), peer_id, paths);
+                    crate::platform::shell_menu::queue_share(app, &state.inner().clone(), paths);
                 }
             }
             crate::platform::tray::show_window(app);
@@ -86,10 +86,10 @@ pub fn run() {
             // MSIX 商店版的注册表写入会被虚拟化，不注册右键菜单。
             if !crate::common::updater::is_store_packaged() {
                 crate::platform::shell_menu::sync(&state);
-                if let Some((peer_id, paths)) = crate::platform::shell_menu::parse_launch_args(
+                if let Some(paths) = crate::platform::shell_menu::parse_launch_args(
                     &std::env::args().collect::<Vec<_>>(),
                 ) {
-                    crate::platform::shell_menu::queue_share(&handle, &state, peer_id, paths);
+                    crate::platform::shell_menu::queue_share(&handle, &state, paths);
                 }
             }
 
@@ -124,6 +124,10 @@ pub fn run() {
                     api.prevent_close();
                     let _ = window.hide();
                     crate::commands::screenshot::handle_overlay_closed(window.app_handle());
+                    return;
+                }
+                // 贴图窗口正常销毁（不做托盘隐藏）
+                if window.label().starts_with("pin-") {
                     return;
                 }
                 // 关闭窗口时收到托盘，而不是退出程序；通过托盘菜单"退出程序"真正退出
@@ -186,6 +190,7 @@ pub fn run() {
             commands::remote_access::remote_access_preview_url,
             commands::remote_access::remote_access_alive,
             commands::remote_download::file::download_remote_access_file,
+            commands::remote_download::file::open_remote_access_file,
             commands::remote_download::selection::download_remote_access_selection,
             commands::remote_download::selection::prepare_remote_drag,
             commands::remote_download::task::start_remote_download,
@@ -242,6 +247,7 @@ pub fn run() {
             commands::screenshot::finish::finish_screenshot,
             commands::screenshot::finish::cancel_screenshot,
             commands::screenshot::finish::favorite_screenshot,
+            commands::screenshot::finish::pin_screenshot,
             commands::screenshot::hotkey::set_screenshot_hotkey,
             commands::screenshot::hotkey::set_screenshot_enabled,
             commands::screenshot::hotkey::set_screenshot_hotkey_recording,
