@@ -27,7 +27,6 @@
 @import './remote/explorer.css';
 @import './transfer/tasks.css';
 @import './transfer/shared-monitor.css';
-@import './i18n/i18n.css';
 
 @config "../../tailwind.config.js";
 /* 安卓工程不参与前端样式扫描，避免扫描 Kotlin/Gradle 文件拖慢构建 */

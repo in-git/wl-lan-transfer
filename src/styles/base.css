@@ -249,3 +249,20 @@ a:focus-visible {
   }
 }
 
+
+/* 统一移除表单控件与按钮聚焦时的外层高亮（outline / 光圈） */
+button:focus,
+button:focus-visible,
+input:focus,
+input:focus-visible,
+textarea:focus,
+textarea:focus-visible,
+select:focus,
+select:focus-visible,
+a:focus,
+a:focus-visible,
+[contenteditable='true']:focus,
+[contenteditable='true']:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}

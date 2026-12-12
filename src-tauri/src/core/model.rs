@@ -445,6 +445,17 @@ pub struct MessageAction {
     pub ts: i64,
 }
 
+/// 发送方整批撤回的请求体：接收方按批次号一次性删除本批次全部消息
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchRemoveAction {
+    pub batch_id: String,
+    pub from: String,
+    pub from_name: String,
+    pub from_ip: String,
+    pub ts: i64,
+}
+
 /// 对端撤回消息时推给聊天流的提示信息
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

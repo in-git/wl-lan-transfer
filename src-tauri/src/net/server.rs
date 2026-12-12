@@ -24,7 +24,9 @@ use crate::core::state::AppState;
 use crate::t;
 
 use self::ctx::Ctx;
-use self::message::{api_send_file, api_send_text, receive_text, remove_message};
+use self::message::{
+    api_send_file, api_send_text, receive_text, remove_batch_messages, remove_message,
+};
 use self::meta::{devices, health, index, info};
 use self::remote::{
     access_download, access_download_cancel, access_ended, access_list, access_request,
@@ -95,6 +97,7 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/send/file", post(api_send_file))
         .route("/api/message", post(receive_text))
         .route("/api/message/remove", post(remove_message))
+        .route("/api/message/remove-batch", post(remove_batch_messages))
         .route("/api/upload", post(receive_file))
         .route("/api/upload/check", post(upload_check))
         .route("/api/upload/init", post(upload_init))

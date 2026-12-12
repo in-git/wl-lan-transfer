@@ -10,7 +10,6 @@ import SettingsView from './views/settings'
 import RemoteFilesView from './views/remote-files'
 import SharedAccessView from './views/shared-access'
 import SidebarView from './views/sidebar'
-import TranslationView from './views/translation'
 import TitleBar from './views/title-bar'
 import TrashView from './views/trash'
 import {
@@ -207,7 +206,6 @@ type Panel =
   | { type: 'trash' }
   | { type: 'remote'; peerId: string | null }
   | { type: 'shared'; peerId: string }
-  | { type: 'translation' }
 
 export default function App() {
   const t = useT()
@@ -295,7 +293,7 @@ export default function App() {
     if (!lan.configReady || (configured && lan.starting)) {
       return (
         <AppFrame>
-          <div className="app-loading">
+          <div className="app-loading flex flex-1 flex-col items-center justify-center gap-3">
             <div className="app-loading-mark" />
             <span>{t('app.loading')}</span>
           </div>
@@ -503,17 +501,6 @@ export default function App() {
       )
     }
 
-    if (panel?.type === 'translation') {
-      return (
-        <TranslationView
-          onBack={() => {
-            setPanel(null)
-            setSettingsOpen(true)
-          }}
-        />
-      )
-    }
-
     return <EmptyStateView />
   }
 
@@ -666,12 +653,6 @@ export default function App() {
             onOpenDir={() => {
               setSettingsOpen(false)
               lan.openDownloadDir()
-            }}
-            onOpenTranslations={() => {
-              setSettingsOpen(false)
-              closeFavorites()
-              lan.closeChat()
-              setPanel({ type: 'translation' })
             }}
           />
         </div>

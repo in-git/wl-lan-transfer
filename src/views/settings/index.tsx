@@ -12,7 +12,6 @@ import {
   Database,
   Info,
   Keyboard,
-  Languages,
   RotateCcw,
   SlidersHorizontal,
   X,
@@ -35,13 +34,12 @@ const SOCIAL_LINKS = {
 } as const
 const QQ_NUMBER = '444891953'
 
-type PageKey = 'general' | 'shortcuts' | 'data' | 'language' | 'about'
+type PageKey = 'general' | 'shortcuts' | 'data' | 'about'
 
 const NAV: { key: PageKey; labelKey: string; icon: typeof SlidersHorizontal }[] = [
   { key: 'general', labelKey: 'settings.nav.general', icon: SlidersHorizontal },
   { key: 'shortcuts', labelKey: 'settings.nav.shortcuts', icon: Keyboard },
   { key: 'data', labelKey: 'settings.nav.data', icon: Database },
-  { key: 'language', labelKey: 'settings.nav.language', icon: Languages },
   { key: 'about', labelKey: 'settings.nav.about', icon: Info },
 ]
 
@@ -49,7 +47,6 @@ const TITLE_KEYS: Record<PageKey, string> = {
   general: 'settings.title.general',
   shortcuts: 'settings.title.shortcuts',
   data: 'settings.title.data',
-  language: 'settings.title.language',
   about: 'settings.title.about',
 }
 
@@ -63,7 +60,6 @@ interface SettingsViewProps {
   /** deleteFiles：重置确认弹窗里「删除所有文件」的勾选状态 */
   onReset: (deleteFiles: boolean) => void
   onOpenDir: () => void
-  onOpenTranslations: () => void
 }
 
 export default function SettingsView({
@@ -75,7 +71,6 @@ export default function SettingsView({
   onSave,
   onReset,
   onOpenDir,
-  onOpenTranslations,
 }: SettingsViewProps) {
   const t = useT()
   const [lang, setLang] = useLang()
@@ -327,6 +322,30 @@ export default function SettingsView({
         )}
       </QqCard>
 
+      <h2 className="settings-section-title">{t('settings.section.language')}</h2>
+      <QqCard>
+        <QqRow label={t('settings.language')} hint={t('settings.languageHint')}>
+          <span className="settings-inline">
+            <button
+              type="button"
+              className="settings-outline-btn"
+              disabled={lang === 'zh-CN'}
+              onClick={() => setLang('zh-CN')}
+            >
+              {t('settings.languageZh')}
+            </button>
+            <button
+              type="button"
+              className="settings-outline-btn"
+              disabled={lang === 'en-US'}
+              onClick={() => setLang('en-US')}
+            >
+              {t('settings.languageEn')}
+            </button>
+          </span>
+        </QqRow>
+      </QqCard>
+
       <h2 className="settings-section-title">{t('settings.section.device')}</h2>
       <QqCard>
         <QqRow label={t('settings.deviceCode')}>
@@ -454,46 +473,6 @@ export default function SettingsView({
     </>
   )
 
-  const languagePage = (
-    <>
-      <h2 className="settings-section-title">{t('settings.section.language')}</h2>
-      <QqCard>
-        <QqRow label={t('settings.language')} hint={t('settings.languageHint')}>
-          <span className="settings-inline">
-            <button
-              type="button"
-              className="settings-outline-btn"
-              disabled={lang === 'zh-CN'}
-              onClick={() => setLang('zh-CN')}
-            >
-              {t('settings.languageZh')}
-            </button>
-            <button
-              type="button"
-              className="settings-outline-btn"
-              disabled={lang === 'en-US'}
-              onClick={() => setLang('en-US')}
-            >
-              {t('settings.languageEn')}
-            </button>
-          </span>
-        </QqRow>
-      </QqCard>
-
-      <h2 className="settings-section-title">{t('settings.section.translation')}</h2>
-      <QqCard>
-        <QqRow
-          label={t('settings.translationManager')}
-          hint={t('settings.translationManagerHint')}
-        >
-          <button type="button" className="settings-outline-btn" onClick={onOpenTranslations}>
-            {t('common.open')}
-          </button>
-        </QqRow>
-      </QqCard>
-    </>
-  )
-
   return (
     <>
       {open && (
@@ -567,7 +546,7 @@ export default function SettingsView({
                     {error}
                   </div>
                 )}
-{page === 'data' ? <DataPanel onReset={onReset} /> : page === 'about' ? aboutPage : page === 'language' ? languagePage : page === 'shortcuts' ? shortcutsPage : generalPage}
+{page === 'data' ? <DataPanel onReset={onReset} /> : page === 'about' ? aboutPage : page === 'shortcuts' ? shortcutsPage : generalPage}
               </div>
             </div>
           </section>

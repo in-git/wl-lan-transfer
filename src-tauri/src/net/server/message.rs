@@ -6,7 +6,7 @@ use tauri::Emitter;
 
 use crate::common::util::{notify_incoming, now_ms};
 use crate::core::model::{
-    ChatMessage, IncomingText, MessageAction, PeerRecallEvent, SendRequest,
+    BatchRemoveAction, ChatMessage, IncomingText, MessageAction, PeerRecallEvent, SendRequest,
 };
 use crate::net::sender;
 use crate::t;
@@ -129,5 +129,49 @@ pub(super) async fn remove_message(
             let _ = ctx.app.emit("batch-removed", &batch_id);
         }
     }
+    Json(json!({ "ok": true }))
+}
+
+/// 收到对方整批撤回：按批次号一次性删除本批次全部消息，UI 立即整批消失
+/// 只清消息记录，不动已接收的文件；落盘由 history 的后台合并写入负责
+pub(super) async fn remove_batch_messages(
+    State(ctx): State<Ctx>,
+    Json(payload): Json<BatchRemoveAction>,
+) -> Json<Value> {
+    ensure_peer(&ctx, &payload.from, &payload.from_name, &payload.from_ip);
+    let targets: Vec<ChatMessage> = ctx
+        .state
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| message.batch_id.as_deref() == Some(payload.batch_id.as_str()))
+        .collect();
+    if targets.is_empty() {
+        return Json(json!({ "ok": true }));
+    }
+    let ids: Vec<String> = targets.iter().map(|message| message.id.clone()).collect();
+    // 仍在接收中的文件标记取消：后续分片会被拒绝，不会把消息重新写回历史
+    for message in &targets {
+        if message.status != "done" && message.status != "failed" {
+            ctx.state.mark_upload_cancelled(&message.id);
+            ctx.state.set_upload_paused(&message.id, false);
+        }
+    }
+    ctx.state.history.remove_many(&ids);
+    let _ = ctx.app.emit("messages-removed", &ids);
+    // 对方撤回：整批只发一条提示，前端按 batchId 去重展示
+    let first = &targets[0];
+    let _ = ctx.app.emit(
+        "peer-recall",
+        PeerRecallEvent {
+            peer_id: first.peer_id.clone(),
+            peer_name: first.peer_name.clone(),
+            kind: first.kind.clone(),
+            file_name: None,
+            batch_id: Some(payload.batch_id.clone()),
+            batch_name: first.batch_name.clone(),
+        },
+    );
+    let _ = ctx.app.emit("batch-removed", &payload.batch_id);
     Json(json!({ "ok": true }))
 }

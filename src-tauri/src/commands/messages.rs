@@ -5,8 +5,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::core::model::{
-    BatchFavorite, BatchFilesPage, ChatMessage, HistoryPage, MessageAction, MessagesCleared,
-    TransferEvent, TransferPause,
+    BatchFavorite, BatchFilesPage, BatchRemoveAction, ChatMessage, HistoryPage, MessageAction,
+    MessagesCleared, TransferEvent, TransferPause,
 };
 use crate::core::state::AppState;
 use crate::common::util;
@@ -32,20 +32,64 @@ fn notify_peer_remove(state: Arc<AppState>, peer_id: String, ids: Vec<String>) {
         let Some(peer) = peer else {
             return;
         };
-        let url = format!("http://{}:{}/api/message/remove", peer.ip, peer.port);
-        let from_ip = util::primary_ip();
         for id in ids {
-            let action = MessageAction {
-                id,
-                from: state.self_id.clone(),
-                from_name: state.nickname(),
-                from_ip: from_ip.clone(),
-                ts: util::now_ms(),
-            };
-            let request = state.client.post(&url).json(&action).send();
-            let _ = tokio::time::timeout(RECALL_NOTIFY_TIMEOUT, request).await;
+            notify_one_removed(&state, &peer, id).await;
         }
     });
+}
+
+/// 后台通知对方按批次号整批撤回：一次请求让对方删除整个批次的消息；
+/// 对端不支持批量接口（旧版本 404）时回退为逐条通知
+fn notify_peer_remove_batch(
+    state: Arc<AppState>,
+    peer_id: String,
+    batch_id: String,
+    ids: Vec<String>,
+) {
+    if ids.is_empty() {
+        return;
+    }
+    tokio::spawn(async move {
+        let peer = {
+            let peers = state.peers.lock().unwrap();
+            peers.get(&peer_id).cloned()
+        };
+        let Some(peer) = peer else {
+            return;
+        };
+        let url = format!("http://{}:{}/api/message/remove-batch", peer.ip, peer.port);
+        let action = BatchRemoveAction {
+            batch_id,
+            from: state.self_id.clone(),
+            from_name: state.nickname(),
+            from_ip: util::primary_ip(),
+            ts: util::now_ms(),
+        };
+        let request = state.client.post(&url).json(&action).send();
+        let ok = matches!(
+            tokio::time::timeout(RECALL_NOTIFY_TIMEOUT, request).await,
+            Ok(Ok(response)) if response.status().is_success()
+        );
+        if !ok {
+            for id in ids {
+                notify_one_removed(&state, &peer, id).await;
+            }
+        }
+    });
+}
+
+/// 单条撤回通知：逐条超时，对端离线时不把整个通知任务拖死
+async fn notify_one_removed(state: &Arc<AppState>, peer: &crate::core::model::Peer, id: String) {
+    let url = format!("http://{}:{}/api/message/remove", peer.ip, peer.port);
+    let action = MessageAction {
+        id,
+        from: state.self_id.clone(),
+        from_name: state.nickname(),
+        from_ip: util::primary_ip(),
+        ts: util::now_ms(),
+    };
+    let request = state.client.post(&url).json(&action).send();
+    let _ = tokio::time::timeout(RECALL_NOTIFY_TIMEOUT, request).await;
 }
 
 /// 删除本地消息；recall 时同时通知对方删除对应消息
@@ -165,13 +209,13 @@ pub async fn delete_batch(
     }
     let peer_id = batch[0].peer_id.clone();
     let ids: Vec<String> = batch.iter().map(|message| message.id.clone()).collect();
-    // 先删本地、先广播，让卡片立即消失；对端通知放后台，避免逐条请求把这次 invoke 拖住
+    // 先删本地、先广播，让卡片立即消失；对端通知放后台，一次请求整批撤回
     inner.history.remove_many(&ids);
     inner.trash.add(batch, "manual");
     let _ = app.emit("messages-removed", &ids);
     let _ = app.emit("batch-removed", &batch_id);
     if recall {
-        notify_peer_remove(inner, peer_id, ids);
+        notify_peer_remove_batch(inner, peer_id, batch_id, ids);
     }
     Ok(())
 }
