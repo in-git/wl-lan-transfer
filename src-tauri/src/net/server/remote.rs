@@ -267,15 +267,18 @@ pub(super) async fn access_request_cancel(
         .lock()
         .unwrap()
         .remove(&payload.request_id);
-    let Some(request) = removed else {
-        return Json(json!({ "ok": true }));
+    // 即使本地已无该申请（如已被响应流程清理），也要广播取消事件，
+    // 否则共享方前端的授权弹窗会因收不到通知而悬挂
+    let (from, from_name) = match removed {
+        Some(request) => (request.from, request.from_name),
+        None => (payload.from.clone(), String::new()),
     };
     let _ = ctx.app.emit(
         "access-request-cancelled",
         AccessRequestCancelledEvent {
             request_id: payload.request_id,
-            from: request.from,
-            from_name: request.from_name,
+            from,
+            from_name,
         },
     );
     Json(json!({ "ok": true }))

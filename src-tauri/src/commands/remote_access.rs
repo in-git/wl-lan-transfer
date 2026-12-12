@@ -213,19 +213,23 @@ pub async fn respond_remote_access(
         "http://{}:{}/api/access/respond",
         pending.from_ip, pending.from_port
     );
-    let ok = inner
-        .client
-        .post(url)
-        .json(&payload)
-        .send()
-        .await
-        .map(|resp| resp.status().is_success())
-        .unwrap_or(false);
-    if !ok {
+    // 除 HTTP 状态外还需校验响应体的 ok 字段：对方可能返回 200 + ok:false（如申请已过期）
+    let notify_ok = match inner.client.post(&url).json(&payload).send().await {
+        Ok(resp) if resp.status().is_success() => resp
+            .json::<serde_json::Value>()
+            .await
+            .map(|body| body.get("ok").and_then(|v| v.as_bool()).unwrap_or(false))
+            .unwrap_or(false),
+        _ => false,
+    };
+    if !notify_ok {
         if approved {
             inner.access_grants.lock().unwrap().remove(&pending.from);
         }
-        return Err(t!("backend.commands.notifyPeerFailed"));
+        // 通知失败即申请作废：清理本地记录并放行，
+        // 避免共享方前端弹窗因等不到结果而无法关闭
+        inner.access_requests.lock().unwrap().remove(&request_id);
+        return Ok(());
     }
 
     inner.access_requests.lock().unwrap().remove(&request_id);
@@ -367,7 +371,13 @@ pub async fn stop_remote_access(
             "http://{}:{}/api/access/request-cancel",
             item.peer_ip, item.peer_port
         );
-        let _ = inner.client.post(url).json(&payload).send().await;
+        // 取消通知失败会让对方的授权弹窗悬挂，短暂重试以提高送达率
+        for _ in 0..3 {
+            match inner.client.post(&url).json(&payload).send().await {
+                Ok(resp) if resp.status().is_success() => break,
+                _ => tokio::time::sleep(std::time::Duration::from_millis(300)).await,
+            }
+        }
     }
     Ok(())
 }

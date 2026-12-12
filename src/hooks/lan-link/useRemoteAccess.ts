@@ -389,7 +389,6 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
       const pending = accessIncoming?.requestId === requestId ? accessIncoming : null
       try {
         await api.respondRemoteAccess(requestId, approved, roots)
-        setAccessIncoming(null)
         if (pending) {
           pushSystemNotice(
             pending.from,
@@ -401,10 +400,16 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
         showToast(
           approved ? t('status.foldersShared', { n: roots.length }) : t('status.accessDeclined'),
         )
+        setAccessIncoming(null)
         return null
       } catch (err) {
         const message = String(err)
         showToast(message)
+        if (!approved) {
+          // 拒绝失败（如申请已过期、对方已取消）也要关闭弹窗，避免悬挂
+          setAccessIncoming(null)
+          return null
+        }
         return message
       }
     },

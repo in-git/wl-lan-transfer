@@ -19,6 +19,7 @@ function readPinned(): Promise<boolean> {
   return pinnedRequest
 }
 import { Minus, Pin, PinOff, X } from 'lucide-react'
+import { IconLogo } from '../../components/Icons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { cn } from '../../lib/utils'
 import { useT } from '../../i18n'
@@ -69,7 +70,7 @@ export default function TitleBar({ extraActions }: { extraActions?: ReactNode })
       data-tauri-drag-region
     >
       <div className="flex h-full min-w-0 flex-1 items-center gap-2" data-tauri-drag-region>
-        <span className="size-[9px] flex-none rounded-[3px] bg-primary" />
+        <IconLogo size={16} className="flex-none" />
         <span className="truncate text-xs font-medium tracking-[-0.005em] text-muted-foreground">
           {t('app.name')}
         </span>
