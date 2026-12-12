@@ -84,7 +84,14 @@ if not defined NEW_VER (
     pause
     goto :eof
 )
-echo [Version] %NEW_VER%
+rem 校验版本号格式：含 ">" 等字符会被 cmd 当成重定向，在根目录生成垃圾文件
+echo !NEW_VER!| findstr /r "^[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$" >nul
+if errorlevel 1 (
+    echo [FAIL] Unexpected version output: !NEW_VER!, aborting.
+    pause
+    goto :eof
+)
+echo [Version] !NEW_VER!
 
 if "%DO_ANDROID%"=="1" (
     echo.

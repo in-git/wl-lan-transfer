@@ -1,5 +1,6 @@
 ﻿# 将补丁版本号 +1，并同步到 package.json / src-tauri/tauri.conf.json / src-tauri/Cargo.toml
-# 输出："旧版本 -> 新版本"
+# 输出：仅新版本号（update-release.bat 用 for /f 捕获，不能输出其他文本，否则
+# 含 ">" 的内容会被 cmd 当成重定向，在仓库根目录生成以版本号命名的垃圾文件）
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -35,4 +36,4 @@ $cargoText = [IO.File]::ReadAllText($cargoPath)
 $cargoText = [regex]::Replace($cargoText, '(?m)^version\s*=\s*"[^"]+"', ('version = "' + $newVersion + '"'))
 [IO.File]::WriteAllText($cargoPath, $cargoText)
 
-Write-Output "$version -> $newVersion"
+Write-Output $newVersion
