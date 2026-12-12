@@ -46,6 +46,7 @@ pub async fn send_text(
         batch_id: None,
         batch_name: None,
         batch_total: None,
+        super_batch_id: None,
     };
 
     deliver_text(app, state, peer, message, text, false).await
@@ -85,6 +86,7 @@ pub fn queue_text(
         batch_id: None,
         batch_name: None,
         batch_total: None,
+        super_batch_id: None,
     };
 
     let stored = state.history.upsert(message);
@@ -160,6 +162,7 @@ pub fn queue_files(
             batch_id: if shared { batch_id.clone() } else { None },
             batch_name: if shared { batch_name.clone() } else { None },
             batch_total: None,
+            super_batch_id: None,
         });
     }
     // 批次总数随文件一起下发，接收端据此在收齐前显示批次占位卡片
@@ -326,6 +329,7 @@ pub fn start_send_file(
         batch_id,
         batch_name,
         batch_total: None,
+        super_batch_id: None,
     };
 
     state.clear_upload_cancel(&message.id);
@@ -347,14 +351,13 @@ pub fn start_send_file(
     Ok(stored)
 }
 
-/// 批量发送文件：一次性写入历史、只发一条批次事件，避免上万文件逐条事件把界面打爆。
-/// 无效文件会被跳过，全部无效时返回错误。
-pub fn start_send_files(
-    app: &AppHandle,
-    state: &Arc<AppState>,
+/// 批量消息准备：过滤无效路径、构建消息卡片并填好批次信息（立即发送 / 延迟发送共用）
+fn prepare_batch_messages(
     peer: &Peer,
     paths: Vec<PathBuf>,
     batch_id: Option<String>,
+    status: &str,
+    super_batch_id: Option<String>,
 ) -> Result<Vec<ChatMessage>, String> {
     if peer.port == 0 {
         return Err(t!("common.peerPortPending"));
@@ -406,7 +409,7 @@ pub fn start_send_files(
             file_name: Some(file_name),
             file_size: Some(size),
             file_path: Some(path.to_string_lossy().to_string()),
-            status: "sending".to_string(),
+            status: status.to_string(),
             ts,
             seq: 0,
             sender_ts: ts,
@@ -418,6 +421,8 @@ pub fn start_send_files(
             batch_id: if shared { batch_id.clone() } else { None },
             batch_name: if shared { batch_name.clone() } else { None },
             batch_total: None,
+            // 超级批量的全部文件（含大文件）都挂在同一会话下，供前端聚合成一张卡片
+            super_batch_id: super_batch_id.clone(),
         });
     }
     if prepared.is_empty() {
@@ -435,6 +440,20 @@ pub fn start_send_files(
             }
         }
     }
+    Ok(prepared)
+}
+
+/// 批量发送文件：一次性写入历史、只发一条批次事件，避免上万文件逐条事件把界面打爆。
+/// 无效文件会被跳过，全部无效时返回错误。
+pub fn start_send_files(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    paths: Vec<PathBuf>,
+    batch_id: Option<String>,
+    super_batch_id: Option<String>,
+) -> Result<Vec<ChatMessage>, String> {
+    let prepared = prepare_batch_messages(peer, paths, batch_id, "sending", super_batch_id)?;
     let stored = state.history.upsert_many(prepared);
     // 只发一条批次事件，前端一次 setState 合并整批
     let _ = app.emit("chat-messages", &stored);

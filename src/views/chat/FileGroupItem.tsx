@@ -275,7 +275,9 @@ export default function FileGroupItem({
           ? 'waiting'
           : batch.total > 0 && doneFiles >= batch.total
             ? 'done'
-            : 'failed'
+            : // 预览只截取前 40 个文件：预览全部完成但整批尚未收齐时，
+              // 剩余文件的状态不在预览里，不能据此误报“传输失败”
+              'receiving'
   if (canceledMode) {
     return (
       <div className="msg-row out">

@@ -80,7 +80,7 @@ async fn batch_download_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, S
     Ok(dir)
 }
 
-async fn save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSession) {
+pub(super) async fn save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSession) {
     let path = upload_meta_path(ctx, id);
     if let Some(parent) = path.parent() {
         let _ = tokio::fs::create_dir_all(parent).await;
@@ -90,7 +90,7 @@ async fn save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSession) {
     }
 }
 
-async fn remove_upload_meta(ctx: &Ctx, id: &str) {
+pub(super) async fn remove_upload_meta(ctx: &Ctx, id: &str) {
     let _ = tokio::fs::remove_file(upload_meta_path(ctx, id)).await;
 }
 
@@ -147,7 +147,10 @@ pub(super) fn spawn_upload_watchdog(ctx: Ctx) {
             {
                 let mut uploads = ctx.uploads.lock().await;
                 for (id, session) in uploads.iter_mut() {
-                    if session.interrupted || session.received >= session.size {
+                    if session.interrupted
+                        || session.sender_paused
+                        || session.received >= session.size
+                    {
                         continue;
                     }
                     // 接收方主动暂停期间不判定为传输中断
@@ -245,6 +248,7 @@ pub(super) async fn receive_file(
         batch_id: meta.batch_id.clone(),
         batch_name: meta.batch_name.clone(),
         batch_total: meta.batch_total,
+        super_batch_id: meta.super_batch_id.clone(),
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -284,6 +288,9 @@ pub(super) async fn receive_file(
             ctx.state.mark_receive_activity(&message.id);
             if written - last_emit >= 1024 * 1024 || (meta.size > 0 && written >= meta.size) {
                 last_emit = written;
+                // 发送方或接收方暂停期间到达的在途数据不覆盖暂停状态
+                let paused = ctx.state.is_upload_paused(&message.id)
+                    || ctx.state.is_sender_paused(&message.id);
                 let _ = ctx.app.emit(
                     "transfer",
                     TransferEvent {
@@ -293,7 +300,7 @@ pub(super) async fn receive_file(
                         file_name: file_name.clone(),
                         size: meta.size.max(written),
                         transferred: written,
-                        status: "receiving".to_string(),
+                        status: if paused { "paused" } else { "receiving" }.to_string(),
                     },
                 );
             }
@@ -311,6 +318,7 @@ pub(super) async fn receive_file(
         message.error_message = Some(t!("common.transferInterrupted"));
         message.file_size = Some(written.max(message.file_size.unwrap_or_default()));
         ctx.state.clear_receive_activity(&message.id);
+        ctx.state.set_sender_paused(&message.id, false);
         let stored = ctx.state.history.upsert(message.clone());
         let _ = ctx.app.emit("chat-message", &stored);
         let _ = ctx.app.emit(
@@ -338,6 +346,7 @@ pub(super) async fn receive_file(
     message.file_path = Some(target.to_string_lossy().to_string());
     message.file_size = Some(written);
     ctx.state.clear_receive_activity(&message.id);
+    ctx.state.set_sender_paused(&message.id, false);
     let stored = ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &stored);
     let _ = ctx.app.emit(
@@ -352,14 +361,17 @@ pub(super) async fn receive_file(
             status: "done".to_string(),
         },
     );
-    let _ = ctx.app.emit(
-        "notice",
-        t!(
-            "backend.server.fileReceivedFrom",
-            name = message.peer_name,
-            file = file_name
-        ),
-    );
+    // 批量上传的逐文件完成不再弹“收到文件”提示，避免一批文件弹一串 toast；单文件接收仍提醒
+    if meta.batch_id.as_deref().unwrap_or_default().is_empty() {
+        let _ = ctx.app.emit(
+            "notice",
+            t!(
+                "backend.server.fileReceivedFrom",
+                name = message.peer_name,
+                file = file_name
+            ),
+        );
+    }
 
     (
         StatusCode::OK,
@@ -390,11 +402,18 @@ async fn begin_upload(
         meta.id.clone()
     };
     ctx.state.set_upload_paused(&id, false);
+    ctx.state.set_sender_paused(&id, false);
 
-    if let Some(existing) = ctx.uploads.lock().await.get(&id).cloned() {
-        if existing.temp_path.exists() && existing.received < existing.size {
-            truncate_temp(&existing.temp_path, existing.received).await;
-            return Ok(id);
+    {
+        let mut uploads = ctx.uploads.lock().await;
+        if let Some(existing) = uploads.get_mut(&id) {
+            if existing.temp_path.exists() && existing.received < existing.size {
+                existing.sender_paused = false;
+                let snapshot = existing.clone();
+                drop(uploads);
+                truncate_temp(&snapshot.temp_path, snapshot.received).await;
+                return Ok(id);
+            }
         }
     }
     if let Ok(raw) = tokio::fs::read_to_string(upload_meta_path(ctx, &id)).await {
@@ -466,6 +485,7 @@ async fn begin_upload(
         batch_id: meta.batch_id.clone(),
         batch_name: meta.batch_name.clone(),
         batch_total: meta.batch_total,
+        super_batch_id: meta.super_batch_id.clone(),
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -497,6 +517,8 @@ async fn begin_upload(
         auto_complete,
         last_chunk_ts: now_ms(),
         interrupted: false,
+        sender_paused: false,
+        sender_paused_at: 0,
     };
     {
         let mut uploads = ctx.uploads.lock().await;
@@ -631,7 +653,11 @@ pub(super) async fn upload_chunk(
     session.expected_index += 1;
     session.last_chunk_ts = now_ms();
     ctx.state.mark_receive_activity(&id);
-    if session.interrupted {
+    if session.sender_paused && now_ms() - session.sender_paused_at > 5_000 {
+        // 暂停生效 5 秒后仍有分片到达：发送方已恢复而恢复通知丢失，视为继续接收
+        session.sender_paused = false;
+    }
+    if session.interrupted && !session.sender_paused {
         session.interrupted = false;
         session.message.status = "receiving".to_string();
         session.message.error_message = None;
@@ -644,6 +670,7 @@ pub(super) async fn upload_chunk(
     let message = session.message.clone();
     let auto_complete = session.auto_complete;
     let user_paused = ctx.state.is_upload_paused(&id);
+    let sender_paused = session.sender_paused;
     let session_for_meta = session.clone();
     drop(uploads);
     save_upload_meta(&ctx, &id, &session_for_meta).await;
@@ -657,7 +684,12 @@ pub(super) async fn upload_chunk(
             file_name: message.file_name.unwrap_or_default(),
             size,
             transferred,
-            status: if user_paused { "paused" } else { "receiving" }.to_string(),
+            status: if user_paused || sender_paused {
+                "paused"
+            } else {
+                "receiving"
+            }
+            .to_string(),
         },
     );
 
@@ -671,6 +703,7 @@ pub(super) async fn upload_chunk(
 /// 分片会话落盘为正式文件并完成历史记录
 async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, String)> {
     ctx.state.set_upload_paused(id, false);
+    ctx.state.set_sender_paused(id, false);
     let session = ctx
         .uploads
         .lock()
@@ -727,14 +760,17 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
             status: "done".to_string(),
         },
     );
-    let _ = ctx.app.emit(
-        "notice",
-        t!(
-            "backend.server.fileReceivedFrom",
-            name = message.peer_name,
-            file = message.file_name.clone().unwrap_or_default()
-        ),
-    );
+    // 批量上传的逐文件完成不再弹“收到文件”提示，避免一批文件弹一串 toast；单文件接收仍提醒
+    if message.batch_id.as_deref().unwrap_or_default().is_empty() {
+        let _ = ctx.app.emit(
+            "notice",
+            t!(
+                "backend.server.fileReceivedFrom",
+                name = message.peer_name,
+                file = message.file_name.clone().unwrap_or_default()
+            ),
+        );
+    }
 
     Ok(message.file_path.unwrap_or_default())
 }
@@ -1113,6 +1149,7 @@ fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
         batch_id: header_str(headers, "x-batch-id").map(decode_header_value),
         batch_name: header_str(headers, "x-batch-name").map(decode_header_value),
         batch_total: header_str(headers, "x-batch-total").and_then(|value| value.parse().ok()),
+        super_batch_id: header_str(headers, "x-super-batch-id").map(decode_header_value),
     });
     if meta.from_ip.trim().is_empty() {
         meta.from_ip = remote_ip.to_string();

@@ -5,6 +5,7 @@ mod meta;
 mod peer;
 mod remote;
 mod shared;
+mod socket;
 mod trust;
 mod upload;
 
@@ -30,6 +31,7 @@ use self::remote::{
     access_request_cancel, access_respond, access_revoke, remote_preview, spawn_grant_watchdog,
 };
 use self::shared::shared_file;
+use self::socket::transfer_socket;
 use self::trust::{trust_cancel, trust_request, trust_respond, trust_revoke};
 use self::upload::{
     cancel_batch, cancel_upload, pause_batch, pause_upload, receive_file, restore_uploads,
@@ -118,6 +120,7 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/remote-preview", get(remote_preview))
         .route("/api/access/download/cancel", post(access_download_cancel))
         .route("/api/share/{name}", get(shared_file))
+        .route("/api/socket", get(transfer_socket))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(cors)
         .with_state(ctx)

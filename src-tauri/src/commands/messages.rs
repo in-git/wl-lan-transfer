@@ -425,6 +425,7 @@ pub async fn send_files(
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     paths: Vec<String>,
+    super_batch_id: Option<String>,
 ) -> Result<Vec<ChatMessage>, String> {
     let inner = state.inner().clone();
     let peer = {
@@ -446,6 +447,7 @@ pub async fn send_files(
         &peer,
         paths,
         batch_id,
+        super_batch_id,
     )?);
     Ok(messages)
 }
@@ -494,6 +496,7 @@ pub async fn retry_send(
     let stored = inner.history.upsert(message);
     let _ = app.emit("chat-message", &stored);
     sender::resume_send_file(&app, &inner, &peer, source, stored.clone(), size)?;
+    crate::net::socket::spawn_transfer_control(&inner, &peer, "resume", &stored.id);
     Ok(stored)
 }
 
@@ -813,12 +816,23 @@ pub fn cancel_send(
     id: String,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
+    let message = inner
+        .history
+        .all()
+        .into_iter()
+        .find(|message| message.id == id);
     inner.mark_upload_cancelled(&id);
     if let Some(control) = inner.send_control(&id) {
         let _ = control.set_paused(false);
     }
     inner.history.remove(&id);
     let _ = app.emit("message-removed", &id);
+    // 通知接收方同步取消：移除卡片并清理已落盘分片
+    if let Some(message) = message {
+        if let Some(peer) = inner.peers.lock().unwrap().get(&message.peer_id).cloned() {
+            crate::net::socket::spawn_transfer_control(&inner, &peer, "cancel", &id);
+        }
+    }
     Ok(())
 }
 
@@ -874,11 +888,21 @@ pub fn set_send_paused(
             let stored = inner.history.upsert(message);
             let _ = app.emit("chat-message", &stored);
             sender::resume_send_file(&app, &inner, &peer, source, stored.clone(), size)?;
+            crate::net::socket::spawn_transfer_control(&inner, &peer, "resume", &id);
             return Ok(());
         }
     }
     message.status = if paused { "paused" } else { "sending" }.to_string();
     let stored = inner.history.upsert(message.clone());
     let _ = app.emit("chat-message", &stored);
+    // 通过 WebSocket 实时通知接收方，避免其只能靠 15 秒看门狗超时感知
+    if let Some(peer) = inner.peers.lock().unwrap().get(&stored.peer_id).cloned() {
+        crate::net::socket::spawn_transfer_control(
+            &inner,
+            &peer,
+            if paused { "pause" } else { "resume" },
+            &id,
+        );
+    }
     Ok(())
 }

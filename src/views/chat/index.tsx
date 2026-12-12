@@ -321,9 +321,11 @@ export default function ChatView({
   const visibleGroups = useMemo(() => {
     if (!searchActive) return messageGroups
     const labelMatch = fuzzyMatch(t('chat.batchUpload'), searchQuery)
+    const isGroup = (group: (typeof messageGroups)[number]) =>
+      group.kind === 'batch' || group.kind === 'super-batch'
     return messageGroups.filter((group) => {
-      if (group.kind === 'batch' && labelMatch) return true
-      const items = group.kind === 'batch' ? group.previewFiles : [group]
+      if (isGroup(group) && labelMatch) return true
+      const items = isGroup(group) ? group.previewFiles : [group]
       return items.some((item) => {
         const content =
           item.kind === 'text'
@@ -338,7 +340,8 @@ export default function ChatView({
   const searchCount = useMemo(
     () =>
       visibleGroups.reduce(
-        (sum, group) => sum + (group.kind === 'batch' ? group.total : 1),
+        (sum, group) =>
+          sum + (group.kind === 'batch' || group.kind === 'super-batch' ? group.total : 1),
         0,
       ),
     [visibleGroups],

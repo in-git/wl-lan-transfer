@@ -256,9 +256,13 @@ pub struct AppState {
     pub upload_cancels: Mutex<HashSet<String>>,
     /// 接收方主动暂停中的上传任务
     pub upload_pauses: Mutex<HashSet<String>>,
+    /// 发送方主动暂停中的入站任务（socket 通知，无分片会话时也生效）
+    sender_pauses: Mutex<HashSet<String>>,
     /// 入站传输最近一次收到数据的时间，用于扫描长时间无进展的接收任务
     receive_activity: Mutex<HashMap<String, Instant>>,
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
+    /// 传输控制 WebSocket 连接池，key 为 "ip:port"，推送暂停/继续/取消
+    pub socket_hub: Mutex<HashMap<String, tokio::sync::mpsc::Sender<String>>>,
     /// 上传并发闸门，限制同时在传的文件数
     pub upload_gate: Arc<Semaphore>,
     /// 正在补发待发消息的设备，避免重复并发补发
@@ -330,8 +334,10 @@ impl AppState {
             pending_trust_removals_path,
             upload_cancels: Mutex::new(HashSet::new()),
             upload_pauses: Mutex::new(HashSet::new()),
+            sender_pauses: Mutex::new(HashSet::new()),
             receive_activity: Mutex::new(HashMap::new()),
             send_controls: Mutex::new(HashMap::new()),
+            socket_hub: Mutex::new(HashMap::new()),
             upload_gate: Arc::new(Semaphore::new(MAX_CONCURRENT_UPLOADS)),
             flushing: Mutex::new(HashSet::new()),
             notified_batches: Mutex::new(HashMap::new()),
@@ -426,6 +432,20 @@ impl AppState {
 
     pub fn is_upload_paused(&self, id: &str) -> bool {
         self.upload_pauses.lock().unwrap().contains(id)
+    }
+
+    /// 发送方通过 socket 通知的暂停标记：用于无分片会话的单流接收
+    pub fn set_sender_paused(&self, id: &str, paused: bool) {
+        let mut pauses = self.sender_pauses.lock().unwrap();
+        if paused {
+            pauses.insert(id.to_string());
+        } else {
+            pauses.remove(id);
+        }
+    }
+
+    pub fn is_sender_paused(&self, id: &str) -> bool {
+        self.sender_pauses.lock().unwrap().contains(id)
     }
 
     /// 记录入站传输的最新活跃时间

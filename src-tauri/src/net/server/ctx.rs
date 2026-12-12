@@ -32,4 +32,10 @@ pub(crate) struct UploadSession {
     pub(crate) last_chunk_ts: i64,
     #[serde(default)]
     pub(crate) interrupted: bool,
+    /// 发送方主动暂停：与断线中断(interrupted)区分，避免在途分片误触发恢复
+    #[serde(default)]
+    pub(crate) sender_paused: bool,
+    /// 发送方暂停的生效时间，用于判定后续分片是“在途分片”还是“已恢复但通知丢失”
+    #[serde(default)]
+    pub(crate) sender_paused_at: i64,
 }

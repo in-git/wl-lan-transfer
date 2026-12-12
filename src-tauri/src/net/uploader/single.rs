@@ -36,6 +36,7 @@ pub(super) async fn single_upload(
         batch_id: message.batch_id.clone(),
         batch_name: message.batch_name.clone(),
         batch_total: message.batch_total,
+        super_batch_id: message.super_batch_id.clone(),
     };
     let meta_json = serde_json::to_vec(&meta).map_err(|err| err.to_string())?;
     let meta_b64 = base64::engine::general_purpose::STANDARD.encode(meta_json);
