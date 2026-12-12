@@ -48,6 +48,29 @@ export function useLanLink() {
     peersRef.current = peers
   }, [peers])
 
+  /** 设备列表统一入口：快照内容不变时不触发重渲染（轮询兜底会产生大量相同数据） */
+  const peersJsonRef = useRef('')
+  const applyPeers = useCallback((list: Peer[]) => {
+    const json = JSON.stringify(list)
+    if (json === peersJsonRef.current) return
+    peersJsonRef.current = json
+    setPeers(list)
+  }, [])
+
+  // 轮询兜底：后端 peers-updated 只在变化时发一次，错过就无法自愈；
+  // 定时从内存表拉快照，保证设备上/下线最多延迟一个周期也能反映到界面
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      api.getPeers().then(applyPeers).catch(() => {})
+    }, 5000)
+    return () => window.clearInterval(timer)
+  }, [applyPeers])
+
+  /** 事件监听器就绪后立即对账一次，消除启动竞态窗口 */
+  const handleEventsReady = useCallback(() => {
+    api.getPeers().then(applyPeers).catch(() => {})
+  }, [applyPeers])
+
   // —— 领域子模块 ——
   const notices = useSystemNotices()
   const messages = useChatMessages({
@@ -113,7 +136,7 @@ export function useLanLink() {
     showToast,
     self,
     setSelf,
-    setPeers,
+    setPeers: applyPeers,
     setByPeer: messages.setByPeer,
     setSummary: messages.setSummary,
     setTrustedPeers: trust.setTrustedPeers,
@@ -180,7 +203,7 @@ export function useLanLink() {
   )
 
   const dragging = useLanEvents({
-    onPeers: setPeers,
+    onPeers: applyPeers,
     onMessage: messages.handleIncoming,
     onMessages: messages.handleIncomingBatch,
     onRemoved: messages.handleRemoved,
@@ -205,6 +228,7 @@ export function useLanLink() {
     onDrop: dropZone.handleDrop,
     onDragOver: dropZone.handleDragOver,
     onNativeDragEnd: dropZone.handleNativeDragEnd,
+    onEventsReady: handleEventsReady,
   })
 
   useEffect(() => {
@@ -382,10 +406,6 @@ export function useLanLink() {
     batchSend: sending.batchSend,
     cancelBatchSend: sending.cancelBatchSend,
     closeBatchSend: sending.closeBatchSend,
-    superBatchSend: sending.superBatchSend,
-    cancelSuperBatchSend: sending.cancelSuperBatchSend,
-    closeSuperBatchSend: sending.closeSuperBatchSend,
-    retrySuperBatchFailed: sending.retrySuperBatchFailed,
     executableOpen: fileActions.executableOpen,
     resolveExecutableOpen: fileActions.resolveExecutableOpen,
     trustPairing: trust.trustPairing,

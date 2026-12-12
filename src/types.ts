@@ -234,8 +234,6 @@ export interface ChatMessage {
   batchName?: string | null
   /** 本批次文件总数：发送端下发，接收端收齐前也据此显示批次占位卡片 */
   batchTotal?: number | null
-  /** 超级批量上传（一次超过 1000 个文件）会话 ID：整次聚合展示 */
-  superBatchId?: string | null
 }
 
 /** 批次收藏中的文件快照：只保留卡片渲染需要的字段 */
@@ -281,19 +279,6 @@ export interface BatchSendState {
   totalBytes?: number
 }
 
-/** 超级批量上传（>1000 个文件）的全屏进度弹窗状态 */
-export interface SuperBatchSendState {
-  /** 本次超级批量会话 ID：与消息的 superBatchId 对齐，聊天流据此聚合卡片 */
-  superBatchId: string
-  peerId: string
-  peerName: string
-  /** 全部文件总数与总字节数，用于整体进度 */
-  total: number
-  totalBytes: number
-  /** 已创建的消息快照：id 用于对齐实时进度，size 用于计算总进度 */
-  files: Array<{ id: string; size: number }>
-}
-
 /** 聊天流中的批量上传展示消息：把一组文件消息包装成一条消息 */
 export interface BatchUploadMessage {
   id: string
@@ -314,33 +299,6 @@ export interface BatchUploadMessage {
   done: number
   /** 已失败的文件数，用于判断整批是否已经结束 */
   failed?: number
-  previewFiles: ChatMessage[]
-}
-
-/** 聊天流中的超级批量上传展示消息：一次超级批量（>1000 个文件）聚合为一张卡片，
- * 独立于普通批量（batch），统计整次传输进度 */
-export interface SuperBatchUploadMessage {
-  id: string
-  kind: 'super-batch'
-  peerId: string
-  peerName: string
-  direction: 'in' | 'out'
-  ts: number
-  seq: number
-  senderTs?: number
-  /** 超级批量会话 ID，与消息的 superBatchId 对齐 */
-  superBatchId: string
-  /** 文件夹名，取首个批次名 */
-  batchName?: string | null
-  /** 全部文件总数 */
-  total: number
-  /** 已完成传输的文件数 */
-  done: number
-  /** 已失败的文件数 */
-  failed: number
-  /** 全部文件字节总数 */
-  totalBytes: number
-  /** 预览文件（截取前 40 个） */
   previewFiles: ChatMessage[]
 }
 

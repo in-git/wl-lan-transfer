@@ -227,8 +227,8 @@ export const api = {
   fetchLinkPreview: (url: string) => invoke<LinkPreview | null>('fetch_link_preview', { url }),
   sendText: (peerId: string, text: string, rich = false) =>
     invoke<ChatMessage>('send_text', { peerId, text, rich }),
-  sendFiles: (peerId: string, paths: string[], superBatchId?: string | null) =>
-    invoke<ChatMessage[]>('send_files', { peerId, paths, superBatchId: superBatchId ?? null }),
+  sendFiles: (peerId: string, paths: string[]) =>
+    invoke<ChatMessage[]>('send_files', { peerId, paths }),
   setSendPaused: (id: string, paused: boolean) =>
     invoke<void>('set_send_paused', { id, paused }),
   retrySend: (id: string) => invoke<ChatMessage>('retry_send', { id }),

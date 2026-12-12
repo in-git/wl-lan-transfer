@@ -322,7 +322,7 @@ export default function ChatView({
     if (!searchActive) return messageGroups
     const labelMatch = fuzzyMatch(t('chat.batchUpload'), searchQuery)
     const isGroup = (group: (typeof messageGroups)[number]) =>
-      group.kind === 'batch' || group.kind === 'super-batch'
+      group.kind === 'batch'
     return messageGroups.filter((group) => {
       if (isGroup(group) && labelMatch) return true
       const items = isGroup(group) ? group.previewFiles : [group]
@@ -341,7 +341,7 @@ export default function ChatView({
     () =>
       visibleGroups.reduce(
         (sum, group) =>
-          sum + (group.kind === 'batch' || group.kind === 'super-batch' ? group.total : 1),
+          sum + (group.kind === 'batch' ? group.total : 1),
         0,
       ),
     [visibleGroups],

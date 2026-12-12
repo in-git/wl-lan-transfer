@@ -46,7 +46,6 @@ pub async fn send_text(
         batch_id: None,
         batch_name: None,
         batch_total: None,
-        super_batch_id: None,
     };
 
     deliver_text(app, state, peer, message, text, false).await
@@ -86,7 +85,6 @@ pub fn queue_text(
         batch_id: None,
         batch_name: None,
         batch_total: None,
-        super_batch_id: None,
     };
 
     let stored = state.history.upsert(message);
@@ -162,7 +160,6 @@ pub fn queue_files(
             batch_id: if shared { batch_id.clone() } else { None },
             batch_name: if shared { batch_name.clone() } else { None },
             batch_total: None,
-            super_batch_id: None,
         });
     }
     // 批次总数随文件一起下发，接收端据此在收齐前显示批次占位卡片
@@ -329,7 +326,6 @@ pub fn start_send_file(
         batch_id,
         batch_name,
         batch_total: None,
-        super_batch_id: None,
     };
 
     state.clear_upload_cancel(&message.id);
@@ -357,7 +353,6 @@ fn prepare_batch_messages(
     paths: Vec<PathBuf>,
     batch_id: Option<String>,
     status: &str,
-    super_batch_id: Option<String>,
 ) -> Result<Vec<ChatMessage>, String> {
     if peer.port == 0 {
         return Err(t!("common.peerPortPending"));
@@ -421,8 +416,6 @@ fn prepare_batch_messages(
             batch_id: if shared { batch_id.clone() } else { None },
             batch_name: if shared { batch_name.clone() } else { None },
             batch_total: None,
-            // 超级批量的全部文件（含大文件）都挂在同一会话下，供前端聚合成一张卡片
-            super_batch_id: super_batch_id.clone(),
         });
     }
     if prepared.is_empty() {
@@ -451,9 +444,8 @@ pub fn start_send_files(
     peer: &Peer,
     paths: Vec<PathBuf>,
     batch_id: Option<String>,
-    super_batch_id: Option<String>,
 ) -> Result<Vec<ChatMessage>, String> {
-    let prepared = prepare_batch_messages(peer, paths, batch_id, "sending", super_batch_id)?;
+    let prepared = prepare_batch_messages(peer, paths, batch_id, "sending")?;
     let stored = state.history.upsert_many(prepared);
     // 只发一条批次事件，前端一次 setState 合并整批
     let _ = app.emit("chat-messages", &stored);

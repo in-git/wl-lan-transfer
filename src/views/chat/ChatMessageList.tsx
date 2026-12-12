@@ -7,17 +7,15 @@ import { EmptyChatAnimation } from '../../components/animations'
 import { IconPaperclip } from '../../components/Icons'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import { useT } from '../../i18n'
-import SuperBatchGroupItem from './SuperBatchGroupItem'
 import type {
   BatchUploadMessage,
   ChatMessage,
   ConversationTarget,
-  SuperBatchUploadMessage,
   SystemNotice,
 } from '../../types'
 
 export type ChatStreamEntry =
-  | { key: string; ts: number; group: ChatMessage | BatchUploadMessage | SuperBatchUploadMessage }
+  | { key: string; ts: number; group: ChatMessage | BatchUploadMessage }
   | { key: string; ts: number; notice: SystemNotice }
 
 interface ChatMessageListProps {
@@ -28,7 +26,7 @@ interface ChatMessageListProps {
   hasMore: boolean
   loadingMore: boolean
   searchActive: boolean
-  visibleGroups: Array<ChatMessage | BatchUploadMessage | SuperBatchUploadMessage>
+  visibleGroups: Array<ChatMessage | BatchUploadMessage>
   streamEntries: ChatStreamEntry[]
   unreadMessage: { id: string; count: number } | null
   dragging: boolean
@@ -123,7 +121,7 @@ export default function ChatMessageList({
     for (const entry of streamEntries) {
       if ('notice' in entry) continue
       const group = entry.group
-      if (group.kind === 'batch' || group.kind === 'super-batch') {
+      if (group.kind === 'batch') {
         for (const file of group.previewFiles) if (file.filePath) paths.push(file.filePath)
       } else if (group.filePath) {
         paths.push(group.filePath)
@@ -199,20 +197,6 @@ export default function ChatMessageList({
                   {entry.notice.text}
                 </span>
               </div>
-            ) : entry.group.kind === 'super-batch' ? (
-              <SuperBatchGroupItem
-                key={entry.key}
-                group={entry.group}
-                selfName={selfName}
-                missingFiles={missingFiles}
-                onOpen={onOpen}
-                onOpenImage={onOpenImage}
-                onDownload={onDownload}
-                onShareFile={(file) => onSendToDevice([file])}
-                onToggleFavorite={onToggleFavorite}
-                onNativeDrag={onNativeDrag}
-                onOpenFolder={onOpenFolder}
-              />
             ) : entry.group.kind === 'batch' ? (
               <FileGroupItem
                 key={entry.key}

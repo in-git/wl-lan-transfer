@@ -425,7 +425,6 @@ pub async fn send_files(
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     paths: Vec<String>,
-    super_batch_id: Option<String>,
 ) -> Result<Vec<ChatMessage>, String> {
     let inner = state.inner().clone();
     let peer = {
@@ -447,7 +446,6 @@ pub async fn send_files(
         &peer,
         paths,
         batch_id,
-        super_batch_id,
     )?);
     Ok(messages)
 }

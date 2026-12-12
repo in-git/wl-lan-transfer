@@ -4,7 +4,6 @@ import type {
   ChatMessage,
   ConversationTarget,
   Peer,
-  SuperBatchUploadMessage,
   TrustedPeer,
 } from '../types'
 import { t } from '../i18n'
@@ -60,9 +59,7 @@ export function groupHistory(history: ChatMessage[]): Record<string, ChatMessage
 export const SEQUENTIAL_FILE_WINDOW_MS = 60_000
 
 /** 未带批次号的小文件：聊天页可把连续发送的它们聚合成宫格 */
-function isStandaloneSmallFile(
-  message: ChatMessage | BatchUploadMessage | SuperBatchUploadMessage,
-): message is ChatMessage {
+function isStandaloneSmallFile(message: ChatMessage | BatchUploadMessage): message is ChatMessage {
   return (
     message.kind === 'file' &&
     !isLargeFileMessage(message) &&
@@ -75,43 +72,11 @@ function isStandaloneSmallFile(
 export function groupFileMessages(
   messages: ChatMessage[],
   batchSummaries: Record<string, BatchSummary> = {},
-): Array<ChatMessage | BatchUploadMessage | SuperBatchUploadMessage> {
-  const groups: Array<ChatMessage | BatchUploadMessage | SuperBatchUploadMessage> = []
+): Array<ChatMessage | BatchUploadMessage> {
+  const groups: Array<ChatMessage | BatchUploadMessage> = []
   const seenBatches = new Set<string>()
-  /** 已建卡的超级批量会话：同一会话只出一张卡片 */
-  const seenSuperBatches = new Set<string>()
 
   for (const message of messages) {
-    // 超级批量上传（>1000 个文件）：整次会话聚合成一张独立卡片，
-    // 与普通批量（batch）卡片彻底分开，不再进入下面的批次宫格逻辑
-    const superBatchId = message.superBatchId
-    if (message.kind === 'file' && superBatchId && message.status !== 'confirm') {
-      if (seenSuperBatches.has(superBatchId)) continue
-      seenSuperBatches.add(superBatchId)
-      const all = messages.filter(
-        (item) => item.kind === 'file' && item.superBatchId === superBatchId,
-      )
-      all.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
-      groups.push({
-        id: `super-batch:${superBatchId}`,
-        kind: 'super-batch',
-        superBatchId,
-        batchName: all.find((file) => file.batchName)?.batchName ?? null,
-        peerId: all[0].peerId,
-        peerName: all[0].peerName,
-        direction: all[0].direction,
-        ts: all[0].ts,
-        seq: all[0].seq,
-        senderTs: all[0].senderTs,
-        total: all.length,
-        done: all.filter((file) => file.status === 'done').length,
-        failed: all.filter((file) => file.status === 'failed').length,
-        totalBytes: all.reduce((sum, file) => sum + (file.fileSize ?? 0), 0),
-        previewFiles: all.slice(0, 40),
-      })
-      continue
-    }
-
     if (
       message.kind !== 'file' ||
       isLargeFileMessage(message) ||
@@ -208,7 +173,7 @@ export function groupFileMessages(
   }
 
   // 连续发送的单个小文件没有批次号：聊天页按“相邻 + 时间窗”聚合成宫格
-  const clustered: Array<ChatMessage | BatchUploadMessage | SuperBatchUploadMessage> = []
+  const clustered: Array<ChatMessage | BatchUploadMessage> = []
   let pending: ChatMessage[] = []
   const flush = () => {
     if (pending.length === 0) return

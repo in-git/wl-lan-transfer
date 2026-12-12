@@ -1,6 +1,6 @@
 [package]
 name = "lanlink"
-version = "0.1.186"
+version = "0.1.187"
 description = "文龙文件传输"
 authors = ["wuwenlong"]
 edition = "2021"
@@ -39,6 +39,8 @@ zip = { version = "9", default-features = false, features = ["aes-crypto", "defl
 calamine = "0.40"
 rust_xlsxwriter = "0.105"
 rusqlite = { version = "0.32", features = ["bundled"] }
+# 接收文件按日期归档时的本地时间格式化
+chrono = { version = "0.4", default-features = false, features = ["clock", "alloc"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_Memory", "Win32_System_SystemServices", "Win32_System_DataExchange", "Win32_System_Threading", "Win32_Graphics_Gdi"] }

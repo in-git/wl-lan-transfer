@@ -5,8 +5,6 @@ import { t } from '../i18n'
 export const LARGE_FILE_THRESHOLD = 100 * 1024 * 1024
 /** 超大文件阈值：≥1GB */
 export const HUGE_FILE_THRESHOLD = 1024 * 1024 * 1024
-/** 超级批量上传阈值：一次发送超过该文件数即走超级批量模式，与普通批量彻底分开 */
-export const SUPER_BATCH_FILE_COUNT = 1000
 
 export function isLargeFileMessage(message: ChatMessage): boolean {
   return message.kind === 'file' && (message.fileSize ?? 0) >= LARGE_FILE_THRESHOLD

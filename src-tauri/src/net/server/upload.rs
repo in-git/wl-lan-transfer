@@ -13,7 +13,7 @@ use tauri::Emitter;
 use tokio::io::AsyncWriteExt;
 
 use crate::common::util::{
-    device_download_dir, notify_incoming, now_ms, sanitize_file_name, unique_path,
+    date_folder_name, device_download_dir, notify_incoming, now_ms, sanitize_file_name, unique_path,
 };
 use crate::core::model::{
     ChatMessage, MessageAction, PeerCancelReceiveEvent, TransferEvent, TransferPause,
@@ -43,25 +43,22 @@ fn sanitize_file_id(id: &str) -> String {
         .collect()
 }
 
-/// 批量文件的接收目录：<设备目录>/<批量文件名>；无批次 ID 时沿用设备目录
+/// 批量文件的接收目录：<设备目录>/<批量文件名>；无批次时按发送日期归档到日期文件夹
 async fn batch_download_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
-    let raw = match meta
+    let batch_name = meta
         .batch_name
         .as_deref()
         .map(str::trim)
-        .filter(|name| !name.is_empty())
-    {
-        Some(name) => name.to_string(),
-        None => {
-            // 有批次 ID 但没有名称：用 ID 生成稳定的默认文件夹名
-            let Some(batch_id) = meta
-                .batch_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|id| !id.is_empty())
-            else {
-                return Ok(base.to_path_buf());
-            };
+        .filter(|name| !name.is_empty());
+    let batch_id = meta
+        .batch_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty());
+    let raw = match (batch_name, batch_id) {
+        (Some(name), _) => name.to_string(),
+        // 有批次 ID 但没有名称：用 ID 生成稳定的默认文件夹名
+        (None, Some(batch_id)) => {
             let short: String = batch_id
                 .chars()
                 .filter(|ch| ch.is_ascii_alphanumeric())
@@ -72,6 +69,8 @@ async fn batch_download_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, S
                 &[("id", short)],
             )
         }
+        // 单文件：按发送日期建文件夹（中文 年_月_日，英文 月_日_年）
+        (None, None) => date_folder_name(if meta.ts > 0 { meta.ts } else { now_ms() }),
     };
     let dir = base.join(sanitize_file_name(&raw));
     tokio::fs::create_dir_all(&dir)
@@ -248,7 +247,6 @@ pub(super) async fn receive_file(
         batch_id: meta.batch_id.clone(),
         batch_name: meta.batch_name.clone(),
         batch_total: meta.batch_total,
-        super_batch_id: meta.super_batch_id.clone(),
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -485,7 +483,6 @@ async fn begin_upload(
         batch_id: meta.batch_id.clone(),
         batch_name: meta.batch_name.clone(),
         batch_total: meta.batch_total,
-        super_batch_id: meta.super_batch_id.clone(),
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -1149,7 +1146,6 @@ fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
         batch_id: header_str(headers, "x-batch-id").map(decode_header_value),
         batch_name: header_str(headers, "x-batch-name").map(decode_header_value),
         batch_total: header_str(headers, "x-batch-total").and_then(|value| value.parse().ok()),
-        super_batch_id: header_str(headers, "x-super-batch-id").map(decode_header_value),
     });
     if meta.from_ip.trim().is_empty() {
         meta.from_ip = remote_ip.to_string();

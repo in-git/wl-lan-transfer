@@ -2463,13 +2463,14 @@ dependencies = [
 
 [[package]]
 name = "lanlink"
-version = "0.1.186"
+version = "0.1.187"
 dependencies = [
  "async-stream",
  "axum",
  "base64 0.22.1",
  "bytes",
  "calamine",
+ "chrono",
  "dirs 6.0.0",
  "futures-util",
  "hex",

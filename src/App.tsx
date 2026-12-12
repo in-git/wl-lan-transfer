@@ -24,7 +24,6 @@ import {
 } from './components/ui/alert-dialog'
 import { TooltipProvider } from './components/ui/tooltip'
 import BatchSendDialog from './components/BatchSendDialog'
-import SuperBatchSendDialog from './components/SuperBatchSendDialog'
 import { AbsoluteTrustDialog, TrustRequestDialog } from './components/TrustDialogs'
 import { RemoteAccessRequestDialog } from './components/RemoteAccessRequestDialog'
 import { SharedAccessBanner } from './components/SharedAccessBanner'
@@ -321,10 +320,6 @@ export default function App() {
   const batchSendPlatform = batchSend
     ? lan.peers.find((peer) => peer.id === batchSend.peerId)?.platform
     : undefined
-  const superBatchSend = lan.superBatchSend
-  const superBatchSendPlatform = superBatchSend
-    ? lan.peers.find((peer) => peer.id === superBatchSend.peerId)?.platform
-    : undefined
   const sharedInfo = sharedPeerId ? lan.sharedAccess[sharedPeerId] ?? null : null
   const sharedPeerName =
     sharedInfo?.peerName ??
@@ -609,17 +604,6 @@ export default function App() {
               peerPlatform={batchSendPlatform}
               onCancel={() => void lan.cancelBatchSend()}
               onClose={lan.closeBatchSend}
-            />
-          )}
-
-          {superBatchSend && (
-            <SuperBatchSendDialog
-              state={superBatchSend}
-              messages={lan.byPeer[superBatchSend.peerId] ?? []}
-              peerPlatform={superBatchSendPlatform}
-              onCancel={() => void lan.cancelSuperBatchSend()}
-              onClose={lan.closeSuperBatchSend}
-              onRetryFailed={() => void lan.retrySuperBatchFailed()}
             />
           )}
 

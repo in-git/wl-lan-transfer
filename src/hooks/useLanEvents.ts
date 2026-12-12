@@ -58,6 +58,8 @@ interface LanEventsOptions {
   onDragOver?: (screenX: number, screenY: number) => void
   /** 原生拖拽结束（放下或取消） */
   onNativeDragEnd?: () => void
+  /** 事件监听器注册成功后回调一次：主动拉取设备快照，补上启动竞态窗口内丢失的事件 */
+  onEventsReady?: () => void
 }
 
 /** 订阅后端事件；主窗口自定义 drop target 负责解析外部文件并上报路径 */
@@ -87,6 +89,7 @@ export function useLanEvents({
   onDrop,
   onDragOver,
   onNativeDragEnd,
+  onEventsReady,
 }: LanEventsOptions): boolean {
   const [dragging, setDragging] = useState(false)
   /** 回调统一走 ref，订阅只建立一次，避免上层重渲染导致反复 unlisten/listen */
@@ -116,6 +119,7 @@ export function useLanEvents({
     onDrop,
     onDragOver,
     onNativeDragEnd,
+    onEventsReady,
   })
   handlers.current = {
     onPeers,
@@ -143,6 +147,7 @@ export function useLanEvents({
     onDrop,
     onDragOver,
     onNativeDragEnd,
+    onEventsReady,
   }
   /** 已提醒过的文件批次，同一批多文件只响一次 */
   const playedBatches = useRef(new Map<string, number>())
@@ -313,6 +318,9 @@ export function useLanEvents({
           return
         }
         disposers.push(off)
+        // 监听器就绪即对账一次：后端 peers-updated 只在变化时发一次，
+        // 启动窗口内丢掉的上线事件靠这里主动拉快照补回
+        handlers.current.onEventsReady?.()
       } catch {
         // 非 Tauri 环境下事件不可用，保持界面可展示
       }

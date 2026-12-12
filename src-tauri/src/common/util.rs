@@ -199,6 +199,22 @@ pub fn batch_folder_name(paths: &[PathBuf]) -> Option<String> {
 /// 大文件阈值：≥100MB 的文件不参与批量合并（与前端 LARGE_FILE_THRESHOLD 保持一致）
 pub const BATCH_FILE_SIZE_LIMIT: u64 = 100 * 1024 * 1024;
 
+/// 单文件接收的日期文件夹名：中文环境按 年_月_日（如 2026_12_13），英文环境按美式 月_日_年（如 12_13_2026）
+pub fn date_folder_name(ts_ms: i64) -> String {
+    let date = if ts_ms > 0 {
+        chrono::DateTime::from_timestamp_millis(ts_ms)
+            .map(|dt| dt.with_timezone(&chrono::Local))
+            .unwrap_or_else(chrono::Local::now)
+    } else {
+        chrono::Local::now()
+    };
+    if crate::common::i18n::is_english() {
+        date.format("%m_%d_%Y").to_string()
+    } else {
+        date.format("%Y_%m_%d").to_string()
+    }
+}
+
 /// 是否属于可参与批量合并的小文件：大文件单独成条发送，避免批量标题与宫格数量不一致
 pub fn is_batch_small_file(path: &Path) -> bool {
     std::fs::metadata(path)

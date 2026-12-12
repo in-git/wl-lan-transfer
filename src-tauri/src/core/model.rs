@@ -173,10 +173,6 @@ pub struct ChatMessage {
     /// 本批次文件总数：发送端写入，接收端据此在收齐前显示批次占位卡片
     #[serde(default)]
     pub batch_total: Option<u32>,
-    /// 超级批量上传（一次超过 1000 个文件）的会话 ID：一次超级批量跨多个
-    /// 300 文件子批次，前端按它把全部子批次聚合成一张超级批量卡片
-    #[serde(default)]
-    pub super_batch_id: Option<String>,
 }
 
 /// 批次收藏里用于展示的文件快照，只保留卡片渲染需要的字段
@@ -490,9 +486,6 @@ pub struct UploadMeta {
     /// 本批次文件总数；旧版本与安卓端不发送
     #[serde(default)]
     pub batch_total: Option<u32>,
-    /// 超级批量会话 ID，接收端据此把整次超级批量聚合成一张卡片；旧版本与安卓端不发送
-    #[serde(default)]
-    pub super_batch_id: Option<String>,
 }
 
 /// 对方接收目录同名文件检测请求
