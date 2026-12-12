@@ -20,10 +20,6 @@
   border-bottom: 1px solid var(--separator);
 }
 
-.important-add-btn {
-  flex: none;
-}
-
 .important-header-actions {
   flex: none;
   display: flex;
@@ -31,14 +27,40 @@
   gap: 8px;
 }
 
-/* 一键删除：图标按钮悬停时变危险色，和普通操作区分开 */
-.important-clear-btn {
-  color: var(--label-2);
+/* 与 chat-actions 的图标按钮完全一致：悬停同款灰色背景 */
+.important-header-actions > button:hover:not(:disabled),
+.important-header-actions .important-view-toggle button:hover:not(.active):not(:disabled) {
+  background: color-mix(in srgb, var(--label) 9%, transparent);
+  color: var(--label);
 }
 
-.important-clear-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--red) 12%, transparent);
-  color: var(--red);
+/* 视图切换：去掉分段容器，呈现与 chat-actions 相同的独立图标按钮 */
+.important-header-actions .important-view-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.important-header-actions .important-view-toggle button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--label-2);
+  cursor: pointer;
+}
+
+.important-header-actions .important-view-toggle button.active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .important-color-filter {

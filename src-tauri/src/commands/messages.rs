@@ -292,6 +292,7 @@ pub fn clear_messages(
 }
 
 /// 接收方取消正在接收的文件：通知发送方、清理本地消息与临时文件
+/// 取消发送（direction=out）时消息保留并标记为已取消，唯一可执行操作是删除
 #[tauri::command]
 pub async fn cancel_receive(
     app: AppHandle,
@@ -313,6 +314,30 @@ pub async fn cancel_receive(
         };
         let url = format!("http://{}:{}/api/upload/cancel", peer.ip, peer.port);
         let _ = inner.client.post(url).json(&action).send().await;
+    }
+
+    // 取消发送：不删除消息，标记为已取消并回执前端
+    if inner
+        .history
+        .all()
+        .into_iter()
+        .any(|message| message.id == id && message.direction == "out")
+    {
+        if let Some(updated) = inner.history.set_status(&id, "canceled") {
+            let _ = app.emit(
+                "transfer",
+                crate::core::model::TransferEvent {
+                    id,
+                    peer_id,
+                    direction: "out".to_string(),
+                    file_name: updated.file_name.unwrap_or_default(),
+                    size: updated.file_size.unwrap_or(0),
+                    transferred: updated.transferred,
+                    status: "canceled".to_string(),
+                },
+            );
+        }
+        return Ok(());
     }
 
     inner.history.remove(&id);

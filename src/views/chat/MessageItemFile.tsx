@@ -128,17 +128,19 @@ export default function MessageItemFile({
     ? t('chat.fileExpired')
     : message.status === 'done'
       ? ''
-      : message.status === 'failed'
-        ? isOut
-          ? t('chat.sendFailed')
-          : t('chat.receiveFailed')
-        : pausedNow
-          ? `${message.errorMessage || t('chat.paused')} · ${percent}%`
-          : message.status === 'confirm'
-            ? ''
-            : message.status === 'pending'
-              ? t('chat.waitingForPeer')
-              : ''
+      : message.status === 'canceled'
+        ? t('chat.canceledShort')
+        : message.status === 'failed'
+          ? isOut
+            ? t('chat.sendFailed')
+            : t('chat.receiveFailed')
+          : pausedNow
+            ? `${message.errorMessage || t('chat.paused')} · ${percent}%`
+            : message.status === 'confirm'
+              ? ''
+              : message.status === 'pending'
+                ? t('chat.waitingForPeer')
+                : ''
   const kind = fileKind(message.fileName)
   const canPreview = Boolean(message.filePath && !missing)
   // 视频 / 图片 / 音频各自独立卡片，其余文件走纸质文件卡
@@ -189,8 +191,13 @@ export default function MessageItemFile({
     : isOut
       ? t('chat.pauseSend')
       : t('task.pause')
+  // 已取消的消息仅保留删除，不提供打开 / 定位 / 收藏等操作
   const showSharedActions =
-    (isLargeCard || !inProgress) && message.status !== 'confirm' && Boolean(message.filePath) && !missing
+    (isLargeCard || !inProgress) &&
+    message.status !== 'confirm' &&
+    message.status !== 'canceled' &&
+    Boolean(message.filePath) &&
+    !missing
   const receivePauseActions: FileAction[] = canPauseReceive
     ? [
         {
@@ -497,11 +504,16 @@ export default function MessageItemFile({
                   actions={cardActions}
                   transferActions={transferActions}
                   onClick={
-                    !isLargeCard && message.filePath && !missing
+                    !isLargeCard &&
+                    message.status !== 'canceled' &&
+                    message.filePath &&
+                    !missing
                       ? () => onOpen(message.filePath as string)
                       : undefined
                   }
-                  draggable={Boolean(message.filePath && !missing)}
+                  draggable={
+                    Boolean(message.filePath && !missing) && message.status !== 'canceled'
+                  }
                   onDragStart={(event) => {
                     if (!message.filePath || missing) return
                     event.preventDefault()

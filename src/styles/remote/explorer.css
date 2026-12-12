@@ -1123,28 +1123,7 @@
 }
 
 .explorer-select-all {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--separator);
-  border-radius: 7px;
-  background: transparent;
-  color: var(--label-2);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.explorer-select-all:hover:not(:disabled) {
-  background: var(--fill-strong);
-  color: var(--label);
-}
-
-.explorer-select-all:disabled {
-  opacity: 0.4;
-  cursor: default;
+  margin: 0 6px;
 }
 
 .explorer-grid {

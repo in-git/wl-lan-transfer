@@ -68,6 +68,8 @@ export default function MessageContextMenu({
       message.status === 'receiving' ||
       message.status === 'paused')
   const showCancelTransfer = isReceiving || largeTransferActive
+  // 已取消的消息仅保留删除，不提供打开 / 下载 / 分享 / 收藏等操作
+  const canceled = message.status === 'canceled'
 
   return (
     <ContextMenuContent>
@@ -88,7 +90,7 @@ export default function MessageContextMenu({
         </>
       )}
 
-      {isFile && (
+      {isFile && !canceled && (
         <>
           <ContextMenuItem
             disabled={!message.filePath || missing}
@@ -152,10 +154,10 @@ export default function MessageContextMenu({
         </>
       )}
 
-      {!message.favorited && !largeTransferActive && (
+      {(canceled || !message.favorited) && !largeTransferActive && (
         <>
           <ContextMenuSeparator />
-          {isOut && (
+          {isOut && !canceled && (
             <ContextMenuItem onSelect={() => onDelete(message.id, message.peerId, true)}>
               <Undo2 size={14} />
               {t('chat.recall')}

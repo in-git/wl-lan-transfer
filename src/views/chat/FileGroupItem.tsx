@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { Download, ExternalLink, FolderOpen, Loader2, Pause, Play, QrCode, RotateCcw, Send, Share2, Star, Trash2, Undo2, X } from 'lucide-react'
+import { AlertCircle, Ban, Check, Download, ExternalLink, FolderOpen, Loader2, Pause, Play, QrCode, RotateCcw, Send, Share2, Star, Trash2, Undo2, X } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { FilePreviewTile } from '../../components/file/FilePreview'
 import FileTile from '../../components/file/FileTile'
@@ -71,6 +71,9 @@ function LazyPreview({
     </span>
   )
 }
+
+/** 批量接收卡片的状态 */
+type BatchRecvState = 'waiting' | 'receiving' | 'paused' | 'partial' | 'failed' | 'done'
 
 interface FileGroupItemProps {
   batch: BatchUploadMessage
@@ -242,6 +245,10 @@ export default function FileGroupItem({
   }
   const failed = batch.failed ?? files.filter((file) => file.status === 'failed').length
   const doneFiles = batch.done ?? files.filter((file) => file.status === 'done').length
+  // 已取消的发送批次：仅显示已取消，唯一可执行操作是删除
+  const canceledMode =
+    isOut && files.length > 0 && files.every((file) => file.status === 'canceled')
+  const receivingNow = files.some((file) => file.status === 'receiving')
   const inFlight = files.some(
     (file) =>
       file.status === 'receiving' ||
@@ -249,15 +256,85 @@ export default function FileGroupItem({
       file.status === 'pending' ||
       file.status === 'paused',
   )
-  // 对方还在传：先只显示占位卡片，等收齐后再显示完整文件宫格
+  // 对方还在传或批次存在失败：先显示占位卡片，等收齐后再显示完整文件宫格
   const receivingMode =
-    first.direction === 'in' && !batch.cluster && (inFlight || doneFiles + failed < batch.total)
-  const batchPaused =
-    files.some((file) => file.status === 'paused') &&
-    !files.some((file) => file.status === 'receiving')
+    first.direction === 'in' &&
+    !batch.cluster &&
+    (inFlight || failed > 0 || doneFiles + failed < batch.total)
+  /** 接收卡片状态：进行中优先于失败统计，避免传输途中误报 */
+  const batchPaused = files.some((file) => file.status === 'paused') && !receivingNow
+  const batchRecvState: BatchRecvState = receivingNow
+    ? 'receiving'
+    : batchPaused
+      ? 'paused'
+      : failed > 0
+        ? doneFiles > 0
+          ? 'partial'
+          : 'failed'
+        : files.some((file) => file.status === 'pending' || file.status === 'confirm')
+          ? 'waiting'
+          : batch.total > 0 && doneFiles >= batch.total
+            ? 'done'
+            : 'failed'
+  if (canceledMode) {
+    return (
+      <div className="msg-row out">
+        <Avatar name={displayName} size={36} />
+        <div className="msg-body">
+          <div className="msg-meta">
+            <span className="msg-time">{formatTime(first.senderTs || first.ts)} · </span>
+            {displayName}
+          </div>
+          <div className="batch-receiving-card">
+            <div className="batch-receiving-head">
+              <span className="batch-receiving-anim" aria-hidden="true">
+                <Ban size={18} />
+              </span>
+              <div className="batch-receiving-text">
+                <div className="batch-receiving-title">{t('chat.canceledShort')}</div>
+                {batch.batchName?.trim() ? (
+                  <div className="batch-receiving-sub">{batch.batchName}</div>
+                ) : null}
+              </div>
+            </div>
+            <div className="batch-receiving-actions">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="icon-sm"
+                    variant="destructive"
+                    aria-label={t('common.delete')}
+                    disabled={pendingAction === 'delete'}
+                    onClick={deleteAll}
+                  >
+                    <Trash2 size={14} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{t('common.delete')}</TooltipContent>
+              </Tooltip>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
   if (receivingMode) {
     const percent =
       batch.total > 0 ? Math.min(100, Math.round((doneFiles / batch.total) * 100)) : 0
+    const batchStateError = batchRecvState === 'partial' || batchRecvState === 'failed'
+    const batchStateText: Record<BatchRecvState, string> = {
+      waiting: t('chat.batchStateWaiting'),
+      receiving: t('chat.batchReceivingTitle'),
+      paused: t('chat.batchStatePaused'),
+      partial: t('chat.batchStatePartialFail'),
+      failed: t('chat.batchStateFailed'),
+      done: t('chat.batchStateDone'),
+    }
+    const retryFailedFiles = () => {
+      files
+        .filter((file) => file.status === 'failed')
+        .forEach((file) => onRetryFile(file))
+    }
     return (
       <div className={`msg-row ${isOut ? 'out' : 'in'}`}>
         <Avatar name={displayName} size={36} />
@@ -268,42 +345,99 @@ export default function FileGroupItem({
           </div>
           <div className="batch-receiving-card">
             <div className="batch-receiving-head">
-              <span className="batch-receiving-anim" aria-hidden="true">
-                {batchPaused ? <Pause size={18} /> : <Loader2 size={18} className="spin" />}
+              <span
+                className={`batch-receiving-anim${batchStateError ? ' is-error' : ''}`}
+                aria-hidden="true"
+              >
+                {batchRecvState === 'receiving' || batchRecvState === 'waiting' ? (
+                  <Loader2 size={18} className="spin" />
+                ) : batchRecvState === 'paused' ? (
+                  <Pause size={18} />
+                ) : batchRecvState === 'done' ? (
+                  <Check size={18} />
+                ) : (
+                  <AlertCircle size={18} />
+                )}
               </span>
               <div className="batch-receiving-text">
-                <div className="batch-receiving-title">{t('chat.batchReceivingTitle')}</div>
-                <div className="batch-receiving-sub">
-                  {batch.batchName?.trim() || t('chat.batchReceivingHint')}
-                </div>
+                <div className="batch-receiving-title">{batchStateText[batchRecvState]}</div>
+                {batch.batchName?.trim() ? (
+                  <div className="batch-receiving-sub">{batch.batchName}</div>
+                ) : null}
               </div>
             </div>
-            <div className="batch-receiving-track">
+            <div className={`batch-receiving-track${batchStateError ? ' is-error' : ''}`}>
               <span style={{ width: `${percent}%` }} />
             </div>
             <div className="batch-receiving-meta">
-              <span>{t('chat.batchReceivingProgress', { done: doneFiles, total: batch.total })}</span>
+              <span>
+                {doneFiles} / {batch.total}
+              </span>
               <span>{percent}%</span>
             </div>
-            <div className="batch-receiving-actions">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => onSetReceiveBatchPaused(batch.batchId, first.peerId, !batchPaused)}
-              >
-                {batchPaused ? <Play size={14} /> : <Pause size={14} />}
-                {batchPaused ? t('chat.batchResume') : t('chat.batchPause')}
-              </Button>
-              <Button
-                size="sm"
-                variant="destructive"
-                className="batch-receiving-cancel"
-                onClick={() => onCancelReceiveBatch(batch.batchId, first.peerId)}
-              >
-                <X size={14} />
-                {t('chat.batchCancelReceive')}
-              </Button>
-            </div>
+            {batchRecvState !== 'done' && (
+              <div className="batch-receiving-actions">
+                {(batchRecvState === 'receiving' || batchRecvState === 'waiting') && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t('chat.batchPause')}
+                        onClick={() => onSetReceiveBatchPaused(batch.batchId, first.peerId, true)}
+                      >
+                        <Pause size={14} />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">{t('chat.batchPause')}</TooltipContent>
+                  </Tooltip>
+                )}
+                {batchRecvState === 'paused' && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t('chat.batchResume')}
+                        onClick={() => onSetReceiveBatchPaused(batch.batchId, first.peerId, false)}
+                      >
+                        <Play size={14} />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">{t('chat.batchResume')}</TooltipContent>
+                  </Tooltip>
+                )}
+                {batchStateError && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t('chat.retryTransfer')}
+                        onClick={retryFailedFiles}
+                      >
+                        <RotateCcw size={14} />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">{t('chat.retryTransfer')}</TooltipContent>
+                  </Tooltip>
+                )}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon-sm"
+                      variant="destructive"
+                      className="batch-receiving-cancel"
+                      aria-label={t('chat.batchCancelReceive')}
+                      onClick={() => onCancelReceiveBatch(batch.batchId, first.peerId)}
+                    >
+                      <X size={14} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">{t('chat.batchCancelReceive')}</TooltipContent>
+                </Tooltip>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -413,55 +547,63 @@ export default function FileGroupItem({
             const percent = size > 0 ? Math.min(100, Math.round(((file.transferred ?? (file.status === 'done' ? size : 0)) / size) * 100)) : 0
             const badge = missing
               ? t('chat.expiredShort')
-              : file.status === 'failed'
-                ? t('chat.failedShort')
-                : file.status === 'sending' || file.status === 'receiving' || file.status === 'paused'
-                  ? `${percent}%`
-                  : ''
+              : file.status === 'canceled'
+                ? t('chat.canceledShort')
+                : file.status === 'failed'
+                  ? t('chat.failedShort')
+                  : file.status === 'sending' || file.status === 'receiving' || file.status === 'paused'
+                    ? `${percent}%`
+                    : ''
             const canUse = Boolean(file.filePath && !missing)
+            // 已取消的文件仅保留删除，不提供打开 / 下载 / 分享等操作
+            const fileCanceled = file.status === 'canceled'
+            const tileUsable = canUse && !fileCanceled
             return (
               <FileTile
                 key={file.id}
                 file={file}
                 missing={missing}
                 variant="grid"
-                onOpen={onOpen}
-                onOpenImage={onOpenImage}
-                onDownload={file.filePath ? onDownload : undefined}
-                onShare={file.filePath ? () => onShareFile(file) : undefined}
+                onOpen={tileUsable ? onOpen : undefined}
+                onOpenImage={tileUsable ? onOpenImage : undefined}
+                onDownload={tileUsable ? onDownload : undefined}
+                onShare={tileUsable ? () => onShareFile(file) : undefined}
                 onShowQr={
-                  canUse ? () => setQrPath(file.filePath as string) : undefined
+                  tileUsable ? () => setQrPath(file.filePath as string) : undefined
                 }
                 onShowDetails={openModal}
-                onNativeDrag={(path) => onNativeDrag(path, false)}
+                onNativeDrag={tileUsable ? (path) => onNativeDrag(path, false) : undefined}
                 contextMenu={
                   <ContextMenuContent>
                     <ContextMenuItem
-                      disabled={!canUse}
+                      disabled={!tileUsable}
                       onSelect={() => {
-                        if (file.filePath && !missing) onDownload(file.filePath)
+                        if (tileUsable) onDownload(file.filePath as string)
                       }}
                     >
                       <Download size={14} />
                       {t('chat.download')}
                     </ContextMenuItem>
                     <ContextMenuItem
-                      disabled={!canUse}
+                      disabled={!tileUsable}
                       onSelect={() => {
-                        if (canUse) onShareFile(file)
+                        if (tileUsable) onShareFile(file)
                       }}
                     >
                       <Share2 size={14} />
                       {t('chat.share')}
                     </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => onToggleFavorite(file.id)}>
+                    <ContextMenuItem
+                      disabled={fileCanceled}
+                      onSelect={() => onToggleFavorite(file.id)}
+                    >
                       <Star size={14} fill={file.favorited ? 'currentColor' : 'none'} />
                       {file.favorited ? t('chat.unfavorite') : t('chat.favorite')}
                     </ContextMenuItem>
                     <ContextMenuItem
-                      disabled={!canUse}
+                      disabled={!tileUsable}
                       onSelect={() => {
-                        if (file.filePath && !missing) setQrPath(file.filePath)
+                        if (tileUsable) setQrPath(file.filePath as string)
                       }}
                     >
                       <QrCode size={14} />

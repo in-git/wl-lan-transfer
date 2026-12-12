@@ -574,50 +574,64 @@ export default function FavoriteFilesView({
         </div>
         <div className="important-header-actions">
           {mode === 'messages' ? (
-            <Button
-              size="sm"
-              className="important-add-btn"
-              onClick={() => {
-                setEditorNote(null)
-                setEditorOpen(true)
-              }}
-            >
-              <Plus size={15} />
-              {t('favorite.add')}
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="important-add-btn"
+                  aria-label={t('favorite.add')}
+                  onClick={() => {
+                    setEditorNote(null)
+                    setEditorOpen(true)
+                  }}
+                >
+                  <Plus size={17} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{t('favorite.add')}</TooltipContent>
+            </Tooltip>
           ) : (
             <div className="important-view-toggle" role="group" aria-label={t('remote.viewMode')}>
-              <button
-                type="button"
-                className={fileView === 'grid' ? 'active' : ''}
-                title={t('remote.grid')}
-                aria-label={t('remote.gridView')}
-                onClick={() => changeFileView('grid')}
-              >
-                <LayoutGrid size={14} />
-              </button>
-              <button
-                type="button"
-                className={fileView === 'list' ? 'active' : ''}
-                title={t('remote.list')}
-                aria-label={t('remote.listView')}
-                onClick={() => changeFileView('list')}
-              >
-                <List size={14} />
-              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className={fileView === 'grid' ? 'active' : ''}
+                    aria-label={t('remote.gridView')}
+                    onClick={() => changeFileView('grid')}
+                  >
+                    <LayoutGrid size={17} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{t('remote.gridView')}</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className={fileView === 'list' ? 'active' : ''}
+                    aria-label={t('remote.listView')}
+                    onClick={() => changeFileView('list')}
+                  >
+                    <List size={17} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{t('remote.listView')}</TooltipContent>
+              </Tooltip>
             </div>
           )}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                size="icon-sm"
                 variant="ghost"
+                size="icon"
                 className="important-clear-btn"
                 aria-label={t('favorite.clear')}
                 disabled={clearCount === 0}
                 onClick={() => setClearOpen(true)}
               >
-                <Trash2 size={15} />
+                <Trash2 size={17} />
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom">{t('favorite.clear')}</TooltipContent>

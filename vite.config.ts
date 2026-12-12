@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath } from 'node:url'
 
+const srcDir = fileURLToPath(new URL('./src', import.meta.url)).replace(/\\/g, '/')
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -16,14 +18,12 @@ export default defineConfig({
     strictPort: true,
     host: '127.0.0.1',
     watch: {
-      // 安卓工程与本机构建产物不参与前端热更新，避免 Gradle 写入触发页面刷新
-      ignored: [
-        '**/src-tauri/**',
-        '**/android-google',
-        '**/android-google/**',
-        '**/release/**',
-        "**/scripts/**"
-      ],
+      // 仅监控 src 目录：本机工程产物（src-tauri、android-google、release 等）
+      // 与 node_modules 均不参与热更新，避免 Gradle 等写入触发页面刷新
+      ignored: (watchPath: string) => {
+        const p = watchPath.replace(/\\/g, '/')
+        return p !== srcDir && !p.startsWith(`${srcDir}/`)
+      },
     },
   },
   envPrefix: ['VITE_', 'TAURI_'],

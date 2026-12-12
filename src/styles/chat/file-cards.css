@@ -911,6 +911,15 @@
   transition: width 0.2s ease;
 }
 
+/* 失败态：进度条与状态图标变红 */
+.batch-receiving-track.is-error span {
+  background: var(--red);
+}
+
+.batch-receiving-anim.is-error {
+  color: var(--red);
+}
+
 .batch-receiving-meta {
   display: flex;
   justify-content: space-between;

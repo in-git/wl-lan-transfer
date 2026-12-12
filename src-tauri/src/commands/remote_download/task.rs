@@ -7,6 +7,7 @@ use tokio::io::AsyncWriteExt;
 use crate::common::util;
 use crate::core::state::{AppState, RemoteDownloadTask};
 use crate::net::access::{AccessDownloadCancelPayload, AccessSession, RemoteDownloadEvent};
+use crate::net::server;
 use crate::t;
 
 use super::common::remote_file_name;
@@ -68,7 +69,8 @@ async fn run_remote_download(
     };
     let status = response.status();
     if status.as_u16() == 403 {
-        inner.access_sessions.lock().unwrap().remove(&task.peer_id);
+        // 授权已失效：统一走 revoke 流程清理会话并广播事件
+        server::revoke_peer_access(&app, &inner, &task.peer_id, &t!("common.accessRevoked"));
         emit_remote_download(&app, &task, "failed", None, Some(t!("common.accessRevoked")));
         inner.remote_downloads.lock().unwrap().remove(&id);
         return;

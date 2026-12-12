@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>LAN File Transfer - Wenlong File Transfer, Free &amp; Open Source File Sharing</title>
+  <meta name="description" content="Wenlong File Transfer is a free, open-source LAN file transfer tool. It automatically discovers devices on the same Wi-Fi and transfers files, photos, videos and messages between Windows and Android. Peer-to-peer over your local network, no cloud, no sign-up." />
+  <meta name="keywords" content="Wenlong File Transfer, LAN file transfer" />
+  <meta name="author" content="Wenlong File Transfer" />
+  <meta name="application-name" content="Wenlong File Transfer" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <meta name="theme-color" content="#05080a" />
+  <link rel="canonical" href="https://mx2d.cn/transfer/en/" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://mx2d.cn/transfer/" />
+  <link rel="alternate" hreflang="en" href="https://mx2d.cn/transfer/en/" />
+  <link rel="alternate" hreflang="x-default" href="https://mx2d.cn/transfer/en/" />
+  <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="192x192" href="../assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Wenlong File Transfer" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:url" content="https://mx2d.cn/transfer/en/" />
+  <meta property="og:title" content="LAN File Transfer - Wenlong File Transfer, Free &amp; Open Source File Sharing" />
+  <meta property="og:description" content="Free, open-source LAN file transfer: automatically discover devices on the same Wi-Fi and share files, photos, videos and messages between Windows and Android. Peer-to-peer, no cloud, no sign-up." />
+  <meta property="og:image" content="https://mx2d.cn/transfer/assets/background-poster.webp" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="720" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="LAN File Transfer - Wenlong File Transfer" />
+  <meta name="twitter:description" content="Free, open-source peer-to-peer file transfer between Windows and Android over your local network." />
+  <meta name="twitter:image" content="https://mx2d.cn/transfer/assets/background-poster.webp" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Wenlong File Transfer",
+      "alternateName": "LAN Transfer Tool",
+      "description": "Free, open-source LAN file transfer tool that automatically discovers devices on the same Wi-Fi and transfers files, photos, videos and messages between Windows and Android. Peer-to-peer, no cloud, no sign-up.",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Windows 10 or later, Android 7.0 or later",
+      "url": "https://github.com/in-git/wl-lan-transfer",
+      "codeRepository": "https://github.com/in-git/wl-lan-transfer",
+      "downloadUrl": "https://github.com/in-git/wl-lan-transfer",
+      "inLanguage": "en",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "CNY"
+      },
+      "featureList": [
+        "Automatic device discovery on the local network",
+        "File transfer between Windows and Android",
+        "Peer-to-peer transfer of photos, videos and messages",
+        "No cloud relay, no sign-up required",
+        "Free and open source"
+      ]
+    }
+  </script>
+  <style>
+    :root {
+      --font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      background: #05080a;
+      color: #fff;
+      font-family: var(--font-family);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .page {
+      align-items: center;
+      background: #05080a;
+      color: #fff;
+      display: flex;
+      isolation: isolate;
+      justify-content: center;
+      max-width: 100vw;
+      min-height: 100vh;
+      min-width: 0;
+      overflow: hidden;
+      position: relative;
+      width: 100%;
+    }
+
+    .media,
+    .media-scrim,
+    .poster,
+    .video {
+      height: 100%;
+      inset: 0;
+      position: absolute;
+      width: 100%;
+    }
+
+    .media {
+      background: #05080a;
+      overflow: hidden;
+    }
+
+    .poster,
+    .video {
+      display: block;
+      max-width: none;
+      object-fit: cover;
+      object-position: center;
+    }
+
+    .poster {
+      opacity: 1;
+      transition: opacity .24s ease;
+      z-index: 1;
+    }
+
+    .poster-hidden {
+      opacity: 0;
+    }
+
+    .video {
+      z-index: 0;
+    }
+
+    .media-scrim {
+      background: rgba(0, 0, 0, .5);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .content {
+      align-items: center;
+      display: flex;
+      flex-direction: column;
+      left: .38px;
+      padding: 48px 24px;
+      position: relative;
+      text-align: center;
+      width: min(100%, 972px);
+      z-index: 3;
+    }
+
+    .identity-row,
+    .logo-link {
+      align-items: center;
+      display: inline-flex;
+    }
+
+    .identity-row {
+      justify-content: center;
+    }
+
+    .logo-link {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .logo-link:focus-visible {
+      border-radius: 4px;
+      outline: 2px solid #fff;
+      outline-offset: 5px;
+    }
+
+    .brand-logo {
+      display: block;
+      flex: 0 0 auto;
+      height: 32px;
+      width: 32px;
+    }
+
+    .brand-logo-cn {
+      height: 36px;
+      width: 36px;
+    }
+
+    .brand-divider {
+      background: hsla(0, 0%, 100%, .6);
+      height: 15px;
+      margin-left: 24.75px;
+      transform: translateY(2px);
+      width: 1px;
+    }
+
+    .product-name {
+      font-family: "FZYaShiHeiS", var(--font-family);
+      font-size: 24px;
+      font-synthesis: none;
+      font-weight: 400;
+      line-height: 32px;
+      margin: 0 0 0 15.75px;
+      transform: translateY(2px);
+      white-space: nowrap;
+    }
+
+    .hero-title {
+      color: #fff;
+      font-family: "PingFang SC", var(--font-family);
+      font-size: 48px;
+      font-weight: 500;
+      line-height: 72px;
+      margin: 12px 0 0;
+      white-space: nowrap;
+    }
+
+    .subtitle {
+      color: hsla(0, 0%, 100%, .55);
+      font-family: "PingFang SC", var(--font-family);
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 24px;
+      margin: 12px 0 0;
+    }
+
+    .downloads {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      margin-top: 48px;
+      width: 100%;
+    }
+
+    .download-button {
+      align-items: center;
+      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(20px);
+      background: hsla(0, 0%, 100%, .2);
+      border: 1px solid hsla(0, 0%, 100%, .08);
+      border-radius: 24px;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      font: inherit;
+      gap: 12px;
+      height: 76px;
+      isolation: isolate;
+      min-width: 0;
+      padding: 15px 23px 15px 15px;
+      position: relative;
+      text-align: left;
+      text-decoration: none;
+      transition: border-color .16s ease, background .16s ease, color .16s ease;
+      width: 300px;
+    }
+
+    .download-button::after {
+      background:
+        radial-gradient(ellipse at 18% 50%, rgba(255, 126, 41, .36) 0, rgba(255, 191, 148, .2) 32%, transparent 62%),
+        radial-gradient(ellipse at 80% 50%, rgba(35, 217, 250, .36) 0, rgba(31, 126, 249, .18) 38%, transparent 68%),
+        hsla(0, 0%, 100%, .2);
+      border-radius: 9999px;
+      content: "";
+      -webkit-filter: blur(20px);
+      filter: blur(20px);
+      height: 44px;
+      left: 59px;
+      opacity: 0;
+      pointer-events: none;
+      position: absolute;
+      top: 15px;
+      transition: opacity .16s ease;
+      width: 186px;
+    }
+
+    .download-button > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .download-button:hover,
+    .download-button:active {
+      background: #fff;
+      color: #000;
+    }
+
+    .download-button:hover::after,
+    .download-button:active::after {
+      opacity: 1;
+    }
+
+    .download-button:hover .platform-icon,
+    .download-button:active .platform-icon {
+      background: rgba(0, 0, 0, .05);
+    }
+
+    .download-button:hover .download-copy small,
+    .download-button:active .download-copy small {
+      color: #8c8c8c;
+    }
+
+    .download-button:hover .download-icon,
+    .download-button:active .download-icon {
+      color: #737373;
+      opacity: 1;
+    }
+
+    .download-button:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 3px;
+    }
+
+    .download-button:disabled {
+      cursor: not-allowed;
+      opacity: .55;
+    }
+
+    .download-button:disabled:hover,
+    .download-button:disabled:active {
+      background: hsla(0, 0%, 100%, .2);
+      color: #fff;
+    }
+
+    .download-button:disabled:hover::after,
+    .download-button:disabled:active::after {
+      opacity: 0;
+    }
+
+    .download-button:disabled:hover .platform-icon,
+    .download-button:disabled:active .platform-icon {
+      background: hsla(0, 0%, 100%, .08);
+    }
+
+    .download-button:disabled:hover .download-copy small,
+    .download-button:disabled:active .download-copy small {
+      color: hsla(0, 0%, 100%, .6);
+    }
+
+    .download-button:disabled:hover .download-icon,
+    .download-button:disabled:active .download-icon {
+      color: rgba(255, 255, 255, .85);
+      opacity: .7;
+    }
+
+    .platform-icon,
+    .download-icon {
+      align-items: center;
+      display: inline-flex;
+      flex: 0 0 auto;
+      justify-content: center;
+    }
+
+    .platform-icon {
+      background: hsla(0, 0%, 100%, .08);
+      border-radius: 12px;
+      height: 44px;
+      transition: background .16s ease;
+      width: 44px;
+    }
+
+    .platform-icon svg {
+      display: block;
+      flex: 0 0 auto;
+    }
+
+    .platform-icon-windows svg {
+      height: 24px;
+      width: 24px;
+    }
+
+    .platform-icon-android svg {
+      height: 24px;
+      width: 24px;
+    }
+
+    .download-copy {
+      align-items: flex-start;
+      display: flex;
+      flex: 1 1;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      padding-right: 4px;
+    }
+
+    .download-copy strong {
+      font-family: "PingFang SC", var(--font-family);
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 18px;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .download-copy small {
+      color: hsla(0, 0%, 100%, .6);
+      font-family: "PingFang SC", var(--font-family);
+      font-size: 12px;
+      letter-spacing: .6px;
+      line-height: 12px;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color .16s ease;
+      white-space: nowrap;
+    }
+
+    .download-icon {
+      color: rgba(255, 255, 255, .85);
+      height: 20px;
+      opacity: .7;
+      transition: color .16s ease, opacity .16s ease;
+      width: 20px;
+    }
+
+    .download-icon svg {
+      height: 15.8347px;
+      width: 15px;
+    }
+
+    .download-wrap {
+      position: relative;
+      width: 300px;
+    }
+
+    .download-wrap .download-button {
+      width: 100%;
+    }
+
+    .download-chevron svg {
+      transition: transform .16s ease;
+    }
+
+    .download-wrap.open .download-chevron svg {
+      transform: rotate(180deg);
+    }
+
+    .download-menu {
+      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(20px);
+      background: rgba(18, 22, 27, .94);
+      border: 1px solid hsla(0, 0%, 100%, .12);
+      border-radius: 18px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, .45);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      left: 0;
+      margin-top: 8px;
+      padding: 6px;
+      position: absolute;
+      right: 0;
+      top: 100%;
+      z-index: 5;
+    }
+
+    .download-menu[hidden] {
+      display: none;
+    }
+
+    .download-wrap.drop-up .download-menu {
+      bottom: calc(100% + 8px);
+      margin-top: 0;
+      top: auto;
+    }
+
+    .download-option {
+      align-items: center;
+      border-radius: 12px;
+      color: #fff;
+      display: flex;
+      gap: 12px;
+      justify-content: space-between;
+      padding: 10px 12px;
+      text-decoration: none;
+      transition: background .16s ease, color .16s ease;
+    }
+
+    .download-option:hover,
+    .download-option:focus-visible {
+      background: #fff;
+      color: #000;
+    }
+
+    .download-option:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 2px;
+    }
+
+    .download-option-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .download-option-copy strong {
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 17px;
+    }
+
+    .download-option-copy small {
+      color: hsla(0, 0%, 100%, .6);
+      font-size: 11px;
+      letter-spacing: .4px;
+      line-height: 14px;
+      transition: color .16s ease;
+    }
+
+    .download-option:hover .download-option-copy small,
+    .download-option:focus-visible .download-option-copy small {
+      color: #8c8c8c;
+    }
+
+    .download-option-badge {
+      background: hsla(0, 0%, 100%, .12);
+      border-radius: 999px;
+      flex: 0 0 auto;
+      font-size: 10px;
+      letter-spacing: .4px;
+      line-height: 14px;
+      padding: 3px 8px;
+      transition: background .16s ease;
+    }
+
+    .download-option:hover .download-option-badge,
+    .download-option:focus-visible .download-option-badge {
+      background: rgba(0, 0, 0, .08);
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 28px;
+      transform: translate(-50%, 16px);
+      z-index: 10;
+      max-width: calc(100vw - 48px);
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: rgba(24, 28, 34, .86);
+      border: 1px solid rgba(255, 255, 255, .14);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      font-size: 12px;
+      text-align: center;
+      color: rgba(255, 255, 255, .92);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s ease, transform .2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    .site-footer {
+      align-items: center;
+      background: linear-gradient(to top, rgba(5, 8, 10, .62), transparent);
+      bottom: 0;
+      color: hsla(0, 0%, 100%, .5);
+      display: flex;
+      flex-wrap: wrap;
+      font-size: 12px;
+      gap: 6px 14px;
+      justify-content: center;
+      left: 0;
+      line-height: 18px;
+      padding: 40px 24px calc(18px + env(safe-area-inset-bottom));
+      pointer-events: none;
+      position: fixed;
+      right: 0;
+      z-index: 4;
+    }
+
+    .footer-link {
+      align-items: center;
+      color: inherit;
+      display: inline-flex;
+      gap: 5px;
+      pointer-events: auto;
+      text-decoration: none;
+      transition: color .16s ease;
+    }
+
+    .footer-icon {
+      display: block;
+      flex: none;
+      height: 14px;
+      width: 14px;
+    }
+
+    .footer-icon-badge {
+      height: 16px;
+      width: auto;
+    }
+
+    .footer-link:hover,
+    .footer-link:focus-visible {
+      color: rgba(255, 255, 255, .92);
+    }
+
+    .footer-link:focus-visible {
+      border-radius: 3px;
+      outline: 2px solid #fff;
+      outline-offset: 3px;
+    }
+
+    .footer-divider {
+      background: hsla(0, 0%, 100%, .22);
+      height: 10px;
+      width: 1px;
+    }
+
+    .lang-switcher {
+      position: fixed;
+      right: calc(18px + env(safe-area-inset-right));
+      top: calc(18px + env(safe-area-inset-top));
+      z-index: 6;
+    }
+
+    .lang-button {
+      align-items: center;
+      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(20px);
+      background: hsla(0, 0%, 100%, .12);
+      border: 1px solid hsla(0, 0%, 100%, .14);
+      border-radius: 999px;
+      color: rgba(255, 255, 255, .9);
+      cursor: pointer;
+      display: inline-flex;
+      font-family: var(--font-family);
+      font-size: 12px;
+      gap: 6px;
+      height: 32px;
+      padding: 0 13px;
+      text-decoration: none;
+      transition: background .16s ease, color .16s ease;
+    }
+
+    .lang-button:hover {
+      background: hsla(0, 0%, 100%, .2);
+      color: #fff;
+    }
+
+    .lang-button:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 3px;
+    }
+
+    .lang-globe {
+      display: block;
+      height: 14px;
+      width: 14px;
+    }
+
+    .seo-copy {
+      color: hsla(0, 0%, 100%, .45);
+      font-size: 13px;
+      line-height: 22px;
+      margin: 28px auto 0;
+      max-width: 720px;
+    }
+
+    @media (min-width: 1921px) and (min-height: 1175px) {
+      .content {
+        transform: scale(min(.0520833333vw, .0851788756vh));
+      }
+    }
+
+    @media (max-height: 740px) {
+      .page {
+        flex-direction: column;
+        overflow: auto;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .page {
+        flex-direction: column;
+        min-height: 100dvh;
+        overflow: auto;
+      }
+
+      .content {
+        padding: 64px 18px 40px;
+        width: 100%;
+      }
+
+      .brand-logo {
+        height: 24px;
+        width: 24px;
+      }
+
+      .brand-divider {
+        height: 13px;
+        margin-left: 10px;
+      }
+
+      .product-name {
+        font-size: 18px;
+        line-height: 24px;
+        margin-left: 10px;
+      }
+
+      .hero-title {
+        font-size: clamp(30px, 9vw, 40px);
+        line-height: 1.25;
+        margin-top: 16px;
+        max-width: 100%;
+        white-space: normal;
+      }
+
+      .subtitle {
+        font-size: 14px;
+        line-height: 22px;
+        margin-top: 10px;
+        max-width: 520px;
+      }
+
+      .downloads {
+        flex-direction: column;
+        margin-top: 32px;
+        width: min(100%, 400px);
+      }
+
+      .download-button {
+        flex: none;
+        width: 100%;
+      }
+
+      .download-wrap {
+        width: 100%;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .video {
+        display: none;
+      }
+
+      .download-button,
+      .download-button::after,
+      .download-chevron svg,
+      .download-copy small,
+      .download-icon,
+      .download-option,
+      .download-option-badge,
+      .download-option-copy small,
+      .platform-icon,
+      .poster {
+        transition: none;
+      }
+
+      .poster-hidden {
+        opacity: 1;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page" data-lv-theme-force="dark">
+    <div class="media" aria-hidden="true">
+      <img class="poster" src="../assets/background-poster.webp" width="1280" height="720" alt="Wenlong File Transfer interface background" fetchpriority="high" />
+      <video class="video" src="../assets/background.mp4" autoplay loop muted playsinline preload="auto"></video>
+      <span class="media-scrim"></span>
+    </div>
+
+    <section class="content" aria-labelledby="desktop-download-title">
+      <div class="identity-row">
+        <a class="logo-link" href="#" aria-label="Back to home">
+          <img class="brand-logo brand-logo-cn" src="../assets/logo.png" width="36" height="36" alt="Wenlong File Transfer" />
+        </a>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <div class="product-name" id="desktop-download-title">Wenlong File Transfer</div>
+      </div>
+
+      <h1 class="hero-title">Send files as fast as copy and paste</h1>
+      <p class="subtitle">Share between phone and PC with no sign-up, no ads, fully open source and secure. Devices are discovered automatically on your LAN.</p>
+
+      <div class="downloads" role="group" aria-label="Download clients">
+        <div class="download-wrap" id="windowsDownload">
+          <button class="download-button" type="button" id="windowsButton" aria-haspopup="true" aria-expanded="false" aria-controls="windowsMenu">
+            <span class="platform-icon platform-icon-windows">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z" />
+              </svg>
+            </span>
+            <span class="download-copy">
+              <strong>Download for Windows</strong>
+              <small>Windows 10 or later</small>
+            </span>
+            <span class="download-icon download-chevron">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4 6.5 8 10.5l4-4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+          </button>
+          <div class="download-menu" id="windowsMenu" role="menu" aria-labelledby="windowsButton" hidden>
+            <a class="download-option" role="menuitem" href="../downloads/wenlong-file-transfer-0.1.169-x64.msi" download="wenlong-file-transfer-0.1.169-x64.msi">
+              <span class="download-option-copy">
+                <strong>MSI installer</strong>
+                <small>Standard setup with shortcuts</small>
+              </span>
+              <span class="download-option-badge">Recommended</span>
+            </a>
+            <a class="download-option" role="menuitem" href="../downloads/wenlong-file-transfer-0.1.169.exe" download="wenlong-file-transfer-0.1.169.exe">
+              <span class="download-option-copy">
+                <strong>Portable (exe)</strong>
+                <small>No installation required</small>
+              </span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Android client not available yet: restore as <a href="#android"> when downloads resume -->
+        <button class="download-button" type="button" disabled>
+          <span class="platform-icon platform-icon-android">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-1.33-.62-2.83-.96-4.43-.96s-3.1.34-4.43.96L5.73 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z" />
+            </svg>
+          </span>
+          <span class="download-copy">
+            <strong>Download for Android</strong>
+            <small>Not available yet</small>
+          </span>
+          <span class="download-icon">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2.5v7.5m0 0-2.8-2.8M8 10l2.8-2.8M3 13h10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        </button>
+      </div>
+
+      <p class="seo-copy">Wenlong File Transfer is a free, open-source LAN file transfer tool. It automatically discovers devices on the same Wi-Fi and transfers files, photos, videos and messages between Windows and Android — peer-to-peer over your local network, with no cloud relay, no sign-up and no ads.</p>
+    </section>
+  </main>
+
+  <div class="lang-switcher">
+    <a class="lang-button" href="../" lang="zh-Hans" hreflang="zh-Hans" aria-label="切换到中文">
+      <svg class="lang-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18" />
+        <path d="M12 3a14.5 14.5 0 0 1 0 18 14.5 14.5 0 0 1 0-18Z" />
+      </svg>
+      <span>中文</span>
+    </a>
+  </div>
+
+  <footer class="site-footer">
+    <a class="footer-link" href="https://beian.mps.gov.cn/#/query/webSearch?code=44011202003613" target="_blank" rel="noopener noreferrer"><img class="footer-icon footer-icon-badge" src="../assets/beian-gongan.png" alt="" width="15" height="16">粤公网安备44011202003613号</a>
+    <span class="footer-divider" aria-hidden="true"></span>
+    <a class="footer-link" href="https://github.com/in-git/wl-lan-transfer" target="_blank" rel="noopener noreferrer"><svg class="footer-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg><span>Open Source</span></a>
+    <span class="footer-divider" aria-hidden="true"></span>
+    <a class="footer-link" href="https://space.bilibili.com/3706965849016893" target="_blank" rel="noopener noreferrer"><svg class="footer-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76 1.004-.996 2.262-1.52 3.773-1.574h.774l-1.174-1.12a1.234 1.234 0 0 1-.373-.906c0-.356.124-.658.373-.907l.027-.027c.267-.249.573-.373.92-.373.347 0 .653.124.92.373L9.653 4.44c.071.071.134.142.187.213h4.267a.836.836 0 0 1 .16-.213l2.853-2.747c.267-.249.573-.373.92-.373.347 0 .662.151.929.4.267.249.391.551.391.907 0 .355-.124.657-.373.906zM5.333 7.24c-.746.018-1.373.276-1.88.773-.506.498-.769 1.13-.786 1.894v7.52c.017.764.28 1.395.786 1.893.507.498 1.134.756 1.88.773h13.334c.746-.017 1.373-.275 1.88-.773.506-.498.769-1.129.786-1.893v-7.52c-.017-.765-.28-1.396-.786-1.894-.507-.497-1.134-.755-1.88-.773zM8 11.107c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c0-.373.129-.689.386-.947.258-.257.574-.386.947-.386zm8 0c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c.017-.391.15-.711.4-.96.249-.249.56-.373.933-.373z"/></svg><span>Bilibili</span></a>
+    <span class="footer-divider" aria-hidden="true"></span>
+    <a class="footer-link" href="../privacy.html"><span>Privacy Policy</span></a>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const poster = document.querySelector(".poster");
+    const video = document.querySelector(".video");
+
+    video.addEventListener("loadeddata", () => poster.classList.add("poster-hidden"));
+
+    const toast = document.getElementById("toast");
+    let toastTimer;
+
+    const showToast = (message) => {
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+    };
+
+    const windowsDownload = document.getElementById("windowsDownload");
+    const windowsButton = document.getElementById("windowsButton");
+    const windowsMenu = document.getElementById("windowsMenu");
+
+    const closeWindowsMenu = () => {
+      if (windowsMenu.hidden) return;
+      windowsMenu.hidden = true;
+      windowsDownload.classList.remove("open", "drop-up");
+      windowsButton.setAttribute("aria-expanded", "false");
+    };
+
+    const openWindowsMenu = () => {
+      windowsMenu.hidden = false;
+      windowsDownload.classList.add("open");
+      windowsButton.setAttribute("aria-expanded", "true");
+      const rect = windowsMenu.getBoundingClientRect();
+      windowsDownload.classList.toggle("drop-up", rect.bottom > window.innerHeight - 12);
+    };
+
+    windowsButton.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (windowsMenu.hidden) openWindowsMenu();
+      else closeWindowsMenu();
+    });
+
+    windowsButton.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      if (windowsMenu.hidden) openWindowsMenu();
+      windowsMenu.querySelector(".download-option").focus();
+    });
+
+    windowsMenu.addEventListener("click", (e) => {
+      const option = e.target.closest(".download-option");
+      if (!option) return;
+      showToast("Downloading: " + option.querySelector("strong").textContent);
+      closeWindowsMenu();
+    });
+
+    windowsMenu.addEventListener("keydown", (e) => {
+      const items = Array.from(windowsMenu.querySelectorAll(".download-option"));
+      const index = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const offset = e.key === "ArrowDown" ? 1 : -1;
+        items[(index + offset + items.length) % items.length].focus();
+      }
+      if (e.key === "Escape") {
+        closeWindowsMenu();
+        windowsButton.focus();
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!windowsDownload.contains(e.target)) closeWindowsMenu();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !windowsMenu.hidden) {
+        closeWindowsMenu();
+        windowsButton.focus();
+      }
+    });
+
+  </script>
+</body>
+</html>

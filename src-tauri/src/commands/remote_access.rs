@@ -385,6 +385,7 @@ pub async fn stop_remote_access(
 /// 控制方浏览对方的授权目录；enter 为真表示双击进入文件夹，会记录浏览轨迹
 #[tauri::command]
 pub async fn list_remote_access(
+    app: AppHandle,
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     path: Option<String>,
@@ -416,7 +417,9 @@ pub async fn list_remote_access(
         .map_err(|_| t!("common.peerUnreachable"))?;
     let status = response.status();
     if status.as_u16() == 403 {
-        inner.access_sessions.lock().unwrap().remove(&peer_id);
+        // 授权已失效：统一走 revoke 流程清理会话并广播事件，
+        // 避免前端仍停留在已授权界面反复报「远程访问未授权」
+        server::revoke_peer_access(&app, &inner, &peer_id, &t!("common.accessRevoked"));
         return Err(t!("common.accessRevoked"));
     }
     if !status.is_success() {

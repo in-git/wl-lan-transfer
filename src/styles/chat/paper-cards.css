@@ -289,6 +289,11 @@
   stroke: var(--red);
 }
 
+/* 已取消：灰色，与失败的红、暂停的黄区分 */
+.paper-ring-value.is-canceled {
+  stroke: var(--label-3);
+}
+
 .paper-ring-label {
   position: absolute;
   inset: 0;
@@ -311,6 +316,10 @@
 
 .paper-ring-label.is-failed {
   color: var(--red);
+}
+
+.paper-ring-label.is-canceled {
+  color: var(--label-3);
 }
 
 .paper-status.failed .paper-led {
@@ -371,6 +380,10 @@
 
 .paper-status.failed {
   color: var(--red);
+}
+
+.paper-status.canceled {
+  color: var(--label-3);
 }
 
 .paper-speed {

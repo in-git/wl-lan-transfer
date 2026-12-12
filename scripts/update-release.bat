@@ -18,7 +18,7 @@ echo  4) Android + PC portable
 echo  5) Android + PC installer
 echo  0) Exit
 echo.
-echo  注意：版本号不再自动递增，打包前请手动同步
+echo  每次打包会自动将补丁版本号 +1，并同步到
 echo        package.json / src-tauri/tauri.conf.json / src-tauri/Cargo.toml
 echo.
 echo  未签名的 exe/msi 会被 SmartScreen 拦截，也可能被杀毒软件误报。
@@ -74,6 +74,17 @@ goto :build
 
 :build
 set "FAIL=0"
+
+echo.
+echo [Version] Bumping patch version...
+set "NEW_VER="
+for /f "usebackq delims=" %%V in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\bump-version.ps1"`) do set "NEW_VER=%%V"
+if not defined NEW_VER (
+    echo [FAIL] Failed to bump version, aborting.
+    pause
+    goto :eof
+)
+echo [Version] %NEW_VER%
 
 if "%DO_ANDROID%"=="1" (
     echo.

@@ -15,8 +15,8 @@ interface FileTileProps {
   variant?: 'grid' | 'card' | 'list'
   meta?: ReactNode
   favorited?: boolean
-  onOpen: (path: string) => void
-  onOpenImage: (path: string) => void
+  onOpen?: (path: string) => void
+  onOpenImage?: (path: string) => void
   onDownload?: (path: string) => void
   onShare?: () => void
   onShowQr?: () => void
@@ -71,9 +71,9 @@ export default function FileTile({
       return
     }
     if (isImage) {
-      onOpenImage(file.filePath)
+      onOpenImage?.(file.filePath)
     } else {
-      onOpen(file.filePath)
+      onOpen?.(file.filePath)
     }
   }
 

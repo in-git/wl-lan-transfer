@@ -4,12 +4,13 @@ use std::sync::Arc;
 
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
 use tokio::io::AsyncWriteExt;
 
 use crate::common::util;
 use crate::core::state::AppState;
 use crate::net::access::AccessSession;
+use crate::net::server;
 use crate::t;
 
 use super::common::remote_file_name;
@@ -24,6 +25,7 @@ struct CachedRemoteFile {
 
 /// 从共享方拉取文件内容写入目标路径；open 为真时对方记录「查看」轨迹
 async fn fetch_remote_file_content(
+    app: &AppHandle,
     inner: &Arc<AppState>,
     session: &AccessSession,
     peer_id: &str,
@@ -45,7 +47,8 @@ async fn fetch_remote_file_content(
         .map_err(|_| t!("common.peerUnreachable"))?;
     let status = response.status();
     if status.as_u16() == 403 {
-        inner.access_sessions.lock().unwrap().remove(peer_id);
+        // 授权已失效：统一走 revoke 流程清理会话并广播事件
+        server::revoke_peer_access(app, inner, peer_id, &t!("common.accessRevoked"));
         return Err(t!("common.accessRevoked"));
     }
     if !status.is_success() {
@@ -71,6 +74,7 @@ async fn fetch_remote_file_content(
 /// 控制方下载授权目录内的文件到本机接收目录；open 为真时对方仅记录「查看」轨迹
 #[tauri::command]
 pub async fn download_remote_access_file(
+    app: AppHandle,
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     path: String,
@@ -90,6 +94,7 @@ pub async fn download_remote_access_file(
     let download_dir = inner.download_dir.read().unwrap().clone();
     let target = util::unique_path(download_dir.as_path(), &file_name);
     fetch_remote_file_content(
+        &app,
         &inner,
         &session,
         &peer_id,
@@ -105,6 +110,7 @@ pub async fn download_remote_access_file(
 /// 否则重新下载到接收目录 SharedFolder 下并更新索引
 #[tauri::command]
 pub async fn open_remote_access_file(
+    app: AppHandle,
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     path: String,
@@ -157,6 +163,7 @@ pub async fn open_remote_access_file(
     // 未命中：重新下载并替换旧版本缓存
     let target = util::unique_path(cache_dir.as_path(), &file_name);
     fetch_remote_file_content(
+        &app,
         &inner,
         &session,
         &peer_id,

@@ -318,6 +318,18 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
   const requestRemoteReselect = useCallback(
     async (peerId: string) => {
       clearAccessTimer(peerId)
+      // 后端会话可能已因授权撤销被清理：先探测存活，
+      // 失效时不再报「远程访问未授权」，直接退回全新申请流程
+      let alive = false
+      try {
+        alive = await api.remoteAccessAlive(peerId)
+      } catch {
+        alive = false
+      }
+      if (!alive) {
+        await startRemoteAccess(peerId)
+        return
+      }
       try {
         await api.requestRemoteReselect(peerId)
       } catch (err) {
@@ -334,7 +346,7 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
       showToast(t('status.reselectRequested', { name }))
       armAccessTimeout(peerId, deadline)
     },
-    [armAccessTimeout, clearAccessTimer, showToast, peersRef],
+    [armAccessTimeout, clearAccessTimer, showToast, peersRef, startRemoteAccess],
   )
 
   const stopRemoteAccess = useCallback(

@@ -25,6 +25,7 @@ export function useFileCardStats({
 }: FileCardStatsOptions) {
   const t = useT()
   const isDone = status === 'done'
+  const isCanceled = status === 'canceled'
   const percent =
     size > 0
       ? Math.min(100, Math.round((transferred / size) * 100))
@@ -98,6 +99,7 @@ export function useFileCardStats({
 
   return {
     isDone,
+    isCanceled,
     percent,
     pausedView,
     showProgress,

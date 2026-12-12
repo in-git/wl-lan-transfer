@@ -623,6 +623,17 @@ export default function RemoteExplorer({
           >
             {savingAs || zipping ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
           </button>
+          <div className="explorer-queue">
+            <TaskDock
+              remoteTasks={remoteTasks}
+              label={t('task.downloadTasks')}
+              placement="up"
+              onPause={onPauseDownload}
+              onResume={onResumeDownload}
+              onCancel={onCancelDownload}
+              onDismiss={onDismissDownload}
+            />
+          </div>
           {viewMode === 'grid' && (
             <label className="explorer-columns" title={t('remote.fileColumns')}>
               <LayoutGrid size={13} />
@@ -638,17 +649,6 @@ export default function RemoteExplorer({
               <span>{gridColumns}</span>
             </label>
           )}
-          <div className="explorer-queue">
-            <TaskDock
-              remoteTasks={remoteTasks}
-              label={t('task.downloadTasks')}
-              placement="up"
-              onPause={onPauseDownload}
-              onResume={onResumeDownload}
-              onCancel={onCancelDownload}
-              onDismiss={onDismissDownload}
-            />
-          </div>
         </div>
       </div>
 

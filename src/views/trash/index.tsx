@@ -121,15 +121,20 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
           <span>{t('trash.title')}</span>
           <em>({items.length})</em>
         </div>
-        <Button
-          size="sm"
-          variant="destructive"
-          disabled={busy || items.length === 0}
-          onClick={() => setConfirmOpen(true)}
-        >
-          <Trash2 size={14} />
-          {t('trash.clear')}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t('trash.clear')}
+              disabled={busy || items.length === 0}
+              onClick={() => setConfirmOpen(true)}
+            >
+              <Trash2 size={17} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{t('trash.clear')}</TooltipContent>
+        </Tooltip>
       </header>
 
       <div className="important-list">

@@ -2,10 +2,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use futures_util::StreamExt;
+use tauri::AppHandle;
 use tokio::io::AsyncWriteExt;
 
 use crate::core::state::AppState;
 use crate::net::access::{AccessSession, RemoteEntry, RemoteListing};
+use crate::net::server;
 use crate::t;
 
 /// 前端传入的远程选择项
@@ -74,6 +76,7 @@ pub(super) fn sanitize_zip_segment(name: &str) -> String {
 
 /// 拉取远程目录列表，兼容 { entries } 与直接数组两种返回格式
 pub(super) async fn fetch_remote_entries(
+    app: &AppHandle,
     inner: &Arc<AppState>,
     session: &AccessSession,
     peer_id: &str,
@@ -91,7 +94,8 @@ pub(super) async fn fetch_remote_entries(
         .await
         .map_err(|_| t!("common.peerUnreachable"))?;
     if response.status().as_u16() == 403 {
-        inner.access_sessions.lock().unwrap().remove(peer_id);
+        // 授权已失效：统一走 revoke 流程清理会话并广播事件
+        server::revoke_peer_access(app, inner, peer_id, &t!("common.accessRevoked"));
         return Err(t!("common.accessRevoked"));
     }
     if !response.status().is_success() {
@@ -112,6 +116,7 @@ pub(super) async fn fetch_remote_entries(
 
 /// 下载单个远程文件到本地目标路径；track 为真时对方计入下载队列与操作轨迹
 pub(super) async fn fetch_remote_file(
+    app: &AppHandle,
     inner: &Arc<AppState>,
     session: &AccessSession,
     peer_id: &str,
@@ -135,7 +140,8 @@ pub(super) async fn fetch_remote_file(
         .await
         .map_err(|_| t!("common.peerUnreachable"))?;
     if response.status().as_u16() == 403 {
-        inner.access_sessions.lock().unwrap().remove(peer_id);
+        // 授权已失效：统一走 revoke 流程清理会话并广播事件
+        server::revoke_peer_access(app, inner, peer_id, &t!("common.accessRevoked"));
         return Err(t!("common.accessRevoked"));
     }
     if !response.status().is_success() {

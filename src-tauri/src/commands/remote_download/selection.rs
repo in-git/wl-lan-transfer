@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::common::util;
 use crate::core::state::AppState;
@@ -16,6 +16,7 @@ use super::common::{
 /// 控制方打包下载多个远程文件/文件夹
 #[tauri::command]
 pub async fn download_remote_access_selection(
+    app: AppHandle,
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     items: Vec<RemoteSelectionItem>,
@@ -54,7 +55,7 @@ pub async fn download_remote_access_selection(
         if !visited.insert(dir.clone()) {
             continue;
         }
-        let entries = fetch_remote_entries(&inner, &session, &peer_id, &dir).await?;
+        let entries = fetch_remote_entries(&app, &inner, &session, &peer_id, &dir).await?;
         for entry in entries {
             let name = sanitize_zip_segment(&entry.name);
             if entry.is_dir {
@@ -82,7 +83,7 @@ pub async fn download_remote_access_selection(
     for (index, file) in files.iter().enumerate() {
         let local = temp_dir.join(format!("{index}.part"));
         if let Err(err) =
-            fetch_remote_file(&inner, &session, &peer_id, &file.remote_path, &local, true).await
+            fetch_remote_file(&app, &inner, &session, &peer_id, &file.remote_path, &local, true).await
         {
             let _ = tokio::fs::remove_dir_all(&temp_dir).await;
             return Err(err);
@@ -114,6 +115,7 @@ pub async fn download_remote_access_selection(
 /// 多选时逐个下载文件、逐个打包文件夹，返回全部本地路径。
 #[tauri::command]
 pub async fn prepare_remote_drag(
+    app: AppHandle,
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     items: Vec<RemoteSelectionItem>,
@@ -142,7 +144,7 @@ pub async fn prepare_remote_drag(
         if !item.is_dir {
             let name = remote_file_name(&item.path, Some(item.name.clone()));
             let target = util::unique_path(&drag_dir, &name);
-            fetch_remote_file(&inner, &session, &peer_id, &item.path, &target, false).await?;
+            fetch_remote_file(&app, &inner, &session, &peer_id, &item.path, &target, false).await?;
             results.push(target.to_string_lossy().to_string());
             continue;
         }
@@ -160,7 +162,7 @@ pub async fn prepare_remote_drag(
             if !visited.insert(dir.clone()) {
                 continue;
             }
-            let entries = fetch_remote_entries(&inner, &session, &peer_id, &dir).await?;
+            let entries = fetch_remote_entries(&app, &inner, &session, &peer_id, &dir).await?;
             for entry in entries {
                 let name = sanitize_zip_segment(&entry.name);
                 if entry.is_dir {
@@ -187,7 +189,8 @@ pub async fn prepare_remote_drag(
         for (index, file) in files.iter().enumerate() {
             let local = parts_dir.join(format!("{index}.part"));
             if let Err(err) =
-                fetch_remote_file(&inner, &session, &peer_id, &file.remote_path, &local, false).await
+                fetch_remote_file(&app, &inner, &session, &peer_id, &file.remote_path, &local, false)
+                    .await
             {
                 let _ = tokio::fs::remove_dir_all(&parts_dir).await;
                 return Err(err);

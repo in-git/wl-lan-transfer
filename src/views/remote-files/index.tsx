@@ -128,14 +128,6 @@ export default function RemoteFilesView({
             </TooltipTrigger>
             <TooltipContent>{t('remote.backToChat')}</TooltipContent>
           </Tooltip>
-          <div className="remote-module-heading">
-            {selected && session?.status === 'granted' && (
-              <p>
-                {t('remote.readOnly')} ·{' '}
-                {t('shared.sharingFolders', { n: session.roots.length })}
-              </p>
-            )}
-          </div>
         </div>
         <div className="remote-module-head-actions">
           {selected && session?.status === 'granted' && (

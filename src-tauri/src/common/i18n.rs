@@ -436,8 +436,44 @@ const EXTRA_ROWS: &[(&str, &str, &str, &str)] = &[
     (
         "chat",
         "chat.batchReceivingTitle",
-        "对方正在传输文件",
-        "Receiving files",
+        "传输中",
+        "Transferring",
+    ),
+    (
+        "chat",
+        "chat.batchStateWaiting",
+        "等待中",
+        "Waiting",
+    ),
+    (
+        "chat",
+        "chat.batchStatePaused",
+        "已暂停",
+        "Paused",
+    ),
+    (
+        "chat",
+        "chat.batchStatePartialFail",
+        "部分失败",
+        "Partially failed",
+    ),
+    (
+        "chat",
+        "chat.batchStateFailed",
+        "传输失败",
+        "Transfer failed",
+    ),
+    (
+        "chat",
+        "chat.batchStateDone",
+        "已完成",
+        "Done",
+    ),
+    (
+        "chat",
+        "chat.canceledShort",
+        "已取消",
+        "Canceled",
     ),
     (
         "chat",

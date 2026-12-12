@@ -5,7 +5,6 @@ import {
   Download,
   LayoutGrid,
   List,
-  ListChecks,
   Loader2,
   QrCode,
   RefreshCw,
@@ -15,6 +14,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '../../components/ui/tooltip'
+import { Checkbox } from '../../components/ui/checkbox'
 import { useT } from '../../i18n'
 import type { Crumb } from './helpers'
 
@@ -64,6 +64,7 @@ export default function ExplorerToolbar({
   onToggleSelectAll,
 }: ExplorerToolbarProps) {
   const t = useT()
+
   return (
     <div className="explorer-toolbar">
       <div className="explorer-nav">
@@ -87,16 +88,6 @@ export default function ExplorerToolbar({
         >
           <ArrowRight size={15} />
         </button>
-        <button
-          type="button"
-          className="explorer-tool"
-          aria-label={t('remote.refresh')}
-          title={t('remote.refresh')}
-          disabled={!hasSelection}
-          onClick={onRefresh}
-        >
-          <RefreshCw size={14} />
-        </button>
       </div>
       <div className="explorer-address">
         {crumbs.map((crumb, index) => (
@@ -109,26 +100,6 @@ export default function ExplorerToolbar({
             {crumb.name}
           </button>
         ))}
-      </div>
-      <div className="explorer-view-toggle" role="group" aria-label={t('remote.viewMode')}>
-        <button
-          type="button"
-          className={viewMode === 'list' ? 'active' : ''}
-          title={t('remote.list')}
-          aria-label={t('remote.listView')}
-          onClick={() => onChangeView('list')}
-        >
-          <List size={14} />
-        </button>
-        <button
-          type="button"
-          className={viewMode === 'grid' ? 'active' : ''}
-          title={t('remote.grid')}
-          aria-label={t('remote.gridView')}
-          onClick={() => onChangeView('grid')}
-        >
-          <LayoutGrid size={14} />
-        </button>
       </div>
       <div className="explorer-selection-tools">
         {selectedCount > 0 && (
@@ -181,14 +152,56 @@ export default function ExplorerToolbar({
             </Tooltip>
           </>
         )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className="explorer-tool"
+              aria-label={t('remote.refresh')}
+              title={t('remote.refresh')}
+              disabled={!hasSelection}
+              onClick={onRefresh}
+            >
+              <RefreshCw size={14} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{t('remote.refresh')}</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Checkbox
+              className="explorer-select-all"
+              aria-label={allSelected ? t('remote.deselectAll') : t('remote.selectAll')}
+              title={allSelected ? t('remote.deselectAll') : t('remote.selectAll')}
+              checked={allSelected}
+              indeterminate={selectedCount > 0 && !allSelected}
+              disabled={!hasSelection || entriesCount === 0}
+              onCheckedChange={() => onToggleSelectAll()}
+            />
+          </TooltipTrigger>
+          <TooltipContent>
+            {allSelected ? t('remote.deselectAll') : t('remote.selectAll')}
+          </TooltipContent>
+        </Tooltip>
+      </div>
+      <div className="explorer-view-toggle" role="group" aria-label={t('remote.viewMode')}>
         <button
           type="button"
-          className="explorer-select-all"
-          disabled={!hasSelection || entriesCount === 0}
-          onClick={onToggleSelectAll}
+          className={viewMode === 'list' ? 'active' : ''}
+          title={t('remote.list')}
+          aria-label={t('remote.listView')}
+          onClick={() => onChangeView('list')}
         >
-          <ListChecks size={14} />
-          <span>{allSelected ? t('remote.deselectAll') : t('remote.selectAll')}</span>
+          <List size={14} />
+        </button>
+        <button
+          type="button"
+          className={viewMode === 'grid' ? 'active' : ''}
+          title={t('remote.grid')}
+          aria-label={t('remote.gridView')}
+          onClick={() => onChangeView('grid')}
+        >
+          <LayoutGrid size={14} />
         </button>
       </div>
       {loading && <Loader2 size={15} className="spin" />}

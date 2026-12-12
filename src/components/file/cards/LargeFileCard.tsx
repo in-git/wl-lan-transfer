@@ -1,4 +1,4 @@
-import { Check, Pause } from 'lucide-react'
+import { Ban, Check, Pause } from 'lucide-react'
 import FileActions from '../FileActions'
 import TransferFlow from '../TransferFlow'
 import PaperCardShell from './PaperCardShell'
@@ -33,14 +33,16 @@ export default function LargeFileCard({
     offlinePaused,
     status: statusClassName,
   })
-  // 环形进度主题色：传输中蓝、暂停黄、失败红、成功绿
+  // 环形进度主题色：传输中蓝、暂停黄、失败红、成功绿、已取消灰
   const ringState = stats.isDone
     ? ' is-done'
     : statusClassName === 'failed'
       ? ' is-failed'
-      : stats.pausedView
-        ? ' is-paused'
-        : ''
+      : stats.isCanceled
+        ? ' is-canceled'
+        : stats.pausedView
+          ? ' is-paused'
+          : ''
   const ringContent = (
     <>
       <svg viewBox="0 0 44 44">
@@ -56,6 +58,8 @@ export default function LargeFileCard({
       <span className={`paper-ring-label${ringState}`}>
         {stats.isDone ? (
           <Check size={16} strokeWidth={3} />
+        ) : stats.isCanceled ? (
+          <Ban size={15} strokeWidth={3} />
         ) : offlinePaused ? (
           <Pause size={15} strokeWidth={3} />
         ) : (
