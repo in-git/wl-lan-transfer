@@ -84,7 +84,8 @@ pub fn load_config(data_dir: &Path) -> Config {
         self_id: uuid::Uuid::new_v4().to_string(),
         nickname: String::new(),
         download_dir: None,
-        context_menu: true,
+        // 右键分享菜单默认关闭，用户在设置里主动开启后才写入注册表
+        context_menu: false,
         screenshot_hotkey: default_hotkey(),
         screenshot_enabled: true,
     }
@@ -221,14 +222,16 @@ fn single_folder_name(rels: &[Option<String>], indices: &[usize]) -> Option<Stri
 /// 全部小文件来自同一拖入文件夹时，批次名取该文件夹名、相对路径去掉首段（接收端在批次目录下镜像子目录）；
 /// 混合多个来源时沿用原有批次命名，相对路径保留首段以区分不同来源文件夹。
 /// 返回 (批次名, 与 sources 一一对应的相对路径)。
+/// 批量名称与相对路径处理：sources 须由调用方一次性 stat 得出（路径、相对路径、文件大小），
+/// 小于 BATCH_FILE_SIZE_LIMIT 的文件参与批次合并；rels 去掉首段目录
 pub fn batch_name_and_rels(
-    sources: &[(PathBuf, Option<String>)],
+    sources: &[(PathBuf, Option<String>, u64)],
 ) -> (Option<String>, Vec<Option<String>>) {
-    let mut rels: Vec<Option<String>> = sources.iter().map(|(_, rel)| rel.clone()).collect();
+    let mut rels: Vec<Option<String>> = sources.iter().map(|(_, rel, _)| rel.clone()).collect();
     let small: Vec<usize> = sources
         .iter()
         .enumerate()
-        .filter(|(_, (path, _))| is_batch_small_file(path))
+        .filter(|(_, (_, _, size))| *size < BATCH_FILE_SIZE_LIMIT)
         .map(|(index, _)| index)
         .collect();
     if small.len() <= 1 {
@@ -265,13 +268,6 @@ pub fn date_folder_name(ts_ms: i64) -> String {
     } else {
         date.format("%Y_%m_%d").to_string()
     }
-}
-
-/// 是否属于可参与批量合并的小文件：大文件单独成条发送，避免批量标题与宫格数量不一致
-pub fn is_batch_small_file(path: &Path) -> bool {
-    std::fs::metadata(path)
-        .map(|meta| meta.is_file() && meta.len() < BATCH_FILE_SIZE_LIMIT)
-        .unwrap_or(false)
 }
 
 /// 接收文件的设备专属目录：<接收目录>/<昵称>-<设备ID后 6 位>

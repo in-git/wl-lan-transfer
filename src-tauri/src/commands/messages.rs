@@ -293,6 +293,70 @@ pub fn clear_messages(
     remaining
 }
 
+/// 后台逐条通知对端删除对应接收卡片；失败不影响本地取消
+fn notify_peer_upload_cancel(state: Arc<AppState>, peer_id: String, ids: Vec<String>) {
+    tokio::spawn(async move {
+        let peer = state.peers.lock().unwrap().get(&peer_id).cloned();
+        let Some(peer) = peer else {
+            return;
+        };
+        let url = format!("http://{}:{}/api/upload/cancel", peer.ip, peer.port);
+        let from_ip = util::primary_ip();
+        for id in ids {
+            let action = MessageAction {
+                id,
+                from: state.self_id.clone(),
+                from_name: state.nickname(),
+                from_ip: from_ip.clone(),
+                ts: util::now_ms(),
+            };
+            let request = state.client.post(&url).json(&action).send();
+            let _ = tokio::time::timeout(RECALL_NOTIFY_TIMEOUT, request).await;
+        }
+    });
+}
+
+/// 发送端整批取消：一次标记 + 一次扫描批量更新状态 + 单个批量事件，
+/// 替代前端逐个 invoke cancel_receive（上万文件时是上万次 IPC × 全表扫描）
+#[tauri::command]
+pub async fn cancel_sends(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    ids: Vec<String>,
+    peer_id: String,
+) -> Result<(), String> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let inner = state.inner().clone();
+    for id in &ids {
+        inner.mark_upload_cancelled(id);
+        // 唤醒可能处于暂停等待的上传任务，让其立即观察到取消标记
+        if let Some(control) = inner.send_control(id) {
+            let _ = control.set_paused(false);
+        }
+    }
+    let updated = inner.history.set_transfer_status_many(&ids, "canceled");
+    if !updated.is_empty() {
+        let _ = app.emit("chat-messages", &updated);
+        let events: Vec<TransferEvent> = updated
+            .iter()
+            .map(|message| TransferEvent {
+                id: message.id.clone(),
+                peer_id: message.peer_id.clone(),
+                direction: "out".to_string(),
+                file_name: message.file_name.clone().unwrap_or_default(),
+                size: message.file_size.unwrap_or(0),
+                transferred: message.transferred,
+                status: "canceled".to_string(),
+            })
+            .collect();
+        let _ = app.emit("transfers", &events);
+    }
+    notify_peer_upload_cancel(inner, peer_id, ids);
+    Ok(())
+}
+
 /// 接收方取消正在接收的文件：通知发送方、清理本地消息与临时文件
 /// 取消发送（direction=out）时消息保留并标记为已取消，唯一可执行操作是删除
 #[tauri::command]
@@ -442,22 +506,23 @@ pub async fn send_files(
         .enumerate()
         .map(|(index, path)| (PathBuf::from(path), rels.get(index).cloned().flatten()))
         .collect();
-    let Some(peer) = peer else {
-        // 对方离线：文件进入待发队列，等其上线后自动上传
-        return sender::queue_files(&app, &inner, &peer_id, sources);
-    };
-
-    let mut messages = Vec::new();
-    // 一次多文件发送归为同一批，接收端只提醒一次并归入同一文件夹
+    let app = app.clone();
+    let inner = inner.clone();
+    let peer_id = peer_id.clone();
     let batch_id = (sources.len() > 1).then(|| uuid::Uuid::new_v4().to_string());
-    messages.extend(sender::start_send_files(
-        &app,
-        &inner,
-        &peer,
-        sources,
-        batch_id,
-    )?);
-    Ok(messages)
+    // 大批量文件准备阶段包含上万次阻塞 stat，放到阻塞线程池执行，
+    // 避免占死 async worker 让前端长时间等不到响应
+    let prepared = tauri::async_runtime::spawn_blocking(move || {
+        let Some(peer) = peer else {
+            // 对方离线：文件进入待发队列，等其上线后自动上传
+            return sender::queue_files(&app, &inner, &peer_id, sources);
+        };
+        // 一次多文件发送归为同一批，接收端只提醒一次并归入同一文件夹
+        sender::start_send_files(&app, &inner, &peer, sources, batch_id)
+    })
+    .await
+    .map_err(|err| err.to_string())?;
+    Ok(prepared?)
 }
 
 /// 重新发送失败的文件：复用原消息卡片，从已传断点继续上传

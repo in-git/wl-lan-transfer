@@ -37,6 +37,8 @@ interface LanEventsOptions {
   onBatchRemoved: (batchId: string) => void
   onCleared: (event: MessagesClearedEvent) => void
   onTransfer: (event: TransferEvent) => void
+  /** 批量进度事件：后端按批下发，避免上万文件逐条事件 */
+  onTransfers: (events: TransferEvent[]) => void
   onNotice: (text: string) => void
   /** 对端撤回消息 */
   onPeerRecall: (event: PeerRecallEvent) => void
@@ -72,6 +74,7 @@ export function useLanEvents({
   onBatchRemoved,
   onCleared,
   onTransfer,
+  onTransfers,
   onNotice,
   onPeerRecall,
   onPeerCancelReceive,
@@ -102,6 +105,7 @@ export function useLanEvents({
     onBatchRemoved,
     onCleared,
     onTransfer,
+    onTransfers,
     onNotice,
     onPeerRecall,
     onPeerCancelReceive,
@@ -130,6 +134,7 @@ export function useLanEvents({
     onBatchRemoved,
     onCleared,
     onTransfer,
+    onTransfers,
     onNotice,
     onPeerRecall,
     onPeerCancelReceive,
@@ -235,6 +240,11 @@ export function useLanEvents({
         case 'transfer':
           handlers.current.onTransfer(value as TransferEvent)
           break
+        case 'transfers': {
+          const payload = value as TransferEvent[]
+          if (payload?.length) handlers.current.onTransfers(payload)
+          break
+        }
         case 'notice':
           handlers.current.onNotice(value as string)
           break

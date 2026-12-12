@@ -348,6 +348,16 @@ export interface TrashItem {
   message: ChatMessage
 }
 
+/** 回收站列表分页结果 */
+export interface TrashItemsPage {
+  /** 当前页条目摘要 */
+  items: TrashItem[]
+  /** 条目总数 */
+  total: number
+  /** 是否还有更多条目 */
+  hasMore: boolean
+}
+
 export interface TransferEvent {
   id: string
   peerId: string

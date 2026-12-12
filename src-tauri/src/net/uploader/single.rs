@@ -63,7 +63,9 @@ pub(super) async fn single_upload(
                 Ok(0) => break,
                 Ok(n) => {
                     sent += n as u64;
-                    if sent - last_emit >= 1024 * 1024 || sent >= size {
+                    // 只按 1MB 间隔发中间进度；小文件不发（完成事件紧跟其后，
+                    // 上万小文件的批次否则每文件多一条无用事件）
+                    if sent - last_emit >= 1024 * 1024 {
                         last_emit = sent;
                         emit_progress(
                             &app_for_stream,

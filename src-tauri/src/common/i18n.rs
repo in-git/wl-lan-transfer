@@ -1202,7 +1202,8 @@ pub fn i18n_set_lang(
 ) -> Result<(), String> {
     set_lang(&lang);
     crate::platform::tray::refresh(&app);
-    crate::platform::shell_menu::sync(state.inner());
+    // 只更新菜单文案，不广播 SHChangeNotify，避免桌面图标整体刷新
+    crate::platform::shell_menu::sync(state.inner(), false);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_title(&tr("app.name"));
     }

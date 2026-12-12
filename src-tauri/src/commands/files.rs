@@ -82,12 +82,26 @@ pub fn ensure_peer_folder(
     Ok(dir.to_string_lossy().to_string())
 }
 
-/// 删除设备对应的接收文件夹
+/// 清空设备对应的接收文件夹内容，保留根文件夹本身
 #[tauri::command]
 pub fn delete_peer_folder(state: State<'_, Arc<AppState>>, peer_id: String) -> Result<(), String> {
     let root = state.download_dir.read().unwrap().clone();
     if let Some(dir) = util::find_device_download_dir(&root, &peer_id) {
-        std::fs::remove_dir_all(&dir).map_err(|err| err.to_string())?;
+        if !dir.exists() {
+            return Ok(());
+        }
+        // 只删除文件夹下的所有条目（含子文件夹），根文件夹保留
+        for entry in std::fs::read_dir(&dir)
+            .map_err(|err| err.to_string())?
+            .flatten()
+        {
+            let path = entry.path();
+            let _ = if path.is_dir() {
+                std::fs::remove_dir_all(&path)
+            } else {
+                std::fs::remove_file(&path)
+            };
+        }
     }
     Ok(())
 }

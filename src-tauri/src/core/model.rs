@@ -313,6 +313,15 @@ pub struct TrashItemSummary {
     pub message: ChatMessage,
 }
 
+/// 回收站列表分页结果：items 为当前页摘要，total 为条目总数
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashItemsPage {
+    pub items: Vec<TrashItemSummary>,
+    pub total: usize,
+    pub has_more: bool,
+}
+
 /// 聊天页中文件批次的摘要，只带宫格预览所需的少量文件
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

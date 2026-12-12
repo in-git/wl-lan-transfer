@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from './ui/button'
 import { cn } from '../lib/utils'
@@ -8,8 +8,61 @@ import { useTransferSpeed } from '../hooks/useTransferSpeed'
 import { useT } from '../i18n'
 import type { BatchSendState, ChatMessage } from '../types'
 
-/** 已结束的状态：弹窗据此自动收尾 */
-const FINISHED_STATUS = new Set(['done', 'failed'])
+/** 统计重算的最小间隔：进度每帧都在变，单趟 O(n) 扫描按此频率节流，上万文件不再逐帧全量重算 */
+const STATS_SYNC_MS = 200
+
+interface BatchStats {
+  done: number
+  failed: number
+  transferred: number
+  pending: number
+  paused: number
+  known: number
+  active: boolean
+  finished: boolean
+}
+
+/** 单趟遍历算出全部统计，替代此前每帧 7-8 趟 filter/reduce/map */
+function computeBatchStats(
+  files: { id: string; size: number }[],
+  messages: ChatMessage[],
+): BatchStats {
+  const byId = new Map<string, ChatMessage>()
+  for (const message of messages) byId.set(message.id, message)
+  let done = 0
+  let failed = 0
+  let transferred = 0
+  let pending = 0
+  let paused = 0
+  let known = 0
+  let active = false
+  let finished = files.length > 0
+  for (const file of files) {
+    const message = byId.get(file.id)
+    const status = message?.status
+    if (!status) {
+      finished = false
+      continue
+    }
+    known += 1
+    if (status === 'done') {
+      done += 1
+      transferred += message.fileSize ?? file.size
+      continue
+    }
+    if (status === 'failed') {
+      failed += 1
+      finished = false
+      continue
+    }
+    finished = false
+    transferred += Math.min(message?.transferred ?? 0, message?.fileSize ?? file.size)
+    if (status === 'pending') pending += 1
+    else if (status === 'paused') paused += 1
+    else if (status === 'sending' || status === 'receiving') active = true
+  }
+  return { done, failed, transferred, pending, paused, known, active, finished }
+}
 
 interface BatchSendDialogProps {
   state: BatchSendState
@@ -32,27 +85,42 @@ export default function BatchSendDialog({
   const t = useT()
   const panelRef = useRef<HTMLDivElement>(null)
 
-  // 只保留本批次的消息，避免每条进度事件都遍历并缓存整个会话
-  const byId = useMemo(() => {
-    const wanted = new Set(state.files.map((file) => file.id))
-    const map = new Map<string, ChatMessage>()
-    for (const message of messages) {
-      if (wanted.has(message.id)) map.set(message.id, message)
+  // 统计按固定间隔重算：进度事件每帧都到，但没必要每帧都全量扫描上万条消息
+  const [stats, setStats] = useState<BatchStats>(() =>
+    computeBatchStats(state.files, messages),
+  )
+  const lastStatsAtRef = useRef(0)
+  const statsTimerRef = useRef<number | null>(null)
+  useEffect(() => {
+    const recompute = () => {
+      lastStatsAtRef.current = performance.now()
+      setStats(computeBatchStats(state.files, messages))
     }
-    return map
-  }, [messages, state.files])
+    const since = performance.now() - lastStatsAtRef.current
+    if (since >= STATS_SYNC_MS) {
+      recompute()
+      return
+    }
+    if (statsTimerRef.current === null) {
+      statsTimerRef.current = window.setTimeout(() => {
+        statsTimerRef.current = null
+        recompute()
+      }, STATS_SYNC_MS - since)
+    }
+    return () => {
+      if (statsTimerRef.current !== null) {
+        window.clearTimeout(statsTimerRef.current)
+        statsTimerRef.current = null
+      }
+    }
+  }, [state.files, messages])
 
   const total = state.total ?? state.files.length
   const totalBytes =
     state.totalBytes ?? state.files.reduce((sum, file) => sum + file.size, 0)
-  const done = state.files.filter((file) => byId.get(file.id)?.status === 'done').length
-  const failed = state.files.filter((file) => byId.get(file.id)?.status === 'failed').length
-  const transferred = state.files.reduce((sum, file) => {
-    const message = byId.get(file.id)
-    if (!message) return sum
-    if (message.status === 'done') return sum + (message.fileSize ?? file.size)
-    return sum + Math.min(message.transferred ?? 0, message.fileSize ?? file.size)
-  }, 0)
+  const { done, failed, transferred, known } = stats
+  const pendingCount = stats.pending
+  const pausedCount = stats.paused
   // 进度按总字节加权，大文件不会让进度条长时间停在原地
   const percent =
     totalBytes > 0
@@ -61,22 +129,11 @@ export default function BatchSendDialog({
         ? Math.round((done / total) * 100)
         : 0
   // 对方离线时整批先进入待发队列，按暂停态展示，等上线后自动继续
-  const statuses = state.files.map((file) => byId.get(file.id)?.status)
-  const pendingCount = statuses.filter((status) => status === 'pending').length
-  const pausedCount = statuses.filter((status) => status === 'paused').length
-  const known = statuses.filter(Boolean).length
   const queued = done + failed === 0 && known === total && pendingCount === total
   const paused = pausedCount > 0
-  const active = statuses.some((status) => status === 'sending' || status === 'receiving')
+  const active = stats.active
   const speed = useTransferSpeed(transferred, active)
-  const finished =
-    !state.preparing &&
-    total > 0 &&
-    state.files.length === total &&
-    state.files.every((file) => {
-      const status = byId.get(file.id)?.status
-      return Boolean(status && FINISHED_STATUS.has(status))
-    })
+  const finished = !state.preparing && total > 0 && state.files.length === total && stats.finished
   // 有文件在等对方上线（部分已完成、其余排队）时冻结动画，避免停在那里仍像在传
   const waiting = !finished && !active && !queued && pendingCount > 0 && known === total
   const frozen = queued || paused || waiting

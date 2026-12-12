@@ -44,9 +44,67 @@ fn transfer_error(key: &str, err: reqwest::Error) -> String {
     message
 }
 
-/// 上传调试日志：仅转发前端 devtools 控制台
+/// 上传调试日志：仅转发前端 devtools 控制台。
+/// 默认关闭——批量发送上万文件时每次上传会打出约 6 条事件，全部经 IPC 序列化推给 webview，
+/// 会把界面事件队列打爆；需要排查时设置 LAN_TRANSFER_UPLOAD_LOG=1 再启用。
 pub(crate) fn upload_log(app: &AppHandle, message: String) {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let enabled = *ENABLED.get_or_init(|| {
+        std::env::var("LAN_TRANSFER_UPLOAD_LOG")
+            .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+            .unwrap_or(false)
+    });
+    if !enabled {
+        return;
+    }
     let _ = app.emit("upload-log", format!("[upload] {message}"));
+}
+
+/// 完成事件聚合：每个文件完成不再单独发 chat-message + transfer 两条事件，
+/// 而是攒进缓冲按 200ms 批量下发，避免上万文件产生数万条 IPC。
+static COMPLETION_BUF: Mutex<Vec<(ChatMessage, TransferEvent)>> = Mutex::new(Vec::new());
+static COMPLETION_FLUSH_SCHEDULED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+const COMPLETION_FLUSH_MS: u64 = 200;
+/// 缓冲达到该数量立即下发，不等待定时器
+const COMPLETION_FLUSH_LIMIT: usize = 500;
+
+/// 把一条完成消息与对应的进度事件放入聚合缓冲；缓冲满时立即批量下发
+fn queue_completion(app: &AppHandle, stored: ChatMessage, event: TransferEvent) {
+    use std::sync::atomic::Ordering;
+
+    let flush_now = {
+        let Ok(mut buf) = COMPLETION_BUF.lock() else {
+            return;
+        };
+        buf.push((stored, event));
+        buf.len() >= COMPLETION_FLUSH_LIMIT
+    };
+    if flush_now {
+        flush_completions(app);
+        return;
+    }
+    // 未排定刷新时排一个延时刷新，保证最后一批也会被发出
+    if !COMPLETION_FLUSH_SCHEDULED.swap(true, Ordering::AcqRel) {
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(COMPLETION_FLUSH_MS)).await;
+            COMPLETION_FLUSH_SCHEDULED.store(false, Ordering::Release);
+            flush_completions(&handle);
+        });
+    }
+}
+
+/// 一次性把缓冲里的完成消息与进度事件批量下发
+fn flush_completions(app: &AppHandle) {
+    let items = match COMPLETION_BUF.lock() {
+        Ok(mut buf) if !buf.is_empty() => std::mem::take(&mut *buf),
+        _ => return,
+    };
+    let (messages, events): (Vec<ChatMessage>, Vec<TransferEvent>) =
+        items.into_iter().unzip();
+    let _ = app.emit("chat-messages", &messages);
+    let _ = app.emit("transfers", &events);
 }
 
 /// 后台执行一次文件上传任务（≤100MB 整体流式，>100MB 分片续传），结束时写回消息状态
@@ -123,8 +181,20 @@ async fn run_upload(
                     message.transferred = size;
                     state.history.upsert(message.clone())
                 });
-            let _ = app.emit("chat-message", &stored);
-            emit_transfer(&app, &stored, size, size, "done");
+            // 批量完成事件走聚合缓冲，避免上万文件逐条 emit 打爆 IPC
+            queue_completion(
+                &app,
+                stored.clone(),
+                TransferEvent {
+                    id: stored.id.clone(),
+                    peer_id: stored.peer_id.clone(),
+                    direction: stored.direction.clone(),
+                    file_name: stored.file_name.clone().unwrap_or_default(),
+                    size,
+                    transferred: size,
+                    status: "done".to_string(),
+                },
+            );
         }
         Err(err) => {
             upload_log(

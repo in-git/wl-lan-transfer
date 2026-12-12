@@ -92,13 +92,14 @@ impl History {
             if !dirty.swap(false, Ordering::SeqCst) {
                 continue;
             }
-            let raw = {
-                let guard = messages.lock().unwrap();
-                match serde_json::to_string(&*guard) {
-                    Ok(raw) => raw,
-                    Err(_) => continue,
-                }
+            // 先在锁内克隆快照、立即放锁，再到锁外序列化：
+            // 上万条历史序列化耗时数毫秒到数百毫秒，持锁序列化会卡住所有上传任务的历史写入
+            let snapshot = messages.lock().unwrap().clone();
+            let raw = match serde_json::to_string(&snapshot) {
+                Ok(raw) => raw,
+                Err(_) => continue,
             };
+            drop(snapshot);
             // 重置应用删除数据文件后不允许写回：落盘前再查一次停写标记
             if stopped.load(Ordering::SeqCst) {
                 return;
@@ -125,14 +126,13 @@ impl History {
     pub fn persist_now(&self) {
         // 先清脏再取快照：快照之后的新修改会重新标脏，下次继续写，避免丢更新
         self.dirty.store(false, Ordering::SeqCst);
-        let raw = {
-            let guard = self.messages.lock().unwrap();
-            match serde_json::to_string(&*guard) {
-                Ok(raw) => raw,
-                Err(_) => {
-                    self.dirty.store(true, Ordering::SeqCst);
-                    return;
-                }
+        // 锁内克隆、锁外序列化，避免序列化期间阻塞其他历史读写
+        let snapshot = self.messages.lock().unwrap().clone();
+        let raw = match serde_json::to_string(&snapshot) {
+            Ok(raw) => raw,
+            Err(_) => {
+                self.dirty.store(true, Ordering::SeqCst);
+                return;
             }
         };
         let tmp = self.path.with_extension("json.tmp");
@@ -307,18 +307,59 @@ impl History {
     }
 
     /// 批量写入：一次加锁、一次排序、一次标脏，用于批量发送/离线排队
+    /// 内部维护 id→下标索引，把逐条线性查找变成 O(1)，上万文件的批量写入不再 O(n²)
     pub fn upsert_many(&self, items: Vec<ChatMessage>) -> Vec<ChatMessage> {
         if items.is_empty() {
             return Vec::new();
         }
         let mut messages = self.messages.lock().unwrap();
+        let mut index: HashMap<String, usize> = messages
+            .iter()
+            .enumerate()
+            .map(|(position, message)| (message.id.clone(), position))
+            .collect();
         let stored: Vec<ChatMessage> = items
             .into_iter()
-            .map(|message| self.upsert_locked(&mut messages, message))
+            .map(|message| {
+                let mut stored = message.clone();
+                self.apply_transfer_clock(&mut stored);
+                match index.get(&message.id).copied() {
+                    Some(position) => {
+                        let existing = &mut messages[position];
+                        stored.seq = existing.seq;
+                        stored.duration_ms = stored.duration_ms.max(existing.duration_ms);
+                        if stored.sender_ts == 0 && existing.sender_ts != 0 {
+                            stored.sender_ts = existing.sender_ts;
+                        }
+                        *existing = stored.clone();
+                    }
+                    None => {
+                        self.assign_seq(&mut stored);
+                        index.insert(stored.id.clone(), messages.len());
+                        messages.push(stored.clone());
+                    }
+                }
+                stored
+            })
             .collect();
         messages.sort_by_key(|m| (m.seq, m.ts));
         self.mark_dirty();
         stored
+    }
+
+    /// 首次写入时分配序号；带发送时间戳的补齐为本地时间
+    fn assign_seq(&self, stored: &mut ChatMessage) {
+        if stored.seq <= 0 {
+            stored.seq = self.next_seq.load(Ordering::SeqCst);
+            self.next_seq.store(stored.seq + 1, Ordering::SeqCst);
+        } else {
+            let current = self.next_seq.load(Ordering::SeqCst);
+            self.next_seq
+                .store(current.max(stored.seq + 1), Ordering::SeqCst);
+        }
+        if stored.sender_ts == 0 {
+            stored.sender_ts = stored.ts;
+        }
     }
 
     fn upsert_locked(&self, messages: &mut Vec<ChatMessage>, message: ChatMessage) -> ChatMessage {
@@ -332,17 +373,7 @@ impl History {
             }
             *existing = stored.clone();
         } else {
-            if stored.seq <= 0 {
-                stored.seq = self.next_seq.load(Ordering::SeqCst);
-                self.next_seq.store(stored.seq + 1, Ordering::SeqCst);
-            } else {
-                let current = self.next_seq.load(Ordering::SeqCst);
-                self.next_seq
-                    .store(current.max(stored.seq + 1), Ordering::SeqCst);
-            }
-            if stored.sender_ts == 0 {
-                stored.sender_ts = stored.ts;
-            }
+            self.assign_seq(&mut stored);
             messages.push(stored.clone());
         }
         stored
@@ -369,6 +400,35 @@ impl History {
         let stored = message.clone();
         self.mark_dirty();
         Some(stored)
+    }
+
+    /// 批量更新传输状态（发送端整批取消用）：一次扫描完成，返回实际发生变化的消息。
+    /// 只改动仍在传输链路上的文件（pending/sending/receiving/paused），已完成/已失败的不动。
+    pub fn set_transfer_status_many(&self, ids: &[String], status: &str) -> Vec<ChatMessage> {
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
+        let mut messages = self.messages.lock().unwrap();
+        let mut changed = Vec::new();
+        for message in messages.iter_mut() {
+            if !wanted.contains(message.id.as_str()) || message.status == status {
+                continue;
+            }
+            if !matches!(
+                message.status.as_str(),
+                "pending" | "sending" | "receiving" | "paused"
+            ) {
+                continue;
+            }
+            message.status = status.to_string();
+            self.apply_transfer_clock(message);
+            changed.push(message.clone());
+        }
+        if !changed.is_empty() {
+            self.mark_dirty();
+        }
+        changed
     }
 
     /// 维护文件消息的传输计时：传输中计时，暂停冻结，完成时写入耗时
@@ -537,9 +597,10 @@ impl History {
 
     /// 一次移除多条消息，避免批量删除时逐条加锁重写
     pub fn remove_many(&self, ids: &[String]) {
+        let removed: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let mut messages = self.messages.lock().unwrap();
         let before = messages.len();
-        messages.retain(|message| !ids.iter().any(|id| id == &message.id));
+        messages.retain(|message| !removed.contains(message.id.as_str()));
         if messages.len() != before {
             self.mark_dirty();
         }

@@ -31,7 +31,7 @@ pub fn set_context_menu(
     inner.context_menu.store(enabled, Ordering::SeqCst);
     util::save_config(&inner, &inner.nickname());
     if enabled {
-        crate::platform::shell_menu::sync(&inner);
+        crate::platform::shell_menu::sync(&inner, true);
     } else {
         crate::platform::shell_menu::disable();
     }

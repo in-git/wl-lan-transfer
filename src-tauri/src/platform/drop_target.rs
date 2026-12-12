@@ -40,6 +40,7 @@ const CF_DIB_FORMAT: u16 = 8;
 const CF_DIBV5_FORMAT: u16 = 17;
 
 #[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct DropPayload {
     paths: Vec<String>,
     /// 与 paths 一一对应的相对路径（相对拖入项父目录），用于接收端镜像目录结构

@@ -151,9 +151,13 @@ export function useSending({
         if (batch && batchAbortRef.current) {
           batchAbortRef.current = false
           setBatchSend(null)
-          await Promise.all(
-            messages.map((message) => api.cancelReceive(message.id, peerId).catch(() => {})),
-          )
+          // 单个批量取消 invoke，替代逐条 cancel_receive（上万文件时是上万次 IPC）
+          await api
+            .cancelSends(
+              messages.map((message) => message.id),
+              peerId,
+            )
+            .catch(() => {})
           return false
         }
         // 返回的是创建时快照（状态固定为 sending）；小文件可能在 invoke 返回前就已传完，
@@ -224,9 +228,10 @@ export function useSending({
           status === 'paused'
         )
       })
-    await Promise.all(
-      cancellable.map((id) => api.cancelReceive(id, current.peerId).catch(() => {})),
-    )
+    // 单个批量取消 invoke：后端一次标记 + 一次扫描更新状态，避免上万次 IPC × 全表扫描
+    if (cancellable.length > 0) {
+      await api.cancelSends(cancellable, current.peerId).catch(() => {})
+    }
   }, [batchSend, byPeerRef])
 
   const sendText = useCallback(

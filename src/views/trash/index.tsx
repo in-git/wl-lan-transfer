@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { File as FileIcon, MessageSquare, RotateCcw, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { ChevronDown, File as FileIcon, MessageSquare, RotateCcw, Trash2 } from 'lucide-react'
 
 import {
   AlertDialog,
@@ -25,19 +25,33 @@ interface TrashViewProps {
   onToast: (text: string) => void
 }
 
+/** 每页拉取的条目数 */
+const PAGE_SIZE = 50
+
 export default function TrashView({ onChanged, onToast }: TrashViewProps) {
   const t = useT()
   const [items, setItems] = useState<TrashItem[]>([])
+  /** 回收站条目总数：分页加载时与已加载条目数不同 */
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  /** 清空确认弹窗里「同时删除对应文件」勾选状态，默认不勾选 */
+  const [clearDeleteFiles, setClearDeleteFiles] = useState(false)
+  /** 待彻底删除的条目：点击条目删除按钮先弹确认 */
+  const [pendingDelete, setPendingDelete] = useState<TrashItem | null>(null)
+  /** 单条彻底删除时「同时删除对应文件」勾选状态，默认不勾选 */
+  const [deleteFiles, setDeleteFiles] = useState(false)
 
   useEffect(() => {
     let alive = true
     api
-      .getTrashItems()
-      .then((list) => {
-        if (alive) setItems(list)
+      .getTrashItems(0, PAGE_SIZE)
+      .then((page) => {
+        if (!alive) return
+        setItems(page.items)
+        setTotal(page.total)
       })
       .catch(() => {})
       .finally(() => {
@@ -47,6 +61,30 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
       alive = false
     }
   }, [])
+
+  /** 滚动到底部继续拉取下一页；失败保留已加载条目，可再次滚动重试 */
+  const loadMore = useCallback(async () => {
+    if (loadingMore || items.length >= total) return
+    setLoadingMore(true)
+    try {
+      const page = await api.getTrashItems(items.length, PAGE_SIZE)
+      setItems((prev) => {
+        const seen = new Set(prev.map((item) => item.id))
+        return [...prev, ...page.items.filter((item) => !seen.has(item.id))]
+      })
+      setTotal(page.total)
+    } catch {
+      // 分页拉取失败时保留已加载条目，下次滚动重试
+    } finally {
+      setLoadingMore(false)
+    }
+  }, [items.length, loadingMore, total])
+
+  const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const el = event.currentTarget
+    if (el.scrollTop + el.clientHeight < el.scrollHeight - 120) return
+    void loadMore()
+  }
 
   /** 列表标题：批量展示批次名或文件数量，文本取首个非空行，文件取文件名 */
   const itemTitle = (item: TrashItem) => {
@@ -72,6 +110,7 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
     try {
       await api.restoreTrashItems([id])
       setItems((prev) => prev.filter((item) => item.id !== id))
+      setTotal((prev) => Math.max(0, prev - 1))
       onChanged()
       onToast(t('trash.restored'))
     } catch (err) {
@@ -81,37 +120,44 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
     }
   }
 
-  /** 彻底删除单条：条目直接从回收站移除，不写回聊天记录 */
-  const remove = async (id: string) => {
-    if (busy) return
+  /** 彻底删除单条：条目直接从回收站移除，不写回聊天记录；勾选时连带删除接收的磁盘文件 */
+  const remove = async () => {
+    if (busy || !pendingDelete) return
     setBusy(true)
     try {
-      await api.deleteTrashItems([id])
-      setItems((prev) => prev.filter((item) => item.id !== id))
+      await api.deleteTrashItems([pendingDelete.id], deleteFiles)
+      setItems((prev) => prev.filter((item) => item.id !== pendingDelete.id))
+      setTotal((prev) => Math.max(0, prev - 1))
       onChanged()
       onToast(t('trash.deleted'))
     } catch (err) {
       onToast(String(err))
     } finally {
       setBusy(false)
+      setPendingDelete(null)
+      setDeleteFiles(false)
     }
   }
 
   const clearAll = async () => {
-    setConfirmOpen(false)
-    if (busy || items.length === 0) return
+    if (busy || total === 0) return
     setBusy(true)
     try {
-      await api.clearTrash()
+      await api.clearTrash(clearDeleteFiles)
       setItems([])
+      setTotal(0)
       onChanged()
       onToast(t('trash.cleared'))
     } catch (err) {
       onToast(String(err))
     } finally {
       setBusy(false)
+      setConfirmOpen(false)
+      setClearDeleteFiles(false)
     }
   }
+
+  const clearTitle = pendingDelete ? itemTitle(pendingDelete) : ''
 
   return (
     <section className="important-panel">
@@ -119,7 +165,7 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
         <div className="important-title">
           <Trash2 size={18} />
           <span>{t('trash.title')}</span>
-          <em>({items.length})</em>
+          <em>({total})</em>
         </div>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -127,7 +173,7 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
               variant="ghost"
               size="icon"
               aria-label={t('trash.clear')}
-              disabled={busy || items.length === 0}
+              disabled={busy || total === 0}
               onClick={() => setConfirmOpen(true)}
             >
               <Trash2 size={17} />
@@ -137,8 +183,8 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
         </Tooltip>
       </header>
 
-      <div className="important-list">
-        {loading ? null : items.length === 0 ? (
+      <div className="important-list" onScroll={handleScroll}>
+        {loading ? null : total === 0 ? (
           <div className="important-empty">
             <Trash2 size={44} strokeWidth={1.4} />
             <h3>{t('trash.empty')}</h3>
@@ -206,7 +252,10 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
                           className="text-muted-foreground! hover:bg-destructive/12! hover:text-destructive!"
                           aria-label={t('trash.delete')}
                           disabled={busy}
-                          onClick={() => void remove(item.id)}
+                          onClick={() => {
+                            setDeleteFiles(false)
+                            setPendingDelete(item)
+                          }}
                         >
                           <Trash2 size={15} />
                         </Button>
@@ -217,6 +266,20 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
                 </div>
               )
             })}
+            {items.length < total && (
+              <div className="file-group-load-more">
+                <button
+                  type="button"
+                  className="file-group-load-more-btn"
+                  disabled={loadingMore}
+                  aria-label={`加载更多（剩余 ${total - items.length} 条）`}
+                  title={`加载更多（剩余 ${total - items.length} 条）`}
+                  onClick={() => void loadMore()}
+                >
+                  <ChevronDown size={16} />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -229,6 +292,20 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
           <p className="m-0 text-[13px] leading-normal text-muted-foreground">
             {t('trash.clearConfirmDesc', { count: items.length })}
           </p>
+          <label className="flex cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-destructive"
+              checked={clearDeleteFiles}
+              onChange={(event) => setClearDeleteFiles(event.target.checked)}
+            />
+            <span className="flex min-w-0 flex-col gap-1">
+              <span className="text-[13px] font-medium text-foreground">同时删除对应的接收文件</span>
+              <span className="text-[11px] leading-normal text-muted-foreground">
+                勾选后，这些条目里已接收文件会从磁盘上删除，文件夹本身保留
+              </span>
+            </span>
+          </label>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
@@ -237,6 +314,49 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
               onClick={() => void clearAll()}
             >
               {t('trash.clear')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPendingDelete(null)
+            setDeleteFiles(false)
+          }
+        }}
+      >
+        <AlertDialogContent aria-describedby={undefined}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('trash.delete')}</AlertDialogTitle>
+          </AlertDialogHeader>
+          <p className="m-0 truncate text-[13px] leading-normal text-muted-foreground" title={clearTitle}>
+            {clearTitle}
+          </p>
+          <label className="flex cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-destructive"
+              checked={deleteFiles}
+              onChange={(event) => setDeleteFiles(event.target.checked)}
+            />
+            <span className="flex min-w-0 flex-col gap-1">
+              <span className="text-[13px] font-medium text-foreground">同时删除对应的接收文件</span>
+              <span className="text-[11px] leading-normal text-muted-foreground">
+                批量文件会按批次一并删除，勾选后磁盘上的这些文件也会被删除
+              </span>
+            </span>
+          </label>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              className="modal-danger-btn"
+              onClick={() => void remove()}
+            >
+              {t('trash.delete')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

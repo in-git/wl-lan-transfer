@@ -26,7 +26,7 @@ import type {
   RemoteSelectionItem,
   SelfInfo,
   ShareRequest,
-  TrashItem,
+  TrashItemsPage,
   TrustPairingInfo,
   TrustedPeer,
 } from '../types'
@@ -81,11 +81,13 @@ export const api = {
   getBatchFavoriteIds: () => invoke<string[]>('get_batch_favorite_ids'),
   removeBatchFavorites: (batchIds: string[]) =>
     invoke<void>('remove_batch_favorites', { batchIds }),
-  getTrashItems: () => invoke<TrashItem[]>('get_trash_items'),
+  getTrashItems: (offset: number, limit: number) =>
+    invoke<TrashItemsPage>('get_trash_items', { offset, limit }),
   restoreTrashItems: (ids: string[]) =>
     invoke<ChatMessage[]>('restore_trash_items', { ids }),
-  deleteTrashItems: (ids: string[]) => invoke<number>('delete_trash_items', { ids }),
-  clearTrash: () => invoke<number>('clear_trash'),
+  deleteTrashItems: (ids: string[], deleteFiles = false) =>
+    invoke<number>('delete_trash_items', { ids, deleteFiles }),
+  clearTrash: (deleteFiles = false) => invoke<number>('clear_trash', { deleteFiles }),
   peerFolderInfo: (peerId: string) => invoke<string | null>('peer_folder_info', { peerId }),
   ensurePeerFolder: (peerId: string, name: string) =>
     invoke<string>('ensure_peer_folder', { peerId, name }),
@@ -182,6 +184,8 @@ export const api = {
     invoke<RemoteEntry[]>('list_local_folders', { path: path ?? null }),
   cancelReceive: (id: string, peerId: string) =>
     invoke<void>('cancel_receive', { id, peerId }),
+  cancelSends: (ids: string[], peerId: string) =>
+    invoke<void>('cancel_sends', { ids, peerId }),
   cancelReceiveBatch: (batchId: string, peerId: string) =>
     invoke<void>('cancel_receive_batch', { batchId, peerId }),
   downloadFile: (path: string) => invoke<string>('download_file', { path }),

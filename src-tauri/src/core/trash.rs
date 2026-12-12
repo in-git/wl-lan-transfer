@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use crate::common::util;
-use crate::core::model::{ChatMessage, TrashItem, TrashItemSummary};
+use crate::core::model::{ChatMessage, TrashItem, TrashItemsPage, TrashItemSummary};
 
 /// 回收站最多保留的条目数：超出后丢弃最早删除的记录，避免 trash.json 无限增长
 const MAX_ITEMS: usize = 500;
@@ -83,12 +83,14 @@ impl Trash {
 
     /// 把刚被删除的消息放进回收站；source 区分手动删除与清空聊天记录
     ///
-    /// 同一批次的文件合成一条记录，回收站里只显示「一批文件」而不是逐个文件。
+    /// 同一批次的文件合成一条记录，回收站里只显示「一批文件」而不是逐个文件；
+    /// 逐条删除同批次文件时，并入回收站里已有的同批次条目，并刷新删除时间。
     pub fn add(&self, messages: Vec<ChatMessage>, source: &str) {
         if messages.is_empty() {
             return;
         }
         let deleted_at = util::now_ms();
+        let mut items = self.items.lock().unwrap();
         let mut group_index: HashMap<String, usize> = HashMap::new();
         let mut groups: Vec<Vec<ChatMessage>> = Vec::new();
         for message in messages {
@@ -103,17 +105,39 @@ impl Trash {
                 None => groups.push(vec![message]),
             }
         }
-        let mut items = self.items.lock().unwrap();
-        let mut fresh: Vec<TrashItem> = groups
-            .into_iter()
-            .map(|messages| TrashItem {
-                id: uuid::Uuid::new_v4().to_string(),
-                messages,
-                deleted_at,
-                source: source.to_string(),
-                legacy_message: None,
-            })
-            .collect();
+        let mut fresh: Vec<TrashItem> = Vec::new();
+        for group in groups {
+            // 已有同批次且同来源的条目：整批并入，移动到最前并刷新删除时间
+            let existing = group[0]
+                .batch_id
+                .as_deref()
+                .filter(|id| !id.is_empty())
+                .and_then(|batch_id| {
+                    let position = items.iter().position(|item| {
+                        item.source == source
+                            && item
+                                .messages
+                                .first()
+                                .and_then(|message| message.batch_id.as_deref())
+                                == Some(batch_id)
+                    });
+                    position.map(|index| items.remove(index))
+                });
+            match existing {
+                Some(mut item) => {
+                    item.messages.extend(group);
+                    item.deleted_at = deleted_at;
+                    fresh.push(item);
+                }
+                None => fresh.push(TrashItem {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    messages: group,
+                    deleted_at,
+                    source: source.to_string(),
+                    legacy_message: None,
+                }),
+            }
+        }
         fresh.append(&mut items);
         if fresh.len() > MAX_ITEMS {
             fresh.truncate(MAX_ITEMS);
@@ -122,27 +146,23 @@ impl Trash {
         *items = fresh;
     }
 
-    /// 列表摘要：只返回首条消息与总数/总大小，批量文件不整批克隆，避免列表页拉取全量消息
-    pub fn summaries(&self) -> Vec<TrashItemSummary> {
-        self.items
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|item| !item.messages.is_empty())
-            .map(|item| TrashItemSummary {
-                id: item.id.clone(),
-                deleted_at: item.deleted_at,
-                source: item.source.clone(),
-                total: item.messages.len(),
-                total_size: item
-                    .messages
-                    .iter()
-                    .filter(|message| message.kind == "file")
-                    .map(|message| message.file_size.unwrap_or(0))
-                    .sum(),
-                message: item.messages[0].clone(),
-            })
-            .collect()
+    /// 分页读取列表摘要：只返回首条消息与总数/总大小，批量文件不整批克隆，避免列表页拉取全量消息
+    pub fn page(&self, offset: usize, limit: usize) -> TrashItemsPage {
+        let items = self.items.lock().unwrap();
+        let valid: Vec<&TrashItem> = items.iter().filter(|item| !item.messages.is_empty()).collect();
+        let total = valid.len();
+        let start = offset.min(total);
+        let end = (offset.saturating_add(limit)).min(total);
+        let page = if start < end {
+            valid[start..end].iter().map(|item| summarize(item)).collect()
+        } else {
+            Vec::new()
+        };
+        TrashItemsPage {
+            items: page,
+            total,
+            has_more: end < total,
+        }
     }
 
     /// 收集回收站里已接收文件的路径：重置应用勾选删除文件时使用
@@ -192,32 +212,41 @@ impl Trash {
         taken
     }
 
-    /// 彻底删除指定条目，不写回聊天记录，返回删除的条目数
-    pub fn remove(&self, ids: &[String]) -> usize {
+    /// 彻底删除指定条目，返回删除的条目数与其中全部消息，供调用方连带清理磁盘文件
+    pub fn remove_with_messages(&self, ids: &[String]) -> (usize, Vec<ChatMessage>) {
         if ids.is_empty() {
-            return 0;
+            return (0, Vec::new());
         }
         let mut items = self.items.lock().unwrap();
-        let before = items.len();
-        items.retain(|item| !ids.contains(&item.id));
-        let removed = before - items.len();
-        if removed == 0 {
-            return 0;
+        let mut taken: Vec<ChatMessage> = Vec::new();
+        let mut removed = 0usize;
+        let mut rest: Vec<TrashItem> = Vec::with_capacity(items.len());
+        for item in items.drain(..) {
+            if ids.contains(&item.id) {
+                removed += 1;
+                taken.extend(item.messages);
+            } else {
+                rest.push(item);
+            }
         }
-        self.save(&items);
-        removed
+        if removed == 0 {
+            *items = rest;
+            return (0, Vec::new());
+        }
+        self.save(&rest);
+        *items = rest;
+        (removed, taken)
     }
 
-    /// 清空回收站，返回清理掉的条目数
-    pub fn clear(&self) -> usize {
+    /// 取出全部条目并清空回收站，返回条目列表，供调用方连带清理磁盘文件
+    pub fn drain(&self) -> Vec<TrashItem> {
         let mut items = self.items.lock().unwrap();
-        let removed = items.len();
-        if removed == 0 {
-            return 0;
+        let drained = std::mem::take(&mut *items);
+        if !drained.is_empty() {
+            // 清空后的空列表落盘，避免下次启动恢复出旧数据
+            self.save(&[]);
         }
-        items.clear();
-        self.save(&items);
-        removed
+        drained
     }
 
     fn save(&self, items: &[TrashItem]) {
@@ -228,5 +257,22 @@ impl Trash {
         if std::fs::write(&tmp, raw).is_ok() {
             let _ = std::fs::rename(&tmp, &self.path);
         }
+    }
+}
+
+/// 单个条目的列表摘要：只克隆首条消息，批量文件不整批返回
+fn summarize(item: &TrashItem) -> TrashItemSummary {
+    TrashItemSummary {
+        id: item.id.clone(),
+        deleted_at: item.deleted_at,
+        source: item.source.clone(),
+        total: item.messages.len(),
+        total_size: item
+            .messages
+            .iter()
+            .filter(|message| message.kind == "file")
+            .map(|message| message.file_size.unwrap_or(0))
+            .sum(),
+        message: item.messages[0].clone(),
     }
 }

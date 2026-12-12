@@ -68,9 +68,13 @@ pub fn take_pending(state: &Arc<AppState>) -> Option<ShareRequest> {
         .map(|share| ShareRequest { paths: share.paths })
 }
 
-/// 静态安装右键菜单：与设备发现无关，仅在启用、启动和切换语言时写入
+/// 静态安装右键菜单：与设备发现无关，仅在设置里启用和切换语言时写入；启动不重写
+///
+/// `notify` 仅在菜单结构变化（设置里开启）时为 true：SHCNE_ASSOCCHANGED 会让
+/// 资源管理器重读文件关联，表现为桌面图标整体刷新；切换语言只改菜单文案，
+/// Explorer 打开右键菜单时实时读取注册表，无需广播
 #[cfg(target_os = "windows")]
-pub fn sync(state: &Arc<AppState>) {
+pub fn sync(state: &Arc<AppState>, notify: bool) {
     use std::sync::atomic::Ordering;
 
     if !state.context_menu.load(Ordering::SeqCst) {
@@ -79,11 +83,11 @@ pub fn sync(state: &Arc<AppState>) {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
-    install_menu(&exe);
+    install_menu(&exe, notify);
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn sync(_state: &Arc<AppState>) {}
+pub fn sync(_state: &Arc<AppState>, _notify: bool) {}
 
 /// 关闭右键菜单时移除注册表项
 #[cfg(target_os = "windows")]
@@ -98,8 +102,19 @@ pub fn disable() {
 pub fn disable() {}
 
 #[cfg(target_os = "windows")]
-fn install_menu(exe: &std::path::Path) {
+fn install_menu(exe: &std::path::Path, notify: bool) {
     let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let share_text = crate::common::i18n::tr("shell.share");
+    // 菜单文案未变化时跳过重写：启动同步与语言切换不产生无谓的注册表写入
+    let already_installed = hkcu
+        .open_subkey(VERB_PATH)
+        .ok()
+        .and_then(|verb| verb.get_value::<String, _>("MUIVerb").ok())
+        .is_some_and(|text| text == share_text);
+    if already_installed {
+        let _ = hkcu.delete_subkey_all(LEGACY_MENU_PATH);
+        return;
+    }
     let _ = hkcu.delete_subkey_all(VERB_PATH);
     // 清理旧版级联菜单残留的宿主键
     let _ = hkcu.delete_subkey_all(LEGACY_MENU_PATH);
@@ -109,12 +124,14 @@ fn install_menu(exe: &std::path::Path) {
     };
     let exe_text = exe.to_string_lossy().to_string();
     // 一级菜单直接挂 command，右键点击即唤起应用并在应用内选择设备
-    let _ = verb.set_value("MUIVerb", &crate::common::i18n::tr("shell.share"));
+    let _ = verb.set_value("MUIVerb", &share_text);
     let _ = verb.set_value("Icon", &format!("\"{exe_text}\",0"));
     if let Ok((command, _)) = verb.create_subkey("command") {
         let _ = command.set_value("", &format!("\"{exe_text}\" --share \"%1\""));
     }
-    notify_shell();
+    if notify {
+        notify_shell();
+    }
 }
 
 /// 通知资源管理器重新读取文件关联与右键菜单

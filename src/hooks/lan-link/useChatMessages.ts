@@ -313,12 +313,15 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
 
   const pendingTransfersRef = useRef(new Map<string, TransferEvent>())
   const transferFrameRef = useRef<number | null>(null)
+  /** 上次 flush 的时间：进度事件按 RAF 到达时批量合并太频繁，大列表全量拷贝按最小间隔节流 */
+  const lastFlushAtRef = useRef(0)
   /** 摘要进度同步节流时间，避免大批量传输时逐帧重算整个批次 */
   const batchSyncAtRef = useRef(0)
 
-  /** 把一帧内累积的进度事件合并成一次状态更新 */
+  /** 把一帧/一个节流窗口内累积的进度事件合并成一次状态更新 */
   const flushTransfers = useCallback(() => {
     transferFrameRef.current = null
+    lastFlushAtRef.current = performance.now()
     const pending = pendingTransfersRef.current
     if (pending.size === 0) return
     pendingTransfersRef.current = new Map()
@@ -393,13 +396,33 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     })
   }, [noteBatchMessages])
 
+  /** 进度状态更新的最小间隔：进度事件最高每帧都到，上万文件的会话每帧全量拷贝会把主线程打满 */
+  const TRANSFER_FLUSH_MIN_MS = 100
+
+  const scheduleFlush = useCallback(() => {
+    if (transferFrameRef.current !== null) return
+    const wait = Math.max(0, TRANSFER_FLUSH_MIN_MS - (performance.now() - lastFlushAtRef.current))
+    transferFrameRef.current = window.setTimeout(() => flushTransfers(), wait)
+  }, [flushTransfers])
+
   const handleTransfer = useCallback(
     (transfer: TransferEvent) => {
       pendingTransfersRef.current.set(transfer.id, transfer)
-      if (transferFrameRef.current !== null) return
-      transferFrameRef.current = requestAnimationFrame(() => flushTransfers())
+      scheduleFlush()
     },
-    [flushTransfers],
+    [scheduleFlush],
+  )
+
+  /** 批量进度事件：后端已按批下发，合并后一次 flush */
+  const handleTransfers = useCallback(
+    (transfers: TransferEvent[]) => {
+      if (transfers.length === 0) return
+      for (const transfer of transfers) {
+        pendingTransfersRef.current.set(transfer.id, transfer)
+      }
+      scheduleFlush()
+    },
+    [scheduleFlush],
   )
 
   const handleRemovedMany = useCallback((ids: string[]) => {
@@ -750,6 +773,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     handleIncoming,
     handleIncomingBatch,
     handleTransfer,
+    handleTransfers,
     handleRemoved,
     handleRemovedMany,
     handleBatchRemoved,

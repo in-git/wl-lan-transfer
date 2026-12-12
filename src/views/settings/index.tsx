@@ -89,7 +89,7 @@ export default function SettingsView({
   const [sound, setSound] = useState(isSoundEnabled)
   const [accessAlert, setAccessAlert] = useState(isAccessAlertEnabled)
   const [autoStart, setAutoStart] = useState(false)
-  const [contextMenu, setContextMenu] = useState(true)
+  const [contextMenu, setContextMenu] = useState(false)
   const [storeBuild, setStoreBuild] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
 

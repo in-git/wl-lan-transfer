@@ -82,10 +82,9 @@ pub fn run() {
             ));
             app.manage(state.clone());
 
-            // 文件右键菜单：按当前设置注册，并处理由菜单启动时的分享参数
+            // 右键菜单注册表项持久保存，启动不重写；仅处理由菜单启动时的分享参数
             // MSIX 商店版的注册表写入会被虚拟化，不注册右键菜单。
             if !crate::common::updater::is_store_packaged() {
-                crate::platform::shell_menu::sync(&state);
                 if let Some(paths) = crate::platform::shell_menu::parse_launch_args(
                     &std::env::args().collect::<Vec<_>>(),
                 ) {
@@ -203,6 +202,7 @@ pub fn run() {
             commands::remote_access::list_local_folders,
             commands::messages::clear_messages,
             commands::messages::cancel_receive,
+            commands::messages::cancel_sends,
             commands::messages::set_receive_batch_paused,
             commands::messages::cancel_receive_batch,
             commands::files::download_file,

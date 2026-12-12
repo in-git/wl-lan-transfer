@@ -8,7 +8,7 @@ use crate::core::model::{ChatMessage, IncomingText, Peer};
 use crate::core::state::AppState;
 use crate::t;
 use crate::common::util::{
-    batch_name_and_rels, is_batch_small_file, now_ms, primary_ip, BATCH_FILE_SIZE_LIMIT,
+    batch_name_and_rels, now_ms, primary_ip, BATCH_FILE_SIZE_LIMIT,
 };
 
 /// 发送文本消息
@@ -94,6 +94,25 @@ pub fn queue_text(
     Ok(stored)
 }
 
+/// 一次遍历完成有效性过滤并读取大小，避免逐文件重复 stat
+/// （此前 is_file / is_batch_small_file / metadata 每文件最多 4 次，上万文件时是数万次阻塞系统调用）
+fn valid_sources_with_sizes(
+    sources: Vec<(PathBuf, Option<String>)>,
+) -> Vec<(PathBuf, Option<String>, u64)> {
+    sources
+        .into_iter()
+        .filter_map(|(path, rel)| {
+            let Ok(meta) = std::fs::metadata(&path) else {
+                return None;
+            };
+            if !meta.is_file() {
+                return None;
+            }
+            Some((path, rel, meta.len()))
+        })
+        .collect()
+}
+
 /// 对方离线时把文件写入待发队列，等其上线后自动上传
 pub fn queue_files(
     app: &AppHandle,
@@ -101,30 +120,20 @@ pub fn queue_files(
     peer_id: &str,
     sources: Vec<(PathBuf, Option<String>)>,
 ) -> Result<Vec<ChatMessage>, String> {
-    let mut queued = Vec::new();
     // 同一批离线排队文件共享批次 ID，上线补发时接收端只提醒一次
-    let sources: Vec<(PathBuf, Option<String>)> = sources
-        .into_iter()
-        .filter(|(path, _)| path.is_file())
-        .collect();
+    let sources = valid_sources_with_sizes(sources);
     // 大文件单独成条，不参与批量合并；批量标题只统计小文件
     let share_batch = sources
         .iter()
-        .filter(|(path, _)| is_batch_small_file(path))
+        .filter(|(_, _, size)| *size < BATCH_FILE_SIZE_LIMIT)
         .count()
         > 1;
     let batch_id = share_batch.then(|| uuid::Uuid::new_v4().to_string());
     let (batch_name, rels) = batch_name_and_rels(&sources);
-    for (index, (source, _)) in sources.iter().enumerate() {
-        let Ok(meta) = std::fs::metadata(source) else {
-            continue;
-        };
-        if !meta.is_file() {
-            continue;
-        }
-        let size = meta.len();
+    let mut queued = Vec::new();
+    for (index, (source, _, size)) in sources.iter().enumerate() {
         // 只有小文件共享批次，大文件不写入批次信息
-        let shared = share_batch && size < BATCH_FILE_SIZE_LIMIT;
+        let shared = share_batch && *size < BATCH_FILE_SIZE_LIMIT;
         let file_name = source
             .file_name()
             .and_then(|name| name.to_str())
@@ -142,7 +151,7 @@ pub fn queue_files(
             kind: "file".to_string(),
             text: None,
             file_name: Some(file_name),
-            file_size: Some(size),
+            file_size: Some(*size),
             file_path: Some(source.to_string_lossy().to_string()),
             status: "pending".to_string(),
             ts,
@@ -168,10 +177,10 @@ pub fn queue_files(
             }
         }
     }
-    // 一次性写入内存并标脏，避免逐条重写整份历史
+    // 一次性写入内存并标脏，避免逐条重写整份历史；只发一条批次事件，避免上万条逐条 IPC
     let messages = state.history.upsert_many(queued);
-    for message in &messages {
-        let _ = app.emit("chat-message", message);
+    if !messages.is_empty() {
+        let _ = app.emit("chat-messages", &messages);
     }
     Ok(messages)
 }
@@ -355,33 +364,24 @@ fn prepare_batch_messages(
     if peer.port == 0 {
         return Err(t!("common.peerPortPending"));
     }
-    let sources: Vec<(PathBuf, Option<String>)> = sources
-        .into_iter()
-        .filter(|(path, _)| path.is_file())
-        .collect();
+    // 一次遍历完成有效性过滤并读取大小，避免每文件多次重复 stat
+    let sources = valid_sources_with_sizes(sources);
     if sources.is_empty() {
         return Err(t!("backend.sender.filesOnly"));
     }
     // 大文件单独成条，不参与批量合并；批量标题只统计小文件
     let share_batch = sources
         .iter()
-        .filter(|(path, _)| is_batch_small_file(path))
+        .filter(|(_, _, size)| *size < BATCH_FILE_SIZE_LIMIT)
         .count()
         > 1;
     let batch_id = if share_batch { batch_id } else { None };
     // 拖入单个文件夹时批次名取文件夹名、相对路径去掉首段，接收端在批次目录下镜像子目录
     let (batch_name, rels) = batch_name_and_rels(&sources);
     let mut prepared = Vec::with_capacity(sources.len());
-    for (index, (path, _)) in sources.iter().enumerate() {
-        let Ok(meta) = std::fs::metadata(path) else {
-            continue;
-        };
-        if !meta.is_file() {
-            continue;
-        }
-        let size = meta.len();
+    for (index, (path, _, size)) in sources.iter().enumerate() {
         // 只有小文件共享批次，大文件不写入批次信息
-        let shared = share_batch && size < BATCH_FILE_SIZE_LIMIT;
+        let shared = share_batch && *size < BATCH_FILE_SIZE_LIMIT;
         let file_name = path
             .file_name()
             .and_then(|name| name.to_str())
@@ -396,7 +396,7 @@ fn prepare_batch_messages(
             kind: "file".to_string(),
             text: None,
             file_name: Some(file_name),
-            file_size: Some(size),
+            file_size: Some(*size),
             file_path: Some(path.to_string_lossy().to_string()),
             status: status.to_string(),
             ts,
