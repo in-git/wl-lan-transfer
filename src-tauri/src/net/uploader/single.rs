@@ -110,6 +110,9 @@ pub(super) async fn single_upload(
         .header("x-file-name", encode_header_value(&meta.file_name))
         .header("x-file-size", meta.size.to_string())
         .header("x-mime-type", "application/octet-stream")
+        // 明文批次头：安卓端不解析 x-lan-meta，整批撤回/批量控制需要 batchId
+        .header("x-batch-id", meta.batch_id.as_deref().unwrap_or_default())
+        .header("x-batch-name", encode_header_value(meta.batch_name.as_deref().unwrap_or_default()))
         .header("content-type", "application/octet-stream")
         .body(reqwest::Body::wrap_stream(stream))
         .send()

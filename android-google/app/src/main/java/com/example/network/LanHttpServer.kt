@@ -43,6 +43,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -88,6 +90,7 @@ class LanHttpServer(
         val totalChunks: Int,
         val mimeType: String,
         val tempDir: File,
+        val batchId: String = "",
         val mutex: Mutex = Mutex(),
         val receivedChunks: MutableSet<Int> = mutableSetOf(),
         val chunkSizes: ConcurrentHashMap<Int, Long> = ConcurrentHashMap(),
@@ -240,6 +243,10 @@ class LanHttpServer(
                     handleMessageRemove(input, output, headers, remoteIp)
                 }
 
+                method == "POST" && path == "/api/message/remove-batch" -> {
+                    handleMessageRemoveBatch(input, output, headers)
+                }
+
                 method == "POST" && path == "/api/upload" -> {
                     handleIncomingWholeUpload(input, output, headers, remoteIp)
                 }
@@ -248,9 +255,30 @@ class LanHttpServer(
                     handleIncomingChunkUpload(input, output, headers, remoteIp)
                 }
 
-                method == "POST" && (path == "/api/upload/init" ||
-                    path == "/api/upload/complete" || path == "/api/upload/abort") -> {
+                method == "POST" && (path == "/api/upload/cancel" ||
+                    path == "/api/upload/pause" || path == "/api/upload/retry") -> {
+                    handleTransferControl(input, output, headers, path)
+                }
+
+                method == "POST" && (path == "/api/batch/pause" ||
+                    path == "/api/batch/cancel" || path == "/api/batch/retry") -> {
+                    handleBatchControl(input, output, headers, path)
+                }
+
+                method == "POST" && path == "/api/upload/init" -> {
+                    handleUploadInit(input, output, headers, remoteIp)
+                }
+
+                method == "POST" && path == "/api/upload/complete" -> {
+                    handleUploadComplete(input, output, headers)
+                }
+
+                method == "POST" && path == "/api/upload/abort" -> {
                     discardRequestBody(input, headers)
+                    val uploadId = decodeHeader(headers["x-lan-upload-id"] ?: headers["x-file-id"])
+                    if (uploadId.isNotBlank() && headers["x-lan-reason"] == "interrupted") {
+                        chunkSessions[uploadId]?.interrupted = true
+                    }
                     sendJson(output, 200, ApiAckResponse(true, "ok"))
                 }
 
@@ -473,6 +501,250 @@ class LanHttpServer(
         sendJson(output, 200, ApiAckResponse(true, "ok"))
     }
 
+    private suspend fun handleMessageRemoveBatch(
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+    ) {
+        val raw = readTrustJsonBody(input, headers)
+        val obj = raw?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        val batchId = obj?.stringField("batchId", "batch_id").orEmpty()
+        if (batchId.isBlank()) {
+            sendJson(output, 400, ApiAckResponse(false, "Invalid batch id"))
+            return
+        }
+        messageDao.deleteMessagesByBatch(batchId)
+        sendJson(output, 200, ApiAckResponse(true, "ok"))
+    }
+
+    private suspend fun handleTransferControl(
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+        path: String,
+    ) {
+        val raw = readTrustJsonBody(input, headers)
+        val obj = raw?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        val id = obj?.stringField("id").orEmpty()
+        if (id.isBlank()) {
+            sendJson(output, 400, ApiAckResponse(false, "Invalid transfer action"))
+            return
+        }
+        val message = messageDao.getMessage(id)
+        when (path) {
+            "/api/upload/cancel" -> {
+                messageDao.finishTransfer(
+                    messageId = id,
+                    status = TransferStatus.FAILED.name,
+                    bytesTransferred = message?.bytesTransferred ?: 0L,
+                    completedChunks = message?.completedChunks ?: 0,
+                    errorMessage = AppStrings.get(R.string.status_transfer_interrupted),
+                )
+                chunkSessions.remove(id)?.tempDir?.deleteRecursively()
+            }
+            "/api/upload/pause" -> {
+                val paused = obj?.booleanField("paused") ?: true
+                chunkSessions[id]?.interrupted = paused
+                messageDao.finishTransfer(
+                    messageId = id,
+                    status = if (paused) TransferStatus.PAUSED.name else TransferStatus.RECEIVING.name,
+                    bytesTransferred = message?.bytesTransferred ?: 0L,
+                    completedChunks = message?.completedChunks ?: 0,
+                )
+            }
+            "/api/upload/retry" -> {
+                messageDao.updateTransferProgress(
+                    messageId = id,
+                    bytesTransferred = 0L,
+                    status = TransferStatus.PENDING.name,
+                    completedChunks = 0,
+                )
+            }
+        }
+        sendJson(output, 200, ApiAckResponse(true, "ok"))
+    }
+
+    private suspend fun handleBatchControl(
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+        path: String,
+    ) {
+        val raw = readTrustJsonBody(input, headers)
+        val obj = raw?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        val batchId = obj?.stringField("batchId", "batch_id").orEmpty()
+        if (batchId.isBlank()) {
+            sendJson(output, 400, ApiAckResponse(false, "Invalid batch id"))
+            return
+        }
+        val paused = obj?.booleanField("paused") ?: true
+        val status = when (path) {
+            "/api/batch/pause" -> if (paused) TransferStatus.PAUSED.name else TransferStatus.RECEIVING.name
+            "/api/batch/cancel" -> TransferStatus.FAILED.name
+            "/api/batch/retry" -> TransferStatus.PENDING.name
+            else -> {
+                sendJson(output, 400, ApiAckResponse(false, "Unknown batch action"))
+                return
+            }
+        }
+        messageDao.setBatchTransferStatus(batchId, status)
+        sendJson(output, 200, ApiAckResponse(true, "ok"))
+    }
+
+    private suspend fun handleUploadInit(
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+        remoteIp: String,
+    ) {
+        val raw = readTrustJsonBody(input, headers)
+        val obj = raw?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        if (obj == null) {
+            sendJson(output, 400, ApiAckResponse(false, "Invalid init payload"))
+            return
+        }
+        val id = obj.stringField("id").orEmpty()
+        val size = obj.longField("size") ?: 0L
+        val totalChunks = if (size > 0L) {
+            (size + TransferConstants.CHUNK_SIZE_BYTES - 1) / TransferConstants.CHUNK_SIZE_BYTES
+        } else {
+            0L
+        }
+        if (id.isBlank() || totalChunks <= 0L) {
+            sendJson(output, 400, ApiAckResponse(false, "Invalid init payload"))
+            return
+        }
+        val fileName = obj.stringField("fileName").orEmpty().ifBlank { "file_$id" }
+        val batchId = obj.stringField("batchId").orEmpty()
+        val peer = ensurePeerRecord(
+            senderCode = obj.stringField("from").orEmpty().ifBlank { "ip_$remoteIp" },
+            senderName = obj.stringField("fromName").orEmpty().ifBlank { remoteIp },
+            senderPlatform = "windows",
+            remoteIp = remoteIp,
+        )
+        val session = chunkSessions.computeIfAbsent(id) {
+            val tempDir = FileHelper.getChunkTempDir(context, id)
+            val restored = ChunkSession(
+                messageId = id,
+                peerCode = peer.deviceCode,
+                fileName = FileHelper.sanitizeFileName(fileName),
+                totalSize = size,
+                totalChunks = totalChunks.toInt(),
+                mimeType = FileHelper.guessMimeType(fileName),
+                tempDir = tempDir,
+                batchId = batchId,
+            )
+            tempDir.listFiles { file -> file.name.endsWith(".part") }?.forEach { part ->
+                val idx = part.name.removeSuffix(".part").toIntOrNull() ?: return@forEach
+                if (idx < 0 || idx >= restored.totalChunks) return@forEach
+                val offset = idx.toLong() * TransferConstants.CHUNK_SIZE_BYTES
+                val expected = minOf(TransferConstants.CHUNK_SIZE_BYTES, restored.totalSize - offset)
+                if (part.length() == expected) {
+                    restored.receivedChunks.add(idx)
+                    restored.chunkSizes[idx] = part.length()
+                }
+            }
+            restored
+        }
+        var received = 0L
+        var expectedIndex = 0
+        while (expectedIndex < session.totalChunks && session.receivedChunks.contains(expectedIndex)) {
+            received += session.chunkSizes[expectedIndex] ?: 0L
+            expectedIndex++
+        }
+        val complete = session.receivedChunks.size >= session.totalChunks ||
+            messageDao.getMessage(id)?.transferStatus == TransferStatus.COMPLETED.name
+        sendJsonRaw(
+            output,
+            200,
+            "{\"ok\":true,\"received\":$received,\"expectedIndex\":$expectedIndex," +
+                "\"complete\":$complete,\"size\":${session.totalSize}}",
+        )
+    }
+
+    private suspend fun handleUploadComplete(
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+    ) {
+        discardRequestBody(input, headers)
+        val id = decodeHeader(headers["x-lan-upload-id"] ?: headers["x-file-id"])
+        if (id.isBlank()) {
+            sendJson(output, 400, ApiAckResponse(false, "Missing upload id"))
+            return
+        }
+        val session = chunkSessions[id]
+        if (session == null) {
+            val saved = messageDao.getMessage(id)?.localPath
+            val body = if (saved.isNullOrBlank()) {
+                "{\"ok\":true}"
+            } else {
+                "{\"ok\":true,\"path\":\"${jsonEscape(saved)}\"}"
+            }
+            sendJsonRaw(output, 200, body)
+            return
+        }
+        if (session.receivedChunks.size < session.totalChunks) {
+            sendJson(output, 200, ApiAckResponse(true, "Pending"))
+            return
+        }
+        val peer = peerDao.getPeer(session.peerCode)
+        if (peer == null) {
+            sendJson(output, 200, ApiAckResponse(true, "ok"))
+            return
+        }
+        val file = finalizeChunkSession(session, peer)
+        val body = if (file != null) {
+            "{\"ok\":true,\"path\":\"${jsonEscape(file.absolutePath)}\"}"
+        } else {
+            "{\"ok\":true}"
+        }
+        sendJsonRaw(output, 200, body)
+    }
+
+    private suspend fun finalizeChunkSession(
+        session: ChunkSession,
+        peer: PeerEntity,
+    ): File? {
+        val downloadsDir = FileHelper.getAppDownloadsDir(context)
+        val finalFile = FileHelper.allocateUniqueFile(downloadsDir, session.fileName)
+        FileOutputStream(finalFile).use { out ->
+            for (idx in 0 until session.totalChunks) {
+                val part = File(session.tempDir, "$idx.part")
+                FileInputStream(part).use { fis ->
+                    val mergeBuf = ByteArray(TransferConstants.IO_BUFFER_SIZE)
+                    while (true) {
+                        val read = fis.read(mergeBuf)
+                        if (read == -1) break
+                        out.write(mergeBuf, 0, read)
+                    }
+                }
+            }
+            out.flush()
+        }
+        session.tempDir.deleteRecursively()
+        chunkSessions.remove(session.messageId)
+        messageDao.finishTransfer(
+            messageId = session.messageId,
+            status = TransferStatus.COMPLETED.name,
+            bytesTransferred = finalFile.length(),
+            completedChunks = session.totalChunks,
+            localPath = finalFile.absolutePath,
+            fileName = finalFile.name,
+        )
+        val isViewing = activeChatPeerProvider() == peer.deviceCode
+        val preview = when {
+            FileHelper.isImageMimeOrExt(session.mimeType, session.fileName) ->
+                AppStrings.get(R.string.preview_image, finalFile.name)
+            FileHelper.isVideoMimeOrExt(session.mimeType, session.fileName) ->
+                AppStrings.get(R.string.preview_video, finalFile.name)
+            else -> AppStrings.get(R.string.preview_file, finalFile.name)
+        }
+        peerDao.updateLastMessage(peer.deviceCode, preview, System.currentTimeMillis(), !isViewing)
+        onIncomingAlert(peer, preview)
+        return finalFile
+    }
+
     private fun messagePreviewText(message: MessageEntity): String = when (message.messageType) {
         MessageType.TEXT.name -> message.textContent.replace("\n", " ").take(60)
         MessageType.IMAGE.name -> AppStrings.get(R.string.preview_image, message.fileName).take(60)
@@ -553,6 +825,7 @@ class LanHttpServer(
             chunkCount = 1,
             completedChunks = 0,
             timestamp = now,
+            batchId = decodeHeader(headers["x-batch-id"]),
         )
         messageDao.upsertMessage(initialMsg)
 
@@ -666,6 +939,7 @@ class LanHttpServer(
                 totalChunks = totalChunks,
                 mimeType = mimeType,
                 tempDir = tempDir,
+                batchId = decodeHeader(headers["x-batch-id"]),
             )
             // 重建会话：重启后直接复用 cache/chunk_tmp 下已完整落盘的分片。
             tempDir.listFiles { file -> file.name.endsWith(".part") }?.forEach { part ->
@@ -702,6 +976,7 @@ class LanHttpServer(
                     chunkCount = session.totalChunks,
                     completedChunks = session.receivedChunks.size,
                     timestamp = now,
+                    batchId = session.batchId,
                 ),
             )
         }
@@ -770,43 +1045,8 @@ class LanHttpServer(
                 val totalReceived = session.chunkSizes.values.sum()
 
                 if (session.receivedChunks.size >= session.totalChunks) {
-                    val downloadsDir = FileHelper.getAppDownloadsDir(context)
-                    val finalFile = FileHelper.allocateUniqueFile(downloadsDir, session.fileName)
-                    FileOutputStream(finalFile).use { out ->
-                        for (idx in 0 until session.totalChunks) {
-                            val p = File(session.tempDir, "$idx.part")
-                            FileInputStream(p).use { fis ->
-                                val mergeBuf = ByteArray(TransferConstants.IO_BUFFER_SIZE)
-                                while (true) {
-                                    val r = fis.read(mergeBuf)
-                                    if (r == -1) break
-                                    out.write(mergeBuf, 0, r)
-                                }
-                            }
-                        }
-                        out.flush()
-                    }
-                    session.tempDir.deleteRecursively()
-                    chunkSessions.remove(fileId)
-                    assembledFile = finalFile
-
-                    messageDao.finishTransfer(
-                        messageId = session.messageId,
-                        status = TransferStatus.COMPLETED.name,
-                        bytesTransferred = finalFile.length(),
-                        completedChunks = session.totalChunks,
-                        localPath = finalFile.absolutePath,
-                        fileName = finalFile.name,
-                    )
-
-                    val isViewing = activeChatPeerProvider() == peer.deviceCode
-                    val preview = when {
-                        isImage -> AppStrings.get(R.string.preview_image, finalFile.name)
-                        isVideo -> AppStrings.get(R.string.preview_video, finalFile.name)
-                        else -> AppStrings.get(R.string.preview_file, finalFile.name)
-                    }
-                    peerDao.updateLastMessage(peer.deviceCode, preview, System.currentTimeMillis(), !isViewing)
-                    onIncomingAlert(peer, preview)
+                    // 与 /api/upload/complete 共用同一收尾逻辑，保证两端完成语义一致
+                    assembledFile = finalizeChunkSession(session, peer)
                 } else {
                     messageDao.updateTransferProgress(
                         messageId = session.messageId,
@@ -1115,6 +1355,27 @@ class LanHttpServer(
             }
         }
     }
+
+    private fun JsonObject.stringField(vararg names: String): String? {
+        for (name in names) {
+            val value = this[name] as? JsonPrimitive ?: continue
+            if (value.isString && value.content.isNotBlank()) return value.content
+        }
+        return null
+    }
+
+    private fun JsonObject.longField(name: String): Long? =
+        (this[name] as? JsonPrimitive)?.content?.toLongOrNull()
+
+    private fun JsonObject.booleanField(name: String): Boolean? =
+        when ((this[name] as? JsonPrimitive)?.content) {
+            "true" -> true
+            "false" -> false
+            else -> null
+        }
+
+    private fun jsonEscape(value: String): String =
+        value.replace("\\", "\\\\").replace("\"", "\\\"")
 
     private fun parseQuery(rawPath: String): Map<String, String> {
         val raw = rawPath.substringAfter('?', "")

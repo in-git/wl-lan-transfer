@@ -39,4 +39,5 @@ data class MessageEntity(
     val errorMessage: String? = null,
     val timestamp: Long = System.currentTimeMillis(),
     val isImportant: Boolean = false,
+    val batchId: String = "",
 )

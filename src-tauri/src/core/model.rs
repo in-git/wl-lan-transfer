@@ -449,7 +449,10 @@ pub struct IncomingText {
 pub struct MessageAction {
     pub id: String,
     pub from: String,
+    /// 兼容安卓端 snake_case 字段名（Android @SerialName("from_name")）
+    #[serde(alias = "from_name")]
     pub from_name: String,
+    #[serde(alias = "from_ip")]
     pub from_ip: String,
     pub ts: i64,
 }
@@ -458,9 +461,12 @@ pub struct MessageAction {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatchRemoveAction {
+    #[serde(alias = "batch_id")]
     pub batch_id: String,
     pub from: String,
+    #[serde(alias = "from_name")]
     pub from_name: String,
+    #[serde(alias = "from_ip")]
     pub from_ip: String,
     pub ts: i64,
 }
@@ -562,7 +568,7 @@ pub struct PcUpdateInfo {
 
 #[cfg(test)]
 mod tests {
-    use super::IncomingText;
+    use super::{IncomingText, MessageAction};
 
     #[test]
     fn deserializes_android_text_aliases() {
@@ -583,5 +589,23 @@ mod tests {
         assert_eq!(text.from_ip, "192.168.1.20");
         assert_eq!(text.text, "你好，PC 👋\n第二行");
         assert_eq!(text.ts, 1234567890);
+    }
+
+    #[test]
+    fn deserializes_android_message_action_snake_case() {
+        let payload = serde_json::json!({
+            "id": "message-1",
+            "from": "android-device",
+            "from_name": "手机",
+            "from_ip": "192.168.1.20",
+            "ts": 1234567890_i64,
+            "platform": "android"
+        });
+
+        let action: MessageAction =
+            serde_json::from_value(payload).expect("安卓撤回载荷应兼容 snake_case 字段");
+        assert_eq!(action.id, "message-1");
+        assert_eq!(action.from_name, "手机");
+        assert_eq!(action.from_ip, "192.168.1.20");
     }
 }

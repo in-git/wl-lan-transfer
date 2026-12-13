@@ -148,4 +148,10 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE peerDeviceCode = :peerDeviceCode")
     suspend fun clearChat(peerDeviceCode: String)
+
+    @Query("DELETE FROM messages WHERE batchId = :batchId")
+    suspend fun deleteMessagesByBatch(batchId: String)
+
+    @Query("UPDATE messages SET transferStatus = :status WHERE batchId = :batchId")
+    suspend fun setBatchTransferStatus(batchId: String, status: String)
 }
