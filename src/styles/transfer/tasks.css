@@ -213,8 +213,9 @@
 }
 
 .remote-module .explorer-select-all {
-  height: 32px;
-  border-radius: 9px;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
 }
 
 .remote-module .explorer-grid {

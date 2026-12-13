@@ -250,6 +250,45 @@ a:focus-visible {
   }
 }
 
+/* 远程控制中头像位：被遥控屏幕的脉冲与点击光标 */
+@media (prefers-reduced-motion: no-preference) {
+  .remote-control-ping {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: remote-control-ping 1.8s ease-out infinite;
+  }
+
+  .remote-control-cursor {
+    animation: remote-control-tap 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes remote-control-ping {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.85;
+  }
+  70%,
+  100% {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+}
+
+@keyframes remote-control-tap {
+  0%,
+  55%,
+  100% {
+    transform: translate(0, 0);
+  }
+  68% {
+    transform: translate(1.2px, -1px);
+  }
+  80% {
+    transform: translate(0, 0);
+  }
+}
+
 
 /* 统一移除表单控件与按钮聚焦时的外层高亮（outline / 光圈） */
 button:focus,

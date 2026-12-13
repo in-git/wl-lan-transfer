@@ -8,7 +8,14 @@
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
-  background: #000;
+  /* 窗口为透明背景：画面就绪前露出真实桌面，避免黑帧 */
+  background: transparent;
+}
+
+/* 截图窗口整体透明，取消全局 body 底色 */
+.screenshot-window,
+.screenshot-window body {
+  background: transparent;
 }
 
 .screenshot-backdrop {
@@ -19,6 +26,8 @@
   object-fit: fill;
   pointer-events: none;
   user-select: none;
+  /* 截图按位图解码完成后淡入，与真实桌面无缝衔接 */
+  animation: screenshot-fade-in 0.16s ease-out both;
 }
 
 .screenshot-dim {
@@ -26,6 +35,26 @@
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
   pointer-events: none;
+  /* 压暗层淡入，形成截屏过渡效果 */
+  animation: screenshot-dim-in 0.18s ease-out both;
+}
+
+@keyframes screenshot-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes screenshot-dim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .screenshot-selection {

@@ -32,6 +32,8 @@ const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement)
 
 if (windowLabel === 'screenshot') {
   // 截图浮层先渲染，翻译就绪后再补文案，避免等待 i18n 阻塞首帧
+  // 截图窗口整体透明，避免首帧黑屏（见 .screenshot-window 样式）
+  document.documentElement.classList.add('screenshot-window')
   root.render(
     <React.StrictMode>
       <ScreenshotOverlay />

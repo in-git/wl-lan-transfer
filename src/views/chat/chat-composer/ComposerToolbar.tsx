@@ -43,7 +43,7 @@ export default function ComposerToolbar({
           <Button
             className="composer-tool-btn send-attach-btn"
             size="icon"
-            aria-label={t('chat.sendFiles')}
+            aria-label="发送任意文件/文件夹"
             onClick={onPickFiles}
           >
             <IconPaperclip size={17} />

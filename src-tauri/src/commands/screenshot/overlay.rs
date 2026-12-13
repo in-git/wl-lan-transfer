@@ -18,7 +18,10 @@ pub(crate) fn ensure_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
         .shadow(false)
         .visible(false)
         .focused(false)
-        .background_color(tauri::window::Color(0, 0, 0, 255))
+        // 透明背景：显示瞬间先露出真实桌面（与截图画面一致），
+        // 截图位图与压暗层在前端淡入，避免首帧黑屏闪烁
+        .transparent(true)
+        .background_color(tauri::window::Color(0, 0, 0, 0))
         .build()
         .map_err(|err| crate::t!("backend.screenshot.windowFailed", err = err))?;
     disable_transitions(&window);

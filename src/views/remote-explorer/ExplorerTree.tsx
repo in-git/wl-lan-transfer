@@ -70,6 +70,7 @@ export default function ExplorerTree({
             <button
               type="button"
               className={`explorer-tree-arrow${expanded ? ' open' : ''}`}
+              style={{ width: 18, height: 18 }}
               aria-label={expanded ? t('remote.collapse') : t('remote.expand')}
               onClick={(event) => {
                 event.stopPropagation()

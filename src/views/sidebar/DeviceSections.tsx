@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { MotionConfig, Reorder } from 'framer-motion'
 import Avatar from '../../components/Avatar'
-import { PeerTransferAnimation } from '../../components/animations'
+import { PeerTransferAnimation, RemoteControlAnimation } from '../../components/animations'
 import { Button } from '../../components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { IconRefresh } from '../../components/Icons'
@@ -51,6 +51,8 @@ interface DeviceSectionsProps {
   externalDragPeerId?: string | null
   dropTargetId: string | null
   transferringIds: Set<string>
+  /** 正在遥控本机、或本机正在遥控的设备 ID（远程控制会话双方） */
+  remoteControlIds: Set<string>
   orderedShadowPeers: ShadowPeer[]
   orderedTrusted: TrustedPeer[]
   orderedStrangerDevices: StrangerDevice[]
@@ -87,6 +89,7 @@ export default function DeviceSections({
   externalDragPeerId,
   dropTargetId,
   transferringIds,
+  remoteControlIds,
   orderedShadowPeers,
   orderedTrusted,
   orderedStrangerDevices,
@@ -344,9 +347,10 @@ export default function DeviceSections({
                   handleDragLeave={(event) => handleDragLeave(event, item.id)}
                   handleDrop={(event) => handleDrop(event, item.id)}
                 >
-                  {transferringIds.has(item.id) ? (
+                  {transferringIds.has(item.id) || remoteControlIds.has(item.id) ? (
                     <span className="inline-flex size-[42px] flex-none items-center justify-center rounded-full bg-primary">
-                      <PeerTransferAnimation
+                      <RemoteControlAnimation
+                        role={transferringIds.has(item.id) ? 'controlled' : 'controller'}
                         peerPlatform={online?.platform ?? inferPlatform(item.id)}
                       />
                     </span>

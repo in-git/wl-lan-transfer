@@ -912,6 +912,8 @@ pub(super) fn spawn_grant_watchdog(ctx: Ctx) {
         const OFFLINE_STRIKES: u32 = 3;
         /// 多久没有携带 token 的请求就判定控制方已静默退出
         const GRANT_IDLE_MS: i64 = 60_000;
+        /// 心跳新鲜窗口：控制方每 4 秒心跳一次，窗口内到达过即视为在线
+        const GRANT_HEARTBEAT_FRESH_MS: i64 = 15_000;
         let mut misses: HashMap<String, u32> = HashMap::new();
         loop {
             tokio::time::sleep(Duration::from_secs(3)).await;
@@ -930,6 +932,12 @@ pub(super) fn spawn_grant_watchdog(ctx: Ctx) {
                 if now - last_seen > GRANT_IDLE_MS {
                     misses.remove(&peer_id);
                     expired.push((peer_id, peer_name));
+                    continue;
+                }
+                // 带 token 的请求仍在到达就证明控制方在线：发现表只靠 UDP 广播维护，
+                // 短暂丢包不能推翻心跳，否则会话会被误判离线而收回
+                if now - last_seen <= GRANT_HEARTBEAT_FRESH_MS {
+                    misses.remove(&peer_id);
                     continue;
                 }
                 if online.contains(&peer_id) {
@@ -968,18 +976,8 @@ fn spawn_session_keepalive(ctx: Ctx, peer_id: String) {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(4)).await;
-            // 有未完成的访问/重选申请时暂停探测，
-            // 避免旧 token 的 403 把等待重新授权的会话提前删掉
-            if ctx
-                .state
-                .access_outgoing
-                .lock()
-                .unwrap()
-                .values()
-                .any(|item| item.peer_id == peer_id)
-            {
-                continue;
-            }
+            // 等待重新授权期间也要持续心跳：旧 token 仍然有效，
+            // 长时间不发心跳会让共享方按空闲规则收回授权
             let session = ctx
                 .state
                 .access_sessions
@@ -1011,12 +1009,30 @@ fn spawn_session_keepalive(ctx: Ctx, peer_id: String) {
                     // 首次 403 不立即收权：短暂等待后复查一次，确认授权确实被撤销，
                     // 避免瞬时抖动导致会话被误判
                     tokio::time::sleep(Duration::from_secs(3)).await;
+                    // 等待期间会话可能已被重新授权换发新 token，换成最新会话再复查，
+                    // 否则旧 token 的 403 会把等待重新授权的会话提前结束
+                    let latest = ctx
+                        .state
+                        .access_sessions
+                        .lock()
+                        .unwrap()
+                        .get(&peer_id)
+                        .cloned();
+                    let Some(latest) = latest else {
+                        break;
+                    };
+                    if latest.token != session.token {
+                        continue;
+                    }
                     let confirm = ctx
                         .state
                         .client
-                        .get(url)
+                        .get(format!(
+                            "http://{}:{}/api/access/list",
+                            latest.peer_ip, latest.peer_port
+                        ))
                         .query(&[
-                            ("token", session.token.as_str()),
+                            ("token", latest.token.as_str()),
                             ("path", ""),
                             ("silent", "1"),
                         ])
@@ -1029,7 +1045,7 @@ fn spawn_session_keepalive(ctx: Ctx, peer_id: String) {
                     end_controller_session(
                         &ctx,
                         &peer_id,
-                        &session,
+                        &latest,
                         t!("backend.server.peerRevokedAccess"),
                     );
                     break;

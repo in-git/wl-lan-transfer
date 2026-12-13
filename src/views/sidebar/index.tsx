@@ -52,6 +52,8 @@ interface SidebarViewProps {
   unread: Record<string, number>
   /** 正在与本机传输文件的设备 ID */
   transferringPeerIds: string[]
+  /** 远程控制会话双方：本机被遥控或本机遥控对方的设备 ID */
+  remoteControlPeerIds: string[]
   favoriteMode: 'files' | 'messages' | null
   favoriteFileCount: number
   favoriteMessageCount: number
@@ -90,6 +92,7 @@ export default function SidebarView({
   externalDragOverSidebar,
   unread,
   transferringPeerIds,
+  remoteControlPeerIds,
   favoriteMode,
   favoriteFileCount,
   favoriteMessageCount,
@@ -246,6 +249,11 @@ export default function SidebarView({
   const transferringIds = useMemo(
     () => new Set(transferringPeerIds),
     [transferringPeerIds],
+  )
+
+  const remoteControlIds = useMemo(
+    () => new Set(remoteControlPeerIds),
+    [remoteControlPeerIds],
   )
 
   const trustLevelOf = (peerId: string) =>
@@ -500,6 +508,7 @@ export default function SidebarView({
           externalDragPeerId={externalDragPeerId}
           dropTargetId={dropTargetId}
           transferringIds={transferringIds}
+          remoteControlIds={remoteControlIds}
           orderedShadowPeers={orderedShadowPeers}
           orderedTrusted={orderedTrusted}
           orderedStrangerDevices={orderedStrangerDevices}

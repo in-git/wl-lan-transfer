@@ -531,6 +531,12 @@ export default function App() {
             externalDragOverSidebar={lan.dragOverSidebar}
             unread={lan.unread}
             transferringPeerIds={Object.keys(lan.sharedAccess)}
+            remoteControlPeerIds={[
+              ...Object.keys(lan.sharedAccess),
+              ...Object.entries(lan.remoteAccess)
+                .filter(([, session]) => session.status === 'granted')
+                .map(([peerId]) => peerId),
+            ]}
             favoriteMode={favoriteMode}
             favoriteFileCount={lan.summary?.favoriteFiles ?? 0}
             favoriteMessageCount={lan.summary?.notes ?? 0}

@@ -20,6 +20,7 @@ const LAN_EVENTS: &[&str] = &[
     "trust-cancel",
     "trust-revoked",
     "access-request",
+    "access-request-cancelled",
     "access-state",
     "access-shared",
     "remote-download",

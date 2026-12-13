@@ -167,8 +167,6 @@ export default function ScreenshotOverlay() {
 
   const scaleX = info ? info.width / window.innerWidth : 1
   const scaleY = info ? info.height / window.innerHeight : 1
-  const hint = t('screenshot.hint')
-  const hintReady = hint !== 'screenshot.hint'
 
   const finish = (area: Rect) => {
     if (!info || busyRef.current) return
@@ -394,7 +392,13 @@ export default function ScreenshotOverlay() {
       }}
     >
       {info && (
-        <img className="screenshot-backdrop" src={convertFileSrc(info.path)} alt="" draggable={false} />
+        <img
+          key={info.path}
+          className="screenshot-backdrop"
+          src={convertFileSrc(info.path)}
+          alt=""
+          draggable={false}
+        />
       )}
       {closing && info && (
         <img
@@ -499,7 +503,6 @@ export default function ScreenshotOverlay() {
           </button>
         </div>
       )}
-      {!rect && !error && hintReady && <div className="screenshot-hint">{hint}</div>}
       {error && <div className="screenshot-hint screenshot-error">{error}</div>}
     </div>
   )
