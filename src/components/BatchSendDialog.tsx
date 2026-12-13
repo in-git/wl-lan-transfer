@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { Pause, Play, X } from 'lucide-react'
 import { Button } from './ui/button'
 import { cn } from '../lib/utils'
 import TransferFlow from './file/TransferFlow'
@@ -76,6 +76,8 @@ interface BatchSendDialogProps {
   /** 对方平台，用于绘制电脑 / 手机 */
   peerPlatform?: string
   onCancel: () => void
+  /** 整批暂停 / 继续发送：与聊天卡片共用同一后端指令，另一端同步 */
+  onSetPaused: (batchId: string, paused: boolean) => void
   onClose: () => void
 }
 
@@ -85,6 +87,7 @@ export default function BatchSendDialog({
   messages,
   peerPlatform,
   onCancel,
+  onSetPaused,
   onClose,
 }: BatchSendDialogProps) {
   const t = useT()
@@ -127,15 +130,10 @@ export default function BatchSendDialog({
   const pendingCount = stats.pending
   const pausedCount = stats.paused
   // 从聊天卡片重新打开时文件快照可能只包含已加载的部分文件，字节总数不完整，
-  // 此时进度按完成文件数计算，避免进度条虚高
+  // knownAll 只决定是否展示字节明细，进度统一按完成文件数计算
   const knownAll = Boolean(state.preparing) || state.files.length === total
-  // 进度按总字节加权，大文件不会让进度条长时间停在原地
-  const percent =
-    knownAll && totalBytes > 0
-      ? Math.min(100, Math.round((transferred / totalBytes) * 100))
-      : total > 0
-        ? Math.round((done / total) * 100)
-        : 0
+  // 进度与聊天里的批次卡片保持同一口径：按已完成文件数计算，两处数值始终一致
+  const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
   // 对方离线时整批先进入待发队列，按暂停态展示，等上线后自动继续
   const queued = done + failed === 0 && known === total && pendingCount === total
   const paused = pausedCount > 0
@@ -158,6 +156,8 @@ export default function BatchSendDialog({
   }, [finished, onClose])
 
   const speedText = active && percent < 100 ? formatSpeedFixed(speed) : ''
+  // 准备阶段还没有批次号，暂停指令无从下发；全部完成后也不再提供暂停
+  const canPause = Boolean(state.batchId) && !state.preparing && !finished
 
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[color-mix(in_srgb,var(--system-bg)_78%,transparent)] p-8 backdrop-blur-[20px] backdrop-saturate-[1.2]">
@@ -202,7 +202,7 @@ export default function BatchSendDialog({
         <div
           className={cn(
             'h-1.5 w-full overflow-hidden rounded-full bg-fill-strong',
-            (queued || waiting) && '[&>span]:bg-warning',
+            (queued || waiting || paused) && '[&>span]:bg-warning',
           )}
         >
           <span
@@ -230,13 +230,26 @@ export default function BatchSendDialog({
             </span>
           )}
         </div>
-        <Button
-          variant="destructive"
-          className="mt-2 h-8 min-w-24 modal-danger-btn"
-          onClick={onCancel}
-        >
-          {t('common.cancel')}
-        </Button>
+        <div className="mt-2 flex items-center justify-center gap-2">
+          <Button
+            variant="outline"
+            className="h-8 min-w-24"
+            disabled={!canPause}
+            onClick={() => {
+              if (state.batchId) onSetPaused(state.batchId, !paused)
+            }}
+          >
+            {paused ? <Play size={14} /> : <Pause size={14} />}
+            {paused ? t('chat.resumeSend') : t('chat.pauseSend')}
+          </Button>
+          <Button
+            variant="destructive"
+            className="h-8 min-w-24 modal-danger-btn"
+            onClick={onCancel}
+          >
+            {t('common.cancel')}
+          </Button>
+        </div>
       </div>
     </div>
   )

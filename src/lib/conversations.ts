@@ -114,7 +114,11 @@ export function groupFileMessages(
       (file) =>
         file.status !== 'done' && file.status !== 'failed' && file.status !== 'canceled',
     )
-    const announced = active
+    // 对账后的摘要已判定整批结束：即使本页消息状态过期，也不再按下发总数撑大 total
+    const settled = summary
+      ? (summary.done ?? 0) + (summary.failed ?? 0) + (summary.canceled ?? 0) >= summary.total
+      : false
+    const announced = active && !settled
       ? sameBatch.reduce((max, file) => Math.max(max, file.batchTotal ?? 0), 0)
       : 0
     const total = Math.max(
@@ -142,6 +146,10 @@ export function groupFileMessages(
       summary?.canceled ?? 0,
       sameBatch.filter((file) => file.status === 'canceled').length,
     )
+    const paused = Math.max(
+      summary?.paused ?? 0,
+      sameBatch.filter((file) => file.status === 'paused').length,
+    )
     const batchName =
       summary?.batchName ??
       previewFiles.find((file) => file.batchName)?.batchName ??
@@ -161,6 +169,7 @@ export function groupFileMessages(
       done,
       failed,
       canceled,
+      paused,
       previewFiles,
     })
   }

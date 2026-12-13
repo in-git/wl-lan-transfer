@@ -194,7 +194,13 @@ pub(super) fn spawn_upload_watchdog(ctx: Ctx) {
                     }
                 }
             }
-            for (id, session) in interrupted {
+            for (id, _) in interrupted {
+                // 判定中断到写回之间数据可能已经收满并完成 finalize：以最新会话为准，避免把 done 覆盖回 paused
+                let latest = ctx.uploads.lock().await.get(&id).cloned();
+                let Some(session) = latest else { continue };
+                if !session.interrupted {
+                    continue;
+                }
                 let stored = ctx.state.history.upsert(session.message.clone());
                 let _ = ctx.app.emit("chat-message", &stored);
                 let _ = ctx.app.emit(
@@ -1083,7 +1089,8 @@ pub(super) struct BatchControl {
     pub from: String,
 }
 
-/// 接收方请求：暂停 / 继续整批发送中的文件，含尚未开始上传的排队文件
+/// 整批暂停 / 继续：接收方发起时作用在本端出站任务（对方是发送方）；
+/// 发送方发起时（from 为其设备 id）作用在本端入站卡片，保证两端状态同步
 pub(super) async fn pause_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
     let targets: Vec<ChatMessage> = ctx
         .state
@@ -1152,7 +1159,64 @@ pub(super) async fn pause_batch(State(ctx): State<Ctx>, Json(action): Json<Batch
             );
         }
     }
+    if !action.from.is_empty() {
+        pause_incoming_batch(&ctx, &action).await;
+    }
     Json(json!({ "ok": true }))
+}
+
+/// 发送方发起的整批暂停 / 继续：把本端该批次的入站卡片与会话同步到相同状态。
+/// 接收方本地已自行暂停的文件以本地为准，不被发送方的“继续”覆盖。
+async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
+    let inbound: Vec<ChatMessage> = ctx
+        .state
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "in"
+                && message.peer_id == action.from
+                && message.batch_id.as_deref() == Some(action.batch_id.as_str())
+                && matches!(message.status.as_str(), "receiving" | "paused" | "pending")
+        })
+        .collect();
+    if inbound.is_empty() {
+        return;
+    }
+    let ids: Vec<String> = inbound.iter().map(|message| message.id.clone()).collect();
+    {
+        let mut uploads = ctx.uploads.lock().await;
+        for id in &ids {
+            if let Some(session) = uploads.get_mut(id) {
+                if action.paused {
+                    // 与断线中断分开标记：暂停期间看门狗不判中断，在途分片也不会翻回接收中
+                    session.sender_paused = true;
+                    session.sender_paused_at = now_ms();
+                    session.message.status = "paused".to_string();
+                } else if !ctx.state.is_upload_paused(id) {
+                    // 接收方自己也在暂停的文件保持原状态，不被发送方的继续覆盖
+                    session.sender_paused = false;
+                    session.interrupted = false;
+                    session.message.status = "receiving".to_string();
+                }
+                session.message.error_message = None;
+            }
+        }
+    }
+    let mut changed = Vec::new();
+    for mut message in inbound {
+        if !action.paused && ctx.state.is_upload_paused(&message.id) {
+            continue;
+        }
+        ctx.state.set_sender_paused(&message.id, action.paused);
+        message.status = if action.paused { "paused" } else { "receiving" }.to_string();
+        message.error_message = None;
+        changed.push(message);
+    }
+    let stored = ctx.state.history.upsert_many(changed);
+    if !stored.is_empty() {
+        let _ = ctx.app.emit("chat-messages", &stored);
+    }
 }
 
 /// 接收方请求：重试整批失败的文件，复用原消息从断点继续上传

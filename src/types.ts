@@ -305,6 +305,8 @@ export interface BatchUploadMessage {
   failed?: number
   /** 已取消的文件数，整批结束判断同样计入 */
   canceled?: number
+  /** 暂停中的文件数，卡片据此判断整批是否处于暂停态 */
+  paused?: number
   previewFiles: ChatMessage[]
 }
 
@@ -421,6 +423,8 @@ export interface BatchSummary {
   failed?: number
   /** 已取消的文件数，按整批统计 */
   canceled?: number
+  /** 暂停中的文件数，按整批统计 */
+  paused?: number
   previewFiles: ChatMessage[]
 }
 

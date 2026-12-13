@@ -154,13 +154,19 @@ export function useSending({
         if (batch && batchAbortRef.current) {
           batchAbortRef.current = false
           setBatchSend(null)
-          // 单个批量取消 invoke，替代逐条 cancel_receive（上万文件时是上万次 IPC）
-          await api
-            .cancelSends(
-              messages.map((message) => message.id),
-              peerId,
-            )
-            .catch(() => {})
+          // 有批次号时走整批取消：接收端同步移除该批次的接收卡片；
+          // 单个批量 invoke 替代逐条 cancel_receive（上万文件时是上万次 IPC）
+          const batchId = messages[0]?.batchId
+          if (batchId) {
+            await api.cancelSendBatch(batchId, peerId).catch(() => {})
+          } else {
+            await api
+              .cancelSends(
+                messages.map((message) => message.id),
+                peerId,
+              )
+              .catch(() => {})
+          }
           return false
         }
         // 返回的是创建时快照（状态固定为 sending）；小文件可能在 invoke 返回前就已传完，
@@ -243,8 +249,14 @@ export function useSending({
     const current = batchSend
     if (!current) return
     // 准备阶段还没有消息 id，先立标记，等 sendFiles 返回后由发送流程自行撤销
-    batchAbortRef.current = true
+    batchAbortRef.current = Boolean(current.preparing)
     setBatchSend(null)
+    // 已有批次号：整批取消，接收端同步移除该批次的接收卡片；
+    // 逐条 upload/cancel 只会让接收端把卡片停在接收中
+    if (current.batchId) {
+      await api.cancelSendBatch(current.batchId, current.peerId).catch(() => {})
+      return
+    }
     const statusById = new Map(
       (byPeerRef.current[current.peerId] ?? []).map((message) => [message.id, message.status]),
     )

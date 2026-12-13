@@ -5,6 +5,7 @@ import type {
   BackupInfo,
   BatchFavorite,
   BatchFilesPage,
+  BatchSummary,
   ChatMessage,
   ConfigOut,
   DataUsage,
@@ -237,6 +238,8 @@ export const api = {
   getHistorySummaries: () => invoke<ChatMessage[]>('get_history_summaries'),
   getHistoryPage: (peerId: string, beforeId: string | null, limit: number) =>
     invoke<HistoryPage>('get_history_page', { peerId, beforeId, limit }),
+  getBatchSummaries: (batchIds: string[]) =>
+    invoke<BatchSummary[]>('get_batch_summaries', { batchIds }),
   fetchLinkPreview: (url: string) => invoke<LinkPreview | null>('fetch_link_preview', { url }),
   sendText: (peerId: string, text: string, rich = false) =>
     invoke<ChatMessage>('send_text', { peerId, text, rich }),

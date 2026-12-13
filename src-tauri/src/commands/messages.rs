@@ -5,8 +5,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::core::model::{
-    BatchFavorite, BatchFilesPage, BatchRemoveAction, ChatMessage, HistoryPage, MessageAction,
-    MessagesCleared, TransferEvent, TransferPause,
+    BatchFavorite, BatchFilesPage, BatchRemoveAction, BatchSummary, ChatMessage, HistoryPage,
+    MessageAction, MessagesCleared, TransferEvent, TransferPause,
 };
 use crate::core::state::AppState;
 use crate::common::util;
@@ -489,6 +489,15 @@ pub fn get_history_page(
         .page(&peer_id, before_id.as_deref(), limit)
 }
 
+/// 批次摘要对账：传输期间前端定时拉取最新进度，漏事件后卡片也能回到真实状态
+#[tauri::command]
+pub fn get_batch_summaries(
+    state: State<'_, Arc<AppState>>,
+    batch_ids: Vec<String>,
+) -> Vec<BatchSummary> {
+    state.history.batch_summaries(&batch_ids)
+}
+
 #[tauri::command]
 pub async fn send_text(
     app: AppHandle,
@@ -927,7 +936,8 @@ pub async fn cancel_receive_batch(
     Ok(())
 }
 
-/// 发送方暂停 / 继续整批发送：只影响仍在传输或排队的文件，已完成 / 失败的不动
+/// 发送方暂停 / 继续整批发送：只影响仍在传输或排队（对方离线）的文件，
+/// 已完成 / 失败 / 已取消的不动
 #[tauri::command]
 pub fn set_send_batch_paused(
     app: AppHandle,
@@ -943,15 +953,16 @@ pub fn set_send_batch_paused(
         .filter(|message| {
             message.direction == "out"
                 && message.batch_id.as_deref() == Some(batch_id.as_str())
-                && matches!(message.status.as_str(), "sending" | "paused")
+                && matches!(message.status.as_str(), "sending" | "paused" | "pending")
         })
         .collect();
-    let peer = {
-        let peers = inner.peers.lock().unwrap();
-        targets
-            .first()
-            .and_then(|message| peers.get(&message.peer_id).cloned())
-    };
+    let peer_id = targets.first().map(|message| message.peer_id.clone());
+    let peer = peer_id
+        .as_deref()
+        .and_then(|id| inner.peers.lock().unwrap().get(id).cloned());
+    // 对端不在线时“继续”不能把文件置为 sending：没有上传任务会一直悬着，
+    // 应回到 pending 待发队列，等上线广播后自动补发
+    let online = peer.as_ref().map(|item| item.port > 0).unwrap_or(false);
     // 已经开始传输的文件需要通知对方同步暂停；排队中的文件轮到时自然会停在闸门前
     let started: Vec<String> = targets
         .iter()
@@ -972,21 +983,33 @@ pub fn set_send_batch_paused(
                 if !paused && was_network {
                     inner.mark_resumed_wakeup(&message.id);
                 }
+                message.status = if paused { "paused" } else { "sending" }.to_string();
             }
             None if !paused => {
-                let Some(path) = message.file_path.clone().map(PathBuf::from) else {
-                    continue;
-                };
-                let size = match std::fs::metadata(&path) {
-                    Ok(meta) if meta.is_file() => meta.len(),
-                    _ => continue,
-                };
-                restarted.push((message.id.clone(), path, size, message.peer_id.clone()));
-                message.file_size = Some(size);
+                if !online {
+                    // 离线队列里的文件：恢复成待发，等对端上线后自动补发
+                    if message.status == "pending" && message.pause_reason.is_none() {
+                        continue;
+                    }
+                    message.status = "pending".to_string();
+                } else {
+                    let Some(path) = message.file_path.clone().map(PathBuf::from) else {
+                        continue;
+                    };
+                    let size = match std::fs::metadata(&path) {
+                        Ok(meta) if meta.is_file() => meta.len(),
+                        _ => continue,
+                    };
+                    restarted.push((message.id.clone(), path, size, message.peer_id.clone()));
+                    message.file_size = Some(size);
+                    message.status = "sending".to_string();
+                }
             }
-            None => {}
+            None => {
+                // 离线排队中、尚未开始上传的文件：暂停后不再随对端上线自动补发
+                message.status = "paused".to_string();
+            }
         }
-        message.status = if paused { "paused" } else { "sending" }.to_string();
         message.pause_reason = if paused {
             Some("user".to_string())
         } else {
@@ -1009,6 +1032,7 @@ pub fn set_send_batch_paused(
         }
     }
     if let Some(peer) = peer {
+        // 在途文件的逐条推送：接收端立即冻结分片会话，避免看门狗把暂停误判为中断
         for id in started {
             crate::net::socket::spawn_transfer_control(
                 &inner,
@@ -1017,6 +1041,18 @@ pub fn set_send_batch_paused(
                 &id,
             );
         }
+        // 批次级通知：接收端整批卡片同步暂停 / 继续（含已建会话但还没收到数据的文件）
+        let payload = BatchControlPayload {
+            batch_id: batch_id.clone(),
+            paused,
+            from: inner.self_id.clone(),
+        };
+        let control_state = inner.clone();
+        let control_peer = peer.id.clone();
+        tokio::spawn(async move {
+            let _ = send_batch_control(&control_state, &control_peer, "/api/batch/pause", &payload)
+                .await;
+        });
     }
     Ok(())
 }

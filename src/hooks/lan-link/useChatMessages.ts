@@ -22,6 +22,8 @@ import { PAGE_SIZE } from './constants'
 
 /** 批次摘要进度同步的最小间隔：逐帧进度按此频率重算摘要，终态立即同步 */
 const BATCH_SUMMARY_SYNC_MS = 200
+/** 传输中的批次向后端对账的间隔：事件漏收（中途进入会话）时卡片也能回到真实完成状态 */
+const BATCH_SUMMARY_REFRESH_MS = 1500
 
 interface ChatMessagesDeps {
   showToast: (text: string) => void
@@ -112,6 +114,12 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const loadingPageRef = useRef(false)
   /** 实时上传/接收时按 batchId 累积消息，用于生成 file-grid 摘要 */
   const batchMessagesRef = useRef(new Map<string, Map<string, ChatMessage>>())
+  /** 最近一次渲染的批次摘要：对账时据此挑出仍在传输的批次 */
+  const batchFilesRef = useRef<Record<string, BatchSummary>>({})
+
+  useEffect(() => {
+    batchFilesRef.current = batchFiles
+  }, [batchFiles])
 
   useEffect(() => {
     activeRef.current = activePeerId
@@ -174,6 +182,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           files.length >= total
             ? canceledKnown
             : Math.max(existing?.canceled ?? 0, canceledKnown)
+        // 暂停文件可能全部落在预览之外（前 40 个已完成），单独统计让卡片能显示暂停态
+        const pausedKnown = files.filter((file) => file.status === 'paused').length
+        const paused =
+          files.length >= total ? pausedKnown : Math.max(existing?.paused ?? 0, pausedKnown)
         const batchName =
           existing?.batchName ?? files.find((file) => file.batchName)?.batchName ?? null
         // 进度和状态也要参与比较，否则同一批文件的后续更新会被当作“没变化”丢弃
@@ -183,6 +195,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           (existing.done ?? 0) === done &&
           (existing.failed ?? 0) === failed &&
           (existing.canceled ?? 0) === canceled &&
+          (existing.paused ?? 0) === paused &&
           (existing.batchName ?? null) === batchName &&
           existing.previewFiles.length === previewFiles.length &&
           existing.previewFiles.every((file, index) => {
@@ -196,12 +209,89 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         if (unchanged) continue
         next = {
           ...next,
-          [batchId]: { batchId, batchName, total, done, failed, canceled, previewFiles },
+          [batchId]: { batchId, batchName, total, done, failed, canceled, paused, previewFiles },
         }
       }
       return next
     })
   }, [])
+
+  /** 传输中的批次向后端对账：本地摘要从分页快照继承完成数时，事件一漏就会一直停在未完成 */
+  const refreshActiveBatchSummaries = useCallback(async () => {
+    const ids = Object.entries(batchFilesRef.current)
+      .filter(([, batch]) =>
+        (batch.done ?? 0) + (batch.failed ?? 0) + (batch.canceled ?? 0) < batch.total,
+      )
+      .map(([batchId]) => batchId)
+    if (ids.length === 0) return
+    let summaries: BatchSummary[]
+    try {
+      summaries = await api.getBatchSummaries(ids)
+    } catch {
+      return
+    }
+    if (summaries.length === 0) return
+    const terminal = (status?: string) =>
+      status === 'done' || status === 'failed' || status === 'canceled'
+    setBatchFiles((prev) => {
+      let next = prev
+      for (const summary of summaries) {
+        const current = prev[summary.batchId]
+        if (!current) continue
+        const map = batchMessagesRef.current.get(summary.batchId)
+        const merged = new Map<string, ChatMessage>()
+        for (const file of summary.previewFiles) merged.set(file.id, file)
+        for (const file of current.previewFiles) {
+          const fresh = merged.get(file.id)
+          // 后端已终态、本地还停在传输中：以后端为准，避免漏事件后单个文件一直转圈
+          if (fresh && terminal(fresh.status) && !terminal(file.status)) {
+            map?.set(fresh.id, fresh)
+            merged.set(fresh.id, fresh)
+            continue
+          }
+          merged.set(file.id, file)
+        }
+        const previewFiles = Array.from(merged.values())
+          .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
+          .slice(0, 40)
+        next = {
+          ...next,
+          [summary.batchId]: {
+            ...summary,
+            batchName: summary.batchName ?? current.batchName ?? null,
+            // 整批计数以后端为准，预览文件保留本地的实时进度
+            previewFiles,
+          },
+        }
+      }
+      return next
+    })
+  }, [])
+
+  /** 有未完成批次时定时对账；整批结束后键值变化，自动停止 */
+  const unfinishedBatchKey = Object.keys(batchFiles)
+    .filter((batchId) => {
+      const batch = batchFiles[batchId]
+      return (batch.done ?? 0) + (batch.failed ?? 0) + (batch.canceled ?? 0) < batch.total
+    })
+    .sort()
+    .join('|')
+
+  useEffect(() => {
+    if (!activePeerId || !unfinishedBatchKey) return
+    let disposed = false
+    let timer = 0
+    const tick = () => {
+      void refreshActiveBatchSummaries().finally(() => {
+        if (!disposed) timer = window.setTimeout(tick, BATCH_SUMMARY_REFRESH_MS)
+      })
+    }
+    timer = window.setTimeout(tick, BATCH_SUMMARY_REFRESH_MS)
+    return () => {
+      disposed = true
+      window.clearTimeout(timer)
+    }
+  }, [activePeerId, unfinishedBatchKey, refreshActiveBatchSummaries])
 
   const upsertMessage = useCallback((message: ChatMessage) => {
     setByPeer((prev) => ({

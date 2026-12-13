@@ -594,6 +594,7 @@ export default function App() {
               messages={lan.byPeer[batchSend.peerId] ?? []}
               peerPlatform={batchSendPlatform}
               onCancel={() => void lan.cancelBatchSend()}
+              onSetPaused={(batchId, paused) => void lan.setSendBatchPaused(batchId, paused)}
               onClose={lan.closeBatchSend}
             />
           )}

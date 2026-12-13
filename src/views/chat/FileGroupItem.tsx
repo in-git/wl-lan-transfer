@@ -270,11 +270,16 @@ export default function FileGroupItem({
       file.status === 'paused',
   )
   // 传输阶段发送方 / 接收方一致：只要还有文件未进入终态，就只显示一张批次卡片；
-  // 全部完成 / 失败 / 取消后原地切换成九宫格预览
+  // 全部完成 / 失败 / 取消后原地切换成九宫格预览。
+  // 整批计数已结算时以摘要为准：预览里可能残留漏收的旧状态，不能把卡片一直卡在传输中
+  const settled =
+    batch.total > 0 && doneFiles + failed + canceledFiles >= batch.total
   const batchInProgress =
-    !batch.cluster && (inFlight || doneFiles + failed + canceledFiles < batch.total)
+    !batch.cluster && !settled && (inFlight || doneFiles + failed + canceledFiles < batch.total)
+  const pausedFiles =
+    batch.paused ?? files.filter((file) => file.status === 'paused').length
   /** 接收卡片状态：进行中优先于失败统计，避免传输途中误报 */
-  const batchPaused = files.some((file) => file.status === 'paused') && !receivingNow
+  const batchPaused = pausedFiles > 0 && !receivingNow
   const batchRecvState: BatchRecvState = receivingNow
     ? 'receiving'
     : batchPaused
@@ -625,7 +630,7 @@ export default function FileGroupItem({
                 onClick={(event) => event.stopPropagation()}
               >
                 {(batchRecvState === 'receiving' ||
-                  (batchRecvState === 'waiting' && !isOut)) && (
+                  batchRecvState === 'waiting') && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button

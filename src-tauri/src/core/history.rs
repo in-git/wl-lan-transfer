@@ -203,62 +203,7 @@ impl History {
         }
         let batches: Vec<BatchSummary> = batch_ids
             .into_iter()
-            .filter_map(|batch_id| {
-                let mut files: Vec<ChatMessage> = messages
-                    .iter()
-                    .filter(|message| message.batch_id.as_deref() == Some(batch_id.as_str()))
-                    .cloned()
-                    .collect();
-                files.sort_by_key(|message| (message.seq, message.ts));
-                // 发送端会把批次总数随文件带过来：收齐之前总数也保持准确。
-                // 整批都结束了（完成 / 失败）就回落到实际条数，避免删掉个别文件后仍显示在传
-                let active = files.iter().any(|message| {
-                    message.status != "done"
-                        && message.status != "failed"
-                        && message.status != "canceled"
-                });
-                let announced = if active {
-                    files
-                        .iter()
-                        .filter_map(|message| message.batch_total)
-                        .max()
-                        .unwrap_or(0) as usize
-                } else {
-                    0
-                };
-                let total = files.len().max(announced);
-                if total <= 1 {
-                    return None;
-                }
-                // 完成数按整批统计，预览文件截断后仍然准确
-                let done = files.iter().filter(|message| message.status == "done").count();
-                let failed = files
-                    .iter()
-                    .filter(|message| message.status == "failed")
-                    .count();
-                let canceled = files
-                    .iter()
-                    .filter(|message| message.status == "canceled")
-                    .count();
-                let batch_name = files
-                    .iter()
-                    .find_map(|message| {
-                        message
-                            .batch_name
-                            .clone()
-                            .filter(|name| !name.trim().is_empty())
-                    });
-                files.truncate(40);
-                Some(BatchSummary {
-                    batch_id,
-                    batch_name,
-                    total,
-                    done,
-                    failed,
-                    canceled,
-                    preview_files: files,
-                })
-            })
+            .filter_map(|batch_id| batch_summary(&messages, &batch_id))
             .collect();
 
         HistoryPage {
@@ -266,6 +211,15 @@ impl History {
             batches,
             has_more: start > 0,
         }
+    }
+
+    /// 指定批次的当前摘要：传输期间前端按批号向后端对账，避免漏事件后卡片一直停在未完成
+    pub fn batch_summaries(&self, batch_ids: &[String]) -> Vec<BatchSummary> {
+        let messages = self.messages.lock().unwrap();
+        batch_ids
+            .iter()
+            .filter_map(|batch_id| batch_summary(&messages, batch_id))
+            .collect()
     }
 
     /// 按批次分页读取文件，并附带当前页文件是否存在
@@ -680,4 +634,59 @@ impl History {
             self.mark_dirty();
         }
     }
+}
+
+/// 汇总单个批次：只带预览文件，完整列表由批次分页接口按需拉取
+fn batch_summary(messages: &[ChatMessage], batch_id: &str) -> Option<BatchSummary> {
+    let mut files: Vec<ChatMessage> = messages
+        .iter()
+        .filter(|message| message.batch_id.as_deref() == Some(batch_id))
+        .cloned()
+        .collect();
+    files.sort_by_key(|message| (message.seq, message.ts));
+    // 发送端会把批次总数随文件带过来：收齐之前总数也保持准确。
+    // 整批都结束了（完成 / 失败）就回落到实际条数，避免删掉个别文件后仍显示在传
+    let active = files.iter().any(|message| {
+        message.status != "done" && message.status != "failed" && message.status != "canceled"
+    });
+    let announced = if active {
+        files
+            .iter()
+            .filter_map(|message| message.batch_total)
+            .max()
+            .unwrap_or(0) as usize
+    } else {
+        0
+    };
+    let total = files.len().max(announced);
+    if total <= 1 {
+        return None;
+    }
+    let count = |status: &str| {
+        files
+            .iter()
+            .filter(|message| message.status == status)
+            .count()
+    };
+    let done = count("done");
+    let failed = count("failed");
+    let canceled = count("canceled");
+    let paused = count("paused");
+    let batch_name = files.iter().find_map(|message| {
+        message
+            .batch_name
+            .clone()
+            .filter(|name| !name.trim().is_empty())
+    });
+    files.truncate(40);
+    Some(BatchSummary {
+        batch_id: batch_id.to_string(),
+        batch_name,
+        total,
+        done,
+        failed,
+        canceled,
+        paused,
+        preview_files: files,
+    })
 }

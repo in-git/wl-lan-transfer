@@ -343,6 +343,9 @@ pub struct BatchSummary {
     /// 批次中已取消的文件数，整批结束判断同样计入
     #[serde(default)]
     pub canceled: usize,
+    /// 批次中处于暂停态的文件数，卡片据此展示暂停 / 继续按钮
+    #[serde(default)]
+    pub paused: usize,
     pub preview_files: Vec<ChatMessage>,
 }
 
