@@ -301,9 +301,7 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
             />
             <span className="flex min-w-0 flex-col gap-1">
               <span className="text-[13px] font-medium text-foreground">同时删除对应的接收文件</span>
-              <span className="text-[11px] leading-normal text-muted-foreground">
-                勾选后，这些条目里已接收文件会从磁盘上删除，文件夹本身保留
-              </span>
+
             </span>
           </label>
           <AlertDialogFooter>

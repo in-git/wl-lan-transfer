@@ -124,14 +124,15 @@ a:focus-visible {
   }
 }
 
+/* 水平居中交给工具类的 translate，keyframes 只负责纵向位移与缩放，否则会叠加两次 -50% */
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 12px) scale(0.96);
+    transform: translateY(12px) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 

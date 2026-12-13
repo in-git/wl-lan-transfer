@@ -256,11 +256,7 @@ export function RemoteAccessRequestDialog({
             disabled={submitting || selectedList.length === 0}
             onClick={() => void submit(true)}
           >
-            {submitting
-              ? t('remoteAccess.processing')
-              : selectedList.length
-                ? t('remoteAccess.confirmCount', { count: selectedList.length })
-                : t('remoteAccess.confirm')}
+            {submitting ? t('remoteAccess.processing') : t('remoteAccess.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>
