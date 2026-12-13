@@ -7,6 +7,7 @@ import { api } from '../../lib/api'
 import { isAccessAlertEnabled } from '../../lib/accessAlert'
 import { playIncomingSound } from '../../lib/sound'
 import type {
+  AccessSnapshot,
   Peer,
   RemoteAccessIncomingRequest,
   RemoteAccessRequestCancelledEvent,
@@ -371,6 +372,55 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
     [clearAccessTimer, showToast, pushSystemNotice],
   )
 
+  /**
+   * 用后端快照纠正界面状态：事件丢失、进程重启或对端静默断开后，
+   * 界面不会继续停留在「已连接 / 正在被访问」。
+   */
+  const reconcileAccessState = useCallback(async () => {
+    let snapshot: AccessSnapshot
+    try {
+      snapshot = await api.getAccessState()
+    } catch {
+      return
+    }
+    const shared: Record<string, { peerName: string; roots: string[] }> = {}
+    snapshot.shared.forEach((item) => {
+      shared[item.peerId] = { peerName: item.peerName, roots: item.roots }
+    })
+    setSharedAccess(shared)
+
+    const sessionIds = new Set(snapshot.sessions.map((item) => item.peerId))
+    const next: Record<string, RemoteAccessSessionState> = {}
+    const dropped: string[] = []
+    Object.entries(remoteAccessRef.current).forEach(([peerId, state]) => {
+      // 本地待授权申请后端还没有会话，保留倒计时
+      if (state.status === 'pending') next[peerId] = state
+      else if (!sessionIds.has(peerId)) dropped.push(peerId)
+    })
+    snapshot.sessions.forEach((item) => {
+      if (next[item.peerId]?.status === 'pending') return
+      next[item.peerId] = { status: 'granted', roots: item.roots }
+    })
+    setRemoteAccess((prev) => {
+      const same =
+        Object.keys(prev).length === Object.keys(next).length &&
+        Object.keys(next).every((id) => {
+          const before = prev[id]
+          const after = next[id]
+          return Boolean(
+            before &&
+              before.status === after.status &&
+              before.roots.join('\n') === after.roots.join('\n'),
+          )
+        })
+      return same ? prev : next
+    })
+    if (dropped.length > 0) {
+      setRemoteClosed({ peerId: dropped[0], status: 'revoked' })
+      pushSystemNotice(dropped[0], t('status.shareEndedNotice'))
+    }
+  }, [pushSystemNotice])
+
   /** 定时探测远程会话；对方停止共享后立即关闭远程文件页 */
   const checkRemoteAccess = useCallback(
     async (peerId: string) => {
@@ -387,10 +437,11 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
         pushSystemNotice(peerId, t('status.shareEndedNotice'))
         showToast(t('status.peerEndedRemoteAccess'))
       } catch {
-        /* 网络波动时不主动结束，等待下次检查 */
+        // 会话可能已在后端被清理（如撤销通知丢失）：用快照对账，避免界面停在已连接
+        void reconcileAccessState()
       }
     },
-    [showToast, pushSystemNotice],
+    [showToast, pushSystemNotice, reconcileAccessState],
   )
 
   const clearRemoteClosed = useCallback(() => setRemoteClosed(null), [])
@@ -629,6 +680,7 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
     requestRemoteReselect,
     stopRemoteAccess,
     checkRemoteAccess,
+    reconcileAccessState,
     clearRemoteClosed,
     respondAccessRequest,
     listRemoteAccess,

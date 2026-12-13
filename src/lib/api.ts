@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { startDrag, type DragResult } from '@crabnebula/tauri-plugin-drag'
 import type {
+  AccessSnapshot,
   AppSummary,
   BackupInfo,
   BatchFavorite,
@@ -146,6 +147,7 @@ export const api = {
     invoke<string>('remote_access_preview_url', { peerId, path }),
   remoteAccessAlive: (peerId: string) =>
     invoke<boolean>('remote_access_alive', { peerId }),
+  getAccessState: () => invoke<AccessSnapshot>('get_access_state'),
   downloadRemoteAccessFile: (peerId: string, path: string, name?: string, open?: boolean) =>
     invoke<string>('download_remote_access_file', {
       peerId,

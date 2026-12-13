@@ -165,6 +165,19 @@ export interface RemoteAccessSessionState {
   deadline?: number
 }
 
+/** 单条远程访问关系，用于界面状态对账 */
+export interface AccessInfo {
+  peerId: string
+  peerName: string
+  roots: string[]
+}
+
+/** 本机远程访问关系快照：sessions 为控制别人，shared 为共享给别人 */
+export interface AccessSnapshot {
+  sessions: AccessInfo[]
+  shared: AccessInfo[]
+}
+
 /** 控制方下载任务事件 */
 export interface RemoteDownloadEvent {
   id: string

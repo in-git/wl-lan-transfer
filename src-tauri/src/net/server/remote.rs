@@ -108,13 +108,18 @@ fn grant_for_token(ctx: &Ctx, token: &str) -> Option<(String, access::AccessGran
     if token.trim().is_empty() {
         return None;
     }
+    let now = now_ms();
     ctx.state
         .access_grants
         .lock()
         .unwrap()
-        .iter()
+        .iter_mut()
         .find(|(_, grant)| grant.token == token)
-        .map(|(peer_id, grant)| (peer_id.clone(), grant.clone()))
+        .map(|(peer_id, grant)| {
+            // 任何携带有效 token 的请求都视为控制方在线，孤儿授权靠它维持
+            grant.last_seen = now;
+            (peer_id.clone(), grant.clone())
+        })
 }
 
 /// 记录共享方操作轨迹并推送给前端
@@ -332,6 +337,7 @@ pub(super) async fn access_respond(
                 peer_ip: pending.peer_ip,
                 peer_port: pending.peer_port,
                 token: payload.token,
+                roots: payload.roots.clone(),
             },
         );
         spawn_session_keepalive(ctx.clone(), pending.peer_id.clone());
@@ -859,25 +865,73 @@ pub(super) async fn remote_preview(
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
-/// 共享方看门狗：仅在控制方真正离线（连续多个周期都从局域网发现中消失）时收回授权，
-/// 短暂心跳丢失或网络波动不结束共享会话
+/// 控制方会话统一结束：删本地会话、取消在途下载、通知前端，并尽力通知共享方回收授权。
+/// 非用户主动断开的结束路径都必须走这里，否则共享方会留下永不失效的孤儿授权。
+fn end_controller_session(ctx: &Ctx, peer_id: &str, session: &AccessSession, message: String) {
+    ctx.state.access_sessions.lock().unwrap().remove(peer_id);
+    for task in ctx.state.remote_downloads.lock().unwrap().values() {
+        if task.peer_id == peer_id {
+            task.cancel();
+        }
+    }
+    let _ = ctx.app.emit(
+        "access-state",
+        AccessStateEvent {
+            peer_id: peer_id.to_string(),
+            peer_name: session.peer_name.clone(),
+            status: "revoked".to_string(),
+            roots: Vec::new(),
+            message: Some(message),
+        },
+    );
+    // 对方可能已不可达：撤销通知只做一次短超时尝试，不阻塞探测循环
+    let payload = AccessRevokePayload {
+        from: ctx.state.self_id.clone(),
+        token: session.token.clone(),
+    };
+    let url = format!(
+        "http://{}:{}/api/access/revoke",
+        session.peer_ip, session.peer_port
+    );
+    let client = ctx.state.client.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = client
+            .post(url)
+            .json(&payload)
+            .timeout(Duration::from_secs(3))
+            .send()
+            .await;
+    });
+}
+
+/// 共享方看门狗：仅在控制方真正离线（连续多个周期都从局域网发现中消失，
+/// 或长期不再携带 token 访问）时收回授权，短暂心跳丢失或网络波动不结束共享会话
 pub(super) fn spawn_grant_watchdog(ctx: Ctx) {
     tokio::spawn(async move {
         /// 连续多少个检测周期不在发现列表才判定离线
         const OFFLINE_STRIKES: u32 = 3;
+        /// 多久没有携带 token 的请求就判定控制方已静默退出
+        const GRANT_IDLE_MS: i64 = 60_000;
         let mut misses: HashMap<String, u32> = HashMap::new();
         loop {
             tokio::time::sleep(Duration::from_secs(3)).await;
             let online: Vec<String> = {
                 ctx.state.peers.lock().unwrap().keys().cloned().collect()
             };
-            let grants: Vec<(String, String)> = {
+            let grants: Vec<(String, String, i64)> = {
                 ctx.state.access_grants.lock().unwrap().iter().map(|(peer_id, grant)| {
-                    (peer_id.clone(), grant.peer_name.clone())
+                    (peer_id.clone(), grant.peer_name.clone(), grant.last_seen)
                 }).collect()
             };
+            let now = now_ms();
             let mut expired: Vec<(String, String)> = Vec::new();
-            for (peer_id, peer_name) in grants {
+            for (peer_id, peer_name, last_seen) in grants {
+                // 控制方心跳会持续刷新 last_seen，长期静默说明会话已断开
+                if now - last_seen > GRANT_IDLE_MS {
+                    misses.remove(&peer_id);
+                    expired.push((peer_id, peer_name));
+                    continue;
+                }
                 if online.contains(&peer_id) {
                     misses.remove(&peer_id);
                     continue;
@@ -972,34 +1026,44 @@ fn spawn_session_keepalive(ctx: Ctx, peer_id: String) {
                     if !matches!(confirm, Ok(resp) if resp.status().as_u16() == 403) {
                         continue;
                     }
-                    ctx.state.access_sessions.lock().unwrap().remove(&peer_id);
-                    let _ = ctx.app.emit(
-                        "access-state",
-                        AccessStateEvent {
-                            peer_id: peer_id.clone(),
-                            peer_name: session.peer_name.clone(),
-                            status: "revoked".to_string(),
-                            roots: Vec::new(),
-                            message: Some(t!("backend.server.peerRevokedAccess")),
-                        },
+                    end_controller_session(
+                        &ctx,
+                        &peer_id,
+                        &session,
+                        t!("backend.server.peerRevokedAccess"),
                     );
                     break;
                 }
                 Ok(_) => {}
                 Err(_) => {
-                    // 请求失败且对方已从局域网发现中消失时，判定共享方掉线并结束会话
+                    // 单次探测失败可能只是对端繁忙：再等一个周期复查，
+                    // 两次都失败且对端已从发现列表消失才结束会话
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    let retry = ctx
+                        .state
+                        .client
+                        .get(format!(
+                            "http://{}:{}/api/access/list",
+                            session.peer_ip, session.peer_port
+                        ))
+                        .query(&[
+                            ("token", session.token.as_str()),
+                            ("path", ""),
+                            ("silent", "1"),
+                        ])
+                        .timeout(Duration::from_secs(5))
+                        .send()
+                        .await;
+                    if retry.is_ok() {
+                        continue;
+                    }
                     let online = ctx.state.peers.lock().unwrap().contains_key(&peer_id);
                     if !online {
-                        ctx.state.access_sessions.lock().unwrap().remove(&peer_id);
-                        let _ = ctx.app.emit(
-                            "access-state",
-                            AccessStateEvent {
-                                peer_id: peer_id.clone(),
-                                peer_name: session.peer_name.clone(),
-                                status: "revoked".to_string(),
-                                roots: Vec::new(),
-                                message: Some(t!("backend.server.peerWentOffline")),
-                            },
+                        end_controller_session(
+                            &ctx,
+                            &peer_id,
+                            &session,
+                            t!("backend.server.peerWentOffline"),
                         );
                         break;
                     }

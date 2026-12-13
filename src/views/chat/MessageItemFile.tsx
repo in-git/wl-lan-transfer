@@ -287,8 +287,8 @@ export default function MessageItemFile({
       onClick: () => onSetSendPaused(message.id, !pausedNow),
     })
   }
-  // 中文件发送中 / 暂停时可取消，不必只靠暂停
-  if (isOut && tier === 'medium' && inProgress) {
+  // 小 / 中文件发送中 / 暂停时可取消，不必只靠暂停
+  if (isOut && !isLargeCard && inProgress) {
     cardActions.push({
       icon: CircleStop,
       label: t('chat.cancelSend'),

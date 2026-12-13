@@ -5,9 +5,9 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::net::access::{
-    AccessEndedPayload, AccessGrant, AccessRequestCancelPayload, AccessRequestPayload,
-    AccessRespondPayload, AccessRevokePayload, AccessSharedEvent, OutgoingAccessRequest,
-    RemoteEntry, RemoteListing,
+    AccessEndedPayload, AccessGrant, AccessInfo, AccessRequestCancelPayload, AccessRequestPayload,
+    AccessRespondPayload, AccessRevokePayload, AccessSharedEvent, AccessSnapshot,
+    OutgoingAccessRequest, RemoteEntry, RemoteListing,
 };
 use crate::core::state::AppState;
 use crate::common::util;
@@ -195,6 +195,7 @@ pub async fn respond_remote_access(
                 peer_ip: pending.from_ip.clone(),
                 peer_port: pending.from_port,
                 roots: normalized,
+                last_seen: util::now_ms(),
             },
         );
     }
@@ -503,6 +504,38 @@ pub async fn remote_access_alive(
     } else {
         Err(t!("backend.commands.peerResponseError", code = response.status()))
     }
+}
+
+/// 当前远程访问关系快照：界面启动/对账时用它纠正丢失事件导致的错误状态
+#[tauri::command]
+pub fn get_access_state(state: State<'_, Arc<AppState>>) -> AccessSnapshot {
+    let sessions = state
+        .access_sessions
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(peer_id, session)| AccessInfo {
+            peer_id: peer_id.clone(),
+            peer_name: session.peer_name.clone(),
+            roots: session.roots.clone(),
+        })
+        .collect();
+    let shared = state
+        .access_grants
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(peer_id, grant)| AccessInfo {
+            peer_id: peer_id.clone(),
+            peer_name: grant.peer_name.clone(),
+            roots: grant
+                .roots
+                .iter()
+                .map(|path| crate::net::access::display_path(path))
+                .collect(),
+        })
+        .collect();
+    AccessSnapshot { sessions, shared }
 }
 
 /// 共享方目录树：path 为空返回磁盘根目录，只列文件夹

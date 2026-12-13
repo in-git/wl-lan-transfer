@@ -219,6 +219,8 @@ pub struct AccessGrant {
     pub peer_ip: String,
     pub peer_port: u16,
     pub roots: Vec<PathBuf>,
+    /// 最近一次携带 token 的请求时间，用于回收控制方已静默离线的孤儿授权
+    pub last_seen: i64,
 }
 
 /// 控制方保存的远程会话
@@ -228,6 +230,25 @@ pub struct AccessSession {
     pub peer_ip: String,
     pub peer_port: u16,
     pub token: String,
+    /// 被授权的根目录，会话快照对账时回填给界面
+    pub roots: Vec<String>,
+}
+
+/// 单条远程访问关系，用于界面状态对账
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessInfo {
+    pub peer_id: String,
+    pub peer_name: String,
+    pub roots: Vec<String>,
+}
+
+/// 本机全部远程访问关系快照：sessions 为本机控制别人，shared 为本机共享给别人
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessSnapshot {
+    pub sessions: Vec<AccessInfo>,
+    pub shared: Vec<AccessInfo>,
 }
 
 /// 去掉 Windows 扩展长度前缀，便于展示与回传

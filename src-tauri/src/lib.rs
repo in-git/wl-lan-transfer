@@ -188,6 +188,7 @@ pub fn run() {
             commands::remote_access::list_remote_access,
             commands::remote_access::remote_access_preview_url,
             commands::remote_access::remote_access_alive,
+            commands::remote_access::get_access_state,
             commands::remote_download::file::download_remote_access_file,
             commands::remote_download::file::open_remote_access_file,
             commands::remote_download::selection::download_remote_access_selection,

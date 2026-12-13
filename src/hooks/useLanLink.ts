@@ -66,11 +66,6 @@ export function useLanLink() {
     return () => window.clearInterval(timer)
   }, [applyPeers])
 
-  /** 事件监听器就绪后立即对账一次，消除启动竞态窗口 */
-  const handleEventsReady = useCallback(() => {
-    api.getPeers().then(applyPeers).catch(() => {})
-  }, [applyPeers])
-
   // —— 领域子模块 ——
   const notices = useSystemNotices()
   const messages = useChatMessages({
@@ -89,6 +84,12 @@ export function useLanLink() {
     pushSystemNotice: notices.pushSystemNotice,
     peersRef,
   })
+
+  /** 事件监听器就绪后立即对账一次，消除启动竞态窗口 */
+  const handleEventsReady = useCallback(() => {
+    api.getPeers().then(applyPeers).catch(() => {})
+    void remote.reconcileAccessState()
+  }, [applyPeers, remote.reconcileAccessState])
   const trust = useTrust({
     showToast,
     peersRef,
