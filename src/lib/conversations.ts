@@ -77,16 +77,13 @@ export function groupFileMessages(
   const seenBatches = new Set<string>()
 
   for (const message of messages) {
-    if (
-      message.kind !== 'file' ||
-      isLargeFileMessage(message) ||
-      message.status === 'confirm'
-    ) {
+    if (message.kind !== 'file' || message.status === 'confirm') {
       groups.push(message)
       continue
     }
 
     const batchId = message.batchId
+    // 普通大文件（无批次号）仍单独展示为消息卡片；批次内的大文件统一并进宫格
     if (!batchId) {
       groups.push(message)
       continue
@@ -99,19 +96,9 @@ export function groupFileMessages(
       (item) =>
         item.batchId === batchId &&
         item.kind === 'file' &&
-        item.status !== 'confirm' &&
-        !isLargeFileMessage(item),
+        item.status !== 'confirm',
     )
-    // 历史批次可能仍把大文件并入同一批次：展示时剔除，避免宫格与单文件卡片重复
-    const summaryFiles = summary
-      ? summary.previewFiles.filter((file) => !isLargeFileMessage(file))
-      : []
-    const largeCount = (summary?.previewFiles.length ?? 0) - summaryFiles.length
-    const largeDone = summary
-      ? summary.previewFiles.filter(
-          (file) => isLargeFileMessage(file) && file.status === 'done',
-        ).length
-      : 0
+    const summaryFiles = summary ? summary.previewFiles : []
     const previewFiles = (() => {
       // 摘要可能落后于实时进度：当前已加载的消息优先，摘要只补充本页之外的文件
       const merged = new Map<string, ChatMessage>()
@@ -132,7 +119,7 @@ export function groupFileMessages(
     const total = Math.max(
       sameBatch.length,
       announced,
-      summary ? Math.max(1, summary.total - largeCount) : 0,
+      summary ? Math.max(1, summary.total) : 0,
     )
     if (total <= 1 || previewFiles.length === 0) {
       groups.push(message)
@@ -143,7 +130,7 @@ export function groupFileMessages(
     const first = previewFiles[0] ?? message
     // 完成数按整批统计，避免预览文件被截断后停在 40
     const done = Math.max(
-      Math.max(0, (summary?.done ?? 0) - largeDone),
+      summary?.done ?? 0,
       sameBatch.filter((file) => file.status === 'done').length,
     )
     const failed = Math.max(

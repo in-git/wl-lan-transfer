@@ -56,6 +56,8 @@ export function useSending({
   const fileConfirmResolveRef = useRef<((approved: boolean) => void) | null>(null)
   /** 准备阶段用户点了取消：后端创建完消息后立即撤销，避免取消无效 */
   const batchAbortRef = useRef(false)
+  /** 用户手动关闭了批量进度弹窗：传输照常进行，弹窗不再自动弹回 */
+  const batchDismissedRef = useRef(false)
 
   const requestFileSendConfirm = useCallback(
     (peerId: string, peerName: string, paths: string[]) =>
@@ -135,6 +137,7 @@ export function useSending({
           const peer = peersRef.current.find((item) => item.id === peerId)
           const history = byPeerRef.current[peerId] ?? []
           batchAbortRef.current = false
+          batchDismissedRef.current = false
           setBatchSend({
             peerId,
             peerName:
@@ -163,7 +166,8 @@ export function useSending({
         // 返回的是创建时快照（状态固定为 sending）；小文件可能在 invoke 返回前就已传完，
         // 用快照合并时不能把本地 done/failed 覆盖回 sending。
         upsertSnapshots(messages)
-        if (batch) {
+        // 用户已在准备阶段手动关闭弹窗：只不再弹出，传输继续
+        if (batch && !batchDismissedRef.current) {
           // 拿到真实消息 id 后把弹窗从准备态切到进度态
           if (messages.length === 0) {
             setBatchSend(null)
@@ -204,8 +208,11 @@ export function useSending({
     ],
   )
 
-  /** 关闭全屏发送进度弹窗（全部结束后由弹窗调用） */
-  const closeBatchSend = useCallback(() => setBatchSend(null), [])
+  /** 关闭全屏发送进度弹窗：只收起界面，已在传输的批量文件继续传输 */
+  const closeBatchSend = useCallback(() => {
+    batchDismissedRef.current = true
+    setBatchSend(null)
+  }, [])
 
   /** 取消本批次仍在传输或排队的文件，已完成 / 已失败的文件保持原样 */
   const cancelBatchSend = useCallback(async () => {
