@@ -58,7 +58,7 @@ pub async fn finish_screenshot(
                 )
                 .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
         }
-        let _ = copy_image_to_clipboard(&cropped);
+        let _ = copy_image_to_clipboard(&cropped, Some(&target));
 
         let _ = std::fs::remove_file(&info.path);
         *capture_slot().lock().unwrap() = None;
@@ -209,9 +209,13 @@ pub fn cancel_screenshot(app: AppHandle) {
     restore_main_focus(&app);
 }
 
-/// 把截图写入系统剪贴板（同时提供 CF_DIB 与 PNG 格式）
+/// 把截图写入系统剪贴板（同时提供 CF_DIB、PNG 与 CF_HDROP 文件格式，
+/// 后者让资源管理器可以直接 Ctrl+V 粘贴成图片文件）
 #[cfg(target_os = "windows")]
-fn copy_image_to_clipboard(image: &image::DynamicImage) -> Result<(), String> {
+fn copy_image_to_clipboard(
+    image: &image::DynamicImage,
+    file: Option<&std::path::Path>,
+) -> Result<(), String> {
     use image::ImageEncoder;
     use windows::core::HSTRING;
     use windows::Win32::Foundation::HANDLE;
@@ -219,7 +223,7 @@ fn copy_image_to_clipboard(image: &image::DynamicImage) -> Result<(), String> {
         CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
     };
     use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
-    use windows::Win32::System::Ole::CF_DIB;
+    use windows::Win32::System::Ole::{CF_DIB, CF_HDROP};
 
     fn put(format: u32, bytes: &[u8]) -> Result<(), String> {
         unsafe {
@@ -233,6 +237,19 @@ fn copy_image_to_clipboard(image: &image::DynamicImage) -> Result<(), String> {
             SetClipboardData(format, Some(HANDLE(hmem.0))).map_err(|err| err.to_string())?;
         }
         Ok(())
+    }
+
+    // DROPFILES 结构 + UTF-16 路径 + 双 null 结尾，资源管理器据此把图片当成文件粘贴
+    fn drop_files(path: &std::path::Path) -> Vec<u8> {
+        use std::os::windows::ffi::OsStrExt;
+
+        let mut bytes = vec![0u8; 20];
+        bytes[0..4].copy_from_slice(&20u32.to_le_bytes()); // pFiles：文件列表偏移
+        bytes[16..20].copy_from_slice(&1i32.to_le_bytes()); // fWide：宽字符路径
+        for unit in path.as_os_str().encode_wide().chain([0, 0]) {
+            bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        bytes
     }
 
     let rgba = image.to_rgba8();
@@ -276,6 +293,9 @@ fn copy_image_to_clipboard(image: &image::DynamicImage) -> Result<(), String> {
             if png_format != 0 {
                 let _ = put(png_format, &png);
             }
+            if let Some(path) = file {
+                put(CF_HDROP.0 as u32, &drop_files(path))?;
+            }
             Ok::<(), String>(())
         })();
         let _ = CloseClipboard();
@@ -284,6 +304,9 @@ fn copy_image_to_clipboard(image: &image::DynamicImage) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn copy_image_to_clipboard(_image: &image::DynamicImage) -> Result<(), String> {
+fn copy_image_to_clipboard(
+    _image: &image::DynamicImage,
+    _file: Option<&std::path::Path>,
+) -> Result<(), String> {
     Ok(())
 }

@@ -40,4 +40,7 @@ data class MessageEntity(
     val timestamp: Long = System.currentTimeMillis(),
     val isImportant: Boolean = false,
     val batchId: String = "",
+    val batchName: String = "",
+    val batchTotal: Int = 0,
+    val relPath: String = "",
 )

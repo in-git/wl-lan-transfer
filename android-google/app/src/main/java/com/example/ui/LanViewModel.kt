@@ -404,6 +404,14 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         engine.recallMessage(message.peerDeviceCode, message.messageId)
     }
 
+    fun recallBatch(message: MessageEntity) {
+        engine.recallBatch(message.peerDeviceCode, message.batchId)
+    }
+
+    fun batchControl(message: MessageEntity, action: String, paused: Boolean = true) {
+        engine.batchControl(message.peerDeviceCode, message.batchId, action, paused)
+    }
+
     fun clearAllMessages(deleteFiles: Boolean = false) {
         engine.clearAllMessages(deleteFiles)
     }

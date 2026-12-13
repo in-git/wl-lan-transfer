@@ -16,6 +16,7 @@ import com.example.data.model.AccessRespondPayload
 import com.example.data.model.AccessRevokePayload
 import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
+import com.example.data.model.OutgoingBatch
 import com.example.data.model.RemoteEntry
 import com.example.data.model.RemoteListing
 import com.example.data.model.TransferConstants
@@ -371,9 +372,22 @@ class LanEngine(context: Context) {
 
     fun sendUris(peer: PeerEntity, uris: List<Uri>, overrideLocalPaths: Map<Uri, String> = emptyMap()) {
         if (uris.isEmpty()) return
+        // 与桌面端 BATCH_FILE_COUNT_THRESHOLD = 5 保持一致：超过 5 个文件才归为一批
+        val batch = if (uris.size > 5) {
+            val folderName = overrideLocalPaths.values.firstOrNull()
+                ?.let { File(it).parentFile?.name }
+                ?.takeIf { it.isNotBlank() && it != "/" }
+            OutgoingBatch(
+                batchId = UUID.randomUUID().toString(),
+                batchName = folderName ?: "Batch_${System.currentTimeMillis().toString(36).takeLast(6)}",
+                batchTotal = uris.size,
+            )
+        } else {
+            null
+        }
         engineScope.launch {
             for (uri in uris) {
-                transferClient.sendUriFile(peer, uri, overrideLocalPaths[uri])
+                transferClient.sendUriFile(peer, uri, overrideLocalPaths[uri], batch)
             }
         }
     }
@@ -431,6 +445,41 @@ class LanEngine(context: Context) {
             }
             messageDao.deleteMessage(messageId)
             refreshPeerLastMessage(peerDeviceCode)
+        }
+    }
+
+    /** 整批撤回：通知对端按 batchId 删除，并清理本地同批次消息。 */
+    fun recallBatch(peerDeviceCode: String, batchId: String) {
+        if (batchId.isBlank()) return
+        engineScope.launch {
+            runCatching {
+                peerDao.getPeer(peerDeviceCode)?.let { peer ->
+                    transferClient.recallBatch(peer, batchId)
+                }
+            }
+            messageDao.deleteMessagesByBatch(batchId)
+            refreshPeerLastMessage(peerDeviceCode)
+        }
+    }
+
+    /** 批量暂停 / 取消 / 重试，与桌面端 batch 控制路由语义一致。 */
+    fun batchControl(
+        peerDeviceCode: String,
+        batchId: String,
+        action: String,
+        paused: Boolean = true,
+    ) {
+        if (batchId.isBlank()) return
+        engineScope.launch {
+            val peer = peerDao.getPeer(peerDeviceCode) ?: return@launch
+            runCatching { transferClient.batchControl(peer, batchId, action, paused) }
+            val status = when (action) {
+                "pause" -> if (paused) TransferStatus.PAUSED.name else TransferStatus.RECEIVING.name
+                "cancel" -> TransferStatus.FAILED.name
+                "retry" -> TransferStatus.PENDING.name
+                else -> return@launch
+            }
+            messageDao.setBatchTransferStatus(batchId, status)
         }
     }
 

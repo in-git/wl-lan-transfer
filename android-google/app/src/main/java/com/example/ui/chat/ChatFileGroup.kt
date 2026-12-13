@@ -122,6 +122,17 @@ internal fun FileGroupRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
             )
+            val batch = messages.firstOrNull()
+            if (batch != null && batch.batchId.isNotBlank() && batch.batchName.isNotBlank()) {
+                Text(
+                    text = "${batch.batchName} · ${messages.size}/${batch.batchTotal}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
+                )
+            }
             Surface(
                 shape = HigShapes.large,
                 color = if (anyImportant) {

@@ -1,6 +1,5 @@
 package com.example.data.model
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 object TransferConstants {
@@ -202,8 +201,48 @@ data class RemoteListing(
 data class MessageActionPayload(
     val id: String = "",
     val from: String = "",
-    @SerialName("from_name") val fromName: String = "",
-    @SerialName("from_ip") val fromIp: String = "",
+    // 与桌面端 MessageAction 的 camelCase 字段对齐（rename_all = "camelCase"）
+    val fromName: String = "",
+    val fromIp: String = "",
     val ts: Long = 0L,
     val platform: String = "",
+)
+
+/** 一次多选发送的批次信息，字段与桌面端 UploadMeta 的 batch* 一致。 */
+@Serializable
+data class OutgoingBatch(
+    val batchId: String = "",
+    val batchName: String = "",
+    val batchTotal: Int = 0,
+    val relPath: String = "",
+)
+
+/**
+ * 与桌面端 UploadMeta JSON 对齐，序列化后放入 x-lan-meta 头。
+ * 字段名保持 camelCase，桌面端 #[serde(rename_all = "camelCase")] 直接匹配。
+ */
+/** 批量撤回 / 批量控制载荷，字段与桌面端 BatchRemoveAction、BatchControl 对齐。 */
+@Serializable
+data class BatchActionPayload(
+    val batchId: String = "",
+    val from: String = "",
+    val fromName: String = "",
+    val fromIp: String = "",
+    val ts: Long = 0L,
+    val paused: Boolean = true,
+)
+
+@Serializable
+data class LanUploadMeta(
+    val id: String = "",
+    val fileName: String = "",
+    val size: Long = 0L,
+    val from: String = "",
+    val fromName: String = "",
+    val fromIp: String = "",
+    val ts: Long = 0L,
+    val batchId: String? = null,
+    val batchName: String? = null,
+    val batchTotal: Int? = null,
+    val relPath: String? = null,
 )

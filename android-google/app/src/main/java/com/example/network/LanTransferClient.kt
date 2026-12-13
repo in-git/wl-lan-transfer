@@ -6,6 +6,7 @@ import com.example.AppStrings
 
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
 import com.example.data.local.MessageDao
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerDao
@@ -14,9 +15,12 @@ import com.example.data.model.AccessEndedPayload
 import com.example.data.model.AccessRequestPayload
 import com.example.data.model.AccessRespondPayload
 import com.example.data.model.AccessRevokePayload
+import com.example.data.model.BatchActionPayload
 import com.example.data.model.MessageActionPayload
 import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
+import com.example.data.model.LanUploadMeta
+import com.example.data.model.OutgoingBatch
 import com.example.data.model.RemoteEntry
 import com.example.data.model.RemoteListing
 import com.example.data.model.TextMessagePayload
@@ -201,6 +205,67 @@ class LanTransferClient(
                 Result.failure(e)
             }
         }
+
+    /** 整批撤回：通知对端按 batchId 一次性删除，与桌面端 /api/message/remove-batch 对齐。 */
+    suspend fun recallBatch(peer: PeerEntity, batchId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            if (batchId.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("batchId is blank"))
+            }
+            val profile = profileProvider()
+            val payload = BatchActionPayload(
+                batchId = batchId,
+                from = profile.deviceCode,
+                fromName = profile.nickname.ifBlank { "Android" },
+                fromIp = NetworkUtils.getLocalIpv4Addresses().firstOrNull().orEmpty(),
+                ts = System.currentTimeMillis(),
+            )
+            postBatchAction(peer, "/api/message/remove-batch", payload)
+        }
+
+    /** 批量控制：pause / cancel / retry，与桌面端 batch 控制路由对齐。 */
+    suspend fun batchControl(
+        peer: PeerEntity,
+        batchId: String,
+        action: String,
+        paused: Boolean = true,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (batchId.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("batchId is blank"))
+        }
+        val path = when (action) {
+            "pause", "cancel", "retry" -> "/api/batch/$action"
+            else -> return@withContext Result.failure(IllegalArgumentException("Unknown batch action"))
+        }
+        val profile = profileProvider()
+        val payload = BatchActionPayload(
+            batchId = batchId,
+            from = profile.deviceCode,
+            paused = paused,
+        )
+        postBatchAction(peer, path, payload)
+    }
+
+    private suspend fun postBatchAction(
+        peer: PeerEntity,
+        path: String,
+        payload: BatchActionPayload,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val body = json.encodeToString(BatchActionPayload.serializer(), payload)
+                .toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = Request.Builder()
+                .url("http://${peer.ipAddress}:${peer.httpPort}$path")
+                .post(body)
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) Result.success(Unit)
+                else Result.failure(IllegalStateException("HTTP ${response.code}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
     /** 发起绝对信任配对：把本机生成的 4 位验证码发给对方确认 */
     suspend fun sendTrustRequest(peer: PeerEntity, requestId: String, code: String): Result<Unit> =
@@ -431,8 +496,12 @@ class LanTransferClient(
         Result.failure(e)
     }
 
-    suspend fun sendUriFile(peer: PeerEntity, uri: Uri, overrideLocalPath: String? = null): Result<Unit> =
-        withContext(Dispatchers.IO) {
+    suspend fun sendUriFile(
+        peer: PeerEntity,
+        uri: Uri,
+        overrideLocalPath: String? = null,
+        batch: OutgoingBatch? = null,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
             val meta = FileHelper.queryUriMeta(context.contentResolver, uri)
             val isImage = FileHelper.isImageMimeOrExt(meta.mimeType, meta.displayName)
             val isVideo = FileHelper.isVideoMimeOrExt(meta.mimeType, meta.displayName)
@@ -482,6 +551,10 @@ class LanTransferClient(
                 chunkCount = totalChunks,
                 completedChunks = 0,
                 timestamp = now,
+                batchId = batch?.batchId.orEmpty(),
+                batchName = batch?.batchName.orEmpty(),
+                batchTotal = batch?.batchTotal ?: 0,
+                relPath = batch?.relPath.orEmpty(),
             )
             messageDao.upsertMessage(message)
 
@@ -502,6 +575,7 @@ class LanTransferClient(
                         mimeType = meta.mimeType,
                         uri = uri,
                         localFile = workingFile,
+                        batch = batch,
                     )
                 } else {
                     uploadChunkedFile(
@@ -513,6 +587,7 @@ class LanTransferClient(
                         mimeType = meta.mimeType,
                         uri = uri,
                         localFile = workingFile,
+                        batch = batch,
                     )
                 }
             } catch (e: Exception) {
@@ -567,6 +642,14 @@ class LanTransferClient(
                 val sourceUri = localFile?.let { Uri.fromFile(it) } ?: Uri.parse(localPath)
                 val fileName = message.fileName.ifBlank { "file" }
                 val mimeType = message.mimeType.ifBlank { FileHelper.guessMimeType(fileName) }
+                val batch = message.batchId.takeIf { it.isNotBlank() }?.let {
+                    OutgoingBatch(
+                        batchId = it,
+                        batchName = message.batchName,
+                        batchTotal = message.batchTotal,
+                        relPath = message.relPath,
+                    )
+                }
                 val chunked = fileSize > TransferConstants.WHOLE_UPLOAD_THRESHOLD_BYTES
                 val totalChunks = if (chunked) {
                     ((fileSize + TransferConstants.CHUNK_SIZE_BYTES - 1L) / TransferConstants.CHUNK_SIZE_BYTES).toInt()
@@ -600,6 +683,7 @@ class LanTransferClient(
                             uri = sourceUri,
                             localFile = localFile,
                             startChunk = startChunk,
+                            batch = batch,
                         )
                         // 续传位置与接收端分片不一致时，回退到从头重发一次。
                         if (result.isFailure && startChunk > 0 && !isPaused(message.messageId)) {
@@ -620,6 +704,7 @@ class LanTransferClient(
                                 uri = sourceUri,
                                 localFile = localFile,
                                 startChunk = 0,
+                                batch = batch,
                             )
                         }
                         result
@@ -632,6 +717,7 @@ class LanTransferClient(
                             mimeType = mimeType,
                             uri = sourceUri,
                             localFile = localFile,
+                            batch = batch,
                         )
                     }
                 } catch (e: Exception) {
@@ -662,10 +748,28 @@ class LanTransferClient(
         mimeType: String,
         uri: Uri,
         localFile: File?,
+        batch: OutgoingBatch? = null,
     ): Result<Unit> {
         val profile = profileProvider()
         val mediaType = "application/octet-stream".toMediaType()
         var lastTick = 0L
+        val ts = System.currentTimeMillis()
+        val lanMeta = LanUploadMeta(
+            id = messageId,
+            fileName = fileName,
+            size = fileSize,
+            from = profile.deviceCode,
+            fromName = profile.nickname.ifBlank { "Android" },
+            ts = ts,
+            batchId = batch?.batchId?.takeIf { it.isNotBlank() },
+            batchName = batch?.batchName?.takeIf { it.isNotBlank() },
+            batchTotal = batch?.batchTotal?.takeIf { it > 0 },
+            relPath = batch?.relPath?.takeIf { it.isNotBlank() },
+        )
+        val metaHeader = Base64.encodeToString(
+            json.encodeToString(LanUploadMeta.serializer(), lanMeta).toByteArray(Charsets.UTF_8),
+            Base64.NO_WRAP,
+        )
 
         val requestBody = object : RequestBody() {
             override fun contentType() = mediaType
@@ -713,7 +817,13 @@ class LanTransferClient(
             .header("X-Sender-Code", encodeHeader(profile.deviceCode))
             .header("X-Sender-Name", encodeHeader(profile.nickname.ifBlank { "Android" }))
             .header("X-Sender-Platform", "android")
-            .header("X-Timestamp", System.currentTimeMillis().toString())
+            .header("X-Timestamp", ts.toString())
+            // PC 的 parse_meta 优先解析 x-lan-meta；明文批次头作为兜底
+            .header("x-lan-meta", metaHeader)
+            .header("X-Batch-Id", batch?.batchId.orEmpty())
+            .header("X-Batch-Name", encodeHeader(batch?.batchName.orEmpty()))
+            .header("X-Batch-Total", (batch?.batchTotal ?: 0).toString())
+            .header("X-Rel-Path", encodeHeader(batch?.relPath.orEmpty()))
             .post(requestBody)
             .build()
 
@@ -745,11 +855,29 @@ class LanTransferClient(
         uri: Uri,
         localFile: File?,
         startChunk: Int = 0,
+        batch: OutgoingBatch? = null,
     ): Result<Unit> {
         val profile = profileProvider()
         val fileId = messageId
         val chunkSize = TransferConstants.CHUNK_SIZE_BYTES
         val mediaType = "application/octet-stream".toMediaType()
+        val ts = System.currentTimeMillis()
+        val lanMeta = LanUploadMeta(
+            id = messageId,
+            fileName = fileName,
+            size = fileSize,
+            from = profile.deviceCode,
+            fromName = profile.nickname.ifBlank { "Android" },
+            ts = ts,
+            batchId = batch?.batchId?.takeIf { it.isNotBlank() },
+            batchName = batch?.batchName?.takeIf { it.isNotBlank() },
+            batchTotal = batch?.batchTotal?.takeIf { it > 0 },
+            relPath = batch?.relPath?.takeIf { it.isNotBlank() },
+        )
+        val metaHeader = Base64.encodeToString(
+            json.encodeToString(LanUploadMeta.serializer(), lanMeta).toByteArray(Charsets.UTF_8),
+            Base64.NO_WRAP,
+        )
 
         // Ensure we have a seekable source or sequential stream
         val pfd = if (localFile == null) context.contentResolver.openFileDescriptor(uri, "r") else null
@@ -858,7 +986,13 @@ class LanTransferClient(
                             .header("X-Sender-Code", encodeHeader(profile.deviceCode))
                             .header("X-Sender-Name", encodeHeader(profile.nickname.ifBlank { "Android" }))
                             .header("X-Sender-Platform", "android")
-                            .header("X-Timestamp", System.currentTimeMillis().toString())
+                            .header("X-Timestamp", ts.toString())
+                            // 首片建会话时 PC 用 parse_meta 读取，补 x-lan-meta 保留 batch/relPath
+                            .header("x-lan-meta", metaHeader)
+                            .header("X-Batch-Id", batch?.batchId.orEmpty())
+                            .header("X-Batch-Name", encodeHeader(batch?.batchName.orEmpty()))
+                            .header("X-Batch-Total", (batch?.batchTotal ?: 0).toString())
+                            .header("X-Rel-Path", encodeHeader(batch?.relPath.orEmpty()))
                             .post(body)
                             .build()
 

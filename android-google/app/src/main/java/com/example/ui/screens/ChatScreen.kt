@@ -413,7 +413,11 @@ fun ChatScreen(
                                     onVideoClick = { model -> previewVideoModel = model },
                                     onFileClick = openFile,
                                     onRecallMessage = { message ->
-                                        viewModel.recallMessage(message)
+                                        if (message.batchId.isNotBlank()) {
+                                            viewModel.recallBatch(message)
+                                        } else {
+                                            viewModel.recallMessage(message)
+                                        }
                                         Toast.makeText(context, AppStrings.get(R.string.status_recalled), Toast.LENGTH_SHORT).show()
                                     },
                                     onDeleteMessage = { message ->

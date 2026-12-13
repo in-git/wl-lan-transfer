@@ -41,6 +41,27 @@ internal fun buildChatDisplayItems(messages: List<MessageEntity>): List<ChatDisp
     var index = 0
     while (index < messages.size) {
         val message = messages[index]
+        // 同一批次且方向相同的连续消息优先聚合，与 PC 端批次卡片语义对齐
+        if (message.batchId.isNotBlank()) {
+            var end = index
+            while (end + 1 < messages.size) {
+                val next = messages[end + 1]
+                if (next.batchId != message.batchId || next.direction != message.direction) break
+                end++
+            }
+            if (end > index) {
+                val grouped = messages.subList(index, end + 1).toList()
+                items.add(
+                    if (grouped.all { isImageItem(it) }) {
+                        ChatDisplayItem.Images(grouped)
+                    } else {
+                        ChatDisplayItem.Files(grouped)
+                    },
+                )
+                index = end + 1
+                continue
+            }
+        }
         if (isImageItem(message)) {
             var end = index
             while (end + 1 < messages.size) {

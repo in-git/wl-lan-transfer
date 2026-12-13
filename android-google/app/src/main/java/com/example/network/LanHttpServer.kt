@@ -6,6 +6,7 @@ import com.example.AppStrings
 
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
 import com.example.data.local.MessageDao
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerDao
@@ -82,6 +83,13 @@ class LanHttpServer(
         encodeDefaults = true
     }
 
+    private data class IncomingBatch(
+        val batchId: String = "",
+        val batchName: String = "",
+        val batchTotal: Int = 0,
+        val relPath: String = "",
+    )
+
     private data class ChunkSession(
         val messageId: String,
         val peerCode: String,
@@ -91,6 +99,9 @@ class LanHttpServer(
         val mimeType: String,
         val tempDir: File,
         val batchId: String = "",
+        val batchName: String = "",
+        val batchTotal: Int = 0,
+        val relPath: String = "",
         val mutex: Mutex = Mutex(),
         val receivedChunks: MutableSet<Int> = mutableSetOf(),
         val chunkSizes: ConcurrentHashMap<Int, Long> = ConcurrentHashMap(),
@@ -615,7 +626,12 @@ class LanHttpServer(
             return
         }
         val fileName = obj.stringField("fileName").orEmpty().ifBlank { "file_$id" }
-        val batchId = obj.stringField("batchId").orEmpty()
+        val batch = IncomingBatch(
+            batchId = obj.stringField("batchId").orEmpty(),
+            batchName = obj.stringField("batchName").orEmpty(),
+            batchTotal = obj.longField("batchTotal")?.toInt() ?: 0,
+            relPath = obj.stringField("relPath").orEmpty(),
+        )
         val peer = ensurePeerRecord(
             senderCode = obj.stringField("from").orEmpty().ifBlank { "ip_$remoteIp" },
             senderName = obj.stringField("fromName").orEmpty().ifBlank { remoteIp },
@@ -632,7 +648,10 @@ class LanHttpServer(
                 totalChunks = totalChunks.toInt(),
                 mimeType = FileHelper.guessMimeType(fileName),
                 tempDir = tempDir,
-                batchId = batchId,
+                batchId = batch.batchId,
+                batchName = batch.batchName,
+                batchTotal = batch.batchTotal,
+                relPath = batch.relPath,
             )
             tempDir.listFiles { file -> file.name.endsWith(".part") }?.forEach { part ->
                 val idx = part.name.removeSuffix(".part").toIntOrNull() ?: return@forEach
@@ -790,6 +809,7 @@ class LanHttpServer(
                 messageId = messageId,
                 downloadsDir = downloadsDir,
                 declaredMime = decodeHeader(headers["x-mime-type"]),
+                batch = parseIncomingBatch(headers),
             )
             if (parsed != null) {
                 sendJson(output, 200, ApiAckResponse(true, "Uploaded", savedFileName = parsed.name))
@@ -807,6 +827,7 @@ class LanHttpServer(
         val targetFile = FileHelper.allocateUniqueFile(downloadsDir, rawName)
         val now = System.currentTimeMillis()
 
+        val batch = parseIncomingBatch(headers)
         val initialMsg = MessageEntity(
             messageId = messageId,
             peerDeviceCode = peer.deviceCode,
@@ -825,7 +846,10 @@ class LanHttpServer(
             chunkCount = 1,
             completedChunks = 0,
             timestamp = now,
-            batchId = decodeHeader(headers["x-batch-id"]),
+            batchId = batch.batchId,
+            batchName = batch.batchName,
+            batchTotal = batch.batchTotal,
+            relPath = batch.relPath,
         )
         messageDao.upsertMessage(initialMsg)
 
@@ -929,6 +953,7 @@ class LanHttpServer(
         val isImage = FileHelper.isImageMimeOrExt(mimeType, rawFileName)
         val isVideo = FileHelper.isVideoMimeOrExt(mimeType, rawFileName)
 
+        val batch = parseIncomingBatch(headers)
         val session = chunkSessions.computeIfAbsent(fileId) {
             val tempDir = FileHelper.getChunkTempDir(context, fileId)
             val restored = ChunkSession(
@@ -939,7 +964,10 @@ class LanHttpServer(
                 totalChunks = totalChunks,
                 mimeType = mimeType,
                 tempDir = tempDir,
-                batchId = decodeHeader(headers["x-batch-id"]),
+                batchId = batch.batchId,
+                batchName = batch.batchName,
+                batchTotal = batch.batchTotal,
+                relPath = batch.relPath,
             )
             // 重建会话：重启后直接复用 cache/chunk_tmp 下已完整落盘的分片。
             tempDir.listFiles { file -> file.name.endsWith(".part") }?.forEach { part ->
@@ -977,6 +1005,9 @@ class LanHttpServer(
                     completedChunks = session.receivedChunks.size,
                     timestamp = now,
                     batchId = session.batchId,
+                    batchName = session.batchName,
+                    batchTotal = session.batchTotal,
+                    relPath = session.relPath,
                 ),
             )
         }
@@ -1087,6 +1118,7 @@ class LanHttpServer(
         messageId: String,
         downloadsDir: File,
         declaredMime: String,
+        batch: IncomingBatch = IncomingBatch(),
     ): File? {
         // Read multipart body safely for files up to 100MB without loading entire body in RAM
         val bodyBytes = if (contentLength <= TransferConstants.WHOLE_UPLOAD_THRESHOLD_BYTES + 1_048_576L) {
@@ -1145,6 +1177,10 @@ class LanHttpServer(
                             chunkCount = 1,
                             completedChunks = 1,
                             timestamp = now,
+                            batchId = batch.batchId,
+                            batchName = batch.batchName,
+                            batchTotal = batch.batchTotal,
+                            relPath = batch.relPath,
                         ),
                     )
                     val isViewing = activeChatPeerProvider() == peer.deviceCode
@@ -1376,6 +1412,31 @@ class LanHttpServer(
 
     private fun jsonEscape(value: String): String =
         value.replace("\\", "\\\\").replace("\"", "\\\"")
+
+    /** 与桌面端 parse_meta 对齐：优先 x-lan-meta(Base64 JSON)，否则用明文批次头兜底。 */
+    private fun parseIncomingBatch(headers: Map<String, String>): IncomingBatch {
+        val encoded = headers["x-lan-meta"]
+        if (!encoded.isNullOrBlank()) {
+            val parsed = runCatching {
+                val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+                json.parseToJsonElement(String(bytes, Charsets.UTF_8)).jsonObject
+            }.getOrNull()
+            if (parsed != null) {
+                return IncomingBatch(
+                    batchId = parsed.stringField("batchId").orEmpty(),
+                    batchName = parsed.stringField("batchName").orEmpty(),
+                    batchTotal = parsed.longField("batchTotal")?.toInt() ?: 0,
+                    relPath = parsed.stringField("relPath").orEmpty(),
+                )
+            }
+        }
+        return IncomingBatch(
+            batchId = decodeHeader(headers["x-batch-id"]),
+            batchName = decodeHeader(headers["x-batch-name"]),
+            batchTotal = headers["x-batch-total"]?.toIntOrNull() ?: 0,
+            relPath = decodeHeader(headers["x-rel-path"]),
+        )
+    }
 
     private fun parseQuery(rawPath: String): Map<String, String> {
         val raw = rawPath.substringAfter('?', "")
