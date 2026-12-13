@@ -14,7 +14,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '../../components/ui/tooltip'
-import { Checkbox } from '../../components/ui/checkbox'
 import { useT } from '../../i18n'
 import type { Crumb } from './helpers'
 
@@ -26,8 +25,6 @@ interface ExplorerToolbarProps {
   loading: boolean
   viewMode: 'list' | 'grid'
   zipping: boolean
-  allSelected: boolean
-  entriesCount: number
   selectedCount: number
   singleFileSelected: boolean
   onBack: () => void
@@ -38,7 +35,6 @@ interface ExplorerToolbarProps {
   onDownloadSelection: () => void
   onCopySelection: () => void
   onShareSelectionQr: () => void
-  onToggleSelectAll: () => void
 }
 
 export default function ExplorerToolbar({
@@ -49,8 +45,6 @@ export default function ExplorerToolbar({
   loading,
   viewMode,
   zipping,
-  allSelected,
-  entriesCount,
   selectedCount,
   singleFileSelected,
   onBack,
@@ -61,7 +55,6 @@ export default function ExplorerToolbar({
   onDownloadSelection,
   onCopySelection,
   onShareSelectionQr,
-  onToggleSelectAll,
 }: ExplorerToolbarProps) {
   const t = useT()
 
@@ -166,22 +159,6 @@ export default function ExplorerToolbar({
             </button>
           </TooltipTrigger>
           <TooltipContent>{t('remote.refresh')}</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Checkbox
-              className="explorer-select-all"
-              aria-label={allSelected ? t('remote.deselectAll') : t('remote.selectAll')}
-              title={allSelected ? t('remote.deselectAll') : t('remote.selectAll')}
-              checked={allSelected}
-              indeterminate={selectedCount > 0 && !allSelected}
-              disabled={!hasSelection || entriesCount === 0}
-              onCheckedChange={() => onToggleSelectAll()}
-            />
-          </TooltipTrigger>
-          <TooltipContent>
-            {allSelected ? t('remote.deselectAll') : t('remote.selectAll')}
-          </TooltipContent>
         </Tooltip>
       </div>
       <div className="explorer-view-toggle" role="group" aria-label={t('remote.viewMode')}>

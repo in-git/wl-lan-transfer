@@ -212,12 +212,6 @@
   border-radius: 7px;
 }
 
-.remote-module .explorer-select-all {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-}
-
 .remote-module .explorer-grid {
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
   gap: 18px;

@@ -1126,41 +1126,6 @@
   background: var(--fill);
 }
 
-.explorer-select-all {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin: 0 6px;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--label) 30%, transparent);
-  border-radius: 4px;
-  background: transparent;
-  color: #fff;
-  cursor: pointer;
-}
-
-.explorer-select-all:hover:not(:disabled):not([aria-checked='true']):not([aria-checked='mixed']) {
-  background: var(--fill);
-}
-
-.explorer-select-all[aria-checked='true'],
-.explorer-select-all[aria-checked='mixed'] {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.explorer-select-all:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.explorer-select-all svg {
-  width: 11px;
-  height: 11px;
-}
-
 .explorer-grid {
   position: relative;
   display: grid;

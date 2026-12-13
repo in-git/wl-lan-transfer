@@ -288,17 +288,6 @@ export default function RemoteExplorer({
     }
   }
 
-  const allSelected = entries.length > 0 && selectedPaths.size === entries.length
-
-  const toggleSelectAll = () => {
-    if (allSelected) {
-      setSelectedPaths(new Set())
-      return
-    }
-    setSelectedPaths(new Set(entries.map((entry) => entry.path)))
-    anchorPath.current = entries[0]?.path ?? ''
-  }
-
   const downloadSelection = async () => {
     if (zipping) return
     if (selectedEntries.length === 1 && !selectedEntries[0].isDir) {
@@ -460,8 +449,6 @@ export default function RemoteExplorer({
         loading={loading}
         viewMode={viewMode}
         zipping={zipping}
-        allSelected={allSelected}
-        entriesCount={entries.length}
         selectedCount={selectedPaths.size}
         singleFileSelected={
           selectedEntries.length === 1 && !selectedEntries[0].isDir
@@ -474,7 +461,6 @@ export default function RemoteExplorer({
         onDownloadSelection={() => void downloadSelection()}
         onCopySelection={copySelection}
         onShareSelectionQr={() => void shareSelectionQr()}
-        onToggleSelectAll={toggleSelectAll}
       />
 
       <div className="explorer-body">
