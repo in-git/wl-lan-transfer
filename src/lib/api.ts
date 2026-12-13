@@ -217,6 +217,8 @@ export const api = {
     invoke<boolean>('file_exists', { path }).catch(() => false),
   fileSize: (path: string) => invoke<number | null>('file_size', { path }),
   inspectFiles: (paths: string[]) => invoke<FileMeta[]>('inspect_files', { paths }),
+  expandDropPaths: (paths: string[]) =>
+    invoke<{ paths: string[]; relPaths: string[] }>('expand_drop_paths', { paths }),
   prepareFileShare: (path: string) => invoke<string>('prepare_file_share', { path }),
   openUrl: (url: string) =>
     isAndroid

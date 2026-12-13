@@ -343,9 +343,8 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
               onChange={(event) => setDeleteFiles(event.target.checked)}
             />
             <span className="flex min-w-0 flex-col gap-1">
-              <span className="text-[13px] font-medium text-foreground">同时删除对应的接收文件</span>
               <span className="text-[11px] leading-normal text-muted-foreground">
-                批量文件会按批次一并删除，勾选后磁盘上的这些文件也会被删除
+                是否彻底删除文件?
               </span>
             </span>
           </label>

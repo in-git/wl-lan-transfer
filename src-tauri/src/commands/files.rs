@@ -245,6 +245,35 @@ pub fn clipboard_files() -> Vec<String> {
     }
 }
 
+/// 拖入 / 粘贴路径的展开结果：paths 与 relPaths 一一对应
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpandedDropPaths {
+    paths: Vec<String>,
+    rel_paths: Vec<String>,
+}
+
+/// 展开剪贴板等来源的路径：文件夹递归展开为文件，并返回保留目录结构的相对路径
+#[tauri::command]
+pub async fn expand_drop_paths(paths: Vec<String>) -> ExpandedDropPaths {
+    tauri::async_runtime::spawn_blocking(move || {
+        let expanded = util::expand_paths_with_rels(paths.into_iter().map(PathBuf::from).collect());
+        let (paths, rel_paths): (Vec<PathBuf>, Vec<String>) = expanded.into_iter().unzip();
+        ExpandedDropPaths {
+            paths: paths
+                .iter()
+                .map(|path| path.to_string_lossy().to_string())
+                .collect(),
+            rel_paths,
+        }
+    })
+    .await
+    .unwrap_or(ExpandedDropPaths {
+        paths: Vec::new(),
+        rel_paths: Vec::new(),
+    })
+}
+
 /// 把本地文件/文件夹写入系统剪贴板（FileDropList），供在资源管理器中粘贴
 /// Windows: 调 PowerShell `Set-Clipboard -Path`
 /// macOS/Linux: 暂不支持

@@ -219,15 +219,27 @@ fn single_folder_name(rels: &[Option<String>], indices: &[usize]) -> Option<Stri
 }
 
 /// 批量发送的批次名与相对路径归一化：
-/// 全部小文件来自同一拖入文件夹时，批次名取该文件夹名、相对路径去掉首段（接收端在批次目录下镜像子目录）；
+/// 全部来源（含大文件、单文件文件夹）来自同一拖入文件夹时，批次名取该文件夹名、
+/// 相对路径去掉首段，接收端在批次目录下镜像完整目录结构；
 /// 混合多个来源时沿用原有批次命名，相对路径保留首段以区分不同来源文件夹。
 /// 返回 (批次名, 与 sources 一一对应的相对路径)。
-/// 批量名称与相对路径处理：sources 须由调用方一次性 stat 得出（路径、相对路径、文件大小），
-/// 小于 BATCH_FILE_SIZE_LIMIT 的文件参与批次合并；rels 去掉首段目录
 pub fn batch_name_and_rels(
     sources: &[(PathBuf, Option<String>, u64)],
 ) -> (Option<String>, Vec<Option<String>>) {
     let mut rels: Vec<Option<String>> = sources.iter().map(|(_, rel, _)| rel.clone()).collect();
+    // 先按全部来源判定是否单一文件夹：大小文件必须落在同一棵树里，
+    // 文件夹里只有一个文件时也要用文件夹名作为接收目录
+    let all: Vec<usize> = (0..sources.len()).collect();
+    if let Some(folder) = single_folder_name(&rels, &all) {
+        let name = sanitize_file_name(&folder).chars().take(80).collect::<String>();
+        for rel in rels.iter_mut().flatten() {
+            if let Some((_, rest)) = rel.split_once('/') {
+                *rel = rest.to_string();
+            }
+        }
+        return (Some(name), rels);
+    }
+    // 混合来源：只有小文件参与批次合并，批次名沿用「第一个文件名等 N 个文件」
     let small: Vec<usize> = sources
         .iter()
         .enumerate()
@@ -238,19 +250,67 @@ pub fn batch_name_and_rels(
         return (None, rels);
     }
     let paths: Vec<PathBuf> = small.iter().map(|&index| sources[index].0.clone()).collect();
-    match single_folder_name(&rels, &small) {
-        Some(folder) => {
-            let name = sanitize_file_name(&folder).chars().take(80).collect::<String>();
-            for &index in &small {
-                if let Some(rel) = &mut rels[index] {
-                    if let Some((_, rest)) = rel.split_once('/') {
-                        *rel = rest.to_string();
-                    }
-                }
-            }
-            (Some(name), rels)
+    (batch_folder_name(&paths), rels)
+}
+
+/// 拖入路径的最大递归深度（防止异常目录环）
+const DROP_MAX_DEPTH: usize = 32;
+
+/// 相对拖入项父目录的相对路径，统一用 / 分隔；无法归位时退化为文件名
+pub fn rel_path_string(path: &Path, base: Option<&Path>) -> String {
+    let rel = base
+        .and_then(|base| path.strip_prefix(base).ok())
+        .filter(|rel| !rel.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new(path.file_name().unwrap_or_default()));
+    rel.to_string_lossy().replace('\\', "/")
+}
+
+/// 把拖入 / 粘贴的路径展开：文件夹递归展开为其中的普通文件，并记录保留目录结构的相对路径
+pub fn expand_paths_with_rels(paths: Vec<PathBuf>) -> Vec<(PathBuf, String)> {
+    let mut files = Vec::new();
+    for path in paths {
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.is_dir() {
+            let base = path.parent().map(Path::to_path_buf);
+            collect_dir_paths(&path, base.as_deref(), &mut files, 0);
+        } else if meta.is_file() {
+            let rel = rel_path_string(&path, path.parent());
+            files.push((path, rel));
         }
-        None => (batch_folder_name(&paths), rels),
+    }
+    files
+}
+
+fn collect_dir_paths(
+    dir: &Path,
+    base: Option<&Path>,
+    out: &mut Vec<(PathBuf, String)>,
+    depth: usize,
+) {
+    if depth > DROP_MAX_DEPTH {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    // 跳过符号链接，避免目录环导致无限递归
+    let mut entries: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|entry| !entry.file_type().map(|kind| kind.is_symlink()).unwrap_or(true))
+        .map(|entry| entry.path())
+        .collect();
+    entries.sort();
+    for path in entries {
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.is_dir() {
+            collect_dir_paths(&path, base, out, depth + 1);
+        } else if meta.is_file() {
+            out.push((path.clone(), rel_path_string(&path, base)));
+        }
     }
 }
 

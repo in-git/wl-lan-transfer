@@ -144,7 +144,7 @@ impl IDropTarget_Impl for DropTarget_Impl {
         let x = pt.x;
         let y = pt.y;
         std::thread::spawn(move || {
-            let expanded = expand_directories(paths);
+            let expanded = crate::common::util::expand_paths_with_rels(paths);
             if expanded.is_empty() {
                 let _ = app.emit("notice", crate::common::i18n::tr("backend.drag.dropUnsupported"));
             } else {
@@ -366,67 +366,6 @@ fn read_hdrop(data: &IDataObject) -> Vec<PathBuf> {
         DragFinish(hdrop);
     }
     paths
-}
-
-/// 相对拖入项父目录的相对路径，统一用 / 分隔；无法归位时退化为文件名
-fn rel_string(path: &Path, base: Option<&Path>) -> String {
-    let rel = base
-        .and_then(|base| path.strip_prefix(base).ok())
-        .filter(|rel| !rel.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new(path.file_name().unwrap_or_default()));
-    rel.to_string_lossy().replace('\\', "/")
-}
-
-/// 把拖入的文件夹递归展开为其中的普通文件，并记录保留目录结构的相对路径
-fn expand_directories(paths: Vec<PathBuf>) -> Vec<(PathBuf, String)> {
-    const MAX_DEPTH: usize = 32;
-    let mut files = Vec::new();
-    for path in paths {
-        let Ok(meta) = fs::symlink_metadata(&path) else {
-            continue;
-        };
-        if meta.is_dir() {
-            let base = path.parent().map(Path::to_path_buf);
-            collect_dir_files(&path, base.as_deref(), &mut files, 0, MAX_DEPTH);
-        } else if meta.is_file() {
-            let rel = rel_string(&path, path.parent());
-            files.push((path, rel));
-        }
-    }
-    files
-}
-
-fn collect_dir_files(
-    dir: &Path,
-    base: Option<&Path>,
-    out: &mut Vec<(PathBuf, String)>,
-    depth: usize,
-    max_depth: usize,
-) {
-    if depth > max_depth {
-        return;
-    }
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    // 跳过符号链接，避免目录环导致无限递归
-    let mut entries: Vec<PathBuf> = entries
-        .flatten()
-        .filter(|entry| !entry.file_type().map(|kind| kind.is_symlink()).unwrap_or(true))
-        .map(|entry| entry.path())
-        .collect();
-    entries.sort();
-    for path in entries {
-        let Ok(meta) = fs::symlink_metadata(&path) else {
-            continue;
-        };
-        if meta.is_dir() {
-            collect_dir_files(&path, base, out, depth + 1, max_depth);
-        } else if meta.is_file() {
-            let rel = rel_string(&path, base);
-            out.push((path, rel));
-        }
-    }
 }
 
 fn read_virtual_files(data: &IDataObject, dir: &Path) -> Vec<PathBuf> {

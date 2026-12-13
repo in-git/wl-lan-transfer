@@ -146,7 +146,14 @@ export function handlePasteFiles(options: PasteFilesOptions): boolean {
           window.setTimeout(() => reject(new Error(t('chat.clipboardTimeout'))), 1200),
         ),
       ])
-      if (paths?.length) appendPending(await buildPending(paths, viaDrop), expectedPeerId)
+      if (paths?.length) {
+        // 剪贴板里的文件夹要递归展开并携带相对路径，接收端才能保留目录结构
+        const expanded = await api.expandDropPaths(paths)
+        appendPending(
+          await buildPending(expanded.paths, viaDrop, expanded.relPaths),
+          expectedPeerId,
+        )
+      }
     } catch (err) {
       if (imageFiles.length > 0) showToast?.(t('chat.pasteImageError', { error: String(err) }))
       else if (lanlinkPaths.length > 0) showToast?.(t('chat.addFilesError', { error: String(err) }))

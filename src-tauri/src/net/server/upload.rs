@@ -94,12 +94,12 @@ async fn rel_download_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, Str
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .collect();
-    // 最后一段是文件名，目录段最多 16 层，防路径穿越
+    // 最后一段是文件名，目录段最多 16 层；. / .. 段直接跳过，避免路径穿越又不整体丢结构
     let dir_count = comps.len().saturating_sub(1);
     let mut dir = base.to_path_buf();
     for comp in comps[..dir_count].iter().take(16) {
         if *comp == ".." || *comp == "." {
-            return Ok(base.to_path_buf());
+            continue;
         }
         dir = dir.join(sanitize_file_name(comp));
     }

@@ -132,7 +132,7 @@ pub fn queue_files(
     let (batch_name, rels) = batch_name_and_rels(&sources);
     let mut queued = Vec::new();
     for (index, (source, _, size)) in sources.iter().enumerate() {
-        // 只有小文件共享批次，大文件不写入批次信息
+        // 只有小文件共享批次 ID；大文件单独成条，但仍携带批次名落到同一接收目录
         let shared = share_batch && *size < BATCH_FILE_SIZE_LIMIT;
         let file_name = source
             .file_name()
@@ -163,7 +163,8 @@ pub fn queue_files(
             transferred: 0,
             duration_ms: 0,
             batch_id: if shared { batch_id.clone() } else { None },
-            batch_name: if shared { batch_name.clone() } else { None },
+            // 文件夹整体拖入时，大文件也带上批次名，保证与同文件夹的小文件落到同一接收目录
+            batch_name: batch_name.clone(),
             batch_total: None,
             rel_path: rels.get(index).cloned().flatten(),
         });
@@ -380,7 +381,7 @@ fn prepare_batch_messages(
     let (batch_name, rels) = batch_name_and_rels(&sources);
     let mut prepared = Vec::with_capacity(sources.len());
     for (index, (path, _, size)) in sources.iter().enumerate() {
-        // 只有小文件共享批次，大文件不写入批次信息
+        // 只有小文件共享批次 ID；大文件单独成条，但仍携带批次名落到同一接收目录
         let shared = share_batch && *size < BATCH_FILE_SIZE_LIMIT;
         let file_name = path
             .file_name()
@@ -408,7 +409,8 @@ fn prepare_batch_messages(
             transferred: 0,
             duration_ms: 0,
             batch_id: if shared { batch_id.clone() } else { None },
-            batch_name: if shared { batch_name.clone() } else { None },
+            // 文件夹整体拖入时，大文件也带上批次名，保证与同文件夹的小文件落到同一接收目录
+            batch_name: batch_name.clone(),
             batch_total: None,
             rel_path: rels.get(index).cloned().flatten(),
         });
