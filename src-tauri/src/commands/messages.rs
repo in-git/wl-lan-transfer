@@ -553,7 +553,9 @@ pub async fn send_files(
     let app = app.clone();
     let inner = inner.clone();
     let peer_id = peer_id.clone();
-    let batch_id = (sources.len() > 1).then(|| uuid::Uuid::new_v4().to_string());
+    // 超过阈值的多文件发送归为同一批，接收端只提醒一次并归入同一文件夹
+    let batch_id =
+        (sources.len() > util::BATCH_FILE_COUNT_THRESHOLD).then(|| uuid::Uuid::new_v4().to_string());
     // 大批量文件准备阶段包含上万次阻塞 stat，放到阻塞线程池执行，
     // 避免占死 async worker 让前端长时间等不到响应
     let prepared = tauri::async_runtime::spawn_blocking(move || {
@@ -561,7 +563,7 @@ pub async fn send_files(
             // 对方离线：文件进入待发队列，等其上线后自动上传
             return sender::queue_files(&app, &inner, &peer_id, sources);
         };
-        // 一次多文件发送归为同一批，接收端只提醒一次并归入同一文件夹
+        // 批次号会交给 start_send_files 复核：有效文件数不足阈值时不合并
         sender::start_send_files(&app, &inner, &peer, sources, batch_id)
     })
     .await
@@ -925,6 +927,208 @@ pub async fn cancel_receive_batch(
     Ok(())
 }
 
+/// 发送方暂停 / 继续整批发送：只影响仍在传输或排队的文件，已完成 / 失败的不动
+#[tauri::command]
+pub fn set_send_batch_paused(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    batch_id: String,
+    paused: bool,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let targets: Vec<ChatMessage> = inner
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "out"
+                && message.batch_id.as_deref() == Some(batch_id.as_str())
+                && matches!(message.status.as_str(), "sending" | "paused")
+        })
+        .collect();
+    let peer = {
+        let peers = inner.peers.lock().unwrap();
+        targets
+            .first()
+            .and_then(|message| peers.get(&message.peer_id).cloned())
+    };
+    // 已经开始传输的文件需要通知对方同步暂停；排队中的文件轮到时自然会停在闸门前
+    let started: Vec<String> = targets
+        .iter()
+        .filter(|message| message.transferred > 0)
+        .map(|message| message.id.clone())
+        .collect();
+    // 断线暂停后原上传任务已结束：继续时按文件重新拉起断点续传
+    let mut restarted: Vec<(String, PathBuf, u64, String)> = Vec::new();
+    let mut changed = Vec::new();
+    for mut message in targets {
+        let was_network = message.pause_reason.as_deref() == Some("network");
+        match inner.send_control(&message.id) {
+            Some(control) => {
+                if control.set_paused(paused).is_err() {
+                    continue;
+                }
+                // 从断线暂停恢复的在途任务连接可能已失效，失败时回到暂停而不是判失败
+                if !paused && was_network {
+                    inner.mark_resumed_wakeup(&message.id);
+                }
+            }
+            None if !paused => {
+                let Some(path) = message.file_path.clone().map(PathBuf::from) else {
+                    continue;
+                };
+                let size = match std::fs::metadata(&path) {
+                    Ok(meta) if meta.is_file() => meta.len(),
+                    _ => continue,
+                };
+                restarted.push((message.id.clone(), path, size, message.peer_id.clone()));
+                message.file_size = Some(size);
+            }
+            None => {}
+        }
+        message.status = if paused { "paused" } else { "sending" }.to_string();
+        message.pause_reason = if paused {
+            Some("user".to_string())
+        } else {
+            None
+        };
+        message.error_message = None;
+        changed.push(message);
+    }
+    let stored = inner.history.upsert_many(changed);
+    if !stored.is_empty() {
+        let _ = app.emit("chat-messages", &stored);
+    }
+    for (id, path, size, peer_id) in restarted {
+        let Some(message) = inner.history.get(&id) else {
+            continue;
+        };
+        let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
+        if let Some(peer) = peer.filter(|item| item.port > 0) {
+            let _ = sender::resume_send_file(&app, &inner, &peer, path, message, size);
+        }
+    }
+    if let Some(peer) = peer {
+        for id in started {
+            crate::net::socket::spawn_transfer_control(
+                &inner,
+                &peer,
+                if paused { "pause" } else { "resume" },
+                &id,
+            );
+        }
+    }
+    Ok(())
+}
+
+/// 发送方取消整批发送：剩余文件标记为已取消，并让接收方移除该批次的接收卡片
+#[tauri::command]
+pub async fn cancel_send_batch(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    batch_id: String,
+    peer_id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let ids: Vec<String> = inner
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "out" && message.batch_id.as_deref() == Some(batch_id.as_str())
+        })
+        .map(|message| message.id)
+        .collect();
+    for id in &ids {
+        inner.mark_upload_cancelled(id);
+        // 唤醒可能处于暂停等待的上传任务，让其立即观察到取消标记
+        if let Some(control) = inner.send_control(id) {
+            let _ = control.set_paused(false);
+        }
+    }
+    let updated = inner.history.set_transfer_status_many(&ids, "canceled");
+    if !updated.is_empty() {
+        let _ = app.emit("chat-messages", &updated);
+        let events: Vec<TransferEvent> = updated
+            .iter()
+            .map(|message| TransferEvent {
+                id: message.id.clone(),
+                peer_id: message.peer_id.clone(),
+                direction: "out".to_string(),
+                file_name: message.file_name.clone().unwrap_or_default(),
+                size: message.file_size.unwrap_or(0),
+                transferred: message.transferred,
+                status: "canceled".to_string(),
+            })
+            .collect();
+        let _ = app.emit("transfers", &events);
+    }
+    // 接收方移除这批未完成的接收卡片；通知失败只提示，不影响本地取消结果
+    let payload = BatchControlPayload {
+        batch_id,
+        paused: false,
+        from: inner.self_id.clone(),
+    };
+    if let Err(err) = send_batch_control(&inner, &peer_id, "/api/batch/cancel", &payload).await {
+        let _ = app.emit("notice", err);
+    }
+    Ok(())
+}
+
+/// 发送方重试整批失败的文件：复用原消息，从已传断点继续上传
+#[tauri::command]
+pub async fn retry_send_batch(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    batch_id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    // 每个文件都要 stat 一次源文件，放到阻塞线程池避免卡住 async worker
+    tauri::async_runtime::spawn_blocking(move || {
+        sender::retry_failed_batch(&app, &inner, &batch_id);
+    })
+    .await
+    .map_err(|err| err.to_string())?;
+    Ok(())
+}
+
+/// 接收方重试整批失败的文件：请求对方重新发送该批次
+#[tauri::command]
+pub async fn retry_receive_batch(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    batch_id: String,
+    peer_id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let payload = BatchControlPayload {
+        batch_id: batch_id.clone(),
+        paused: false,
+        from: inner.self_id.clone(),
+    };
+    send_batch_control(&inner, &peer_id, "/api/batch/retry", &payload).await?;
+    // 对方已重新开始上传：本地失败文件回到接收中，避免扫描再次判失败
+    let mut changed = Vec::new();
+    for mut message in inner.history.all() {
+        if message.direction != "in"
+            || message.batch_id.as_deref() != Some(batch_id.as_str())
+            || !matches!(message.status.as_str(), "failed" | "paused")
+        {
+            continue;
+        }
+        inner.clear_upload_cancel(&message.id);
+        inner.mark_receive_activity(&message.id);
+        message.status = "receiving".to_string();
+        message.error_message = None;
+        changed.push(message);
+    }
+    let stored = inner.history.upsert_many(changed);
+    if !stored.is_empty() {
+        let _ = app.emit("chat-messages", &stored);
+    }
+    Ok(())
+}
+
 /// 文件已存在时用户选择取消：删除卡片并终止等待中的上传
 #[tauri::command]
 pub fn cancel_send(
@@ -1001,6 +1205,7 @@ pub fn set_send_paused(
             }
             message.file_size = Some(size);
             message.status = "sending".to_string();
+            message.pause_reason = None;
             message.error_message = None;
             let stored = inner.history.upsert(message);
             let _ = app.emit("chat-message", &stored);
@@ -1010,6 +1215,11 @@ pub fn set_send_paused(
         }
     }
     message.status = if paused { "paused" } else { "sending" }.to_string();
+    message.pause_reason = if paused {
+        Some("user".to_string())
+    } else {
+        None
+    };
     let stored = inner.history.upsert(message.clone());
     let _ = app.emit("chat-message", &stored);
     // 通过 WebSocket 实时通知接收方，避免其只能靠 15 秒看门狗超时感知

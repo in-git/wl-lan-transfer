@@ -222,6 +222,43 @@ export function useFileActions({ showToast, handleRemoved, selfDragRef }: FileAc
     [showToast],
   )
 
+  /** 发送方整批暂停 / 继续：只影响仍在传输或排队的文件 */
+  const setSendBatchPaused = useCallback(
+    async (batchId: string, paused: boolean) => {
+      try {
+        await api.setSendBatchPaused(batchId, paused)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  /** 发送方取消整批发送：未完成的文件标记为已取消 */
+  const cancelSendBatch = useCallback(
+    async (batchId: string, peerId: string) => {
+      try {
+        await api.cancelSendBatch(batchId, peerId)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
+  /** 重试整批失败的文件：发送方续传，接收方请求对方重发 */
+  const retryBatch = useCallback(
+    async (batchId: string, peerId: string, direction: 'in' | 'out') => {
+      try {
+        if (direction === 'out') await api.retrySendBatch(batchId)
+        else await api.retryReceiveBatch(batchId, peerId)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
   const openUrl = useCallback((url: string) => {
     api.openUrl(url).catch(() => window.open(url, '_blank', 'noopener,noreferrer'))
   }, [])
@@ -241,6 +278,9 @@ export function useFileActions({ showToast, handleRemoved, selfDragRef }: FileAc
     setReceivePaused,
     setReceiveBatchPaused,
     cancelReceiveBatch,
+    setSendBatchPaused,
+    cancelSendBatch,
+    retryBatch,
     openUrl,
   }
 }

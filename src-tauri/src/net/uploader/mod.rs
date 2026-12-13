@@ -134,6 +134,23 @@ pub(crate) fn spawn_upload(
             Ok(permit) => permit,
             Err(_) => return,
         };
+        // 排队期间设备已掉线或任务被暂停：不发请求也不占并发槽，等恢复流程重新拉起
+        if control.is_paused() || state.is_peer_unreachable(&peer.id) {
+            control.finish();
+            state.remove_send_control_if(&message.id, &control);
+            // 退出瞬间恰好被恢复成 sending：补一次重新入队，避免任务悬空
+            let revived = state
+                .history
+                .get(&message.id)
+                .map(|item| item.status == "sending")
+                .unwrap_or(false);
+            if revived && !state.is_peer_unreachable(&peer.id) {
+                let next = state.register_send_control(&message.id);
+                let size = message.file_size.unwrap_or(0);
+                spawn_upload(app, state, peer, path, message, size, next);
+            }
+            return;
+        }
         run_upload(app, state, peer, path, message, size, control).await;
     });
 }
@@ -161,9 +178,10 @@ async fn run_upload(
     // 此时保留暂停状态而不是标记失败，等待用户继续
     let paused = control.is_paused();
     control.finish();
-    state.remove_send_control(&message.id);
+    state.remove_send_control_if(&message.id, &control);
     match result {
         Ok(()) => {
+            state.take_resumed_wakeup(&message.id);
             upload_log(
                 &app,
                 format!(
@@ -210,12 +228,19 @@ async fn run_upload(
             );
             // 用户主动取消：卡片已删除，不再写回状态
             if state.is_upload_cancelled(&message.id) {
+                state.take_resumed_wakeup(&message.id);
                 state.clear_upload_cancel(&message.id);
                 clear_progress_throttle(&message.id);
                 return;
             }
-            // 对端掉线导致的暂停：保留已落盘进度，等待继续
-            if paused || (size >= SINGLE_UPLOAD_LIMIT && !peer_reachable(&state, &peer).await) {
+            let resumed_wakeup = state.take_resumed_wakeup(&message.id);
+            let current = state.history.get(&message.id);
+            let user_paused = current
+                .as_ref()
+                .map(|item| item.pause_reason.as_deref() == Some("user"))
+                .unwrap_or(false);
+            // 用户手动暂停期间请求中断：保持暂停，不降级为失败
+            if paused || user_paused {
                 let stored = state
                     .history
                     .set_status(&message.id, "paused")
@@ -223,6 +248,35 @@ async fn run_upload(
                         message.status = "paused".to_string();
                         state.history.upsert(message.clone())
                     });
+                let _ = app.emit("chat-message", &stored);
+                emit_transfer(&app, &stored, size, stored.transferred, "paused");
+                clear_progress_throttle(&message.id);
+                return;
+            }
+            // 断线恢复唤醒的旧连接已失效：只让本条回到暂停，下一次上线广播自动重建任务，
+            // 不能因为一条旧连接失败就把整批刚恢复的传输再次暂停
+            if resumed_wakeup {
+                let mut next = current.unwrap_or_else(|| message.clone());
+                next.status = "paused".to_string();
+                next.pause_reason = Some("network".to_string());
+                next.error_message = Some(t!("common.transferInterrupted"));
+                next.file_size.get_or_insert(size);
+                let stored = state.history.upsert(next);
+                let _ = app.emit("chat-message", &stored);
+                emit_transfer(&app, &stored, size, stored.transferred, "paused");
+                clear_progress_throttle(&message.id);
+                return;
+            }
+            // 对端不可达：整条链路上所有该设备的传输都进入断线暂停，等待上线自动续传
+            if !peer_reachable(&state, &peer).await {
+                state.mark_peer_unreachable(&peer.id);
+                pause_outgoing_to_peer(&app, &state, &peer.id);
+                let mut next = current.unwrap_or_else(|| message.clone());
+                next.status = "paused".to_string();
+                next.pause_reason = Some("network".to_string());
+                next.error_message = Some(t!("common.transferInterrupted"));
+                next.file_size.get_or_insert(size);
+                let stored = state.history.upsert(next);
                 let _ = app.emit("chat-message", &stored);
                 emit_transfer(&app, &stored, size, stored.transferred, "paused");
                 clear_progress_throttle(&message.id);
@@ -237,10 +291,13 @@ async fn run_upload(
                     state.history.upsert(message.clone())
                 });
             let _ = app.emit("chat-message", &stored);
-            let _ = app.emit(
-                "notice",
-                t!("backend.sender.sendFailedNamed", name = stored.file_name.clone().unwrap_or_default(), err = err),
-            );
+            // 批量文件不逐条弹失败提示，批次卡片与进度弹窗已汇总
+            if stored.batch_id.as_deref().unwrap_or_default().is_empty() {
+                let _ = app.emit(
+                    "notice",
+                    t!("backend.sender.sendFailedNamed", name = stored.file_name.clone().unwrap_or_default(), err = err),
+                );
+            }
         }
     }
     clear_progress_throttle(&message.id);
@@ -260,7 +317,7 @@ async fn peer_reachable(state: &AppState, peer: &Peer) -> bool {
         .is_ok()
 }
 
-/// 对端离线时立即暂停发往该设备的传输任务
+/// 对端离线时立即暂停发往该设备的全部传输任务（不限文件大小）
 pub(crate) fn pause_outgoing_to_peer(app: &AppHandle, state: &Arc<AppState>, peer_id: &str) {
     let pending: Vec<ChatMessage> = state
         .history
@@ -268,11 +325,12 @@ pub(crate) fn pause_outgoing_to_peer(app: &AppHandle, state: &Arc<AppState>, pee
         .into_iter()
         .filter(|message| {
             message.direction == "out"
+                && message.kind == "file"
                 && message.status == "sending"
                 && message.peer_id == peer_id
-                && message.file_size.unwrap_or(0) >= SINGLE_UPLOAD_LIMIT
         })
         .collect();
+    let mut changed = Vec::new();
     for mut message in pending {
         let Some(control) = state.send_control(&message.id) else {
             continue;
@@ -280,13 +338,30 @@ pub(crate) fn pause_outgoing_to_peer(app: &AppHandle, state: &Arc<AppState>, pee
         if control.set_paused(true).is_err() {
             continue;
         }
-        let size = message.file_size.unwrap_or(0);
         message.status = "paused".to_string();
-        message.error_message = None;
-        let stored = state.history.upsert(message);
-        let _ = app.emit("chat-message", &stored);
-        emit_transfer(app, &stored, size, stored.transferred, "paused");
+        message.pause_reason = Some("network".to_string());
+        message.error_message = Some(t!("common.transferInterrupted"));
+        changed.push(message);
     }
+    if changed.is_empty() {
+        return;
+    }
+    // 批量文件一次写回、一次事件，避免断线瞬间上万条 IPC
+    let stored = state.history.upsert_many(changed);
+    let _ = app.emit("chat-messages", &stored);
+    let events: Vec<TransferEvent> = stored
+        .iter()
+        .map(|message| TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: message.direction.clone(),
+            file_name: message.file_name.clone().unwrap_or_default(),
+            size: message.file_size.unwrap_or(0),
+            transferred: message.transferred,
+            status: "paused".to_string(),
+        })
+        .collect();
+    let _ = app.emit("transfers", &events);
 }
 
 async fn upload(

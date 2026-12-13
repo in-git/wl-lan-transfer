@@ -236,6 +236,8 @@ export interface ChatMessage {
   batchTotal?: number | null
   /** 发送方相对路径（拖入文件夹时保留目录结构），接收端据此镜像子目录 */
   relPath?: string | null
+  /** 暂停原因：user 用户手动暂停 | network 断线自动暂停，等待重连后续传 */
+  pauseReason?: string | null
 }
 
 /** 批次收藏中的文件快照：只保留卡片渲染需要的字段 */
@@ -301,6 +303,8 @@ export interface BatchUploadMessage {
   done: number
   /** 已失败的文件数，用于判断整批是否已经结束 */
   failed?: number
+  /** 已取消的文件数，整批结束判断同样计入 */
+  canceled?: number
   previewFiles: ChatMessage[]
 }
 
@@ -415,6 +419,8 @@ export interface BatchSummary {
   done?: number
   /** 已失败的文件数，按整批统计 */
   failed?: number
+  /** 已取消的文件数，按整批统计 */
+  canceled?: number
   previewFiles: ChatMessage[]
 }
 

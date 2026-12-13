@@ -60,6 +60,10 @@ interface ChatMessageListProps {
   onSetReceivePaused: (id: string, paused: boolean) => void
   onSetReceiveBatchPaused: (batchId: string, peerId: string, paused: boolean) => void
   onCancelReceiveBatch: (batchId: string, peerId: string) => void
+  onSetSendBatchPaused: (batchId: string, paused: boolean) => void
+  onCancelSendBatch: (batchId: string, peerId: string) => void
+  onOpenBatchProgress: (peerId: string, batchId: string, total: number) => void
+  onRetryBatch: (batchId: string, peerId: string, direction: 'in' | 'out') => void
   onSendToDevice: (items: ChatMessage[]) => void
   onRetrySend: (id: string) => void
   onRetryFile: (file: ChatMessage) => void
@@ -107,6 +111,10 @@ export default function ChatMessageList({
   onSetReceivePaused,
   onSetReceiveBatchPaused,
   onCancelReceiveBatch,
+  onSetSendBatchPaused,
+  onCancelSendBatch,
+  onOpenBatchProgress,
+  onRetryBatch,
   onSendToDevice,
   onRetrySend,
   onRetryFile,
@@ -222,6 +230,10 @@ export default function ChatMessageList({
                 onRetryFile={onRetryFile}
                 onSetReceiveBatchPaused={onSetReceiveBatchPaused}
                 onCancelReceiveBatch={onCancelReceiveBatch}
+                onSetSendBatchPaused={onSetSendBatchPaused}
+                onCancelSendBatch={onCancelSendBatch}
+                onOpenBatchProgress={onOpenBatchProgress}
+                onRetryBatch={onRetryBatch}
                 onScanStatuses={onScanStatuses}
               />
             ) : (

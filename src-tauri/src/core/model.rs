@@ -176,6 +176,9 @@ pub struct ChatMessage {
     /// 发送方相对路径（拖入文件夹时保留目录结构），接收端据此镜像子目录；旧版本不发送
     #[serde(default)]
     pub rel_path: Option<String>,
+    /// 暂停原因："user" 用户手动暂停 | "network" 断线自动暂停；None 表示未暂停或旧数据
+    #[serde(default)]
+    pub pause_reason: Option<String>,
 }
 
 /// 批次收藏里用于展示的文件快照，只保留卡片渲染需要的字段
@@ -337,6 +340,9 @@ pub struct BatchSummary {
     /// 批次中已失败的文件数，收齐判断用它区分「仍在传」和「已结束」
     #[serde(default)]
     pub failed: usize,
+    /// 批次中已取消的文件数，整批结束判断同样计入
+    #[serde(default)]
+    pub canceled: usize,
     pub preview_files: Vec<ChatMessage>,
 }
 

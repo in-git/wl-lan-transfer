@@ -269,6 +269,10 @@ pub struct AppState {
     flushing: Mutex<HashSet<String>>,
     /// 已提醒过的文件批次，同一批多文件只提醒一次
     notified_batches: Mutex<HashMap<String, Instant>>,
+    /// 上传失败后短时不可达的设备，熔断后续排队任务，避免逐文件探测/失败
+    peer_unreachable: Mutex<HashMap<String, Instant>>,
+    /// 断线恢复时被唤醒的在途任务：其连接大概率已失效，失败时应回到暂停而不是判失败
+    resumed_wakeups: Mutex<HashSet<String>>,
 }
 
 impl AppState {
@@ -341,6 +345,8 @@ impl AppState {
             upload_gate: Arc::new(Semaphore::new(MAX_CONCURRENT_UPLOADS)),
             flushing: Mutex::new(HashSet::new()),
             notified_batches: Mutex::new(HashMap::new()),
+            peer_unreachable: Mutex::new(HashMap::new()),
+            resumed_wakeups: Mutex::new(HashSet::new()),
         }
     }
 
@@ -478,12 +484,72 @@ impl AppState {
         control
     }
 
+    /// 只在没有活动任务时注册：上线自动续传与手动继续可能同时触发，避免同文件重复上传
+    pub fn register_send_control_if_absent(&self, id: &str) -> Option<Arc<SendControl>> {
+        let mut controls = self.send_controls.lock().unwrap();
+        if controls.contains_key(id) {
+            return None;
+        }
+        let control = Arc::new(SendControl::new());
+        controls.insert(id.to_string(), control.clone());
+        Some(control)
+    }
+
     pub fn send_control(&self, id: &str) -> Option<Arc<SendControl>> {
         self.send_controls.lock().unwrap().get(id).cloned()
     }
 
     pub fn remove_send_control(&self, id: &str) {
         self.send_controls.lock().unwrap().remove(id);
+    }
+
+    /// 只移除自己注册的控制句柄：断线暂停后恢复会替换句柄，旧任务退出时不能误删新句柄
+    pub fn remove_send_control_if(&self, id: &str, control: &Arc<SendControl>) {
+        let mut controls = self.send_controls.lock().unwrap();
+        if let Some(current) = controls.get(id) {
+            if Arc::ptr_eq(current, control) {
+                controls.remove(id);
+            }
+        }
+    }
+
+    /// 标记设备短时不可达：批量排队任务据此直接暂停，不再逐文件发起请求
+    pub fn mark_peer_unreachable(&self, peer_id: &str) {
+        self.peer_unreachable.lock().unwrap().insert(
+            peer_id.to_string(),
+            Instant::now() + Duration::from_secs(10),
+        );
+    }
+
+    pub fn is_peer_unreachable(&self, peer_id: &str) -> bool {
+        let mut markers = self.peer_unreachable.lock().unwrap();
+        match markers.get(peer_id) {
+            Some(until) if Instant::now() < *until => true,
+            Some(_) => {
+                markers.remove(peer_id);
+                false
+            }
+            None => false,
+        }
+    }
+
+    pub fn clear_peer_unreachable(&self, peer_id: &str) {
+        self.peer_unreachable.lock().unwrap().remove(peer_id);
+    }
+
+    /// 本机网络恢复：清空所有熔断标记，让排队任务重新尝试
+    pub fn clear_all_peer_unreachable(&self) {
+        self.peer_unreachable.lock().unwrap().clear();
+    }
+
+    /// 标记被断线恢复唤醒的在途任务
+    pub fn mark_resumed_wakeup(&self, id: &str) {
+        self.resumed_wakeups.lock().unwrap().insert(id.to_string());
+    }
+
+    /// 取出并清除唤醒标记：命中说明本次失败发生在断线恢复后的旧连接上
+    pub fn take_resumed_wakeup(&self, id: &str) -> bool {
+        self.resumed_wakeups.lock().unwrap().remove(id)
     }
 
     pub fn nickname(&self) -> String {

@@ -188,6 +188,13 @@ export const api = {
     invoke<void>('cancel_sends', { ids, peerId }),
   cancelReceiveBatch: (batchId: string, peerId: string) =>
     invoke<void>('cancel_receive_batch', { batchId, peerId }),
+  setSendBatchPaused: (batchId: string, paused: boolean) =>
+    invoke<void>('set_send_batch_paused', { batchId, paused }),
+  cancelSendBatch: (batchId: string, peerId: string) =>
+    invoke<void>('cancel_send_batch', { batchId, peerId }),
+  retrySendBatch: (batchId: string) => invoke<void>('retry_send_batch', { batchId }),
+  retryReceiveBatch: (batchId: string, peerId: string) =>
+    invoke<void>('retry_receive_batch', { batchId, peerId }),
   downloadFile: (path: string) => invoke<string>('download_file', { path }),
   saveFileAs: (source: string, target: string) =>
     invoke<string>('save_file_as', { source, target }),

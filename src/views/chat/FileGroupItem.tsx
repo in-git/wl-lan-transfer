@@ -103,6 +103,14 @@ interface FileGroupItemProps {
   onSetReceiveBatchPaused: (batchId: string, peerId: string, paused: boolean) => void
   /** 取消整批接收：卡片消失并让对方停止剩余文件 */
   onCancelReceiveBatch: (batchId: string, peerId: string) => void
+  /** 整批暂停 / 继续发送（本机正在发送的批量文件） */
+  onSetSendBatchPaused: (batchId: string, paused: boolean) => void
+  /** 取消整批发送：未完成的文件标记为已取消 */
+  onCancelSendBatch: (batchId: string, peerId: string) => void
+  /** 发送方点击批次卡片：重新打开批量发送进度弹窗 */
+  onOpenBatchProgress: (peerId: string, batchId: string, total: number) => void
+  /** 重试整批失败的文件：发送方续传，接收方请求对方重发 */
+  onRetryBatch: (batchId: string, peerId: string, direction: 'in' | 'out') => void
 }
 
 /** 宫格默认宽度，作为拖拽最小宽度 */
@@ -132,6 +140,10 @@ export default function FileGroupItem({
   onScanStatuses,
   onSetReceiveBatchPaused,
   onCancelReceiveBatch,
+  onSetSendBatchPaused,
+  onCancelSendBatch,
+  onOpenBatchProgress,
+  onRetryBatch,
 }: FileGroupItemProps) {
   const t = useT()
   const files = batch.previewFiles
@@ -245,9 +257,10 @@ export default function FileGroupItem({
   }
   const failed = batch.failed ?? files.filter((file) => file.status === 'failed').length
   const doneFiles = batch.done ?? files.filter((file) => file.status === 'done').length
-  // 已取消的发送批次：仅显示已取消，唯一可执行操作是删除
-  const canceledMode =
-    isOut && files.length > 0 && files.every((file) => file.status === 'canceled')
+  const canceledFiles =
+    batch.canceled ?? files.filter((file) => file.status === 'canceled').length
+  // 整批已取消：仅显示已取消，唯一可执行操作是删除
+  const canceledMode = isOut && batch.total > 0 && canceledFiles >= batch.total
   const receivingNow = files.some((file) => file.status === 'receiving')
   const inFlight = files.some(
     (file) =>
@@ -256,11 +269,10 @@ export default function FileGroupItem({
       file.status === 'pending' ||
       file.status === 'paused',
   )
-  // 对方还在传或批次存在失败：先显示占位卡片，等收齐后再显示完整文件宫格
-  const receivingMode =
-    first.direction === 'in' &&
-    !batch.cluster &&
-    (inFlight || failed > 0 || doneFiles + failed < batch.total)
+  // 传输阶段发送方 / 接收方一致：只要还有文件未进入终态，就只显示一张批次卡片；
+  // 全部完成 / 失败 / 取消后原地切换成九宫格预览
+  const batchInProgress =
+    !batch.cluster && (inFlight || doneFiles + failed + canceledFiles < batch.total)
   /** 接收卡片状态：进行中优先于失败统计，避免传输途中误报 */
   const batchPaused = files.some((file) => file.status === 'paused') && !receivingNow
   const batchRecvState: BatchRecvState = receivingNow
@@ -278,6 +290,217 @@ export default function FileGroupItem({
             : // 预览只截取前 40 个文件：预览全部完成但整批尚未收齐时，
               // 剩余文件的状态不在预览里，不能据此误报“传输失败”
               'receiving'
+  // 打开文件列表前先扫描状态，避免显示卡住的旧传输进度
+  const openModal = () => {
+    onScanStatuses?.()
+    setModalOpen(true)
+  }
+  const detailsDialog = (
+    <FileGridDialog
+      open={modalOpen}
+      onOpenChange={setModalOpen}
+      batchId={batch.cluster ? '' : batch.batchId}
+      initialFiles={files}
+      total={batch.total}
+      initialMissing={missingFiles}
+      title={batch.batchName || t('chat.fileCount', { count: batch.total })}
+      description={
+        <>
+          {t('chat.doneOfTotal', { done, total: batch.total })}
+          {missingCount > 0 ? ` · ${t('chat.filesExpiredCount', { count: missingCount })}` : ''}
+        </>
+      }
+    >
+      {(visibleFiles, dialogMissing) =>
+        visibleFiles.map((file) => {
+                  const missing = Boolean(
+                    file.filePath &&
+                      (missingFiles.has(file.filePath) || dialogMissing.has(file.filePath)),
+                  )
+                  const isDone = !missing && file.status === 'done'
+                  const status = missing
+                    ? t('chat.fileExpired')
+                    : file.status === 'done'
+                      ? t('chat.completed')
+                      : file.status === 'failed'
+                        ? t('chat.failed')
+                        : file.status === 'paused'
+                          ? t('chat.transferPaused')
+                          : file.direction === 'out'
+                            ? t('chat.sendingLabel')
+                            : t('chat.receivingLabel')
+                  const canPreview = Boolean(file.filePath && !missing)
+                  const draggable = Boolean(file.filePath && !missing)
+                  const statusClass = missing
+                    ? 'missing'
+                    : file.status === 'done'
+                      ? 'done'
+                      : file.status === 'failed'
+                        ? 'failed'
+                        : file.status
+                  const openFile = () => {
+                    if (!canPreview) return
+                    if (fileKind(file.fileName) === 'image') onOpenImage(file.filePath as string)
+                    else onOpen(file.filePath as string)
+                  }
+                  return (
+                    <div
+                      className="file-group-row grid"
+                      key={file.id}
+                      draggable={draggable}
+                      onClick={(event) => {
+                        if ((event.target as HTMLElement).closest('button, [role="button"]')) return
+                        openFile()
+                      }}
+                      onDragStart={(event) => {
+                        if (!file.filePath || missing) return
+                        event.preventDefault()
+                        onNativeDrag(file.filePath, false)
+                      }}
+                    >
+                      <div className="file-group-preview-wrap">
+                        {canPreview ? (
+                          <LazyPreview
+                            path={file.filePath as string}
+                            fileName={file.fileName}
+                            onPreview={openFile}
+                          />
+                        ) : (
+                          <span className="file-group-preview-fallback">
+                            <span className="file-type-icon"><FileTypeIcon fileName={file.fileName} size={36} /></span>
+                          </span>
+                        )}
+                        {!isDone && (
+                          <span className="file-group-badges">
+                            <span className={`file-group-badge status ${statusClass}`}>{status}</span>
+                          </span>
+                        )}
+                      </div>
+                      <span className="file-group-detail">
+                        <span className="file-group-name" title={file.fileName ?? ''}>
+                          {file.fileName ?? t('chat.unnamedFile')}
+                        </span>
+                        <span className="file-group-size">{formatSize(file.fileSize)}</span>
+                        <span className="file-group-path" title={file.filePath ?? ''}>
+                          {file.filePath ?? t('chat.noLocalPath')}
+                        </span>
+                      </span>
+                      <span className="file-group-actions" onClick={(event) => event.stopPropagation()}>
+                        {file.status === 'failed' && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="file-group-retry"
+                                aria-label={t('chat.retryTransfer')}
+                                onClick={() => onRetryFile(file)}
+                              >
+                                <RotateCcw size={14} />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t('chat.retryTransfer')}</TooltipContent>
+                          </Tooltip>
+                        )}
+                        {file.filePath && !missing && (
+                          <>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label={t('chat.openNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
+                                  onClick={() => onOpen(file.filePath as string)}
+                                >
+                                  <ExternalLink size={14} />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t('common.open')}</TooltipContent>
+                            </Tooltip>
+                            {file.direction !== 'out' && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t('chat.downloadNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
+                                    onClick={() => onDownload(file.filePath as string)}
+                                  >
+                                    <Download size={14} />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>{t('chat.download')}</TooltipContent>
+                              </Tooltip>
+                            )}
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label={t('chat.qrCodeNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
+                                  onClick={() => setQrPath(file.filePath as string)}
+                                >
+                                  <QrCode size={14} />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t('chat.qrCode')}</TooltipContent>
+                            </Tooltip>
+                            {!batchFavorited && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={`${file.favorited ? t('chat.unfavorite') : t('chat.favorite')} ${file.fileName ?? t('chat.unnamedFile')}`}
+                                    className={file.favorited ? 'starred' : undefined}
+                                    onClick={() => onToggleFavorite(file.id)}
+                                  >
+                                    <Star size={14} fill={file.favorited ? 'currentColor' : 'none'} />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>{file.favorited ? t('chat.unfavorite') : t('chat.favorite')}</TooltipContent>
+                              </Tooltip>
+                            )}
+                          </>
+                        )}
+                        {!file.favorited && !batchFavorited && (
+                          <>
+                            {file.direction === 'out' && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t('chat.recallNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
+                                    onClick={() => onDelete(file.id, file.peerId, true)}
+                                  >
+                                    <Undo2 size={14} />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>{t('chat.recall')}</TooltipContent>
+                              </Tooltip>
+                            )}
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label={t('chat.deleteNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
+                                  onClick={() => onDelete(file.id, file.peerId, false)}
+                                >
+                                  <Trash2 size={14} />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t('common.delete')}</TooltipContent>
+                            </Tooltip>
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  )
+                })}
+    </FileGridDialog>
+  )
   if (canceledMode) {
     return (
       <div className="msg-row out">
@@ -320,7 +543,7 @@ export default function FileGroupItem({
       </div>
     )
   }
-  if (receivingMode) {
+  if (batchInProgress) {
     const percent =
       batch.total > 0 ? Math.min(100, Math.round((doneFiles / batch.total) * 100)) : 0
     const batchStateError = batchRecvState === 'partial' || batchRecvState === 'failed'
@@ -332,12 +555,11 @@ export default function FileGroupItem({
       failed: t('chat.batchStateFailed'),
       done: t('chat.batchStateDone'),
     }
-    const retryFailedFiles = () => {
-      files
-        .filter((file) => file.status === 'failed')
-        .forEach((file) => onRetryFile(file))
-    }
+    const pauseLabel = isOut ? t('chat.pauseSend') : t('chat.batchPause')
+    const resumeLabel = isOut ? t('chat.resumeSend') : t('chat.batchResume')
+    const cancelLabel = isOut ? t('chat.cancelSend') : t('chat.batchCancelReceive')
     return (
+      <>
       <div className={`msg-row ${isOut ? 'out' : 'in'}`}>
         <Avatar name={displayName} size={36} />
         <div className="msg-body">
@@ -345,7 +567,27 @@ export default function FileGroupItem({
             <span className="msg-time">{formatTime(first.senderTs || first.ts)} · </span>
             {displayName}
           </div>
-          <div className="batch-receiving-card">
+          <div
+            className={`batch-receiving-card${isOut ? ' is-clickable' : ''}`}
+            role={isOut ? 'button' : undefined}
+            tabIndex={isOut ? 0 : undefined}
+            title={isOut ? t('chat.batchViewProgress') : undefined}
+            onClick={
+              isOut
+                ? () => onOpenBatchProgress(first.peerId, batch.batchId, batch.total)
+                : undefined
+            }
+            onKeyDown={
+              isOut
+                ? (event) => {
+                    if (event.target !== event.currentTarget) return
+                    if (event.key !== 'Enter' && event.key !== ' ') return
+                    event.preventDefault()
+                    onOpenBatchProgress(first.peerId, batch.batchId, batch.total)
+                  }
+                : undefined
+            }
+          >
             <div className="batch-receiving-head">
               <span
                 className={`batch-receiving-anim${batchStateError ? ' is-error' : ''}`}
@@ -378,20 +620,28 @@ export default function FileGroupItem({
               <span>{percent}%</span>
             </div>
             {batchRecvState !== 'done' && (
-              <div className="batch-receiving-actions">
-                {(batchRecvState === 'receiving' || batchRecvState === 'waiting') && (
+              <div
+                className="batch-receiving-actions"
+                onClick={(event) => event.stopPropagation()}
+              >
+                {(batchRecvState === 'receiving' ||
+                  (batchRecvState === 'waiting' && !isOut)) && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
                         size="icon-sm"
                         variant="ghost"
-                        aria-label={t('chat.batchPause')}
-                        onClick={() => onSetReceiveBatchPaused(batch.batchId, first.peerId, true)}
+                        aria-label={pauseLabel}
+                        onClick={() =>
+                          isOut
+                            ? onSetSendBatchPaused(batch.batchId, true)
+                            : onSetReceiveBatchPaused(batch.batchId, first.peerId, true)
+                        }
                       >
                         <Pause size={14} />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent side="bottom">{t('chat.batchPause')}</TooltipContent>
+                    <TooltipContent side="bottom">{pauseLabel}</TooltipContent>
                   </Tooltip>
                 )}
                 {batchRecvState === 'paused' && (
@@ -400,28 +650,17 @@ export default function FileGroupItem({
                       <Button
                         size="icon-sm"
                         variant="ghost"
-                        aria-label={t('chat.batchResume')}
-                        onClick={() => onSetReceiveBatchPaused(batch.batchId, first.peerId, false)}
+                        aria-label={resumeLabel}
+                        onClick={() =>
+                          isOut
+                            ? onSetSendBatchPaused(batch.batchId, false)
+                            : onSetReceiveBatchPaused(batch.batchId, first.peerId, false)
+                        }
                       >
                         <Play size={14} />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent side="bottom">{t('chat.batchResume')}</TooltipContent>
-                  </Tooltip>
-                )}
-                {batchStateError && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t('chat.retryTransfer')}
-                        onClick={retryFailedFiles}
-                      >
-                        <RotateCcw size={14} />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">{t('chat.retryTransfer')}</TooltipContent>
+                    <TooltipContent side="bottom">{resumeLabel}</TooltipContent>
                   </Tooltip>
                 )}
                 <Tooltip>
@@ -430,25 +669,25 @@ export default function FileGroupItem({
                       size="icon-sm"
                       variant="destructive"
                       className="batch-receiving-cancel"
-                      aria-label={t('chat.batchCancelReceive')}
-                      onClick={() => onCancelReceiveBatch(batch.batchId, first.peerId)}
+                      aria-label={cancelLabel}
+                      onClick={() =>
+                        isOut
+                          ? onCancelSendBatch(batch.batchId, first.peerId)
+                          : onCancelReceiveBatch(batch.batchId, first.peerId)
+                      }
                     >
                       <X size={14} />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent side="bottom">{t('chat.batchCancelReceive')}</TooltipContent>
+                  <TooltipContent side="bottom">{cancelLabel}</TooltipContent>
                 </Tooltip>
               </div>
             )}
           </div>
         </div>
       </div>
+      </>
     )
-  }
-  // 打开文件列表前先扫描状态，避免显示卡住的旧传输进度
-  const openModal = () => {
-    onScanStatuses?.()
-    setModalOpen(true)
   }
   const menu = (
     <ContextMenuContent>
@@ -663,6 +902,17 @@ export default function FileGroupItem({
                   },
                 ]
               : []),
+            ...(failed > 0 && !batch.cluster
+              ? [
+                  {
+                    icon: RotateCcw,
+                    label: t('chat.batchRetryFailed'),
+                    tooltip: t('chat.batchRetryFailed'),
+                    onClick: () =>
+                      onRetryBatch(batch.batchId, first.peerId, isOut ? 'out' : 'in'),
+                  },
+                ]
+              : []),
             {
               icon: Trash2,
               label: t('common.delete'),
@@ -684,210 +934,7 @@ export default function FileGroupItem({
       {menu}
     </ContextMenu>
 
-    <FileGridDialog
-      open={modalOpen}
-      onOpenChange={setModalOpen}
-      batchId={batch.cluster ? '' : batch.batchId}
-      initialFiles={files}
-      total={batch.total}
-      initialMissing={missingFiles}
-      title={batch.batchName || t('chat.fileCount', { count: batch.total })}
-      description={
-        <>
-          {t('chat.doneOfTotal', { done, total: batch.total })}
-          {missingCount > 0 ? ` · ${t('chat.filesExpiredCount', { count: missingCount })}` : ''}
-        </>
-      }
-    >
-      {(visibleFiles, dialogMissing) =>
-        visibleFiles.map((file) => {
-                  const missing = Boolean(
-                    file.filePath &&
-                      (missingFiles.has(file.filePath) || dialogMissing.has(file.filePath)),
-                  )
-                  const isDone = !missing && file.status === 'done'
-                  const status = missing
-                    ? t('chat.fileExpired')
-                    : file.status === 'done'
-                      ? t('chat.completed')
-                      : file.status === 'failed'
-                        ? t('chat.failed')
-                        : file.status === 'paused'
-                          ? t('chat.transferPaused')
-                          : file.direction === 'out'
-                            ? t('chat.sendingLabel')
-                            : t('chat.receivingLabel')
-                  const canPreview = Boolean(file.filePath && !missing)
-                  const draggable = Boolean(file.filePath && !missing)
-                  const statusClass = missing
-                    ? 'missing'
-                    : file.status === 'done'
-                      ? 'done'
-                      : file.status === 'failed'
-                        ? 'failed'
-                        : file.status
-                  const openFile = () => {
-                    if (!canPreview) return
-                    if (fileKind(file.fileName) === 'image') onOpenImage(file.filePath as string)
-                    else onOpen(file.filePath as string)
-                  }
-                  return (
-                    <div
-                      className="file-group-row grid"
-                      key={file.id}
-                      draggable={draggable}
-                      onClick={(event) => {
-                        if ((event.target as HTMLElement).closest('button, [role="button"]')) return
-                        openFile()
-                      }}
-                      onDragStart={(event) => {
-                        if (!file.filePath || missing) return
-                        event.preventDefault()
-                        onNativeDrag(file.filePath, false)
-                      }}
-                    >
-                      <div className="file-group-preview-wrap">
-                        {canPreview ? (
-                          <LazyPreview
-                            path={file.filePath as string}
-                            fileName={file.fileName}
-                            onPreview={openFile}
-                          />
-                        ) : (
-                          <span className="file-group-preview-fallback">
-                            <span className="file-type-icon"><FileTypeIcon fileName={file.fileName} size={36} /></span>
-                          </span>
-                        )}
-                        {!isDone && (
-                          <span className="file-group-badges">
-                            <span className={`file-group-badge status ${statusClass}`}>{status}</span>
-                          </span>
-                        )}
-                      </div>
-                      <span className="file-group-detail">
-                        <span className="file-group-name" title={file.fileName ?? ''}>
-                          {file.fileName ?? t('chat.unnamedFile')}
-                        </span>
-                        <span className="file-group-size">{formatSize(file.fileSize)}</span>
-                        <span className="file-group-path" title={file.filePath ?? ''}>
-                          {file.filePath ?? t('chat.noLocalPath')}
-                        </span>
-                      </span>
-                      <span className="file-group-actions" onClick={(event) => event.stopPropagation()}>
-                        {file.status === 'failed' && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                className="file-group-retry"
-                                aria-label={t('chat.retryTransfer')}
-                                onClick={() => onRetryFile(file)}
-                              >
-                                <RotateCcw size={14} />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>{t('chat.retryTransfer')}</TooltipContent>
-                          </Tooltip>
-                        )}
-                        {file.filePath && !missing && (
-                          <>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={t('chat.openNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
-                                  onClick={() => onOpen(file.filePath as string)}
-                                >
-                                  <ExternalLink size={14} />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>{t('common.open')}</TooltipContent>
-                            </Tooltip>
-                            {file.direction !== 'out' && (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    aria-label={t('chat.downloadNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
-                                    onClick={() => onDownload(file.filePath as string)}
-                                  >
-                                    <Download size={14} />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>{t('chat.download')}</TooltipContent>
-                              </Tooltip>
-                            )}
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={t('chat.qrCodeNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
-                                  onClick={() => setQrPath(file.filePath as string)}
-                                >
-                                  <QrCode size={14} />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>{t('chat.qrCode')}</TooltipContent>
-                            </Tooltip>
-                            {!batchFavorited && (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    aria-label={`${file.favorited ? t('chat.unfavorite') : t('chat.favorite')} ${file.fileName ?? t('chat.unnamedFile')}`}
-                                    className={file.favorited ? 'starred' : undefined}
-                                    onClick={() => onToggleFavorite(file.id)}
-                                  >
-                                    <Star size={14} fill={file.favorited ? 'currentColor' : 'none'} />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>{file.favorited ? t('chat.unfavorite') : t('chat.favorite')}</TooltipContent>
-                              </Tooltip>
-                            )}
-                          </>
-                        )}
-                        {!file.favorited && !batchFavorited && (
-                          <>
-                            {file.direction === 'out' && (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    aria-label={t('chat.recallNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
-                                    onClick={() => onDelete(file.id, file.peerId, true)}
-                                  >
-                                    <Undo2 size={14} />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>{t('chat.recall')}</TooltipContent>
-                              </Tooltip>
-                            )}
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={t('chat.deleteNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
-                                  onClick={() => onDelete(file.id, file.peerId, false)}
-                                >
-                                  <Trash2 size={14} />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>{t('common.delete')}</TooltipContent>
-                            </Tooltip>
-                          </>
-                        )}
-                      </span>
-                    </div>
-                  )
-                })}
-    </FileGridDialog>
+    {detailsDialog}
 
     <QrCodeModal
       open={Boolean(qrPath)}

@@ -860,6 +860,16 @@
   border: 1px solid var(--separator);
 }
 
+/* 发送方可点击卡片重新打开批量发送进度弹窗 */
+.batch-receiving-card.is-clickable {
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.batch-receiving-card.is-clickable:hover {
+  border-color: var(--accent);
+}
+
 .batch-receiving-head {
   display: flex;
   align-items: center;

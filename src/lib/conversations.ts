@@ -111,7 +111,8 @@ export function groupFileMessages(
     // 发送端会把批次总数随文件下发：收齐之前也能显示「已接收 x / 总数」。
     // 整批都结束了就忽略下发总数，避免删掉个别文件后又变回「正在接收」
     const active = sameBatch.some(
-      (file) => file.status !== 'done' && file.status !== 'failed',
+      (file) =>
+        file.status !== 'done' && file.status !== 'failed' && file.status !== 'canceled',
     )
     const announced = active
       ? sameBatch.reduce((max, file) => Math.max(max, file.batchTotal ?? 0), 0)
@@ -137,6 +138,10 @@ export function groupFileMessages(
       summary?.failed ?? 0,
       sameBatch.filter((file) => file.status === 'failed').length,
     )
+    const canceled = Math.max(
+      summary?.canceled ?? 0,
+      sameBatch.filter((file) => file.status === 'canceled').length,
+    )
     const batchName =
       summary?.batchName ??
       previewFiles.find((file) => file.batchName)?.batchName ??
@@ -155,6 +160,7 @@ export function groupFileMessages(
       total,
       done,
       failed,
+      canceled,
       previewFiles,
     })
   }

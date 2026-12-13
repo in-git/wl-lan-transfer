@@ -4,11 +4,11 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
 
 use super::uploader::{emit_transfer, spawn_upload};
-use crate::core::model::{ChatMessage, IncomingText, Peer};
+use crate::core::model::{ChatMessage, IncomingText, Peer, TransferEvent};
 use crate::core::state::AppState;
 use crate::t;
 use crate::common::util::{
-    batch_name_and_rels, now_ms, primary_ip, BATCH_FILE_SIZE_LIMIT,
+    batch_name_and_rels, now_ms, primary_ip, BATCH_FILE_COUNT_THRESHOLD,
 };
 
 /// 发送文本消息
@@ -47,6 +47,7 @@ pub async fn send_text(
         batch_name: None,
         batch_total: None,
         rel_path: None,
+        pause_reason: None,
     };
 
     deliver_text(app, state, peer, message, text, false).await
@@ -87,6 +88,7 @@ pub fn queue_text(
         batch_name: None,
         batch_total: None,
         rel_path: None,
+        pause_reason: None,
     };
 
     let stored = state.history.upsert(message);
@@ -122,18 +124,13 @@ pub fn queue_files(
 ) -> Result<Vec<ChatMessage>, String> {
     // 同一批离线排队文件共享批次 ID，上线补发时接收端只提醒一次
     let sources = valid_sources_with_sizes(sources);
-    // 大文件单独成条，不参与批量合并；批量标题只统计小文件
-    let share_batch = sources
-        .iter()
-        .filter(|(_, _, size)| *size < BATCH_FILE_SIZE_LIMIT)
-        .count()
-        > 1;
+    // 超过阈值才算批量：小 / 中 / 大文件同属一个批次，接收端只显示一张卡片
+    let share_batch = sources.len() > BATCH_FILE_COUNT_THRESHOLD;
     let batch_id = share_batch.then(|| uuid::Uuid::new_v4().to_string());
     let (batch_name, rels) = batch_name_and_rels(&sources);
     let mut queued = Vec::new();
     for (index, (source, _, size)) in sources.iter().enumerate() {
-        // 只有小文件共享批次 ID；大文件单独成条，但仍携带批次名落到同一接收目录
-        let shared = share_batch && *size < BATCH_FILE_SIZE_LIMIT;
+        // 批量内所有文件共享批次 ID，接收端据此聚合成一张批次卡片
         let file_name = source
             .file_name()
             .and_then(|name| name.to_str())
@@ -162,11 +159,12 @@ pub fn queue_files(
             rich: false,
             transferred: 0,
             duration_ms: 0,
-            batch_id: if shared { batch_id.clone() } else { None },
-            // 文件夹整体拖入时，大文件也带上批次名，保证与同文件夹的小文件落到同一接收目录
+            batch_id: if share_batch { batch_id.clone() } else { None },
+            // 文件夹整体拖入时批次名统一挂到每条消息，接收端落到同一接收目录
             batch_name: batch_name.clone(),
             batch_total: None,
             rel_path: rels.get(index).cloned().flatten(),
+            pause_reason: None,
         });
     }
     // 批次总数随文件一起下发，接收端据此在收齐前显示批次占位卡片
@@ -232,6 +230,76 @@ async fn flush_pending_files(app: &AppHandle, state: &Arc<AppState>, peer: &Peer
         let _ = app.emit("chat-message", &stored);
         let _ = resume_send_file(app, state, peer, path, stored, size);
     }
+}
+
+/// 对端重新上线后，自动续传因断线暂停的发送文件
+pub async fn resume_network_paused(app: &AppHandle, state: &Arc<AppState>, peer: &Peer) {
+    if peer.port == 0 || !state.try_begin_flush(&peer.id) {
+        return;
+    }
+    let pending = state.history.network_paused_files(&peer.id);
+    if pending.is_empty() {
+        state.end_flush(&peer.id);
+        return;
+    }
+    let mut prepared: Vec<(ChatMessage, PathBuf, u64)> = Vec::new();
+    let mut failed: Vec<ChatMessage> = Vec::new();
+    for mut message in pending {
+        let Some(path) = message.file_path.clone().map(PathBuf::from) else {
+            continue;
+        };
+        let size = match std::fs::metadata(&path) {
+            Ok(meta) if meta.is_file() => meta.len(),
+            _ => {
+                message.status = "failed".to_string();
+                message.pause_reason = None;
+                message.error_message = Some(t!("backend.commands.fileGone"));
+                failed.push(message);
+                continue;
+            }
+        };
+        message.file_size = Some(size);
+        message.status = "sending".to_string();
+        message.pause_reason = None;
+        message.error_message = None;
+        prepared.push((message, path, size));
+    }
+    let mut all: Vec<ChatMessage> = prepared.iter().map(|(message, _, _)| message.clone()).collect();
+    all.extend(failed);
+    let stored = state.history.upsert_many(all);
+    if !stored.is_empty() {
+        let _ = app.emit("chat-messages", &stored);
+    }
+    let mut stored_iter = stored.into_iter();
+    let resumed: Vec<(ChatMessage, PathBuf, u64)> = prepared
+        .into_iter()
+        .filter_map(|(_, path, size)| stored_iter.next().map(|message| (message, path, size)))
+        .collect();
+    let events: Vec<TransferEvent> = resumed
+        .iter()
+        .map(|(message, _, size)| TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: message.direction.clone(),
+            file_name: message.file_name.clone().unwrap_or_default(),
+            size: *size,
+            transferred: message.transferred,
+            status: "sending".to_string(),
+        })
+        .collect();
+    if !events.is_empty() {
+        let _ = app.emit("transfers", &events);
+    }
+    for (message, path, size) in resumed {
+        // 排队中的任务还持有控制句柄：直接唤醒即可从断点继续，避免重复注册
+        if let Some(control) = state.send_control(&message.id) {
+            state.mark_resumed_wakeup(&message.id);
+            control.wake();
+            continue;
+        }
+        let _ = resume_send_file(app, state, peer, path, message, size);
+    }
+    state.end_flush(&peer.id);
 }
 
 /// 实际投递一条文本消息，requeue_on_error 为 true 时网络失败会退回待发队列
@@ -334,6 +402,7 @@ pub fn start_send_file(
         batch_name,
         batch_total: None,
         rel_path: None,
+        pause_reason: None,
     };
 
     state.clear_upload_cancel(&message.id);
@@ -370,19 +439,18 @@ fn prepare_batch_messages(
     if sources.is_empty() {
         return Err(t!("backend.sender.filesOnly"));
     }
-    // 大文件单独成条，不参与批量合并；批量标题只统计小文件
-    let share_batch = sources
-        .iter()
-        .filter(|(_, _, size)| *size < BATCH_FILE_SIZE_LIMIT)
-        .count()
-        > 1;
-    let batch_id = if share_batch { batch_id } else { None };
+    // 超过阈值才算批量：小 / 中 / 大文件同属一个批次，接收端只显示一张卡片
+    let share_batch = sources.len() > BATCH_FILE_COUNT_THRESHOLD;
+    let batch_id = if share_batch {
+        batch_id.or_else(|| Some(uuid::Uuid::new_v4().to_string()))
+    } else {
+        None
+    };
     // 拖入单个文件夹时批次名取文件夹名、相对路径去掉首段，接收端在批次目录下镜像子目录
     let (batch_name, rels) = batch_name_and_rels(&sources);
     let mut prepared = Vec::with_capacity(sources.len());
     for (index, (path, _, size)) in sources.iter().enumerate() {
-        // 只有小文件共享批次 ID；大文件单独成条，但仍携带批次名落到同一接收目录
-        let shared = share_batch && *size < BATCH_FILE_SIZE_LIMIT;
+        // 批量内所有文件共享批次 ID，接收端据此聚合成一张批次卡片
         let file_name = path
             .file_name()
             .and_then(|name| name.to_str())
@@ -408,11 +476,12 @@ fn prepare_batch_messages(
             rich: false,
             transferred: 0,
             duration_ms: 0,
-            batch_id: if shared { batch_id.clone() } else { None },
-            // 文件夹整体拖入时，大文件也带上批次名，保证与同文件夹的小文件落到同一接收目录
+            batch_id: if share_batch { batch_id.clone() } else { None },
+            // 文件夹整体拖入时批次名统一挂到每条消息，接收端落到同一接收目录
             batch_name: batch_name.clone(),
             batch_total: None,
             rel_path: rels.get(index).cloned().flatten(),
+            pause_reason: None,
         });
     }
     if prepared.is_empty() {
@@ -465,6 +534,53 @@ pub fn start_send_files(
     Ok(stored)
 }
 
+/// 重试整批发送失败的文件：只重传 failed / paused 的文件，返回重启成功的消息
+pub fn retry_failed_batch(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    batch_id: &str,
+) -> Vec<ChatMessage> {
+    let failed: Vec<ChatMessage> = state
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "out"
+                && message.batch_id.as_deref() == Some(batch_id)
+                && matches!(message.status.as_str(), "failed" | "paused")
+        })
+        .collect();
+    let mut restarted = Vec::new();
+    for mut message in failed {
+        let peer = state.peers.lock().unwrap().get(&message.peer_id).cloned();
+        let Some(peer) = peer else {
+            continue;
+        };
+        if peer.port == 0 {
+            continue;
+        }
+        let Some(path) = message.file_path.clone().map(PathBuf::from) else {
+            continue;
+        };
+        let size = match std::fs::metadata(&path) {
+            Ok(meta) if meta.is_file() => meta.len(),
+            _ => continue,
+        };
+        message.file_size = Some(size);
+        message.status = "sending".to_string();
+        message.pause_reason = None;
+        message.error_message = None;
+        let stored = state.history.upsert(message);
+        if resume_send_file(app, state, &peer, path, stored.clone(), size).is_ok() {
+            restarted.push(stored);
+        }
+    }
+    if !restarted.is_empty() {
+        let _ = app.emit("chat-messages", &restarted);
+    }
+    restarted
+}
+
 /// 为已落库的离线排队文件启动上传（上线补发时使用）
 pub fn resume_send_file(
     app: &AppHandle,
@@ -478,7 +594,9 @@ pub fn resume_send_file(
         return Err(t!("common.peerPortPending"));
     }
     state.clear_upload_cancel(&message.id);
-    let control = state.register_send_control(&message.id);
+    let Some(control) = state.register_send_control_if_absent(&message.id) else {
+        return Ok(());
+    };
     spawn_upload(app.clone(), state.clone(), peer.clone(), path, message, size, control);
     Ok(())
 }

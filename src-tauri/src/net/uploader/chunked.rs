@@ -63,6 +63,18 @@ pub(super) async fn chunked_upload(
         .json::<serde_json::Value>()
         .await
         .map_err(|err| t!("backend.sender.parseResumeFailed", err = err))?;
+    // 接收端已落盘完成（上次确认包丢失）：直接判定成功，避免重复传输与重复文件
+    if init_body
+        .get("complete")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
+    {
+        upload_log(
+            &app,
+            format!("chunked id={} receiver already completed", message.id),
+        );
+        return Ok(());
+    }
     let received = init_body
         .get("received")
         .and_then(|value| value.as_u64())
@@ -149,7 +161,7 @@ pub(super) async fn chunked_upload(
             let resp = state
                 .transfer_client
                 .post(format!("{base}/chunk"))
-                .timeout(std::time::Duration::from_secs(60))
+                .timeout(std::time::Duration::from_secs(30))
                 .header("content-length", filled.to_string())
                 .header("x-lan-upload-id", &message.id)
                 .header("x-lan-chunk-index", index.to_string())

@@ -214,6 +214,30 @@ export function useSending({
     setBatchSend(null)
   }, [])
 
+  /** 发送方点击聊天里的批次卡片：按批次号重新打开发送进度弹窗 */
+  const openBatchProgress = useCallback(
+    (peerId: string, batchId: string, total: number) => {
+      const history = byPeerRef.current[peerId] ?? []
+      const files = history
+        .filter((message) => message.batchId === batchId)
+        .map((message) => ({ id: message.id, size: message.fileSize ?? 0 }))
+      if (files.length === 0) return
+      const peer = peersRef.current.find((item) => item.id === peerId)
+      batchDismissedRef.current = false
+      setBatchSend({
+        peerId,
+        peerName:
+          peer?.nickname ??
+          history[history.length - 1]?.peerName ??
+          t('status.unknownDevice'),
+        batchId,
+        files,
+        total: Math.max(total, files.length),
+      })
+    },
+    [byPeerRef, peersRef],
+  )
+
   /** 取消本批次仍在传输或排队的文件，已完成 / 已失败的文件保持原样 */
   const cancelBatchSend = useCallback(async () => {
     const current = batchSend
@@ -349,6 +373,7 @@ export function useSending({
     batchSend,
     cancelBatchSend,
     closeBatchSend,
+    openBatchProgress,
     sendFilesTo,
     sendText,
     sendMessagesTo,

@@ -17,6 +17,8 @@ interface BatchStats {
   transferred: number
   pending: number
   paused: number
+  /** 断线自动暂停：对端上线后会自动续传 */
+  networkPaused: number
   known: number
   active: boolean
   finished: boolean
@@ -34,6 +36,7 @@ function computeBatchStats(
   let transferred = 0
   let pending = 0
   let paused = 0
+  let networkPaused = 0
   let known = 0
   let active = false
   let finished = files.length > 0
@@ -58,10 +61,12 @@ function computeBatchStats(
     finished = false
     transferred += Math.min(message?.transferred ?? 0, message?.fileSize ?? file.size)
     if (status === 'pending') pending += 1
-    else if (status === 'paused') paused += 1
-    else if (status === 'sending' || status === 'receiving') active = true
+    else if (status === 'paused') {
+      paused += 1
+      if (message?.pauseReason === 'network') networkPaused += 1
+    } else if (status === 'sending' || status === 'receiving') active = true
   }
-  return { done, failed, transferred, pending, paused, known, active, finished }
+  return { done, failed, transferred, pending, paused, networkPaused, known, active, finished }
 }
 
 interface BatchSendDialogProps {
@@ -121,9 +126,12 @@ export default function BatchSendDialog({
   const { done, failed, transferred, known } = stats
   const pendingCount = stats.pending
   const pausedCount = stats.paused
+  // 从聊天卡片重新打开时文件快照可能只包含已加载的部分文件，字节总数不完整，
+  // 此时进度按完成文件数计算，避免进度条虚高
+  const knownAll = Boolean(state.preparing) || state.files.length === total
   // 进度按总字节加权，大文件不会让进度条长时间停在原地
   const percent =
-    totalBytes > 0
+    knownAll && totalBytes > 0
       ? Math.min(100, Math.round((transferred / totalBytes) * 100))
       : total > 0
         ? Math.round((done / total) * 100)
@@ -204,9 +212,11 @@ export default function BatchSendDialog({
         </div>
         <div className="flex min-h-[18px] flex-wrap items-center justify-center gap-x-[14px] gap-y-1 font-mono text-xs leading-[18px] tabular-nums text-label-3">
           <span>{percent}%</span>
-          <span>
-            {formatSize(transferred)} / {formatSize(totalBytes)}
-          </span>
+          {knownAll && (
+            <span>
+              {formatSize(transferred)} / {formatSize(totalBytes)}
+            </span>
+          )}
           {speedText && <span>{speedText}</span>}
           {failed > 0 && (
             <span className="text-destructive">{t('chat.batchSendFailed', { count: failed })}</span>
@@ -214,7 +224,11 @@ export default function BatchSendDialog({
           {(queued || waiting) && (
             <span className="font-sans text-warning">{t('chat.batchSendQueued')}</span>
           )}
-          {paused && <span className="font-sans text-warning">{t('chat.paused')}</span>}
+          {paused && (
+            <span className="font-sans text-warning">
+              {stats.networkPaused > 0 ? t('chat.batchSendQueued') : t('chat.paused')}
+            </span>
+          )}
         </div>
         <Button
           variant="destructive"

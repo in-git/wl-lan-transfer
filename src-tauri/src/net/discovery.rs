@@ -21,6 +21,29 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
     };
     let _ = socket.set_broadcast(true);
 
+    // 本机网络恢复（网卡/IP 变化）：清空熔断标记并广播，随即尝试续传断线暂停的文件
+    {
+        let app = app.clone();
+        let state = state.clone();
+        tokio::spawn(async move {
+            let mut last_ip = primary_ip();
+            loop {
+                sleep(Duration::from_secs(5)).await;
+                let current = primary_ip();
+                if current == last_ip || current.is_empty() {
+                    continue;
+                }
+                last_ip = current;
+                state.clear_all_peer_unreachable();
+                announce_now(&state).await;
+                let peers: Vec<Peer> = state.peers.lock().unwrap().values().cloned().collect();
+                for peer in peers {
+                    crate::net::sender::resume_network_paused(&app, &state, &peer).await;
+                }
+            }
+        });
+    }
+
     // 定时广播自身信息
     {
         let socket = socket.clone();
@@ -149,6 +172,9 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
                     }
                 }
 
+                // 设备重新上线：清除熔断标记
+                state.clear_peer_unreachable(&peer_id);
+
                 // 设备重新上线后自动补发离线期间积压的消息
                 if state.history.has_pending(&peer_id) {
                     let peer = state.peers.lock().unwrap().get(&peer_id).cloned();
@@ -157,6 +183,18 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) {
                         let state = state.clone();
                         tauri::async_runtime::spawn(async move {
                             crate::net::sender::flush_pending(&app, &state, &peer).await;
+                        });
+                    }
+                }
+
+                // 断线自动暂停的批量文件：对端上线后整批从断点续传
+                if state.history.has_network_paused(&peer_id) {
+                    let peer = state.peers.lock().unwrap().get(&peer_id).cloned();
+                    if let Some(peer) = peer {
+                        let app = app.clone();
+                        let state = state.clone();
+                        tauri::async_runtime::spawn(async move {
+                            crate::net::sender::resume_network_paused(&app, &state, &peer).await;
                         });
                     }
                 }

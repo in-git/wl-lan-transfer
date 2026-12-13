@@ -209,7 +209,10 @@ pub(super) fn spawn_upload_watchdog(ctx: Ctx) {
                         status: "paused".to_string(),
                     },
                 );
-                let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
+                // 批量文件的断线提示由批次卡片汇总，避免整批中断时逐文件刷 toast
+                if session.message.batch_id.as_deref().unwrap_or_default().is_empty() {
+                    let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
+                }
                 save_upload_meta(&ctx, &id, &session).await;
             }
         }
@@ -223,6 +226,18 @@ pub(super) async fn receive_file(
     req: Request,
 ) -> Response {
     let meta = parse_meta(req.headers(), &addr.ip().to_string());
+    // 接收端已完成但发送端没拿到确认（ACK 丢失）时会重发同一 id：直接告知成功，避免重复落盘
+    if !meta.id.is_empty() {
+        if let Some(existing) = ctx.state.history.get(&meta.id) {
+            if existing.direction == "in" && existing.status == "done" {
+                return (
+                    StatusCode::OK,
+                    Json(json!({ "ok": true, "path": existing.file_path.unwrap_or_default() })),
+                )
+                    .into_response();
+            }
+        }
+    }
     ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
 
     let file_name = meta.file_name.clone();
@@ -260,6 +275,8 @@ pub(super) async fn receive_file(
     };
     let ts = now_ms();
     let sender_ts = if meta.ts > 0 { meta.ts } else { ts };
+    // 先写 .part，收全后再改名：中断不会留下一个看似完整的同名文件
+    let temp_path = part_path(&target);
 
     let mut message = ChatMessage {
         id: if meta.id.is_empty() {
@@ -288,6 +305,7 @@ pub(super) async fn receive_file(
         batch_name: meta.batch_name.clone(),
         batch_total: meta.batch_total,
         rel_path: meta.rel_path.clone(),
+        pause_reason: None,
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -315,7 +333,7 @@ pub(super) async fn receive_file(
     let mut last_emit: u64 = 0;
 
     let result: Result<(), String> = async {
-        let mut file = tokio::fs::File::create(&target)
+        let mut file = tokio::fs::File::create(&temp_path)
             .await
             .map_err(|err| t!("backend.server.createFileFailed", err = err))?;
         while let Some(chunk) = stream.next().await {
@@ -347,12 +365,18 @@ pub(super) async fn receive_file(
         file.flush()
             .await
             .map_err(|err| t!("backend.server.writeFileFailed", err = err))?;
+        drop(file);
+        tokio::fs::rename(&temp_path, &target)
+            .await
+            .map_err(|err| t!("backend.server.saveFileFailed", err = err))?;
         Ok(())
     }
     .await;
 
     if let Err(err) = result {
-        // 传输中断时保留已写字节，消息置为暂停并提示，绝不把进度清零。
+        // 单文件（≤100MB）没有断点续传语义，失败时清掉半截 .part，避免留下孤儿文件；
+        // 消息仍保留暂停态与已收字节数，重试由发送端从头重传。
+        let _ = tokio::fs::remove_file(&temp_path).await;
         message.status = "paused".to_string();
         message.error_message = Some(t!("common.transferInterrupted"));
         message.file_size = Some(written.max(message.file_size.unwrap_or_default()));
@@ -372,7 +396,10 @@ pub(super) async fn receive_file(
                 status: "paused".to_string(),
             },
         );
-        let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
+        // 批量文件的断线提示由批次卡片汇总
+        if message.batch_id.as_deref().unwrap_or_default().is_empty() {
+            let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
+        }
         eprintln!("[lanlink] 接收中断，已保留进度：{err}");
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -531,6 +558,7 @@ async fn begin_upload(
         batch_name: meta.batch_name.clone(),
         batch_total: meta.batch_total,
         rel_path: meta.rel_path.clone(),
+        pause_reason: None,
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -597,6 +625,20 @@ pub(super) async fn upload_init(
     State(ctx): State<Ctx>,
     Json(meta): Json<UploadMeta>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
+    // 接收端已完成但确认包丢失：直接返回完成，发送端不再整文件重传
+    if !meta.id.is_empty() {
+        if let Some(existing) = ctx.state.history.get(&meta.id) {
+            if existing.direction == "in" && existing.status == "done" {
+                return Ok(Json(json!({
+                    "ok": true,
+                    "uploadId": meta.id,
+                    "received": meta.size,
+                    "expectedIndex": 0,
+                    "complete": true,
+                })));
+            }
+        }
+    }
     let id = begin_upload(&ctx, &meta, false).await?;
     let (received, expected_index) = {
         let uploads = ctx.uploads.lock().await;
@@ -869,7 +911,9 @@ pub(super) async fn upload_abort(State(ctx): State<Ctx>, headers: HeaderMap) -> 
                         status: "paused".to_string(),
                     },
                 );
-                let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
+                if message.batch_id.as_deref().unwrap_or_default().is_empty() {
+                    let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
+                }
                 save_upload_meta(&ctx, id, &session).await;
             } else {
                 remove_upload_meta(&ctx, id).await;
@@ -1034,6 +1078,9 @@ pub(super) struct BatchControl {
     pub batch_id: String,
     #[serde(default)]
     pub paused: bool,
+    /// 发起方设备 id：发送方取消整批时用来定位本端的入站接收卡片
+    #[serde(default)]
+    pub from: String,
 }
 
 /// 接收方请求：暂停 / 继续整批发送中的文件，含尚未开始上传的排队文件
@@ -1048,24 +1095,110 @@ pub(super) async fn pause_batch(State(ctx): State<Ctx>, Json(action): Json<Batch
                 && message.batch_id.as_deref() == Some(action.batch_id.as_str())
         })
         .collect();
+    let mut restarted: Vec<(String, PathBuf, u64)> = Vec::new();
+    let mut changed = Vec::new();
     for mut message in targets {
         if !matches!(message.status.as_str(), "sending" | "paused" | "pending") {
             continue;
         }
-        // 排队中的文件还没有发送控制句柄，跳过即可，轮到它时按状态位等待
-        if let Some(control) = ctx.state.send_control(&message.id) {
-            let _ = control.set_paused(action.paused);
+        let was_network = message.pause_reason.as_deref() == Some("network");
+        match ctx.state.send_control(&message.id) {
+            Some(control) => {
+                let _ = control.set_paused(action.paused);
+                // 从断线暂停恢复的在途任务连接可能已失效，失败时回到暂停而不是判失败
+                if !action.paused && was_network {
+                    ctx.state.mark_resumed_wakeup(&message.id);
+                }
+            }
+            // 断线暂停后任务已结束：继续时按文件重新拉起
+            None if !action.paused => {
+                if let Some(path) = message.file_path.clone().map(PathBuf::from) {
+                    if let Ok(meta) = std::fs::metadata(&path) {
+                        if meta.is_file() {
+                            message.file_size = Some(meta.len());
+                            restarted.push((message.id.clone(), path, meta.len()));
+                        }
+                    }
+                }
+            }
+            None => {}
         }
         message.status = if action.paused { "paused" } else { "sending" }.to_string();
+        message.pause_reason = if action.paused {
+            Some("user".to_string())
+        } else {
+            None
+        };
         message.error_message = None;
-        let stored = ctx.state.history.upsert(message);
-        let _ = ctx.app.emit("chat-message", &stored);
+        changed.push(message);
+    }
+    let stored = ctx.state.history.upsert_many(changed);
+    if !stored.is_empty() {
+        let _ = ctx.app.emit("chat-messages", &stored);
+    }
+    for (id, path, size) in restarted {
+        let Some(message) = ctx.state.history.get(&id) else {
+            continue;
+        };
+        let peer = ctx.state.peers.lock().unwrap().get(&message.peer_id).cloned();
+        if let Some(peer) = peer.filter(|item| item.port > 0) {
+            let _ = crate::net::sender::resume_send_file(
+                &ctx.app,
+                &ctx.state,
+                &peer,
+                path,
+                message,
+                size,
+            );
+        }
     }
     Json(json!({ "ok": true }))
 }
 
-/// 接收方请求：取消整批文件，尚未上传的文件也一并作废
+/// 接收方请求：重试整批失败的文件，复用原消息从断点继续上传
+pub(super) async fn retry_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
+    let state = ctx.state.clone();
+    let app = ctx.app.clone();
+    // 每个文件都要 stat 一次源文件，放到阻塞线程池避免卡住 HTTP 运行时
+    let _ = tokio::task::spawn_blocking(move || {
+        crate::net::sender::retry_failed_batch(&app, &state, &action.batch_id);
+    })
+    .await;
+    Json(json!({ "ok": true }))
+}
+
+/// 整批取消：发送方发起时移除本端该批次的接收卡片；
+/// 接收方发起时作废本端尚未上传完的文件（尚未上传的文件也一并作废）
 pub(super) async fn cancel_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
+    // 发送方取消：本端存在该批次的入站消息，直接清理接收卡片
+    let inbound: Vec<ChatMessage> = ctx
+        .state
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "in"
+                && message.batch_id.as_deref() == Some(action.batch_id.as_str())
+                && (action.from.is_empty() || message.peer_id == action.from)
+        })
+        .collect();
+    if !inbound.is_empty() {
+        let ids: Vec<String> = inbound.iter().map(|message| message.id.clone()).collect();
+        for id in &ids {
+            // 标记取消后，对方仍在途的分片会被直接拒绝
+            ctx.state.mark_upload_cancelled(id);
+            ctx.state.set_upload_paused(id, false);
+            ctx.state.clear_receive_activity(id);
+            if let Some(session) = ctx.uploads.lock().await.remove(id) {
+                remove_upload_meta(&ctx, id).await;
+                let _ = tokio::fs::remove_file(&session.temp_path).await;
+            }
+        }
+        ctx.state.history.remove_many(&ids);
+        let _ = ctx.app.emit("messages-removed", &ids);
+        let _ = ctx.app.emit("batch-removed", &action.batch_id);
+        return Json(json!({ "ok": true }));
+    }
     let targets: Vec<ChatMessage> = ctx
         .state
         .history

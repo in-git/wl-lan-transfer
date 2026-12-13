@@ -153,7 +153,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         // 发送端下发的批次总数让接收端在收齐前也能显示正确总数；
         // 整批都结束后回落到实际条数，避免删掉个别文件后总数不缩
         const active = files.some(
-          (file) => file.status !== 'done' && file.status !== 'failed',
+          (file) =>
+            file.status !== 'done' && file.status !== 'failed' && file.status !== 'canceled',
         )
         const announced = active
           ? files.reduce((max, file) => Math.max(max, file.batchTotal ?? 0), 0)
@@ -168,6 +169,11 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         const failedKnown = files.filter((file) => file.status === 'failed').length
         const failed =
           files.length >= total ? failedKnown : Math.max(existing?.failed ?? 0, failedKnown)
+        const canceledKnown = files.filter((file) => file.status === 'canceled').length
+        const canceled =
+          files.length >= total
+            ? canceledKnown
+            : Math.max(existing?.canceled ?? 0, canceledKnown)
         const batchName =
           existing?.batchName ?? files.find((file) => file.batchName)?.batchName ?? null
         // 进度和状态也要参与比较，否则同一批文件的后续更新会被当作“没变化”丢弃
@@ -176,6 +182,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           existing.total === total &&
           (existing.done ?? 0) === done &&
           (existing.failed ?? 0) === failed &&
+          (existing.canceled ?? 0) === canceled &&
           (existing.batchName ?? null) === batchName &&
           existing.previewFiles.length === previewFiles.length &&
           existing.previewFiles.every((file, index) => {
@@ -187,7 +194,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
             )
           })
         if (unchanged) continue
-        next = { ...next, [batchId]: { batchId, batchName, total, done, failed, previewFiles } }
+        next = {
+          ...next,
+          [batchId]: { batchId, batchName, total, done, failed, canceled, previewFiles },
+        }
       }
       return next
     })

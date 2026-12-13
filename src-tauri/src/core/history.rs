@@ -53,10 +53,21 @@ impl History {
                 message.status = "pending".to_string();
                 needs_save = true;
             }
-            // 上次退出时仍在发送的文件：保留已传进度并转为失败态，重试时从断点续传
+            // 上次退出时仍在发送的文件：转为断线暂停态，等对方上线后自动续传
             if message.direction == "out"
                 && message.kind == "file"
-                && (message.status == "sending" || message.status == "paused")
+                && message.status == "sending"
+            {
+                message.status = "paused".to_string();
+                message.pause_reason = Some("network".to_string());
+                message.error_message = Some(crate::common::i18n::tr("common.transferInterrupted"));
+                needs_save = true;
+            }
+            // 旧版本没有暂停原因：无法区分用户暂停和断线，保持原有的失败归一化
+            if message.direction == "out"
+                && message.kind == "file"
+                && message.status == "paused"
+                && message.pause_reason.is_none()
             {
                 message.status = "failed".to_string();
                 needs_save = true;
@@ -201,9 +212,11 @@ impl History {
                 files.sort_by_key(|message| (message.seq, message.ts));
                 // 发送端会把批次总数随文件带过来：收齐之前总数也保持准确。
                 // 整批都结束了（完成 / 失败）就回落到实际条数，避免删掉个别文件后仍显示在传
-                let active = files
-                    .iter()
-                    .any(|message| message.status != "done" && message.status != "failed");
+                let active = files.iter().any(|message| {
+                    message.status != "done"
+                        && message.status != "failed"
+                        && message.status != "canceled"
+                });
                 let announced = if active {
                     files
                         .iter()
@@ -223,6 +236,10 @@ impl History {
                     .iter()
                     .filter(|message| message.status == "failed")
                     .count();
+                let canceled = files
+                    .iter()
+                    .filter(|message| message.status == "canceled")
+                    .count();
                 let batch_name = files
                     .iter()
                     .find_map(|message| {
@@ -238,6 +255,7 @@ impl History {
                     total,
                     done,
                     failed,
+                    canceled,
                     preview_files: files,
                 })
             })
@@ -509,6 +527,44 @@ impl History {
                 && message.direction == "out"
                 && message.status == "pending"
         })
+    }
+
+    /// 按 id 取单条消息的轻量快照
+    pub fn get(&self, id: &str) -> Option<ChatMessage> {
+        self.messages
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|message| message.id == id)
+            .cloned()
+    }
+
+    /// 设备是否有因断线自动暂停、等待上线后续传的发送文件
+    pub fn has_network_paused(&self, peer_id: &str) -> bool {
+        self.messages.lock().unwrap().iter().any(|message| {
+            message.peer_id == peer_id
+                && message.direction == "out"
+                && message.status == "paused"
+                && message.pause_reason.as_deref() == Some("network")
+        })
+    }
+
+    /// 指定设备因断线暂停的发送文件，按写入顺序升序
+    pub fn network_paused_files(&self, peer_id: &str) -> Vec<ChatMessage> {
+        let messages = self.messages.lock().unwrap();
+        let mut list: Vec<ChatMessage> = messages
+            .iter()
+            .filter(|message| {
+                message.peer_id == peer_id
+                    && message.direction == "out"
+                    && message.kind == "file"
+                    && message.status == "paused"
+                    && message.pause_reason.as_deref() == Some("network")
+            })
+            .cloned()
+            .collect();
+        list.sort_by_key(|message| (message.seq, message.ts));
+        list
     }
 
     /// 从历史记录中取该设备最近使用的昵称，离线发消息时用于展示

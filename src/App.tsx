@@ -374,6 +374,10 @@ export default function App() {
           onSetReceivePaused={lan.setReceivePaused}
           onSetReceiveBatchPaused={lan.setReceiveBatchPaused}
           onCancelReceiveBatch={lan.cancelReceiveBatch}
+          onSetSendBatchPaused={lan.setSendBatchPaused}
+          onCancelSendBatch={lan.cancelSendBatch}
+          onOpenBatchProgress={lan.openBatchProgress}
+          onRetryBatch={lan.retryBatch}
           onSendMessages={lan.sendMessagesTo}
           onRetrySend={lan.retrySend}
           onRetryFile={lan.retryFile}

@@ -197,8 +197,12 @@ pub fn batch_folder_name(paths: &[PathBuf]) -> Option<String> {
     Some(sanitize_file_name(&raw).chars().take(80).collect())
 }
 
-/// 大文件阈值：≥100MB 的文件不参与批量合并（与前端 LARGE_FILE_THRESHOLD 保持一致）
+/// 大文件阈值：≥100MB 的文件走分片传输；混合来源命名批次时只按小文件统计
 pub const BATCH_FILE_SIZE_LIMIT: u64 = 100 * 1024 * 1024;
+
+/// 批量合并的文件数阈值：一次发送超过该数量（>5）时全部文件共享批次号，
+/// 接收端只显示一张批次卡片；不超过时逐个发送
+pub const BATCH_FILE_COUNT_THRESHOLD: usize = 5;
 
 /// 批次内文件是否全部来自同一拖入文件夹：相对路径均 ≥2 段且首段一致时返回首段文件夹名
 fn single_folder_name(rels: &[Option<String>], indices: &[usize]) -> Option<String> {
