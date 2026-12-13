@@ -1,0 +1,66 @@
+
+    :root {
+      color-scheme: dark;
+      --bg: #05080a;
+      --panel: #0c1217;
+      --text: #e8eef5;
+      --muted: #9fb0c2;
+      --line: rgba(255, 255, 255, 0.12);
+      --accent: #2f8bff;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(1200px 600px at 50% -10%, rgba(47, 139, 255, 0.18), transparent 60%), var(--bg);
+      color: var(--text);
+      line-height: 1.8;
+    }
+    main {
+      width: min(820px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 48px 0 64px;
+    }
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 14px;
+      margin-bottom: 28px;
+    }
+    .back:hover { color: var(--text); }
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(28px, 5vw, 40px);
+      letter-spacing: -0.02em;
+    }
+    .meta { color: var(--muted); font-size: 14px; margin: 0 0 28px; }
+    h2 {
+      margin: 36px 0 10px;
+      font-size: 19px;
+      letter-spacing: -0.01em;
+    }
+    p, li { color: #cfd9e4; font-size: 15px; }
+    ul { padding-left: 22px; }
+    li { margin: 6px 0; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0 28px; }
+    .note {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      border-radius: 12px;
+      padding: 14px 16px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    footer {
+      margin-top: 44px;
+      padding-top: 20px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+    }
+  
