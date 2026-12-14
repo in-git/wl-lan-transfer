@@ -435,10 +435,7 @@ export default function ScreenshotOverlay() {
             className="screenshot-action cancel"
             aria-label={t('common.cancel')}
             title={t('common.cancel')}
-            onPointerDown={(event) => {
-              event.stopPropagation()
-              void api.cancelScreenshot()
-            }}
+            onPointerDown={(event) => event.stopPropagation()}
             onClick={() => void api.cancelScreenshot()}
           >
             <X size={16} />
@@ -449,10 +446,7 @@ export default function ScreenshotOverlay() {
             aria-label={favorited ? t('screenshot.favorited') : t('screenshot.favorite')}
             title={favorited ? t('screenshot.favorited') : t('screenshot.favorite')}
             disabled={favoriteBusy || favorited}
-            onPointerDown={(event) => {
-              event.stopPropagation()
-              favorite()
-            }}
+            onPointerDown={(event) => event.stopPropagation()}
             onClick={favorite}
           >
             <Star size={16} fill={favorited ? 'currentColor' : 'none'} />
@@ -462,10 +456,7 @@ export default function ScreenshotOverlay() {
             className="screenshot-action pin"
             aria-label="钉在桌面"
             title="钉在桌面"
-            onPointerDown={(event) => {
-              event.stopPropagation()
-              pin()
-            }}
+            onPointerDown={(event) => event.stopPropagation()}
             onClick={pin}
           >
             <Pin size={16} />
@@ -475,10 +466,7 @@ export default function ScreenshotOverlay() {
             className="screenshot-action confirm"
             aria-label={t('common.done')}
             title={t('common.done')}
-            onPointerDown={(event) => {
-              event.stopPropagation()
-              confirm()
-            }}
+            onPointerDown={(event) => event.stopPropagation()}
             onClick={confirm}
           >
             <Check size={16} />
