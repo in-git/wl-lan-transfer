@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
@@ -49,15 +50,18 @@ fun HigContextMenu(
     onDismiss: () -> Unit,
     items: List<HigContextMenuItem>,
     offset: DpOffset = DpOffset.Zero,
+    modifier: Modifier = Modifier,
+    alignment: PopupPositionProvider.Align = PopupPositionProvider.Align.Start,
 ) {
     // 以触点位置作为菜单锚点，避免菜单从整块内容的底边再叠加触点偏移，导致 Y 轴离触点过远
     Box(
-        modifier = Modifier
+        modifier = modifier
             .absoluteOffset(x = offset.x, y = offset.y)
             .size(0.dp),
     ) {
         OverlayListPopup(
             show = expanded,
+            alignment = alignment,
             onDismissRequest = onDismiss,
         ) {
             ListPopupColumn {

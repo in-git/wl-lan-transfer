@@ -346,6 +346,15 @@ pub struct BatchSummary {
     /// 批次中处于暂停态的文件数，卡片据此展示暂停 / 继续按钮
     #[serde(default)]
     pub paused: usize,
+    /// 批次内已完成传输的字节数
+    #[serde(default)]
+    pub transferred: u64,
+    /// 批次内文件总字节数
+    #[serde(default)]
+    pub total_bytes: u64,
+    /// 批次内处于待发队列的文件数
+    #[serde(default)]
+    pub pending: usize,
     pub preview_files: Vec<ChatMessage>,
 }
 

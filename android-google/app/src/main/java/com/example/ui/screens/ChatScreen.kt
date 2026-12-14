@@ -56,8 +56,13 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import com.example.data.local.MessageEntity
+import com.example.data.local.OrderedMessage
 import com.example.data.local.PeerEntity
 import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
@@ -102,12 +107,13 @@ fun ChatScreen(
     onOpenRemoteAccess: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var chatResumed by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val peer by viewModel.observePeer(peerDeviceCode).collectAsStateWithLifecycle(initialValue = null)
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
-    val messages by viewModel.observeMessages(peerDeviceCode).collectAsStateWithLifecycle(initialValue = emptyList())
     val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
     val sharedAccessPeers by viewModel.sharedAccessPeers.collectAsStateWithLifecycle()
     val trustLevel = trustedPeers.firstOrNull { it.deviceCode == peerDeviceCode }?.level ?: 0
@@ -128,8 +134,70 @@ fun ChatScreen(
     var pendingSaveMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var forwardSource by remember { mutableStateOf<MessageEntity?>(null) }
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
 
-    val displayItems = remember(messages) { buildChatDisplayItems(messages) }
+    var orderedMessages by remember(peerDeviceCode) { mutableStateOf<List<OrderedMessage>>(emptyList()) }
+    var loadingInitial by remember(peerDeviceCode) { mutableStateOf(true) }
+    var loadingEarlier by remember(peerDeviceCode) { mutableStateOf(false) }
+    var hasEarlier by remember(peerDeviceCode) { mutableStateOf(true) }
+    var initialized by remember(peerDeviceCode) { mutableStateOf(false) }
+    var observationCursor by remember(peerDeviceCode) { mutableStateOf<ChatMessageCursor?>(null) }
+    val messages = remember(orderedMessages) { orderedMessages.map { it.message } }
+
+    LaunchedEffect(peerDeviceCode) {
+        loadingInitial = true
+        val latest = viewModel.getLatestMessagesPage(peerDeviceCode, ChatMessagePageSize)
+        orderedMessages = latest
+        hasEarlier = latest.size >= ChatMessagePageSize
+        observationCursor = latest.firstOrNull()?.let {
+            ChatMessageCursor(it.message.timestamp, it.rowId)
+        }
+        loadingInitial = false
+        initialized = true
+    }
+
+    LaunchedEffect(peerDeviceCode, observationCursor, initialized) {
+        if (!initialized) return@LaunchedEffect
+        val cursor = observationCursor
+        val after = cursor ?: ChatMessageCursor(Long.MIN_VALUE, 0L)
+        viewModel.observeMessagesFromCursor(
+            peerDeviceCode,
+            afterTimestamp = after.timestamp,
+            afterRowId = after.rowId,
+        ).collect { visible ->
+            orderedMessages = visible
+        }
+    }
+
+    val loadEarlier: () -> Unit = loadEarlier@{
+        val cursor = observationCursor ?: return@loadEarlier
+        if (loadingEarlier || !hasEarlier || !initialized) return@loadEarlier
+        loadingEarlier = true
+        scope.launch {
+            try {
+                val earlier = viewModel.getMessagesBefore(
+                    peerDeviceCode,
+                    beforeTimestamp = cursor.timestamp,
+                    beforeRowId = cursor.rowId,
+                    ChatMessagePageSize,
+                ).asReversed()
+                if (earlier.isNotEmpty()) {
+                    orderedMessages = (earlier + orderedMessages)
+                        .distinctBy { it.message.messageId }
+                        .sortedWith(compareBy({ it.message.timestamp }, { it.rowId }))
+                    val oldest = earlier.first()
+                    observationCursor = ChatMessageCursor(oldest.message.timestamp, oldest.rowId)
+                    hasEarlier = earlier.size >= ChatMessagePageSize
+                } else {
+                    hasEarlier = false
+                }
+            } finally {
+                loadingEarlier = false
+            }
+        }
+    }
+
+    val displayItems = remember(messages) { buildChatDisplayItems(messages).asReversed() }
 
     // 当前聊天窗口内所有可预览图片，用于左右滑动预览。
     val chatImagePreviews = remember(messages) {
@@ -148,7 +216,6 @@ fun ChatScreen(
         if (index >= 0) previewImages = chatImagePreviews to index
     }
 
-    val listState = rememberLazyListState()
     val inputFocusRequester = remember { FocusRequester() }
 
     val deleteMessageNow: (MessageEntity, Boolean, Boolean) -> Unit = { message, deleteFile, showToast ->
@@ -167,24 +234,56 @@ fun ChatScreen(
         }
     }
 
-    DisposableEffect(peerDeviceCode) {
-        viewModel.setActiveChatPeer(peerDeviceCode)
-        onDispose {
-            viewModel.setActiveChatPeer(null)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> chatResumed = true
+                Lifecycle.Event.ON_PAUSE -> chatResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { viewModel.setActiveChatPeer(null) }
+    }
+
+    LaunchedEffect(peerDeviceCode, chatResumed) {
+        viewModel.setActiveChatPeer(peerDeviceCode.takeIf { chatResumed })
+    }
+
+    val shouldLoadEarlier by remember {
+        derivedStateOf {
+            val layoutInfo = listState.layoutInfo
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val total = layoutInfo.totalItemsCount
+            (total == 0 || lastVisible >= total - 3) && hasEarlier &&
+                !loadingEarlier && !loadingInitial
         }
     }
 
-    LaunchedEffect(displayItems.size) {
-        if (displayItems.isNotEmpty()) {
-            listState.animateScrollToItem(displayItems.size - 1)
-        }
+    LaunchedEffect(shouldLoadEarlier) {
+        if (shouldLoadEarlier) loadEarlier()
     }
 
     val showScrollToLatest by remember {
         derivedStateOf {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            val total = listState.layoutInfo.totalItemsCount
-            total > 0 && lastVisible < total - 2
+            val firstVisible = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: -1
+            firstVisible > 2
+        }
+    }
+
+    var initialScrollDone by remember(peerDeviceCode) { mutableStateOf(false) }
+    val latestMessageId = messages.lastOrNull()?.messageId
+    LaunchedEffect(initialized, latestMessageId) {
+        if (!initialized) return@LaunchedEffect
+        if (!initialScrollDone) {
+            initialScrollDone = true
+            listState.scrollToItem(0)
+        } else if (listState.firstVisibleItemIndex <= 2) {
+            listState.animateScrollToItem(0)
         }
     }
 
@@ -389,6 +488,7 @@ fun ChatScreen(
                 ) {
                 LazyColumn(
                     state = listState,
+                    reverseLayout = true,
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) {
@@ -404,9 +504,9 @@ fun ChatScreen(
                 ) {
                     itemsIndexed(displayItems, key = { _, item -> item.key }) { index, item ->
                         Column {
-                            val previousTimestamp = displayItems.getOrNull(index - 1)?.lastTimestamp
-                            if (previousTimestamp == null ||
-                                item.timestamp - previousTimestamp >= 5 * 60 * 1000L
+                            val olderTimestamp = displayItems.getOrNull(index + 1)?.lastTimestamp
+                            if (olderTimestamp == null ||
+                                item.timestamp - olderTimestamp >= 5 * 60 * 1000L
                             ) {
                                 ChatTimeHeader(timestamp = item.timestamp)
                             }
@@ -499,15 +599,34 @@ fun ChatScreen(
                             }
                         }
                     }
+                    if (loadingEarlier) {
+                        item(key = "earlier_loading") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
+
+                if (loadingInitial && messages.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
                 }
 
                 if (showScrollToLatest) {
                     Surface(
                         onClick = {
                             scope.launch {
-                                if (displayItems.isNotEmpty()) {
-                                    listState.animateScrollToItem(displayItems.size - 1)
-                                }
+                                listState.animateScrollToItem(0)
                             }
                         },
                         shape = CircleShape,
@@ -710,6 +829,13 @@ fun ChatScreen(
         )
     }
 }
+
+private const val ChatMessagePageSize = 40
+
+private data class ChatMessageCursor(
+    val timestamp: Long,
+    val rowId: Long,
+)
 
 private data class ChatImagePreviewEntry(
     val model: Any,

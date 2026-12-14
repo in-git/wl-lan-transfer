@@ -6,6 +6,8 @@ export const MIN_HEIGHT = 120
 export const DEFAULT_HEIGHT = 262
 // 待发送预览最多渲染的缩略图数量，超出部分仅显示计数，避免上千文件拖垮渲染
 export const PREVIEW_RENDER_LIMIT = 200
+// 待发送文件超过该数量时不再加载图片缩略图，统一显示通用图片图标
+export const THUMBNAIL_MAX_FILES = 50
 
 // 输入框级拖拽开关：PC 端富文本模式不需要接管 H5 拖拽事件。
 // 关闭后拖拽交给窗口级 drop target 处理，避免在富文本输入框内直接内联图片。

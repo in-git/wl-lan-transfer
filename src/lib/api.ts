@@ -27,6 +27,7 @@ import type {
   RemoteListing,
   RemoteSelectionItem,
   SelfInfo,
+  SendFilesResult,
   ShareRequest,
   TrashItemsPage,
   TrustPairingInfo,
@@ -249,7 +250,7 @@ export const api = {
   sendText: (peerId: string, text: string, rich = false) =>
     invoke<ChatMessage>('send_text', { peerId, text, rich }),
   sendFiles: (peerId: string, paths: string[], relPaths?: (string | null)[]) =>
-    invoke<ChatMessage[]>('send_files', { peerId, paths, relPaths: relPaths ?? null }),
+    invoke<SendFilesResult>('send_files', { peerId, paths, relPaths: relPaths ?? null }),
   setSendPaused: (id: string, paused: boolean) =>
     invoke<void>('set_send_paused', { id, paused }),
   retrySend: (id: string) => invoke<ChatMessage>('retry_send', { id }),

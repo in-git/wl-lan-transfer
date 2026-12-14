@@ -116,6 +116,13 @@
   min-width: 0;
 }
 
+/* 已取消状态文案独占整行，左对齐 */
+.paper-file-card.tier-large .paper-bottom-actions .paper-status {
+  flex: 1 1 100%;
+  min-width: 0;
+  text-align: left;
+}
+
 /* 底部操作按钮铺满整行，图标在行内均匀分布，顶部横线与传输信息分隔 */
 .paper-bottom-actions .file-actions {
   flex: 1 1 100%;

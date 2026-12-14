@@ -4,7 +4,7 @@ import { Button } from '../../../components/ui/button'
 import { useT } from '../../../i18n'
 import { formatSize } from '../../../lib/format'
 import type { PendingFile } from '../paste-files'
-import { PREVIEW_RENDER_LIMIT } from './helpers'
+import { PREVIEW_RENDER_LIMIT, THUMBNAIL_MAX_FILES } from './helpers'
 
 interface ComposerPreviewsProps {
   files: PendingFile[]
@@ -27,6 +27,8 @@ export default function ComposerPreviews({
   const t = useT()
   const visible = files.slice(0, PREVIEW_RENDER_LIMIT)
   const hiddenCount = files.length - visible.length
+  // 文件过多时不加载图片缩略图，避免同时解码大量原图卡住界面
+  const useThumbs = files.length <= THUMBNAIL_MAX_FILES
 
   return (
     <div className="composer-previews" role="list" aria-label={t('chat.pendingPreview')}>
@@ -41,7 +43,7 @@ export default function ComposerPreviews({
       </button>
       {!collapsed && visible.map((pf) => (
         <div key={pf.path} className="pending-item pending-thumb-item" role="listitem" title={pf.name}>
-          {pf.isImage && pf.thumbSrc && !failedThumbs.has(pf.path) ? (
+          {useThumbs && pf.isImage && pf.thumbSrc && !failedThumbs.has(pf.path) ? (
             <img
               className="pending-thumb-img"
               src={pf.thumbSrc}

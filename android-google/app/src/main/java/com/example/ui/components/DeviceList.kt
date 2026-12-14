@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -423,13 +424,24 @@ private fun ConversationRow(
                     .heightIn(min = 46.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HigAvatar(
-                    nickname = peer.nickname,
-                    platform = peer.platform,
-                    isOnline = peer.isOnline,
-                    size = 44.dp,
-                    muted = !peer.isOnline,
-                )
+                Box {
+                    HigAvatar(
+                        nickname = peer.nickname,
+                        platform = peer.platform,
+                        isOnline = peer.isOnline,
+                        size = 44.dp,
+                        muted = !peer.isOnline,
+                    )
+                    if (peer.unreadCount > 0) {
+                        HigUnreadBadge(
+                            count = peer.unreadCount,
+                            size = 19.dp,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 5.dp, y = (-5).dp),
+                        )
+                    }
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -458,9 +470,9 @@ private fun ConversationRow(
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = if (trustLevel > 0) Modifier.padding(top = 18.dp) else Modifier,
                 ) {
-                    // 设备时间与「消息数量 + 中断控制」互斥，仅显示其中一个
-                    val showActions = peer.unreadCount > 0 || (isControlled && onEndSharedAccess != null)
-                    if (!showActions && timestamp > 0L) {
+                    // 正在被控制时右侧以终止按钮替代时间；未读数显示在头像上
+                    val showStopControl = isControlled && onEndSharedAccess != null
+                    if (!showStopControl && timestamp > 0L) {
                         Text(
                             text = formatConversationTime(timestamp),
                             style = MiuixTheme.textStyles.footnote2.copy(fontFamily = HigMono),
@@ -469,34 +481,23 @@ private fun ConversationRow(
                             ),
                         )
                     }
-                    // 消息数量与中断控制同排、同尺寸
-                    if (showActions) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                    if (showStopControl) {
+                        Surface(
+                            onClick = onEndSharedAccess,
+                            shape = CircleShape,
+                            color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
+                            contentColor = MiuixTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp),
                         ) {
-                            if (peer.unreadCount > 0) {
-                                HigUnreadBadge(count = peer.unreadCount, size = 20.dp)
-                            }
-                            if (isControlled && onEndSharedAccess != null) {
-                                Surface(
-                                    onClick = onEndSharedAccess,
-                                    shape = CircleShape,
-                                    color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
-                                    contentColor = MiuixTheme.colorScheme.error,
-                                    modifier = Modifier.size(20.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Stop,
-                                            contentDescription = AppStrings.get(R.string.action_stop_control),
-                                            modifier = Modifier.size(12.dp),
-                                        )
-                                    }
-                                }
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Stop,
+                                    contentDescription = AppStrings.get(R.string.action_stop_control),
+                                    modifier = Modifier.size(12.dp),
+                                )
                             }
                         }
                     }

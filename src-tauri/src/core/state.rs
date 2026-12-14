@@ -256,6 +256,8 @@ pub struct AppState {
     pub upload_cancels: Mutex<HashSet<String>>,
     /// 接收方主动暂停中的上传任务
     pub upload_pauses: Mutex<HashSet<String>>,
+    /// 接收端分片上传会话（HTTP 服务与命令共用，取消接收时清理断点临时文件）
+    pub uploads: Arc<tokio::sync::Mutex<HashMap<String, crate::net::server::ctx::UploadSession>>>,
     /// 发送方主动暂停中的入站任务（socket 通知，无分片会话时也生效）
     sender_pauses: Mutex<HashSet<String>>,
     /// 入站传输最近一次收到数据的时间，用于扫描长时间无进展的接收任务
@@ -338,6 +340,7 @@ impl AppState {
             pending_trust_removals_path,
             upload_cancels: Mutex::new(HashSet::new()),
             upload_pauses: Mutex::new(HashSet::new()),
+            uploads: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
             sender_pauses: Mutex::new(HashSet::new()),
             receive_activity: Mutex::new(HashMap::new()),
             send_controls: Mutex::new(HashMap::new()),

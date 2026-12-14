@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,20 +41,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.ui.unit.DpOffset
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,9 +84,14 @@ import com.example.data.local.MessageEntity
 import com.example.data.model.MessageType
 import com.example.data.model.TransferStatus
 import com.example.ui.LanViewModel
-import com.example.ui.components.HigAlertDialog
+import com.example.ui.chat.ForwardTargetDialog
+import com.example.ui.chat.shareMessage
+import com.example.ui.components.HigContextMenu
+import com.example.ui.components.HigContextMenuItem
 import com.example.ui.components.RichHtmlMessageView
 import com.example.ui.components.hig.HigEmptyState
+import com.example.ui.components.hig.HigIconButton
+import com.example.ui.components.hig.HigToolbar
 import com.example.ui.components.isRichTextMessage
 import com.example.ui.components.loadRichHtmlMessage
 import com.example.ui.components.hig.HigLargeTitle
@@ -100,23 +109,17 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ImportantScreen(
     viewModel: LanViewModel,
+    onOpenText: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val importantMessages by viewModel.importantMessages.collectAsStateWithLifecycle()
     val peers by viewModel.allPeers.collectAsStateWithLifecycle()
     val peerNames = remember(peers) { peers.associate { it.deviceCode to it.nickname } }
     val timeFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
-    var previewText by remember { mutableStateOf<String?>(null) }
-    var previewRichMessage by remember { mutableStateOf<MessageEntity?>(null) }
-    val scope = rememberCoroutineScope()
 
     val openMessage: (MessageEntity) -> Unit = { message ->
         if (message.messageType == MessageType.TEXT.name) {
-            if (isRichTextMessage(message)) {
-                previewRichMessage = message
-            } else {
-                previewText = message.textContent
-            }
+            onOpenText(message.messageId)
         } else if (message.transferStatus != TransferStatus.COMPLETED.name) {
             Toast.makeText(context, AppStrings.get(R.string.status_file_incomplete), Toast.LENGTH_SHORT).show()
         } else {
@@ -183,54 +186,149 @@ fun ImportantScreen(
             }
         }
     }
-
-    previewText?.let { text ->
-        ImportantTextPreviewDialog(
-            text = text,
-            onDismiss = { previewText = null },
-            onLongPress = { copyPlainText(context, text) },
-        )
-    }
-
-    previewRichMessage?.let { message ->
-        HigAlertDialog(
-            title = AppStrings.get(R.string.label_rich_text_message),
-            onDismiss = { previewRichMessage = null },
-            confirmText = AppStrings.get(R.string.action_got_it),
-            onConfirm = { previewRichMessage = null },
-            dismissText = null,
-            content = {
-                RichHtmlMessageView(
-                    message = message,
-                    modifier = Modifier.fillMaxWidth(),
-                    maxHeight = 380.dp,
-                    onLongPress = {
-                        scope.launch { copyRichText(context, message) }
-                    },
-                )
-            },
-        )
-    }
 }
 
 @Composable
-private fun ImportantTextPreviewDialog(
-    text: String,
-    onDismiss: () -> Unit,
-    onLongPress: () -> Unit,
+fun ImportantTextScreen(
+    messageId: String,
+    viewModel: LanViewModel,
+    onBack: () -> Unit,
 ) {
-    OverlayDialog(
-        show = true,
-        title = AppStrings.get(R.string.label_important_messages),
-        onDismissRequest = onDismiss,
-        maxWidth = 420.dp,
+    val context = LocalContext.current
+    val message by viewModel.observeMessage(messageId)
+        .collectAsStateWithLifecycle(initialValue = null)
+    val peers by viewModel.allPeers.collectAsStateWithLifecycle()
+    val allPeers = peers
+    val scope = rememberCoroutineScope()
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showForward by remember { mutableStateOf(false) }
+    val current = message
+    val isRich = current?.let { isRichTextMessage(it) } == true
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.background),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ScrollableTextBody(
-            text = text,
-            onLongPress = onLongPress,
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 380.dp),
+                .widthIn(max = 680.dp)
+                .fillMaxSize(),
+        ) {
+            HigToolbar(
+                title = when {
+                    current == null -> AppStrings.get(R.string.label_text_message)
+                    current.fileName.isNotBlank() -> current.fileName
+                    isRich -> AppStrings.get(R.string.label_rich_text_message)
+                    else -> AppStrings.get(R.string.label_text_message)
+                },
+                onBack = onBack,
+                trailing = {
+                    Box {
+                        HigIconButton(
+                            icon = Icons.Outlined.MoreVert,
+                            contentDescription = AppStrings.get(R.string.action_more),
+                            onClick = { menuExpanded = true },
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        HigContextMenu(
+                            expanded = menuExpanded,
+                            onDismiss = { menuExpanded = false },
+                            offset = DpOffset.Zero,
+                            modifier = Modifier.align(Alignment.TopEnd),
+                            alignment = PopupPositionProvider.Align.End,
+                            items = buildList {
+                                add(
+                                    HigContextMenuItem(
+                                        icon = Icons.Outlined.ContentCopy,
+                                        label = AppStrings.get(R.string.action_copy),
+                                        onClick = {
+                                            current?.let { active ->
+                                                if (isRich) {
+                                                    scope.launch { copyRichText(context, active) }
+                                                } else {
+                                                    copyPlainText(context, active.textContent)
+                                                }
+                                            }
+                                        },
+                                    ),
+                                )
+                                add(
+                                    HigContextMenuItem(
+                                        icon = Icons.AutoMirrored.Outlined.Forward,
+                                        label = AppStrings.get(R.string.action_forward),
+                                        onClick = { showForward = true },
+                                    ),
+                                )
+                                current?.let { active ->
+                                    add(
+                                        HigContextMenuItem(
+                                            icon = Icons.Outlined.IosShare,
+                                            label = AppStrings.get(R.string.action_share),
+                                            onClick = { shareMessage(context, active) },
+                                        ),
+                                    )
+                                    add(
+                                        HigContextMenuItem(
+                                            icon = Icons.Filled.Bookmark,
+                                            label = AppStrings.get(R.string.action_unmark_important),
+                                            onClick = {
+                                                viewModel.toggleMessageImportant(active)
+                                                onBack()
+                                            },
+                                            accentColor = WarningAmber,
+                                        ),
+                                    )
+                                }
+                            },
+                        )
+                    }
+                },
+            )
+
+            if (current == null) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else if (isRich) {
+                RichHtmlMessageView(
+                    message = current,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    maxHeight = Int.MAX_VALUE.dp,
+                    onLongPress = {
+                        scope.launch { copyRichText(context, current) }
+                    },
+                )
+            } else {
+                ScrollableTextBody(
+                    text = current.textContent,
+                    onLongPress = { copyPlainText(context, current.textContent) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                )
+            }
+        }
+    }
+
+    if (showForward && current != null) {
+        ForwardTargetDialog(
+            peers = allPeers,
+            onDismiss = { showForward = false },
+            onSelect = { target ->
+                viewModel.forwardMessage(target, current)
+                showForward = false
+                Toast.makeText(
+                    context,
+                    AppStrings.get(R.string.status_forwarded),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            },
         )
     }
 }

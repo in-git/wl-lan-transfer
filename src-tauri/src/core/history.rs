@@ -672,6 +672,15 @@ fn batch_summary(messages: &[ChatMessage], batch_id: &str) -> Option<BatchSummar
     let failed = count("failed");
     let canceled = count("canceled");
     let paused = count("paused");
+    let pending = count("pending");
+    let transferred: u64 = files
+        .iter()
+        .map(|message| message.transferred.min(message.file_size.unwrap_or(0)))
+        .sum();
+    let total_bytes: u64 = files
+        .iter()
+        .map(|message| message.file_size.unwrap_or(0))
+        .sum();
     let batch_name = files.iter().find_map(|message| {
         message
             .batch_name
@@ -687,6 +696,9 @@ fn batch_summary(messages: &[ChatMessage], batch_id: &str) -> Option<BatchSummar
         failed,
         canceled,
         paused,
+        transferred,
+        total_bytes,
+        pending,
         preview_files: files,
     })
 }

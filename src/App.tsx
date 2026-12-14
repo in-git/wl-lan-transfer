@@ -346,8 +346,12 @@ export default function App() {
           }}
           onSendText={lan.sendText}
           onPickFiles={lan.pickFiles}
-          onSendFiles={(peerId, paths, viaDrop, relPaths) =>
-            void lan.sendFilesTo(peerId, paths, { viaDrop, relPaths: relPaths ?? undefined })
+          onSendFiles={(peerId, paths, viaDrop, relPaths, knownFiles) =>
+            void lan.sendFilesTo(peerId, paths, {
+              viaDrop,
+              relPaths: relPaths ?? undefined,
+              knownFiles,
+            })
           }
           onOpen={(path) => {
             markFileOpening()
@@ -598,7 +602,7 @@ export default function App() {
           {batchSend && (
             <BatchSendDialog
               state={batchSend}
-              messages={lan.byPeer[batchSend.peerId] ?? []}
+              batch={batchSend.batchId ? lan.batchFiles[batchSend.batchId] : undefined}
               peerPlatform={batchSendPlatform}
               onCancel={() => void lan.cancelBatchSend()}
               onSetPaused={(batchId, paused) => void lan.setSendBatchPaused(batchId, paused)}

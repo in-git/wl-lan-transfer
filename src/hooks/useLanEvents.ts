@@ -26,6 +26,10 @@ const BATCH_NOTICE_TTL = 600_000
 const PEER_NOTICE_WINDOW = 1_500
 /** 文件消息合并下发窗口：批量传输时聚合成一次状态更新 */
 const FILE_MESSAGE_BATCH_DELAY = 80
+/** chat-messages 分片合并窗口：后端按 200 条分片下发，合并后再触发状态更新 */
+const BATCH_MESSAGE_FLUSH_DELAY = 80
+/** 合并缓冲达到该数量立即下发，避免长时间不刷新 */
+const BATCH_MESSAGE_FLUSH_LIMIT = 2000
 
 interface LanEventsOptions {
   onPeers: (peers: Peer[]) => void
@@ -161,6 +165,9 @@ export function useLanEvents({
   /** 文件消息合并缓冲，避免上万文件逐条触发 setState */
   const pendingFileMessages = useRef(new Map<string, ChatMessage>())
   const fileFlushTimer = useRef<number | null>(null)
+  /** chat-messages 分片合并缓冲，避免大批量发送时每个分片都触发一次 setState */
+  const pendingBatchMessages = useRef(new Map<string, ChatMessage>())
+  const batchFlushTimer = useRef<number | null>(null)
 
   useEffect(() => {
     let disposed = false
@@ -171,6 +178,14 @@ export function useLanEvents({
       const pending = pendingFileMessages.current
       if (pending.size === 0) return
       pendingFileMessages.current = new Map()
+      handlers.current.onMessages(Array.from(pending.values()))
+    }
+
+    const flushBatchMessages = () => {
+      batchFlushTimer.current = null
+      const pending = pendingBatchMessages.current
+      if (pending.size === 0) return
+      pendingBatchMessages.current = new Map()
       handlers.current.onMessages(Array.from(pending.values()))
     }
 
@@ -222,7 +237,23 @@ export function useLanEvents({
         }
         case 'chat-messages': {
           const payload = value as ChatMessage[]
-          if (payload?.length) handlers.current.onMessages(payload)
+          if (!payload?.length) break
+          // 分片先入缓冲，短窗口内合并后一次下发
+          for (const message of payload) pendingBatchMessages.current.set(message.id, message)
+          if (pendingBatchMessages.current.size >= BATCH_MESSAGE_FLUSH_LIMIT) {
+            if (batchFlushTimer.current !== null) {
+              window.clearTimeout(batchFlushTimer.current)
+              batchFlushTimer.current = null
+            }
+            flushBatchMessages()
+            break
+          }
+          if (batchFlushTimer.current === null) {
+            batchFlushTimer.current = window.setTimeout(
+              flushBatchMessages,
+              BATCH_MESSAGE_FLUSH_DELAY,
+            )
+          }
           break
         }
         case 'message-removed':

@@ -156,7 +156,7 @@ export default function MessageContextMenu({
 
       {(canceled || !message.favorited) && !largeTransferActive && (
         <>
-          <ContextMenuSeparator />
+          {!canceled && <ContextMenuSeparator />}
           {isOut && !canceled && (
             <ContextMenuItem onSelect={() => onDelete(message.id, message.peerId, true)}>
               <Undo2 size={14} />

@@ -412,6 +412,8 @@ pub async fn cancel_receive(
 ) -> Result<(), String> {
     let inner = state.inner().clone();
     inner.mark_upload_cancelled(&id);
+    // 取消接收：先删本地断点续传临时文件与会话，再通知对方停止上传
+    crate::net::server::discard_upload_session(&inner, &id).await;
 
     let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
     if let Some(peer) = peer {
@@ -538,6 +540,20 @@ pub async fn send_text(
     sender::send_text(&app, &inner, &peer, text, is_rich).await
 }
 
+/// 批量发送返回的摘要：只带批次信息与前 40 条预览，完整消息由 chat-messages 分片事件送达
+const SEND_RESULT_PREVIEW: usize = 40;
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendFilesResult {
+    batch_id: Option<String>,
+    total: usize,
+    total_bytes: u64,
+    /// 整批是否进入离线待发队列（status = pending）
+    queued: bool,
+    preview: Vec<ChatMessage>,
+}
+
 #[tauri::command]
 pub async fn send_files(
     app: AppHandle,
@@ -546,7 +562,7 @@ pub async fn send_files(
     paths: Vec<String>,
     // 与 paths 一一对应的相对路径（拖入文件夹时保留目录结构），可为空或含空值
     rel_paths: Option<Vec<Option<String>>>,
-) -> Result<Vec<ChatMessage>, String> {
+) -> Result<SendFilesResult, String> {
     let inner = state.inner().clone();
     let peer = {
         let peers = inner.peers.lock().unwrap();
@@ -577,7 +593,22 @@ pub async fn send_files(
     })
     .await
     .map_err(|err| err.to_string())?;
-    Ok(prepared?)
+    let prepared = prepared?;
+    let total = prepared.len();
+    let batch_id = prepared.first().and_then(|message| message.batch_id.clone());
+    let total_bytes = prepared
+        .iter()
+        .map(|message| message.file_size.unwrap_or(0))
+        .sum();
+    let queued = !prepared.is_empty() && prepared.iter().all(|message| message.status == "pending");
+    let preview: Vec<ChatMessage> = prepared.iter().take(SEND_RESULT_PREVIEW).cloned().collect();
+    Ok(SendFilesResult {
+        batch_id,
+        total,
+        total_bytes,
+        queued,
+        preview,
+    })
 }
 
 /// 重新发送失败的文件：复用原消息卡片，从已传断点继续上传
@@ -920,6 +951,8 @@ pub async fn cancel_receive_batch(
         // 标记取消后，对方对已完成分片之外的上传会被直接拒绝
         inner.mark_upload_cancelled(id);
         inner.set_upload_paused(id, false);
+        // 删除断点续传的临时文件与会话
+        crate::net::server::discard_upload_session(&inner, id).await;
     }
     inner.history.remove_many(&ids);
     let _ = app.emit("messages-removed", &ids);
@@ -1020,7 +1053,7 @@ pub fn set_send_batch_paused(
     }
     let stored = inner.history.upsert_many(changed);
     if !stored.is_empty() {
-        let _ = app.emit("chat-messages", &stored);
+        sender::emit_messages(&app, &stored);
     }
     for (id, path, size, peer_id) in restarted {
         let Some(message) = inner.history.get(&id) else {
@@ -1049,7 +1082,8 @@ pub fn set_send_batch_paused(
         };
         let control_state = inner.clone();
         let control_peer = peer.id.clone();
-        tokio::spawn(async move {
+        // 同步命令不在 tokio 运行时上下文里，必须走 tauri 的运行时，否则 tokio::spawn 会 panic
+        tauri::async_runtime::spawn(async move {
             let _ = send_batch_control(&control_state, &control_peer, "/api/batch/pause", &payload)
                 .await;
         });
@@ -1160,7 +1194,7 @@ pub async fn retry_receive_batch(
     }
     let stored = inner.history.upsert_many(changed);
     if !stored.is_empty() {
-        let _ = app.emit("chat-messages", &stored);
+        sender::emit_messages(&app, &stored);
     }
     Ok(())
 }

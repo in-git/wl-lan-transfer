@@ -17,6 +17,8 @@ import { BATCH_SEND_DIALOG_THRESHOLD } from './constants'
 interface SendFilesOptions {
   viaDrop?: boolean
   relPaths?: (string | null)[]
+  /** 加入待发送区时已扫描过的文件信息，发送前直接复用，避免重复 inspect */
+  knownFiles?: { path: string; size?: number }[]
 }
 
 interface SendingDeps {
@@ -121,11 +123,32 @@ export function useSending({
         if (!approved) return false
       }
       try {
-        const metas = await api.inspectFiles(paths)
-        const validMetas = metas.filter((item) => item.exists)
+        // 待发送区已扫描过元信息：直接复用，发送前不再全量 inspect；size 为空表示加入时文件已失效
+        const known = options?.knownFiles
+        const reuseKnown = Boolean(known && known.length > 0)
+        let validMetas: { path: string; size: number }[]
+        if (reuseKnown) {
+          const sizeByPath = new Map(
+            (known ?? [])
+              .filter((file) => file.size !== undefined)
+              .map((file) => [file.path, file.size as number]),
+          )
+          validMetas = paths
+            .filter((path) => sizeByPath.has(path))
+            .map((path) => ({ path, size: sizeByPath.get(path) as number }))
+        } else {
+          const metas = await api.inspectFiles(paths)
+          validMetas = metas
+            .filter((item) => item.exists)
+            .map((item) => ({ path: item.path, size: item.size }))
+        }
         const valid = validMetas.map((item) => item.path)
-        if (valid.length < paths.length) showToast(t('status.fileInvalid'))
-        if (valid.length === 0) return false
+        // 复用待发送区结果时，已被删除的文件由后端过滤，等发送后再统一提示
+        if (!reuseKnown && valid.length < paths.length) showToast(t('status.fileInvalid'))
+        if (valid.length === 0) {
+          if (reuseKnown) showToast(t('status.fileInvalid'))
+          return false
+        }
         // 有效路径对应的相对路径（拖入文件夹时保留目录结构）
         const relByPath = new Map(
           paths.map((path, index) => [path, options?.relPaths?.[index] ?? null]),
@@ -143,26 +166,26 @@ export function useSending({
             peerName:
               peer?.nickname ?? history[history.length - 1]?.peerName ?? t('status.unknownDevice'),
             batchId: null,
-            files: [],
             preparing: true,
             total: valid.length,
             totalBytes: validMetas.reduce((sum, item) => sum + item.size, 0),
           })
         }
-        const messages = await api.sendFiles(peerId, valid, relPaths)
+        const result = await api.sendFiles(peerId, valid, relPaths)
+        // 加入待发送区后文件被删除：后端已过滤掉失效文件，数量不一致时提示
+        if (reuseKnown && result.total < paths.length) showToast(t('status.fileInvalid'))
         // 准备阶段点了取消：消息已创建，直接撤销本批次，不再进入传输
         if (batch && batchAbortRef.current) {
           batchAbortRef.current = false
           setBatchSend(null)
           // 有批次号时走整批取消：接收端同步移除该批次的接收卡片；
           // 单个批量 invoke 替代逐条 cancel_receive（上万文件时是上万次 IPC）
-          const batchId = messages[0]?.batchId
-          if (batchId) {
-            await api.cancelSendBatch(batchId, peerId).catch(() => {})
+          if (result.batchId) {
+            await api.cancelSendBatch(result.batchId, peerId).catch(() => {})
           } else {
             await api
               .cancelSends(
-                messages.map((message) => message.id),
+                result.preview.map((message) => message.id),
                 peerId,
               )
               .catch(() => {})
@@ -171,29 +194,27 @@ export function useSending({
         }
         // 返回的是创建时快照（状态固定为 sending）；小文件可能在 invoke 返回前就已传完，
         // 用快照合并时不能把本地 done/failed 覆盖回 sending。
-        upsertSnapshots(messages)
+        upsertSnapshots(result.preview)
         // 用户已在准备阶段手动关闭弹窗：只不再弹出，传输继续
         if (batch && !batchDismissedRef.current) {
-          // 拿到真实消息 id 后把弹窗从准备态切到进度态
-          if (messages.length === 0) {
+          // 拿到批次号后把弹窗从准备态切到进度态
+          if (result.total === 0 || result.preview.length === 0) {
             setBatchSend(null)
           } else {
             setBatchSend({
               peerId,
-              peerName: messages[0].peerName,
-              batchId: messages[0].batchId ?? null,
-              files: messages.map((message) => ({
-                id: message.id,
-                size: message.fileSize ?? 0,
-              })),
+              peerName: result.preview[0].peerName,
+              batchId: result.batchId,
+              total: result.total,
+              totalBytes: result.totalBytes,
             })
           }
         }
         // 对方离线时后端直接排队（状态 pending），上线后自动上传
-        if (messages.length > 0 && messages.every((message) => message.status === 'pending')) {
+        if (result.total > 0 && result.queued) {
           showToast(t('status.peerOfflineQueued'))
         }
-        return messages.length > 0
+        return result.total > 0
       } catch (err) {
         // 准备阶段就失败时把弹窗收掉，别停在 0% 上
         setBatchSend((prev) => (prev?.preparing ? null : prev))
@@ -224,10 +245,6 @@ export function useSending({
   const openBatchProgress = useCallback(
     (peerId: string, batchId: string, total: number) => {
       const history = byPeerRef.current[peerId] ?? []
-      const files = history
-        .filter((message) => message.batchId === batchId)
-        .map((message) => ({ id: message.id, size: message.fileSize ?? 0 }))
-      if (files.length === 0) return
       const peer = peersRef.current.find((item) => item.id === peerId)
       batchDismissedRef.current = false
       setBatchSend({
@@ -237,8 +254,7 @@ export function useSending({
           history[history.length - 1]?.peerName ??
           t('status.unknownDevice'),
         batchId,
-        files,
-        total: Math.max(total, files.length),
+        total,
       })
     },
     [byPeerRef, peersRef],
@@ -255,27 +271,9 @@ export function useSending({
     // 逐条 upload/cancel 只会让接收端把卡片停在接收中
     if (current.batchId) {
       await api.cancelSendBatch(current.batchId, current.peerId).catch(() => {})
-      return
     }
-    const statusById = new Map(
-      (byPeerRef.current[current.peerId] ?? []).map((message) => [message.id, message.status]),
-    )
-    const cancellable = current.files
-      .map((file) => file.id)
-      .filter((id) => {
-        const status = statusById.get(id)
-        return (
-          status === 'pending' ||
-          status === 'sending' ||
-          status === 'receiving' ||
-          status === 'paused'
-        )
-      })
-    // 单个批量取消 invoke：后端一次标记 + 一次扫描更新状态，避免上万次 IPC × 全表扫描
-    if (cancellable.length > 0) {
-      await api.cancelSends(cancellable, current.peerId).catch(() => {})
-    }
-  }, [batchSend, byPeerRef])
+    // 准备阶段还没有批次号：取消标记已置位，发送流程拿到结果后会自行撤销
+  }, [batchSend])
 
   const sendText = useCallback(
     async (text: string, rich = false) => {

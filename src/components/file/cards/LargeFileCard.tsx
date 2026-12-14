@@ -9,6 +9,7 @@ import type { FileCardProps } from './types'
 export default function LargeFileCard({
   fileName,
   size,
+  statusText,
   statusClassName,
   transferred = 0,
   durationMs = 0,
@@ -68,8 +69,10 @@ export default function LargeFileCard({
       </span>
     </>
   )
+  // 已取消：底部栏显示取消原因（如“对方取消发送”）
+  const terminalStatus = stats.isCanceled ? statusText : ''
   const showBottomBar = Boolean(
-    stats.bottomText || transferActions.length > 0 || actions.length > 0,
+    terminalStatus || stats.bottomText || transferActions.length > 0 || actions.length > 0,
   )
   return (
     <PaperCardShell
@@ -99,14 +102,20 @@ export default function LargeFileCard({
       )}
       {showBottomBar && (
         <div className="paper-bottom-actions">
-          {stats.bottomText &&
+          {terminalStatus ? (
+            <span className={`paper-status${statusClassName ? ` ${statusClassName}` : ''}`}>
+              <span className="paper-status-text">{terminalStatus}</span>
+            </span>
+          ) : (
+            stats.bottomText &&
             (stats.isDone ? (
               <span className="paper-bottom-time">{stats.bottomText}</span>
             ) : (
               <span className={`paper-transfer-info${paused ? ' is-paused' : ''}`}>
                 {stats.bottomText}
               </span>
-            ))}
+            ))
+          )}
           {(transferActions.length > 0 || actions.length > 0) && (
             <FileActions
               className="file-actions file-actions-icons"

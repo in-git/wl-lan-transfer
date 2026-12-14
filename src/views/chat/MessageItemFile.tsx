@@ -8,6 +8,7 @@ import {
   Play,
   RotateCcw,
   Star,
+  Trash2,
 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import FileActions, { type FileAction } from '../../components/file/FileActions'
@@ -135,7 +136,7 @@ export default function MessageItemFile({
     : message.status === 'done'
       ? ''
       : message.status === 'canceled'
-        ? t('chat.canceledShort')
+        ? message.errorMessage || t('chat.canceledShort')
         : message.status === 'failed'
           ? isOut
             ? t('chat.sendFailed')
@@ -265,6 +266,15 @@ export default function MessageItemFile({
       : []
   // 统一操作数据源：大文件渲染在底部栏，小 / 中文件渲染在页脚
   const cardActions: FileAction[] = [...sharedActions]
+  // 已取消的大文件没有其它可用操作，底部栏保留删除入口（收发双方一致）
+  if (isLargeCard && message.status === 'canceled') {
+    cardActions.push({
+      icon: Trash2,
+      label: t('common.delete'),
+      tooltip: t('common.delete'),
+      onClick: () => onDelete(message.id, message.peerId, false),
+    })
+  }
   if (inProgress && !isOut && !isLargeCard) {
     cardActions.push({
       icon: CircleStop,

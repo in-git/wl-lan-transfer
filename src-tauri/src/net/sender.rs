@@ -11,6 +11,15 @@ use crate::common::util::{
     batch_name_and_rels, now_ms, primary_ip, BATCH_FILE_COUNT_THRESHOLD,
 };
 
+/// 大批量消息分片下发：单条事件最多携带 200 条，避免数 MB JSON 一次性序列化并阻塞 WebView
+const MESSAGE_EMIT_CHUNK: usize = 200;
+
+pub(crate) fn emit_messages(app: &AppHandle, messages: &[ChatMessage]) {
+    for chunk in messages.chunks(MESSAGE_EMIT_CHUNK) {
+        let _ = app.emit("chat-messages", chunk);
+    }
+}
+
 /// 发送文本消息
 pub async fn send_text(
     app: &AppHandle,
@@ -176,10 +185,10 @@ pub fn queue_files(
             }
         }
     }
-    // 一次性写入内存并标脏，避免逐条重写整份历史；只发一条批次事件，避免上万条逐条 IPC
+    // 一次性写入内存并标脏，避免逐条重写整份历史；分片事件下发，避免上万条一次性打给前端
     let messages = state.history.upsert_many(queued);
     if !messages.is_empty() {
-        let _ = app.emit("chat-messages", &messages);
+        emit_messages(app, &messages);
     }
     Ok(messages)
 }
@@ -513,8 +522,8 @@ pub fn start_send_files(
 ) -> Result<Vec<ChatMessage>, String> {
     let prepared = prepare_batch_messages(peer, sources, batch_id, "sending")?;
     let stored = state.history.upsert_many(prepared);
-    // 只发一条批次事件，前端一次 setState 合并整批
-    let _ = app.emit("chat-messages", &stored);
+    // 分片下发，前端合并后再渲染，避免整批数 MB JSON 一次性打到 WebView
+    emit_messages(app, &stored);
     for message in &stored {
         let Some(path) = message.file_path.clone().map(PathBuf::from) else {
             continue;

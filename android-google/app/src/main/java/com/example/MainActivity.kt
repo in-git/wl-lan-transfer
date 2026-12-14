@@ -57,6 +57,7 @@ import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.ChatSettingsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImportantScreen
+import com.example.ui.screens.ImportantTextScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.RecentFilesScreen
 import com.example.ui.screens.RemoteAccessScreen
@@ -83,6 +84,9 @@ data class ChatSettingsRoute(val deviceCode: String)
 
 @Serializable
 data class RemoteAccessRoute(val deviceCode: String)
+
+@Serializable
+data class ImportantTextRoute(val messageId: String)
 
 class MainActivity : ComponentActivity() {
 
@@ -209,6 +213,19 @@ class MainActivity : ComponentActivity() {
                                             launchSingleTop = true
                                         }
                                     },
+                                    onOpenImportantText = { messageId ->
+                                        navController.navigate(ImportantTextRoute(messageId)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                )
+                            }
+                            composable<ImportantTextRoute> { backStackEntry ->
+                                val route = backStackEntry.toRoute<ImportantTextRoute>()
+                                ImportantTextScreen(
+                                    messageId = route.messageId,
+                                    viewModel = viewModel,
+                                    onBack = { navController.popBackStack() },
                                 )
                             }
                             composable<ChatRoute> { backStackEntry ->
@@ -401,6 +418,7 @@ private fun MainShell(
     viewModel: LanViewModel,
     onPeerClick: (PeerEntity) -> Unit,
     onOpenRemoteAccess: (PeerEntity) -> Unit,
+    onOpenImportantText: (String) -> Unit,
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.MESSAGES) }
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
@@ -421,6 +439,7 @@ private fun MainShell(
 
                 MainTab.IMPORTANT -> ImportantScreen(
                     viewModel = viewModel,
+                    onOpenText = onOpenImportantText,
                 )
 
                 MainTab.RECENT -> RecentFilesScreen(

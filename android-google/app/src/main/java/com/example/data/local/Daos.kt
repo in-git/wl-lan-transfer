@@ -1,9 +1,11 @@
 package com.example.data.local
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -72,10 +74,60 @@ interface PeerDao {
     suspend fun deletePeer(deviceCode: String)
 }
 
+data class OrderedMessage(
+    val rowId: Long,
+    @Embedded val message: MessageEntity,
+)
+
 @Dao
 interface MessageDao {
-    @Query("SELECT * FROM messages WHERE peerDeviceCode = :peerDeviceCode ORDER BY timestamp ASC")
-    fun observeMessagesForPeer(peerDeviceCode: String): Flow<List<MessageEntity>>
+    @Query(
+        """
+        SELECT rowid AS rowId, * FROM messages
+        WHERE peerDeviceCode = :peerDeviceCode
+          AND (timestamp > :afterTimestamp
+               OR (timestamp = :afterTimestamp AND rowid >= :afterRowId))
+        ORDER BY timestamp ASC, rowid ASC
+        """
+    )
+    fun observeMessagesFromCursor(
+        peerDeviceCode: String,
+        afterTimestamp: Long,
+        afterRowId: Long,
+    ): Flow<List<OrderedMessage>>
+
+    @Query(
+        """
+        SELECT * FROM (
+            SELECT rowid AS rowId, * FROM messages
+            WHERE peerDeviceCode = :peerDeviceCode
+            ORDER BY timestamp DESC, rowid DESC
+            LIMIT :limit
+        )
+        ORDER BY timestamp ASC, rowId ASC
+        """
+    )
+    suspend fun getLatestMessagesPage(peerDeviceCode: String, limit: Int): List<OrderedMessage>
+
+    @Query(
+        """
+        SELECT rowid AS rowId, * FROM messages
+        WHERE peerDeviceCode = :peerDeviceCode
+          AND (timestamp < :beforeTimestamp
+               OR (timestamp = :beforeTimestamp AND rowid < :beforeRowId))
+        ORDER BY timestamp DESC, rowid DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getMessagesBefore(
+        peerDeviceCode: String,
+        beforeTimestamp: Long,
+        beforeRowId: Long,
+        limit: Int,
+    ): List<OrderedMessage>
+
+    @Query("SELECT * FROM messages WHERE messageId = :messageId LIMIT 1")
+    fun observeMessage(messageId: String): Flow<MessageEntity?>
 
     @Query("SELECT * FROM messages WHERE messageId = :messageId LIMIT 1")
     suspend fun getMessage(messageId: String): MessageEntity?
@@ -118,7 +170,7 @@ interface MessageDao {
     )
     suspend fun countOtherReferencesToPath(localPath: String, excludePeerCode: String): Int
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertMessage(message: MessageEntity)
 
     @Query(

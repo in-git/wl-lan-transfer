@@ -1,4 +1,4 @@
-mod ctx;
+pub(crate) mod ctx;
 mod media;
 mod message;
 mod meta;
@@ -9,7 +9,6 @@ mod socket;
 mod trust;
 mod upload;
 
-use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -42,6 +41,7 @@ use self::upload::{
 };
 
 pub(crate) use self::remote::{record_shared_activity, revoke_peer_access};
+pub(crate) use self::upload::discard_upload_session;
 
 /// 启动内置 HTTP 服务（文件传输 + 对外接口），返回实际监听端口
 pub async fn start(app: AppHandle, state: Arc<AppState>) -> Result<u16, String> {
@@ -58,7 +58,7 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) -> Result<u16, String> 
 
     state.http_port.store(port, Ordering::SeqCst);
 
-    let uploads = Arc::new(tokio::sync::Mutex::new(HashMap::new()));
+    let uploads = state.uploads.clone();
     let ctx = Ctx {
         app,
         state,

@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::core::model::{ChatMessage, Peer, TransferEvent};
 use crate::core::state::{AppState, SendControl};
+use crate::net::sender::emit_messages;
 use crate::t;
 
 mod chunked;
@@ -346,9 +347,9 @@ pub(crate) fn pause_outgoing_to_peer(app: &AppHandle, state: &Arc<AppState>, pee
     if changed.is_empty() {
         return;
     }
-    // 批量文件一次写回、一次事件，避免断线瞬间上万条 IPC
+    // 批量文件一次写回，事件分片下发，避免断线瞬间上万条一次性打给前端
     let stored = state.history.upsert_many(changed);
-    let _ = app.emit("chat-messages", &stored);
+    emit_messages(app, &stored);
     let events: Vec<TransferEvent> = stored
         .iter()
         .map(|message| TransferEvent {

@@ -9,6 +9,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import com.example.data.local.AppDatabase
 import com.example.data.local.MessageEntity
+import com.example.data.local.OrderedMessage
 import com.example.data.local.PeerEntity
 import com.example.data.model.AccessEndedPayload
 import com.example.data.model.AccessRequestPayload
@@ -358,7 +359,9 @@ class LanEngine(context: Context) {
         _activeChatPeerCode.value = deviceCode
         if (deviceCode != null) {
             engineScope.launch {
-                peerDao.clearUnreadCount(deviceCode)
+                if (_activeChatPeerCode.value == deviceCode) {
+                    peerDao.clearUnreadCount(deviceCode)
+                }
             }
         }
     }
@@ -367,10 +370,28 @@ class LanEngine(context: Context) {
 
     fun observePeer(deviceCode: String): Flow<PeerEntity?> = peerDao.observePeer(deviceCode)
 
-    fun observeMessages(deviceCode: String): Flow<List<MessageEntity>> =
-        messageDao.observeMessagesForPeer(deviceCode)
+    fun observeMessagesFromCursor(
+        deviceCode: String,
+        afterTimestamp: Long,
+        afterRowId: Long,
+    ): Flow<List<OrderedMessage>> =
+        messageDao.observeMessagesFromCursor(deviceCode, afterTimestamp, afterRowId)
+
+    suspend fun getLatestMessagesPage(deviceCode: String, limit: Int): List<OrderedMessage> =
+        messageDao.getLatestMessagesPage(deviceCode, limit)
+
+    suspend fun getMessagesBefore(
+        deviceCode: String,
+        beforeTimestamp: Long,
+        beforeRowId: Long,
+        limit: Int,
+    ): List<OrderedMessage> =
+        messageDao.getMessagesBefore(deviceCode, beforeTimestamp, beforeRowId, limit)
 
     fun observeRecentFiles(): Flow<List<MessageEntity>> = messageDao.observeRecentFiles()
+
+    fun observeMessage(messageId: String): Flow<MessageEntity?> =
+        messageDao.observeMessage(messageId)
 
     fun observeImportantMessages(): Flow<List<MessageEntity>> =
         messageDao.observeImportantMessages()

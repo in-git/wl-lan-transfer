@@ -61,6 +61,7 @@ interface ChatViewProps {
     paths: string[],
     viaDrop?: boolean,
     relPaths?: (string | null)[],
+    knownFiles?: { path: string; size?: number }[],
   ) => void
   onOpen: (path: string) => void
   onFileOpening?: () => void

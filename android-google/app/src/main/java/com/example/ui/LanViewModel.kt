@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.LanDropApplication
 import com.example.data.local.MessageEntity
+import com.example.data.local.OrderedMessage
 import com.example.data.local.PeerEntity
 import com.example.data.model.RemoteEntry
 import com.example.data.model.RemoteListing
@@ -150,8 +151,25 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
 
     fun observePeer(deviceCode: String): Flow<PeerEntity?> = engine.observePeer(deviceCode)
 
-    fun observeMessages(deviceCode: String): Flow<List<MessageEntity>> =
-        engine.observeMessages(deviceCode)
+    fun observeMessagesFromCursor(
+        deviceCode: String,
+        afterTimestamp: Long,
+        afterRowId: Long,
+    ): Flow<List<OrderedMessage>> =
+        engine.observeMessagesFromCursor(deviceCode, afterTimestamp, afterRowId)
+
+    suspend fun getLatestMessagesPage(deviceCode: String, limit: Int): List<OrderedMessage> =
+        engine.getLatestMessagesPage(deviceCode, limit)
+
+    suspend fun getMessagesBefore(
+        deviceCode: String,
+        beforeTimestamp: Long,
+        beforeRowId: Long,
+        limit: Int,
+    ): List<OrderedMessage> =
+        engine.getMessagesBefore(deviceCode, beforeTimestamp, beforeRowId, limit)
+
+    fun observeMessage(messageId: String): Flow<MessageEntity?> = engine.observeMessage(messageId)
 
     fun sendText(peer: PeerEntity, content: String) {
         engine.sendText(peer, content)

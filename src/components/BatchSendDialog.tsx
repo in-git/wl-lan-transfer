@@ -6,9 +6,9 @@ import TransferFlow from './file/TransferFlow'
 import { formatSize, formatSpeedFixed } from '../lib/format'
 import { useTransferSpeed } from '../hooks/useTransferSpeed'
 import { useT } from '../i18n'
-import type { BatchSendState, ChatMessage } from '../types'
+import type { BatchSendState, BatchSummary } from '../types'
 
-/** 统计重算的最小间隔：进度每帧都在变，单趟 O(n) 扫描按此频率节流，上万文件不再逐帧全量重算 */
+/** 统计重算的最小间隔：摘要更新频繁，按此频率节流，避免弹窗数字与进度条抖动 */
 const STATS_SYNC_MS = 200
 
 interface BatchStats {
@@ -17,62 +17,43 @@ interface BatchStats {
   transferred: number
   pending: number
   paused: number
-  /** 断线自动暂停：对端上线后会自动续传 */
-  networkPaused: number
+  /** 是否存在断线自动暂停的文件 */
+  networkPaused: boolean
   known: number
   active: boolean
   finished: boolean
 }
 
-/** 单趟遍历算出全部统计，替代此前每帧 7-8 趟 filter/reduce/map */
-function computeBatchStats(
-  files: { id: string; size: number }[],
-  messages: ChatMessage[],
-): BatchStats {
-  const byId = new Map<string, ChatMessage>()
-  for (const message of messages) byId.set(message.id, message)
-  let done = 0
-  let failed = 0
-  let transferred = 0
-  let pending = 0
-  let paused = 0
-  let networkPaused = 0
-  let known = 0
-  let active = false
-  let finished = files.length > 0
-  for (const file of files) {
-    const message = byId.get(file.id)
-    const status = message?.status
-    if (!status) {
-      finished = false
-      continue
-    }
-    known += 1
-    if (status === 'done') {
-      done += 1
-      transferred += message.fileSize ?? file.size
-      continue
-    }
-    if (status === 'failed') {
-      failed += 1
-      finished = false
-      continue
-    }
-    finished = false
-    transferred += Math.min(message?.transferred ?? 0, message?.fileSize ?? file.size)
-    if (status === 'pending') pending += 1
-    else if (status === 'paused') {
-      paused += 1
-      if (message?.pauseReason === 'network') networkPaused += 1
-    } else if (status === 'sending' || status === 'receiving') active = true
+/** 直接由后端批次摘要计算统计，不再扫描全量消息 */
+function computeBatchStats(batch: BatchSummary | undefined, state: BatchSendState): BatchStats {
+  const total = batch?.total ?? state.total ?? 0
+  const done = batch?.done ?? 0
+  const failed = batch?.failed ?? 0
+  const canceled = batch?.canceled ?? 0
+  const pending = batch?.pending ?? 0
+  const paused = batch?.paused ?? 0
+  const settled = done + failed + canceled
+  return {
+    done,
+    failed,
+    transferred: batch?.transferred ?? 0,
+    pending,
+    paused,
+    networkPaused: Boolean(
+      batch?.previewFiles.some(
+        (file) => file.status === 'paused' && file.pauseReason === 'network',
+      ),
+    ),
+    known: total,
+    active: total > settled + pending + paused,
+    finished: total > 0 && settled >= total,
   }
-  return { done, failed, transferred, pending, paused, networkPaused, known, active, finished }
 }
 
 interface BatchSendDialogProps {
   state: BatchSendState
-  /** 该批文件所在会话的最新消息，用于读取实时进度 */
-  messages: ChatMessage[]
+  /** 本批次的实时摘要，用于读取整批进度 */
+  batch?: BatchSummary
   /** 对方平台，用于绘制电脑 / 手机 */
   peerPlatform?: string
   onCancel: () => void
@@ -84,7 +65,7 @@ interface BatchSendDialogProps {
 /** 一次发送大批量文件时先覆盖整个窗口展示准备 / 发送进度 */
 export default function BatchSendDialog({
   state,
-  messages,
+  batch,
   peerPlatform,
   onCancel,
   onSetPaused,
@@ -93,16 +74,14 @@ export default function BatchSendDialog({
   const t = useT()
   const panelRef = useRef<HTMLDivElement>(null)
 
-  // 统计按固定间隔重算：进度事件每帧都到，但没必要每帧都全量扫描上万条消息
-  const [stats, setStats] = useState<BatchStats>(() =>
-    computeBatchStats(state.files, messages),
-  )
+  // 统计按固定间隔重算：摘要更新频繁，没必要每次都刷新弹窗
+  const [stats, setStats] = useState<BatchStats>(() => computeBatchStats(batch, state))
   const lastStatsAtRef = useRef(0)
   const statsTimerRef = useRef<number | null>(null)
   useEffect(() => {
     const recompute = () => {
       lastStatsAtRef.current = performance.now()
-      setStats(computeBatchStats(state.files, messages))
+      setStats(computeBatchStats(batch, state))
     }
     const since = performance.now() - lastStatsAtRef.current
     if (since >= STATS_SYNC_MS) {
@@ -121,25 +100,23 @@ export default function BatchSendDialog({
         statsTimerRef.current = null
       }
     }
-  }, [state.files, messages])
+  }, [batch, state])
 
-  const total = state.total ?? state.files.length
-  const totalBytes =
-    state.totalBytes ?? state.files.reduce((sum, file) => sum + file.size, 0)
+  const total = batch?.total ?? state.total ?? 0
+  const totalBytes = batch?.totalBytes ?? state.totalBytes ?? 0
   const { done, failed, transferred, known } = stats
   const pendingCount = stats.pending
   const pausedCount = stats.paused
-  // 从聊天卡片重新打开时文件快照可能只包含已加载的部分文件，字节总数不完整，
-  // knownAll 只决定是否展示字节明细，进度统一按完成文件数计算
-  const knownAll = Boolean(state.preparing) || state.files.length === total
+  // 摘要由后端按整批统计，始终完整；准备阶段还没有摘要时只看总字节
+  const knownAll = Boolean(batch) || Boolean(state.preparing)
   // 进度与聊天里的批次卡片保持同一口径：按已完成文件数计算，两处数值始终一致
   const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
   // 对方离线时整批先进入待发队列，按暂停态展示，等上线后自动继续
-  const queued = done + failed === 0 && known === total && pendingCount === total
+  const queued = done + failed === 0 && known === total && pendingCount === total && total > 0
   const paused = pausedCount > 0
   const active = stats.active
   const speed = useTransferSpeed(transferred, active)
-  const finished = !state.preparing && total > 0 && state.files.length === total && stats.finished
+  const finished = !state.preparing && stats.finished
   // 有文件在等对方上线（部分已完成、其余排队）时冻结动画，避免停在那里仍像在传
   const waiting = !finished && !active && !queued && pendingCount > 0 && known === total
   const frozen = queued || paused || waiting
@@ -226,7 +203,7 @@ export default function BatchSendDialog({
           )}
           {paused && (
             <span className="font-sans text-warning">
-              {stats.networkPaused > 0 ? t('chat.batchSendQueued') : t('chat.paused')}
+              {stats.networkPaused ? t('chat.batchSendQueued') : t('chat.paused')}
             </span>
           )}
         </div>

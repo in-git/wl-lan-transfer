@@ -186,6 +186,17 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         const pausedKnown = files.filter((file) => file.status === 'paused').length
         const paused =
           files.length >= total ? pausedKnown : Math.max(existing?.paused ?? 0, pausedKnown)
+        // 整批消息都已加载时才统计字节与待发数，避免分页快照下数值不完整
+        const full = files.length >= total
+        const pendingKnown = files.filter((file) => file.status === 'pending').length
+        const transferredKnown = files.reduce(
+          (sum, file) => sum + Math.min(file.transferred ?? 0, file.fileSize ?? 0),
+          0,
+        )
+        const totalBytesKnown = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
+        const pendingCount = full ? pendingKnown : existing?.pending
+        const transferredBytes = full ? transferredKnown : existing?.transferred
+        const totalBytes = full ? totalBytesKnown : existing?.totalBytes
         const batchName =
           existing?.batchName ?? files.find((file) => file.batchName)?.batchName ?? null
         // 进度和状态也要参与比较，否则同一批文件的后续更新会被当作“没变化”丢弃
@@ -196,6 +207,9 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           (existing.failed ?? 0) === failed &&
           (existing.canceled ?? 0) === canceled &&
           (existing.paused ?? 0) === paused &&
+          (existing.pending ?? 0) === (pendingCount ?? 0) &&
+          (existing.transferred ?? 0) === (transferredBytes ?? 0) &&
+          (existing.totalBytes ?? 0) === (totalBytes ?? 0) &&
           (existing.batchName ?? null) === batchName &&
           existing.previewFiles.length === previewFiles.length &&
           existing.previewFiles.every((file, index) => {
@@ -209,7 +223,19 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         if (unchanged) continue
         next = {
           ...next,
-          [batchId]: { batchId, batchName, total, done, failed, canceled, paused, previewFiles },
+          [batchId]: {
+            batchId,
+            batchName,
+            total,
+            done,
+            failed,
+            canceled,
+            paused,
+            pending: pendingCount,
+            transferred: transferredBytes,
+            totalBytes,
+            previewFiles,
+          },
         }
       }
       return next

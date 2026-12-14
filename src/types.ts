@@ -286,13 +286,11 @@ export interface BatchSendState {
   peerName: string
   /** 本批次的批次号，用于定位同批消息 */
   batchId: string | null
-  /** 本批次创建时的文件快照：id 用于对齐实时进度，size 用于计算总进度 */
-  files: Array<{ id: string; size: number }>
-  /** 准备阶段：弹窗已弹出但后端尚未创建消息，files 为空，进度只看 total / totalBytes */
+  /** 准备阶段：弹窗已弹出但后端尚未创建消息，进度只看 total / totalBytes */
   preparing?: boolean
-  /** 本批次文件总数，准备阶段用它代替 files.length */
+  /** 本批次文件总数 */
   total?: number
-  /** 本批次文件总字节数，准备阶段用它代替按 files 求和 */
+  /** 本批次文件总字节数 */
   totalBytes?: number
 }
 
@@ -438,7 +436,24 @@ export interface BatchSummary {
   canceled?: number
   /** 暂停中的文件数，按整批统计 */
   paused?: number
+  /** 已传输字节数，按整批统计 */
+  transferred?: number
+  /** 批次文件总字节数 */
+  totalBytes?: number
+  /** 待发队列中的文件数 */
+  pending?: number
   previewFiles: ChatMessage[]
+}
+
+/** 批量发送命令的返回摘要：完整消息由 chat-messages 分片事件送达 */
+export interface SendFilesResult {
+  batchId: string | null
+  total: number
+  totalBytes: number
+  /** 整批是否进入离线待发队列 */
+  queued: boolean
+  /** 前 40 条消息 */
+  preview: ChatMessage[]
 }
 
 export interface HistoryPage {

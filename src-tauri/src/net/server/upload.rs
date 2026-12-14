@@ -15,6 +15,7 @@ use tokio::io::AsyncWriteExt;
 use crate::common::util::{
     date_folder_name, device_download_dir, notify_incoming, now_ms, sanitize_file_name, unique_path,
 };
+use crate::core::state::AppState;
 use crate::core::model::{
     ChatMessage, MessageAction, PeerCancelReceiveEvent, TransferEvent, TransferPause,
     UploadCheckRequest, UploadMeta,
@@ -24,9 +25,8 @@ use crate::t;
 use super::ctx::{Ctx, UploadSession};
 use super::peer::ensure_peer;
 
-fn upload_meta_path(ctx: &Ctx, id: &str) -> PathBuf {
-    ctx.state
-        .data_dir
+fn upload_meta_path(data_dir: &Path, id: &str) -> PathBuf {
+    data_dir
         .join("uploads")
         .join(format!("{}.json", sanitize_file_id(id)))
 }
@@ -110,7 +110,7 @@ async fn rel_download_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, Str
 }
 
 pub(super) async fn save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSession) {
-    let path = upload_meta_path(ctx, id);
+    let path = upload_meta_path(&ctx.state.data_dir, id);
     if let Some(parent) = path.parent() {
         let _ = tokio::fs::create_dir_all(parent).await;
     }
@@ -120,7 +120,15 @@ pub(super) async fn save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSessio
 }
 
 pub(super) async fn remove_upload_meta(ctx: &Ctx, id: &str) {
-    let _ = tokio::fs::remove_file(upload_meta_path(ctx, id)).await;
+    let _ = tokio::fs::remove_file(upload_meta_path(&ctx.state.data_dir, id)).await;
+}
+
+/// 丢弃接收会话与断点续传临时文件：接收方取消接收、双方取消发送时立即清理
+pub(crate) async fn discard_upload_session(state: &AppState, id: &str) {
+    if let Some(session) = state.uploads.lock().await.remove(id) {
+        let _ = tokio::fs::remove_file(&session.temp_path).await;
+    }
+    let _ = tokio::fs::remove_file(upload_meta_path(&state.data_dir, id)).await;
 }
 
 pub(super) async fn restore_uploads(ctx: &Ctx) {
@@ -173,9 +181,15 @@ pub(super) fn spawn_upload_watchdog(ctx: Ctx) {
             ticker.tick().await;
             let now = now_ms();
             let mut interrupted = Vec::new();
+            let mut cancelled = Vec::new();
             {
                 let mut uploads = ctx.uploads.lock().await;
                 for (id, session) in uploads.iter_mut() {
+                    // 已取消的会话直接丢弃：清理断点临时文件，避免取消后卡片被看门狗改写为暂停
+                    if ctx.state.is_upload_cancelled(id) {
+                        cancelled.push(id.clone());
+                        continue;
+                    }
                     if session.interrupted
                         || session.sender_paused
                         || session.received >= session.size
@@ -193,6 +207,9 @@ pub(super) fn spawn_upload_watchdog(ctx: Ctx) {
                         interrupted.push((id.clone(), session.clone()));
                     }
                 }
+            }
+            for id in cancelled {
+                discard_upload_session(&ctx.state, &id).await;
             }
             for (id, _) in interrupted {
                 // 判定中断到写回之间数据可能已经收满并完成 finalize：以最新会话为准，避免把 done 覆盖回 paused
@@ -344,10 +361,18 @@ pub(super) async fn receive_file(
             .map_err(|err| t!("backend.server.createFileFailed", err = err))?;
         while let Some(chunk) = stream.next().await {
             let bytes = chunk.map_err(|err| t!("backend.server.receiveDataFailed", err = err))?;
+            // 发送方已取消：立即停止落盘，避免取消后仍写入剩余在途数据
+            if ctx.state.is_upload_cancelled(&message.id) {
+                return Err(t!("common.senderCancelled"));
+            }
             file.write_all(&bytes)
                 .await
                 .map_err(|err| t!("backend.server.writeFileFailed", err = err))?;
             written += bytes.len() as u64;
+            // 写盘期间可能被取消：不再发进度事件，避免覆盖已取消状态
+            if ctx.state.is_upload_cancelled(&message.id) {
+                return Err(t!("common.senderCancelled"));
+            }
             ctx.state.mark_receive_activity(&message.id);
             if written - last_emit >= 1024 * 1024 || (meta.size > 0 && written >= meta.size) {
                 last_emit = written;
@@ -380,6 +405,17 @@ pub(super) async fn receive_file(
     .await;
 
     if let Err(err) = result {
+        // 发送方已取消：卡片已标记为已取消，清理半截临时文件后不再写回中断状态
+        if ctx.state.is_upload_cancelled(&message.id) {
+            let _ = tokio::fs::remove_file(&temp_path).await;
+            ctx.state.clear_receive_activity(&message.id);
+            ctx.state.set_sender_paused(&message.id, false);
+            return (
+                StatusCode::CONFLICT,
+                Json(json!({ "ok": false, "error": t!("common.senderCancelled") })),
+            )
+                .into_response();
+        }
         // 单文件（≤100MB）没有断点续传语义，失败时清掉半截 .part，避免留下孤儿文件；
         // 消息仍保留暂停态与已收字节数，重试由发送端从头重传。
         let _ = tokio::fs::remove_file(&temp_path).await;
@@ -488,7 +524,7 @@ async fn begin_upload(
             }
         }
     }
-    if let Ok(raw) = tokio::fs::read_to_string(upload_meta_path(ctx, &id)).await {
+    if let Ok(raw) = tokio::fs::read_to_string(upload_meta_path(&ctx.state.data_dir, &id)).await {
         if let Ok(session) = serde_json::from_str::<UploadSession>(&raw) {
             if session.temp_path.exists() && session.received < session.size {
                 let mut session = session;
@@ -645,6 +681,10 @@ pub(super) async fn upload_init(
             }
         }
     }
+    // 接收方已取消：拒绝重建会话，避免取消后重新生成断点临时文件
+    if !meta.id.is_empty() && ctx.state.is_upload_cancelled(&meta.id) {
+        return Err((StatusCode::CONFLICT, t!("common.receiverCancelled")));
+    }
     let id = begin_upload(&ctx, &meta, false).await?;
     let (received, expected_index) = {
         let uploads = ctx.uploads.lock().await;
@@ -741,6 +781,8 @@ pub(super) async fn upload_chunk(
             t!("backend.server.writeTempFileFailed", err = err),
         )
     })?;
+    // 在释放会话锁前关闭文件句柄，避免取消接收时临时文件因被占用而删不掉
+    drop(file);
 
     session.received += body.len() as u64;
     session.expected_index += 1;
@@ -766,6 +808,10 @@ pub(super) async fn upload_chunk(
     let sender_paused = session.sender_paused;
     let session_for_meta = session.clone();
     drop(uploads);
+    // 写盘期间被取消：不再回写断点与进度，避免取消后文件被重建
+    if ctx.state.is_upload_cancelled(&id) {
+        return Err((StatusCode::CONFLICT, t!("common.receiverCancelled")));
+    }
     save_upload_meta(&ctx, &id, &session_for_meta).await;
 
     let _ = ctx.app.emit(
@@ -936,17 +982,18 @@ pub(super) async fn upload_abort(State(ctx): State<Ctx>, headers: HeaderMap) -> 
     Json(json!({ "ok": true }))
 }
 
-/// 发送方通知：接收方主动取消了本次传输
+/// 发送方通知：传输取消。接收方取消接收时把发送方卡片标记为失败；
+/// 发送方取消发送时终止接收、保留接收卡片并标记为已取消
 pub(super) async fn cancel_upload(
     State(ctx): State<Ctx>,
     Json(action): Json<MessageAction>,
 ) -> Json<Value> {
     ctx.state.mark_upload_cancelled(&action.id);
     ctx.state.set_upload_paused(&action.id, false);
+    ctx.state.set_sender_paused(&action.id, false);
     if let Some(control) = ctx.state.send_control(&action.id) {
         control.wake();
     }
-    // 仅当本地是发送方（direction=out）时，才是“对方取消了接收”
     if let Some(mut message) = ctx
         .state
         .history
@@ -954,6 +1001,7 @@ pub(super) async fn cancel_upload(
         .into_iter()
         .find(|message| message.id == action.id)
     {
+        // 仅当本地是发送方（direction=out）时，才是“对方取消了接收”
         if message.direction == "out" {
             if message.status != "done" && message.status != "failed" {
                 message.status = "failed".to_string();
@@ -984,6 +1032,33 @@ pub(super) async fn cancel_upload(
                     count: 1,
                 },
             );
+        } else if message.status != "done"
+            && message.status != "failed"
+            && message.status != "canceled"
+        {
+            // 对方取消了发送：清理分片会话与断点临时文件，本端卡片保留为已取消
+            ctx.state.clear_receive_activity(&action.id);
+            discard_upload_session(&ctx.state, &action.id).await;
+            message.status = "canceled".to_string();
+            message.error_message = Some(t!("common.senderCancelled"));
+            let stored = ctx.state.history.upsert(message);
+            let _ = ctx.app.emit("chat-message", &stored);
+            let _ = ctx.app.emit(
+                "transfer",
+                TransferEvent {
+                    id: stored.id.clone(),
+                    peer_id: stored.peer_id.clone(),
+                    direction: "in".to_string(),
+                    file_name: stored.file_name.clone().unwrap_or_default(),
+                    size: stored.file_size.unwrap_or(0),
+                    transferred: stored.transferred,
+                    status: "canceled".to_string(),
+                },
+            );
+            // 批量文件的提示由批次卡片汇总，单文件弹一次
+            if stored.batch_id.as_deref().unwrap_or_default().is_empty() {
+                let _ = ctx.app.emit("notice", t!("common.senderCancelled"));
+            }
         }
     }
     Json(json!({ "ok": true }))

@@ -63,6 +63,7 @@ interface ChatComposerProps {
     paths: string[],
     viaDrop?: boolean,
     relPaths?: (string | null)[],
+    knownFiles?: { path: string; size?: number }[],
   ) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onShowToast?: (msg: string) => void
@@ -547,7 +548,14 @@ export default function ChatComposer({
     const viaDrop = files.every((file) => file.viaDrop)
     pendingFilesRef.current = []
     setPendingFiles([])
-    onSendFiles(peer.id, paths, viaDrop, relPaths)
+    // 把待发送区已扫描的元信息一并传出，避免发送前再次全量 inspect
+    onSendFiles(
+      peer.id,
+      paths,
+      viaDrop,
+      relPaths,
+      files.map((file) => ({ path: file.path, size: file.size })),
+    )
   }
 
   /** 统一发送：输入内容与待发送附件一次性发出，附件为空时只发文本 */
