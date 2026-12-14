@@ -72,8 +72,6 @@ export default function ScreenshotOverlay() {
   const [error, setError] = useState('')
   const [favorited, setFavorited] = useState(false)
   const [favoriteBusy, setFavoriteBusy] = useState(false)
-  /** 确认后的收缩动画：记录冻结区域，0.2s 缩放后立即隐藏浮层 */
-  const [closing, setClosing] = useState<Rect | null>(null)
   const infoRef = useRef<CaptureInfo | null>(null)
   const rectRef = useRef<Rect | null>(null)
   const dragRef = useRef<DragState | null>(null)
@@ -115,7 +113,6 @@ export default function ScreenshotOverlay() {
       setHover(null)
       setFavorited(false)
       setFavoriteBusy(false)
-      setClosing(null)
       setError('')
       if (event.payload) setInfo(event.payload)
     })
@@ -174,27 +171,22 @@ export default function ScreenshotOverlay() {
     const height = Math.round(area.height * scaleY)
     if (width < 1 || height < 1) return
     busyRef.current = true
-    // 快门“咔嚓”音；冻结区域 0.2s 缩至 95% 后立即隐藏浮层并执行裁剪保存
     playShutterSound()
-    setClosing(area)
-    window.setTimeout(() => {
-      setClosing(null)
-      const overlayWindow = getCurrentWindow()
-      void overlayWindow.hide()
-      void api
-        .finishScreenshot({
-          x: Math.max(0, Math.round(area.left * scaleX)),
-          y: Math.max(0, Math.round(area.top * scaleY)),
-          width,
-          height,
-        })
-        .catch((err) => {
-          busyRef.current = false
-          setError(String(err))
-          void overlayWindow.show()
-          void overlayWindow.setFocus()
-        })
-    }, 200)
+    const overlayWindow = getCurrentWindow()
+    void overlayWindow.hide()
+    void api
+      .finishScreenshot({
+        x: Math.max(0, Math.round(area.left * scaleX)),
+        y: Math.max(0, Math.round(area.top * scaleY)),
+        width,
+        height,
+      })
+      .catch((err) => {
+        busyRef.current = false
+        setError(String(err))
+        void overlayWindow.show()
+        void overlayWindow.setFocus()
+      })
   }
 
   const confirm = () => {
@@ -237,13 +229,15 @@ export default function ScreenshotOverlay() {
       .then((result) => {
         // 物理像素 → 逻辑像素（覆盖层与虚拟屏原点在同一缩放上下文）
         const dpr = window.devicePixelRatio || 1
+        // 贴图窗口含 1px 描边 + 2px 内边距，外扩补偿保证图像与原区域像素对齐
+        const frame = 3
         const label = `pin-${Date.now()}-${Math.round(Math.random() * 1e6)}`
         const pinWindow = new WebviewWindow(label, {
           url: `index.html?pin=${encodeURIComponent(result.path)}`,
-          x: result.x / dpr,
-          y: result.y / dpr,
-          width: result.width / dpr,
-          height: result.height / dpr,
+          x: result.x / dpr - frame,
+          y: result.y / dpr - frame,
+          width: result.width / dpr + frame * 2,
+          height: result.height / dpr + frame * 2,
           title: '贴图',
           decorations: false,
           alwaysOnTop: true,
@@ -400,19 +394,7 @@ export default function ScreenshotOverlay() {
           draggable={false}
         />
       )}
-      {closing && info && (
-        <img
-          className="screenshot-closing"
-          src={convertFileSrc(info.path)}
-          alt=""
-          draggable={false}
-          style={{
-            clipPath: `inset(${closing.top}px ${Math.max(0, window.innerWidth - closing.left - closing.width)}px ${Math.max(0, window.innerHeight - closing.top - closing.height)}px ${closing.left}px)`,
-            transformOrigin: `${closing.left + closing.width / 2}px ${closing.top + closing.height / 2}px`,
-          }}
-        />
-      )}
-      {rect && !closing ? (
+      {rect ? (
         <div
           className="screenshot-selection"
           style={{
@@ -429,7 +411,7 @@ export default function ScreenshotOverlay() {
             {Math.round(rect.width * scaleX)} × {Math.round(rect.height * scaleY)}
           </span>
         </div>
-      ) : closing ? null : hover ? (
+      ) : hover ? (
         <div
           className="screenshot-selection is-hover"
           style={{
@@ -442,7 +424,7 @@ export default function ScreenshotOverlay() {
       ) : (
         <div className="screenshot-dim" />
       )}
-      {rect && !closing && toolbarStyle && (
+      {rect && toolbarStyle && (
         <div
           className="screenshot-actions"
           style={toolbarStyle}

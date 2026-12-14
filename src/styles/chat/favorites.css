@@ -312,23 +312,6 @@
   opacity: 0.55;
 }
 
-.important-note-star {
-  flex: none;
-}
-
-/* 删除按钮仅在悬停或聚焦卡片时显示 */
-.important-note-delete {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 120ms var(--spring);
-}
-
-.important-note:hover .important-note-delete,
-.important-note:focus-within .important-note-delete {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 .important-note .file-icon-btn {
   color: color-mix(in srgb, var(--note-ink) 72%, transparent);
 }
@@ -473,6 +456,13 @@
 .important-note:focus-within .important-note-actions {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* 收藏/删除固定到操作行最右侧 */
+.important-note-extra {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
 }
 
 .important-note:hover .important-note-meta,

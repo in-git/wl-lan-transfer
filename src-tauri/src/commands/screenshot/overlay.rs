@@ -30,7 +30,7 @@ pub(crate) fn ensure_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
 
 /// 关闭窗口的 DWM 过渡，避免浮层隐藏时出现系统缩放/淡出动效
 #[cfg(target_os = "windows")]
-fn disable_transitions(window: &WebviewWindow) {
+pub(crate) fn disable_transitions(window: &WebviewWindow) {
     use windows::Win32::Graphics::Dwm::{
         DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED,
     };
@@ -50,7 +50,7 @@ fn disable_transitions(window: &WebviewWindow) {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn disable_transitions(_window: &WebviewWindow) {}
+pub(crate) fn disable_transitions(_window: &WebviewWindow) {}
 
 
 pub(super) fn hide_overlay(app: &AppHandle) {

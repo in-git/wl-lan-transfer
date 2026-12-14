@@ -37,11 +37,22 @@ import {
 import { useComposerHeight } from './chat-composer/useComposerHeight'
 import type { ChatMessage, ConversationTarget, DropRequest, Note } from '../../types'
 
+/** 撤回消息回填到输入框的草稿 */
+export interface RecallDraft {
+  /** 每次撤回的唯一标识，避免重复回填 */
+  key: string
+  peerId: string
+  text: string
+  rich: boolean
+}
+
 interface ChatComposerProps {
   peer: ConversationTarget
   /** 外部文件是否悬停在输入框（composer）拖放区域 */
   dropOverComposer: boolean
   dropRequest?: DropRequest | null
+  /** 撤回的消息内容，回填到输入框继续编辑 */
+  recallDraft?: RecallDraft | null
   /** 收藏文件（可点击发送或拖到输入框） */
   favoriteFiles: ChatMessage[]
   /** 收藏消息（便签，可复制） */
@@ -61,6 +72,7 @@ export default function ChatComposer({
   peer,
   dropOverComposer,
   dropRequest,
+  recallDraft,
   favoriteFiles,
   favoriteNotes,
   onSendText,
@@ -79,10 +91,13 @@ export default function ChatComposer({
   const [previewsCollapsed, setPreviewsCollapsed] = useState(false)
   const { composerHeight, beginResize, resetComposerHeight } = useComposerHeight()
   const richInputRef = useRef<HTMLDivElement>(null)
+  const textInputRef = useRef<HTMLTextAreaElement>(null)
   const pendingFilesRef = useRef<PendingFile[]>([])
   const peerIdRef = useRef(peer.id)
   const pastePreparingRef = useRef(0)
   const handledDropIdRef = useRef(0)
+  const lastRecallKeyRef = useRef('')
+  const focusAfterRecallRef = useRef(false)
   const richHtmlRef = useRef('')
   peerIdRef.current = peer.id
   pendingFilesRef.current = pendingFiles
@@ -99,6 +114,68 @@ export default function ChatComposer({
     if (richInputRef.current) richInputRef.current.innerHTML = ''
     setRichNonEmpty(false)
   }
+
+  /** 回填的富文本图片缺少删除/缩放手柄，按需补齐，保证可继续编辑 */
+  const hydrateRichHandles = (el: HTMLDivElement) => {
+    el.querySelectorAll('.composer-image-item').forEach((item) => {
+      if (!(item instanceof HTMLElement) || item.querySelector('.composer-image-remove')) return
+      item.contentEditable = 'false'
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'composer-image-remove'
+      remove.contentEditable = 'false'
+      remove.setAttribute('aria-label', t('chat.removeImage'))
+      const resize = document.createElement('span')
+      resize.className = 'composer-image-resize'
+      resize.contentEditable = 'false'
+      item.append(remove, resize)
+    })
+  }
+
+  /** 富文本光标移到末尾，方便撤回回填后继续输入 */
+  const focusRichAtEnd = (el: HTMLDivElement) => {
+    el.focus()
+    const selection = document.getSelection()
+    if (!selection) return
+    const end = document.createRange()
+    end.selectNodeContents(el)
+    end.collapse(false)
+    selection.removeAllRanges()
+    selection.addRange(end)
+  }
+
+  // 撤回后把原消息内容回填到输入框：富文本还原为富文本，纯文本还原为纯文本
+  useEffect(() => {
+    if (!recallDraft || recallDraft.peerId !== peer.id) return
+    if (lastRecallKeyRef.current === recallDraft.key) return
+    lastRecallKeyRef.current = recallDraft.key
+    if (recallDraft.rich) {
+      const inner = sanitizeRichHtml(recallDraft.text)
+      if (!inner.trim()) return
+      richHtmlRef.current = inner
+      const el = richInputRef.current
+      if (!richMode || !el) {
+        // 切到富文本模式后由模式同步逻辑写入 DOM 并聚焦
+        focusAfterRecallRef.current = true
+        setRichMode(true)
+        return
+      }
+      el.innerHTML = inner
+      hydrateRichHandles(el)
+      syncRichComposer()
+      focusRichAtEnd(el)
+      return
+    }
+    setRichMode(false)
+    setText(recallDraft.text)
+    requestAnimationFrame(() => {
+      const el = textInputRef.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recallDraft, peer.id])
 
   useEffect(() => {
     setText('')
@@ -487,6 +564,11 @@ export default function ChatComposer({
     if (!el) return
     if (richHtmlRef.current && el.innerHTML !== richHtmlRef.current) {
       el.innerHTML = richHtmlRef.current
+      hydrateRichHandles(el)
+    }
+    if (focusAfterRecallRef.current) {
+      focusAfterRecallRef.current = false
+      focusRichAtEnd(el)
     }
     const hasMedia = Boolean(el.querySelector('img,hr,table,video,iframe'))
     setRichNonEmpty(Boolean(el.innerText.trim() || hasMedia))
@@ -596,6 +678,7 @@ export default function ChatComposer({
         text={text}
         onTextChange={setText}
         richInputRef={richInputRef}
+        textInputRef={textInputRef}
         dropOverComposer={dropOverComposer}
         onDragOver={handleComposerDragOver}
         onDrop={handleComposerDrop}

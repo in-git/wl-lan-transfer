@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { api } from '../../lib/api'
 
 /** 桌面贴图窗口：无边框置顶展示截图，整窗可拖动，Esc 或右上角按钮关闭 */
 export default function PinWindow() {
@@ -49,7 +50,13 @@ export default function PinWindow() {
           alt=""
           draggable={false}
           data-tauri-drag-region
-          onLoad={() => void getCurrentWindow().show()}
+          onLoad={() => {
+            // 先关闭系统窗口过渡动画再显示，避免贴图出现时带缩放/淡入动效
+            void api
+              .disableWindowTransitions()
+              .catch(() => {})
+              .finally(() => void getCurrentWindow().show())
+          }}
         />
       )}
       <button

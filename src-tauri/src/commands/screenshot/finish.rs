@@ -5,13 +5,19 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::core::state::AppState;
 
-use super::overlay::{hide_overlay, restore_main_focus};
+use super::overlay::{disable_transitions, hide_overlay, restore_main_focus};
 use super::state::{capture_origin, capture_slot, timestamp, CaptureInfo, CropRect};
 
 /// 框选窗口读取当前截图信息
 #[tauri::command]
 pub fn screenshot_capture() -> Option<CaptureInfo> {
     capture_slot().lock().unwrap().clone()
+}
+
+/// 关闭当前窗口的系统过渡动画；贴图窗口在显示前调用，避免出现打开动效
+#[tauri::command]
+pub fn disable_window_transitions(window: tauri::WebviewWindow) {
+    disable_transitions(&window);
 }
 
 /// 按框选区域裁剪并保存截图，完成后通知主窗口插入待发送预览

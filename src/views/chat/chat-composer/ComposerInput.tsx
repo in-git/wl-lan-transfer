@@ -20,6 +20,7 @@ interface ComposerInputProps {
   text: string
   onTextChange: (value: string) => void
   richInputRef: RefObject<HTMLDivElement>
+  textInputRef?: RefObject<HTMLTextAreaElement>
   dropOverComposer: boolean
   onDragOver: (event: ReactDragEvent<HTMLDivElement | HTMLTextAreaElement>) => void
   onDrop: (event: ReactDragEvent<HTMLDivElement | HTMLTextAreaElement>) => void
@@ -43,6 +44,7 @@ export default function ComposerInput({
   text,
   onTextChange,
   richInputRef,
+  textInputRef,
   dropOverComposer,
   onDragOver,
   onDrop,
@@ -102,6 +104,7 @@ export default function ComposerInput({
           />
         ) : (
           <textarea
+            ref={textInputRef}
             className="composer-input"
             value={text}
             rows={1}

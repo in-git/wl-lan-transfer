@@ -389,36 +389,6 @@ export default function FavoriteFilesView({
                 <span className="important-note-title" title={displayTitle}>
                   {displayTitle}
                 </span>
-                <span className="important-note-star" onClick={(event) => event.stopPropagation()}>
-                  <FileActions
-                    className={
-                      note.source === 'message'
-                        ? undefined
-                        : 'file-actions file-actions-icons important-note-delete'
-                    }
-                    actions={
-                      note.source === 'message'
-                        ? [
-                            {
-                              icon: Star,
-                              iconProps: { fill: 'currentColor' },
-                              label: t('favorite.unfavorite'),
-                              tooltip: t('favorite.unfavorite'),
-                              onClick: () => onDeleteNote(note),
-                              className: 'starred',
-                            },
-                          ]
-                        : [
-                            {
-                              icon: Trash2,
-                              label: t('common.delete'),
-                              tooltip: t('common.delete'),
-                              onClick: () => onDeleteNote(note),
-                            },
-                          ]
-                    }
-                  />
-                </span>
               </div>
             )}
             <div
@@ -496,6 +466,33 @@ export default function FavoriteFilesView({
                     },
                   ]}
                 />
+                {!isVideoNote && (
+                  <span className="important-note-extra">
+                    <FileActions
+                      actions={
+                        note.source === 'message'
+                          ? [
+                              {
+                                icon: Star,
+                                iconProps: { fill: 'currentColor' },
+                                label: t('favorite.unfavorite'),
+                                tooltip: t('favorite.unfavorite'),
+                                onClick: () => onDeleteNote(note),
+                                className: 'starred',
+                              },
+                            ]
+                          : [
+                              {
+                                icon: Trash2,
+                                label: t('common.delete'),
+                                tooltip: t('common.delete'),
+                                onClick: () => onDeleteNote(note),
+                              },
+                            ]
+                      }
+                    />
+                  </span>
+                )}
               </div>
             </div>
             <span className="important-note-fold" aria-hidden="true" />
@@ -573,25 +570,24 @@ export default function FavoriteFilesView({
           <em>({count})</em>
         </div>
         <div className="important-header-actions">
-          {mode === 'messages' ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="important-add-btn"
-                  aria-label={t('favorite.add')}
-                  onClick={() => {
-                    setEditorNote(null)
-                    setEditorOpen(true)
-                  }}
-                >
-                  <Plus size={17} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{t('favorite.add')}</TooltipContent>
-            </Tooltip>
-          ) : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="important-add-btn"
+                aria-label={t('favorite.newNote')}
+                onClick={() => {
+                  setEditorNote(null)
+                  setEditorOpen(true)
+                }}
+              >
+                <Plus size={17} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t('favorite.newNote')}</TooltipContent>
+          </Tooltip>
+          {mode === 'files' && (
             <div className="important-view-toggle" role="group" aria-label={t('remote.viewMode')}>
               <Tooltip>
                 <TooltipTrigger asChild>

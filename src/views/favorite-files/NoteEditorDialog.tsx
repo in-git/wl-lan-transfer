@@ -158,7 +158,8 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
     if (!editor) return ''
     const html = editor.getHTML()
     if (hasRichFormat(html)) return serializeRichHtml(html)
-    return editor.getText().trim()
+    // 段落间用单个换行连接；默认 \n\n 会让每次编辑保存后都多出空行
+    return editor.getText({ blockSeparator: '\n' }).trim()
   }
 
   const submit = () => {

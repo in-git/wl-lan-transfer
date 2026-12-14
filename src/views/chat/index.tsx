@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import ChatComposer from './ChatComposer'
+import ChatComposer, { type RecallDraft } from './ChatComposer'
 import ChatHeader from './ChatHeader'
 import ChatMessageList, { type ChatStreamEntry } from './ChatMessageList'
 import {
@@ -175,6 +175,7 @@ export default function ChatView({
   const [unreadMessage, setUnreadMessage] = useState<{ id: string; count: number } | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const [recallDraft, setRecallDraft] = useState<RecallDraft | null>(null)
   const { pickDevice } = useDevicePicker()
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -394,7 +395,25 @@ export default function ChatView({
   useEffect(() => {
     setSearchOpen(false)
     setSearchQuery('')
+    setRecallDraft(null)
   }, [peer.id])
+
+  /** 撤回消息：先把原内容交给输入框回填，再执行删除 */
+  const handleDelete = (id: string, peerId: string, recall: boolean) => {
+    if (recall) {
+      const target = messages.find((message) => message.id === id)
+      const text = target?.text ?? ''
+      if (target?.kind === 'text' && target.direction === 'out' && text) {
+        setRecallDraft({
+          key: `${id}-${Date.now()}`,
+          peerId,
+          text,
+          rich: Boolean(target.rich || isRichHtmlMessage(text)),
+        })
+      }
+    }
+    onDelete(id, peerId, recall)
+  }
 
   const sendToDevice = async (items: ChatMessage[]) => {
     const targetIds = await pickDevice({ currentPeerId: peer.id })
@@ -478,7 +497,7 @@ export default function ChatView({
         onReveal={onReveal}
         onOpenFolder={onOpenFolder}
         onOpenUrl={onOpenUrl}
-        onDelete={onDelete}
+        onDelete={handleDelete}
         onDeleteMany={onDeleteMany}
         onDeleteBatch={onDeleteBatch}
         onDownload={onDownload}
@@ -508,6 +527,7 @@ export default function ChatView({
         peer={peer}
         dropOverComposer={dropOverComposer}
         dropRequest={dropRequest}
+        recallDraft={recallDraft}
         favoriteFiles={favoriteFiles}
         favoriteNotes={favoriteNotes}
         onSendText={onSendText}

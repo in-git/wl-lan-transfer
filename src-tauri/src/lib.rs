@@ -251,6 +251,7 @@ pub fn run() {
             commands::files::delete_peer_folder,
             commands::screenshot::capture::start_screenshot,
             commands::screenshot::finish::screenshot_capture,
+            commands::screenshot::finish::disable_window_transitions,
             commands::screenshot::finish::finish_screenshot,
             commands::screenshot::finish::cancel_screenshot,
             commands::screenshot::finish::favorite_screenshot,

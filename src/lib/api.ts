@@ -210,6 +210,7 @@ export const api = {
   finishScreenshot: (rect: { x: number; y: number; width: number; height: number }) =>
     invoke<string>('finish_screenshot', { rect }),
   cancelScreenshot: () => invoke<void>('cancel_screenshot'),
+  disableWindowTransitions: () => invoke<void>('disable_window_transitions'),
   favoriteScreenshot: (
     rect: { x: number; y: number; width: number; height: number },
     title: string,
