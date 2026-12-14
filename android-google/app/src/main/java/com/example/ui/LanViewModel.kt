@@ -416,8 +416,13 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         engine.clearAllMessages(deleteFiles)
     }
 
-    fun clearChat(peerDeviceCode: String) {
-        engine.clearChat(peerDeviceCode)
+    fun clearChat(peerDeviceCode: String, deleteFiles: Boolean = false) {
+        engine.clearChat(peerDeviceCode, deleteFiles)
+    }
+
+    /** 删除设备，可选同时清空该设备的全部聊天记录与对应文件。 */
+    fun deletePeer(peer: PeerEntity, deleteMessages: Boolean, deleteFiles: Boolean = false) {
+        engine.deletePeer(peer.deviceCode, deleteMessages, deleteFiles)
     }
 
     /** 清除全部本地数据并重启应用，回到初始引导状态 */

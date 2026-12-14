@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -104,6 +106,7 @@ fun DeviceList(
     onEndSharedAccess: ((PeerEntity) -> Unit)? = null,
     peerAliases: Map<String, String> = emptyMap(),
     onSetAlias: ((PeerEntity, String) -> Unit)? = null,
+    onDeletePeer: ((PeerEntity, Boolean, Boolean) -> Unit)? = null,
 ) {
     // 注意：会话列表（Conversation）不能在 peers 为空时提前返回空状态，
     // 信任设备 / 陌生设备两个分组必须始终显示，此逻辑禁止改动。
@@ -133,6 +136,7 @@ fun DeviceList(
             onEndSharedAccess = onEndSharedAccess,
             peerAliases = peerAliases,
             onSetAlias = onSetAlias,
+            onDeletePeer = onDeletePeer,
             modifier = modifier,
         )
 
@@ -160,6 +164,7 @@ private fun ConversationSections(
     onEndSharedAccess: ((PeerEntity) -> Unit)?,
     peerAliases: Map<String, String>,
     onSetAlias: ((PeerEntity, String) -> Unit)?,
+    onDeletePeer: ((PeerEntity, Boolean, Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val trustLevels = remember(trustedPeers) {
@@ -170,7 +175,9 @@ private fun ConversationSections(
         // 注意：信任设备 / 陌生设备两个分组必须始终存在并显示，
         // 即使分组内设备数量为 0 也不能过滤或隐藏，此逻辑禁止改动。
         listOf(
-            AppStrings.get(R.string.label_trusted_devices) to peers.filter { levelOf(it) >= 1 },
+            // 绝对信任设备单独成组，置于信任设备之上；信任设备只保留普通信任，避免重复显示
+            "绝对信任" to peers.filter { levelOf(it) >= 2 },
+            AppStrings.get(R.string.label_trusted_devices) to peers.filter { levelOf(it) == 1 },
             AppStrings.get(R.string.label_stranger_devices) to peers.filter { levelOf(it) == 0 },
         ).map { (title, list) -> title to list.sortedByDescending { it.isOnline } }
     }
@@ -221,6 +228,7 @@ private fun ConversationSections(
                             },
                             alias = peerAliases[peer.deviceCode],
                             onSetAlias = onSetAlias,
+                            onDeletePeer = onDeletePeer,
                         )
                     }
                 }
@@ -310,6 +318,7 @@ private fun ConversationRow(
     onEndSharedAccess: (() -> Unit)?,
     alias: String?,
     onSetAlias: ((PeerEntity, String) -> Unit)?,
+    onDeletePeer: ((PeerEntity, Boolean, Boolean) -> Unit)?,
 ) {
     val platform = when {
         peer.platform.contains("win", true) || peer.platform.contains("desktop", true) -> "Windows"
@@ -337,6 +346,7 @@ private fun ConversationRow(
     }
     var menuExpanded by remember { mutableStateOf(false) }
     var aliasDialogVisible by remember { mutableStateOf(false) }
+    var deleteDialogVisible by remember { mutableStateOf(false) }
     val displayName = alias?.takeIf { it.isNotBlank() } ?: peer.nickname
     // 菜单位置必须跟随用户长按的坐标，禁止修改此逻辑
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
@@ -390,6 +400,18 @@ private fun ConversationRow(
                     ),
                 )
             }
+        }
+        // 离线设备才能删除，在线设备删除后也会被重新发现
+        if (!peer.isOnline && onDeletePeer != null) {
+            add(
+                HigContextMenuItem(
+                    icon = Icons.Outlined.DeleteOutline,
+                    label = AppStrings.get(R.string.action_delete_device),
+                    destructive = true,
+                    dividerBefore = true,
+                    onClick = { deleteDialogVisible = true },
+                ),
+            )
         }
     }
 
@@ -512,6 +534,19 @@ private fun ConversationRow(
             onConfirm = { aliasDialogVisible = false; onSetAlias(peer, it) },
         )
     }
+
+    if (deleteDialogVisible && onDeletePeer != null) {
+        DeletePeerDialog(
+            name = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
+            onDismiss = { deleteDialogVisible = false },
+            onConfirm = { deleteMessages, deleteFiles ->
+                deleteDialogVisible = false
+                // 删除已信任设备时同时解除信任，避免设备重新出现后又回到信任分组
+                if (trustLevel > 0) onSetTrust?.invoke(peer, 0)
+                onDeletePeer(peer, deleteMessages, deleteFiles)
+            },
+        )
+    }
 }
 
 @Composable
@@ -542,6 +577,74 @@ private fun AliasDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(AppStrings.get(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+/** 删除设备确认框：可选是否同时清空该设备的全部聊天记录及其文件。 */
+@Composable
+private fun DeletePeerDialog(
+    name: String,
+    onDismiss: () -> Unit,
+    onConfirm: (deleteMessages: Boolean, deleteFiles: Boolean) -> Unit,
+) {
+    var deleteMessages by remember { mutableStateOf(true) }
+    var deleteFiles by remember { mutableStateOf(true) }
+    HigAlertDialog(
+        title = AppStrings.get(R.string.dialog_delete_device),
+        onDismiss = onDismiss,
+        confirmText = AppStrings.get(R.string.action_delete),
+        onConfirm = { onConfirm(deleteMessages, deleteFiles && deleteMessages) },
+        content = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = AppStrings.get(R.string.dialog_delete_device_desc, name),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { deleteMessages = !deleteMessages },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = deleteMessages,
+                        onCheckedChange = { deleteMessages = it },
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = AppStrings.get(R.string.label_delete_chat_history_too),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = deleteMessages) { deleteFiles = !deleteFiles },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = deleteFiles && deleteMessages,
+                        onCheckedChange = { deleteFiles = it },
+                        enabled = deleteMessages,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "同时删除该设备发来的文件",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (deleteMessages) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
             }
         },
     )

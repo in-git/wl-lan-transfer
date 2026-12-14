@@ -395,4 +395,8 @@
     <string name="label_delete_file_too">同时删除本地文件</string>
     <string name="label_clear_files_too">同时清空全部文件</string>
     <string name="status_clear_countdown">%1$d 秒后可清空</string>
+    <string name="action_delete_device">删除设备</string>
+    <string name="dialog_delete_device">删除设备</string>
+    <string name="dialog_delete_device_desc">「%1$s」将从设备列表中移除。</string>
+    <string name="label_delete_chat_history_too">同时删除全部聊天记录</string>
 </resources>

@@ -71,6 +71,9 @@ fun HomeScreen(
                 onEndSharedAccess = { peer -> viewModel.endSharedAccess(peer.deviceCode) },
                 peerAliases = peerAliases,
                 onSetAlias = { peer, alias -> viewModel.setPeerAlias(peer.deviceCode, alias) },
+                onDeletePeer = { peer, deleteMessages, deleteFiles ->
+                    viewModel.deletePeer(peer, deleteMessages, deleteFiles)
+                },
             )
         }
     }

@@ -505,11 +505,50 @@ class LanEngine(context: Context) {
         }
     }
 
-    /** 清空指定会话的消息，并重置该设备的消息预览。 */
-    fun clearChat(peerDeviceCode: String) {
+    /**
+     * 删除某设备会话对应的文件副本：只删应用私有目录内的文件，跳过仍被其他设备会话引用的路径，
+     * 并在清空后移除变空的设备专属文件夹。接收根目录本身永不删除。
+     */
+    private suspend fun deleteFilesForPeer(peerDeviceCode: String) {
+        val fileMessages = messageDao.getFileMessagesForPeer(peerDeviceCode)
+        // 先暂停该设备进行中的发送，避免文件删掉后又被上传线程写回
+        fileMessages.forEach { message ->
+            if (message.direction == MessageDirection.OUTGOING.name &&
+                message.transferStatus == TransferStatus.SENDING.name
+            ) {
+                transferClient.pauseTransfer(message.messageId)
+            }
+        }
+        val affectedDirs = mutableSetOf<File>()
+        fileMessages.forEach { message ->
+            val path = message.localPath
+            if (path.isBlank() || path.startsWith("content://", ignoreCase = true)) return@forEach
+            if (messageDao.countOtherReferencesToPath(path, peerDeviceCode) > 0) return@forEach
+            val dir = runCatching { File(path).parentFile }.getOrNull()
+            if (FileHelper.deleteManagedLocalFile(appContext, path) && dir != null) {
+                affectedDirs += dir
+            }
+        }
+        affectedDirs.forEach { dir -> FileHelper.deleteEmptyDeviceDir(appContext, dir) }
+    }
+
+    /** 清空指定会话的消息，并重置该设备的消息预览；可选同时删除该设备对应的文件副本。 */
+    fun clearChat(peerDeviceCode: String, deleteFiles: Boolean = false) {
         engineScope.launch {
+            if (deleteFiles) deleteFilesForPeer(peerDeviceCode)
             messageDao.clearChat(peerDeviceCode)
             refreshPeerLastMessage(peerDeviceCode)
+        }
+    }
+
+    /** 删除设备记录，可选同时清空该设备的聊天记录与对应文件。 */
+    fun deletePeer(deviceCode: String, deleteMessages: Boolean, deleteFiles: Boolean = false) {
+        engineScope.launch {
+            if (deleteMessages) {
+                if (deleteFiles) deleteFilesForPeer(deviceCode)
+                messageDao.clearChat(deviceCode)
+            }
+            peerDao.deletePeer(deviceCode)
         }
     }
 

@@ -67,6 +67,9 @@ interface PeerDao {
 
     @Query("DELETE FROM peers")
     suspend fun clearAllPeers()
+
+    @Query("DELETE FROM peers WHERE deviceCode = :deviceCode")
+    suspend fun deletePeer(deviceCode: String)
 }
 
 @Dao
@@ -104,6 +107,16 @@ interface MessageDao {
 
     @Query("SELECT * FROM messages WHERE messageType IN ('IMAGE', 'VIDEO', 'FILE')")
     suspend fun getAllFileMessages(): List<MessageEntity>
+
+    @Query("SELECT * FROM messages WHERE peerDeviceCode = :peerDeviceCode AND messageType IN ('IMAGE', 'VIDEO', 'FILE')")
+    suspend fun getFileMessagesForPeer(peerDeviceCode: String): List<MessageEntity>
+
+    /** 统计除指定设备外是否还有其他消息引用同一文件，用于删除前的安全检查。 */
+    @Query(
+        "SELECT COUNT(*) FROM messages WHERE localPath = :localPath " +
+            "AND peerDeviceCode != :excludePeerCode AND messageType IN ('IMAGE', 'VIDEO', 'FILE')"
+    )
+    suspend fun countOtherReferencesToPath(localPath: String, excludePeerCode: String): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMessage(message: MessageEntity)

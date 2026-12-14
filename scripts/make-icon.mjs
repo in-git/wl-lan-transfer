@@ -1,13 +1,11 @@
-// 以 assets/logo.png 为源，生成 PC（Tauri）、Android 与官网所需的全部图标。
+// 以 assets/logo.png 为源，按各平台尺寸直接缩放生成图标，不做任何图形提取。
 // 用法：npm run icons
 import { execFileSync } from 'node:child_process'
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
-  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -20,7 +18,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const masterPath = join(root, 'assets', 'logo.png')
 const iconsDir = join(root, 'src-tauri', 'icons')
 const androidRes = join(root, 'android-google', 'app', 'src', 'main', 'res')
-const webAssets = join(root, 'home-page', 'assets')
+const webAssets = join(root, 'docs', 'public', 'assets')
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256)
@@ -181,128 +179,10 @@ function resize(image, size) {
   return { width: size, height: size, data: out }
 }
 
-// 从源图背景像素拟合 45° 线性渐变，得到任意位置的底色
-function fitGradient(image) {
-  const { width, height, data } = image
-  const step = Math.max(1, Math.floor(width / 512))
-  let n = 0
-  let sumT = 0
-  let sumT2 = 0
-  const sumC = [0, 0, 0]
-  const sumTC = [0, 0, 0]
-  for (let y = 0; y < height; y += step) {
-    for (let x = 0; x < width; x += step) {
-      const i = (y * width + x) * 4
-      if (data[i + 3] < 250) continue
-      if (Math.min(data[i], data[i + 1], data[i + 2]) > 120) continue
-      const t = (x + y) / (2 * (width - 1))
-      n += 1
-      sumT += t
-      sumT2 += t * t
-      for (let c = 0; c < 3; c += 1) {
-        sumC[c] += data[i + c]
-        sumTC[c] += t * data[i + c]
-      }
-    }
-  }
-  if (n === 0) throw new Error('源图中未找到背景像素')
-  const meanT = sumT / n
-  const denom = sumT2 - n * meanT * meanT
-  const slope = [0, 0, 0]
-  const intercept = [0, 0, 0]
-  for (let c = 0; c < 3; c += 1) {
-    slope[c] = denom === 0 ? 0 : (sumTC[c] - n * meanT * (sumC[c] / n)) / denom
-    intercept[c] = sumC[c] / n - slope[c] * meanT
-  }
-  return (t) =>
-    [0, 1, 2].map((c) => Math.max(0, Math.min(255, Math.round(intercept[c] + slope[c] * t))))
-}
-
-function renderBackground(size, colorAt) {
-  const data = Buffer.alloc(size * size * 4)
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const [r, g, b] = colorAt((x + y) / (2 * (size - 1)))
-      const i = (y * size + x) * 4
-      data[i] = r
-      data[i + 1] = g
-      data[i + 2] = b
-      data[i + 3] = 255
-    }
-  }
-  return { width: size, height: size, data }
-}
-
-// 用渐变模型还原白色箭头的覆盖度，得到 Android 自适应图标前景 / 单色图层
-function renderForeground(image, colorAt) {
-  const { width, height, data } = image
-  const out = Buffer.alloc(width * height * 4)
-  const coverage = new Float32Array(width * height)
-  let minX = width
-  let minY = height
-  let maxX = -1
-  let maxY = -1
-
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const i = (y * width + x) * 4
-      const sourceAlpha = data[i + 3] / 255
-      if (sourceAlpha === 0) continue
-      const base = colorAt((x + y) / (2 * (width - 1)))
-      let value = 0
-      for (let c = 0; c < 3; c += 1) {
-        const room = 255 - base[c]
-        value += room <= 0 ? 0 : (data[i + c] - base[c]) / room
-      }
-      value = Math.max(0, Math.min(1, value / 3)) * sourceAlpha
-      coverage[y * width + x] = value
-      if (value >= 0.5) {
-        if (x < minX) minX = x
-        if (x > maxX) maxX = x
-        if (y < minY) minY = y
-        if (y > maxY) maxY = y
-      }
-    }
-  }
-  if (maxX < 0) throw new Error('源图中未找到箭头图形')
-
-  // 去掉渐变拟合误差造成的底色残影，只保留箭头本体
-  const pad = Math.round(width * 0.01)
-  minX = Math.max(0, minX - pad)
-  minY = Math.max(0, minY - pad)
-  maxX = Math.min(width - 1, maxX + pad)
-  maxY = Math.min(height - 1, maxY + pad)
-
-  for (let y = minY; y <= maxY; y += 1) {
-    for (let x = minX; x <= maxX; x += 1) {
-      const value = coverage[y * width + x]
-      if (value <= 0) continue
-      const alpha = Math.max(0, Math.min(1, (value - 0.18) / 0.42))
-      if (alpha <= 0) continue
-      const i = (y * width + x) * 4
-      out[i] = 255
-      out[i + 1] = 255
-      out[i + 2] = 255
-      out[i + 3] = Math.round(alpha * 255)
-    }
-  }
-  return { width, height, data: out }
-}
-
 function writePng(path, image) {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, encodePng(image))
   console.log(`已生成 ${path.slice(root.length + 1)} (${image.width}×${image.height})`)
-}
-
-function copyTree(from, to) {
-  mkdirSync(to, { recursive: true })
-  for (const name of readdirSync(from)) {
-    const src = join(from, name)
-    const dst = join(to, name)
-    if (statSync(src).isDirectory()) copyTree(src, dst)
-    else copyFileSync(src, dst)
-  }
 }
 
 // 逐文件清理目录（避免直接递归删除整个目录）
@@ -313,7 +193,6 @@ function clearDir(dir) {
     if (statSync(target).isDirectory()) clearDir(target)
     else rmSync(target, { force: true })
   }
-  rmdirSync(dir)
 }
 
 // 多尺寸 ICO（内嵌 PNG），用于网站 favicon
@@ -340,44 +219,31 @@ function encodeIco(images) {
 }
 
 const master = decodePng(readFileSync(masterPath))
-const colorAt = fitGradient(master)
-console.log(`源图 ${master.width}×${master.height}，渐变端点 ${colorAt(0)} → ${colorAt(1)}`)
+console.log(`源图 ${master.width}×${master.height}`)
 
+// README 展示图
 writePng(join(root, 'assets', 'icon.png'), resize(master, 1024))
-writePng(join(root, 'assets', 'icon-bg.png'), renderBackground(1024, colorAt))
-writePng(join(root, 'assets', 'icon-fg.png'), renderForeground(master, colorAt))
-writePng(join(root, 'assets', 'icon-monochrome.png'), renderForeground(master, colorAt))
 
-const manifestPath = join(root, 'assets', 'icon-manifest.json')
-writeFileSync(
-  manifestPath,
-  `${JSON.stringify(
-    {
-      default: 'icon.png',
-      bg_color: '#1f86e0',
-      android_bg: 'icon-bg.png',
-      android_fg: 'icon-fg.png',
-      android_fg_scale: 100,
-      android_monochrome: 'icon-monochrome.png',
-    },
-    null,
-    2,
-  )}\n`,
-)
+// 清掉旧逻辑产出的分离图层
+for (const name of ['icon-bg.png', 'icon-fg.png', 'icon-monochrome.png', 'icon-manifest.json']) {
+  rmSync(join(root, 'assets', name), { force: true })
+}
 
-// 清空旧图标后，用 Tauri 官方命令生成 PC（含 Windows ico / macOS icns）与 Android 资源
-const tauriCli = join(root, 'node_modules', '@tauri-apps', 'cli', 'tauri.js')
-if (!existsSync(tauriCli)) throw new Error('未找到 @tauri-apps/cli，请先执行 npm install')
-clearDir(iconsDir)
-execFileSync(process.execPath, [tauriCli, 'icon', manifestPath, '-o', iconsDir], {
-  cwd: root,
-  stdio: 'inherit',
-})
-
-// 同步到 Android 工程，并清掉旧的 drawable 版图标
-const androidIcons = join(iconsDir, 'android')
+// Android：直接用整张 logo 作为启动图标
+const densities = {
+  mdpi: 48,
+  hdpi: 72,
+  xhdpi: 96,
+  xxhdpi: 144,
+  xxxhdpi: 192,
+}
 for (const name of readdirSync(androidRes)) {
-  if (name.startsWith('mipmap')) clearDir(join(androidRes, name))
+  if (name.startsWith('mipmap')) rmSync(join(androidRes, name), { recursive: true, force: true })
+}
+for (const [density, size] of Object.entries(densities)) {
+  const icon = resize(master, size)
+  writePng(join(androidRes, `mipmap-${density}`, 'ic_launcher.png'), icon)
+  writePng(join(androidRes, `mipmap-${density}`, 'ic_launcher_round.png'), icon)
 }
 for (const name of [
   'ic_launcher_background.xml',
@@ -388,15 +254,17 @@ for (const name of [
   rmSync(join(androidRes, 'drawable', name), { force: true })
 }
 rmSync(join(androidRes, 'values', 'ic_launcher_background.xml'), { force: true })
-copyTree(androidIcons, androidRes)
 
-const adaptivePath = join(androidRes, 'mipmap-anydpi-v26', 'ic_launcher.xml')
-if (existsSync(adaptivePath)) {
-  writeFileSync(
-    join(androidRes, 'mipmap-anydpi-v26', 'ic_launcher_round.xml'),
-    readFileSync(adaptivePath, 'utf8'),
-  )
-}
+// 桌面端：用 Tauri 官方命令生成 ico / icns / msix 图标
+const tauriCli = join(root, 'node_modules', '@tauri-apps', 'cli', 'tauri.js')
+if (!existsSync(tauriCli)) throw new Error('未找到 @tauri-apps/cli，请先执行 npm install')
+clearDir(iconsDir)
+execFileSync(process.execPath, [tauriCli, 'icon', masterPath, '-o', iconsDir], {
+  cwd: root,
+  stdio: 'inherit',
+})
+// Android 图标由上面的 mipmap 提供，不再使用 Tauri 的自适应图标产物
+rmSync(join(iconsDir, 'android'), { recursive: true, force: true })
 
 // 官网图标
 writePng(join(webAssets, 'logo.png'), resize(master, 96))

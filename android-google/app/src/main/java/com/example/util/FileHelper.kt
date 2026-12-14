@@ -57,6 +57,38 @@ object FileHelper {
         return dir
     }
 
+    /**
+     * 设备专属接收目录：<接收根目录>/<昵称>-<设备ID后6位>，规则与桌面端 device_download_dir 一致。
+     * 昵称仅做文件名安全清洗，设备 ID 取末 6 位字母数字作稳定后缀，避免同名设备串目录。
+     * 旧文件仍在接收根目录，按绝对路径读取，无需迁移。
+     */
+    fun getDeviceDownloadsDir(context: Context, peerName: String, peerId: String): File {
+        val root = getAppDownloadsDir(context)
+        val safeName = peerName
+            .map { if (it in "/\\:*?\"<>|") '_' else it }
+            .joinToString("")
+            .trim()
+            .trim('.')
+            .ifBlank { "未知设备" }
+        val suffix = peerId
+            .filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
+            .takeLast(6)
+        val dir = if (suffix.isEmpty()) File(root, safeName) else File(root, "$safeName-$suffix")
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        return dir
+    }
+
+    /** 设备专属文件夹被清空后移除；接收根目录本身与仍非空、非本目录的文件夹一律不删。 */
+    fun deleteEmptyDeviceDir(context: Context, dir: File): Boolean {
+        val rootPath = runCatching { getAppDownloadsDir(context).canonicalPath }.getOrNull() ?: return false
+        val dirPath = runCatching { dir.canonicalPath }.getOrNull() ?: return false
+        if (dirPath == rootPath || !dirPath.startsWith(rootPath + File.separator)) return false
+        if (!dir.isDirectory || !dir.listFiles().isNullOrEmpty()) return false
+        return runCatching { dir.delete() }.getOrDefault(false)
+    }
+
     fun getChunkTempDir(context: Context, fileId: String): File {
         val sanitizedId = fileId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
         val dir = File(context.cacheDir, "chunk_tmp/$sanitizedId")

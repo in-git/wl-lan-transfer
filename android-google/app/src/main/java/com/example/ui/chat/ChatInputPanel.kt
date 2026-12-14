@@ -164,7 +164,8 @@ internal fun ChatInputBar(
     onTakePhoto: () -> Unit,
     onPickFile: () -> Unit,
     onPickApp: () -> Unit,
-    onPickRemote: (() -> Unit)? = null,
+    onPickRemote: () -> Unit,
+    remoteEnabled: Boolean = true,
     onEmoji: (String) -> Unit,
     onDeleteEmoji: () -> Unit,
     inputFocusRequester: FocusRequester,
@@ -299,15 +300,14 @@ internal fun ChatInputBar(
                     onClick = onPickApp,
                     modifier = Modifier.weight(1f),
                 )
-                if (onPickRemote != null) {
-                    AttachOptionButton(
-                        icon = Icons.Outlined.FolderOpen,
-                        label = AppStrings.get(R.string.label_remote_files),
-                        testTag = "pick_remote_button",
-                        onClick = onPickRemote,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                AttachOptionButton(
+                    icon = Icons.Outlined.FolderOpen,
+                    label = AppStrings.get(R.string.label_remote_files),
+                    testTag = "pick_remote_button",
+                    onClick = onPickRemote,
+                    enabled = remoteEnabled,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -320,12 +320,13 @@ internal fun AttachOptionButton(
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .clip(HigShapes.medium)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .testTag(testTag),
     ) {
         Box(
@@ -340,7 +341,11 @@ internal fun AttachOptionButton(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                },
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -348,7 +353,11 @@ internal fun AttachOptionButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (enabled) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+            },
         )
     }
 }

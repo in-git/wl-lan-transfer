@@ -564,14 +564,11 @@ fun ChatScreen(
                         showAttachmentPanel = false
                         showAppPicker = true
                     },
-                    onPickRemote = if (canRemoteAccess) {
-                        {
-                            showAttachmentPanel = false
-                            onOpenRemoteAccess()
-                        }
-                    } else {
-                        null
+                    onPickRemote = {
+                        showAttachmentPanel = false
+                        onOpenRemoteAccess()
                     },
+                    remoteEnabled = canRemoteAccess,
                     onEmoji = { inputText += it },
                     onDeleteEmoji = {
                         if (inputText.isNotEmpty()) {

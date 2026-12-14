@@ -725,7 +725,7 @@ class LanHttpServer(
         session: ChunkSession,
         peer: PeerEntity,
     ): File? {
-        val downloadsDir = FileHelper.getAppDownloadsDir(context)
+        val downloadsDir = FileHelper.getDeviceDownloadsDir(context, peer.nickname, peer.deviceCode)
         val finalFile = FileHelper.allocateUniqueFile(downloadsDir, session.fileName)
         FileOutputStream(finalFile).use { out ->
             for (idx in 0 until session.totalChunks) {
@@ -792,7 +792,7 @@ class LanHttpServer(
         val messageId = decodeHeader(headers["x-message-id"]).ifBlank { UUID.randomUUID().toString() }
 
         val peer = ensurePeerRecord(senderCode, senderName, senderPlatform, remoteIp)
-        val downloadsDir = FileHelper.getAppDownloadsDir(context)
+        val downloadsDir = FileHelper.getDeviceDownloadsDir(context, peer.nickname, peer.deviceCode)
 
         if (isMultipart) {
             val boundary = extractBoundary(contentType)

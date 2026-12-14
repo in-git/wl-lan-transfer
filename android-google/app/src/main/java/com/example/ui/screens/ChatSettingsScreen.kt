@@ -6,6 +6,7 @@ import com.example.AppStrings
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -57,6 +59,7 @@ fun ChatSettingsScreen(
     val peer by viewModel.observePeer(peerDeviceCode).collectAsStateWithLifecycle(initialValue = null)
     val peerName = peer?.nickname?.takeIf { it.isNotBlank() } ?: AppStrings.get(R.string.label_this_device)
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
+    var clearFilesToo by rememberSaveable { mutableStateOf(false) }
     var showTrustDialog by rememberSaveable { mutableStateOf(false) }
     val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
     val trustLevel = trustedPeers.firstOrNull { it.deviceCode == peerDeviceCode }?.level ?: 0
@@ -153,17 +156,36 @@ fun ChatSettingsScreen(
             confirmText = AppStrings.get(R.string.action_clear),
             onConfirm = {
                 showClearConfirm = false
-                viewModel.clearChat(peerDeviceCode)
+                viewModel.clearChat(peerDeviceCode, clearFilesToo)
                 Toast.makeText(context, AppStrings.get(R.string.status_chat_cleared), Toast.LENGTH_SHORT).show()
                 onBack()
             },
             dismissText = AppStrings.get(R.string.action_cancel),
             content = {
-                Text(
-                    text = AppStrings.get(R.string.dialog_delete_irreversible),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = AppStrings.get(R.string.dialog_delete_irreversible),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { clearFilesToo = !clearFilesToo },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = clearFilesToo,
+                            onCheckedChange = { clearFilesToo = it },
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            text = "同时删除该设备发来的文件",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
             },
         )
     }
