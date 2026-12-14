@@ -16,8 +16,6 @@ import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -37,13 +36,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
@@ -51,25 +52,28 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Videocam
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -83,6 +87,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.local.MessageEntity
+import com.example.data.model.TransferStatus
 import com.example.ui.LanViewModel
 import com.example.ui.chat.copyMessageToClipboard
 import com.example.ui.chat.pressPosition
@@ -94,8 +99,6 @@ import com.example.ui.components.HigContextMenuItem
 import com.example.ui.components.ImageGalleryPreviewDialog
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigLargeTitle
-import com.example.ui.theme.HigShapes
-import com.example.ui.theme.WarningAmber
 import com.example.util.FileCategory
 import com.example.util.FileHelper
 import java.text.SimpleDateFormat
@@ -190,17 +193,66 @@ fun RecentFilesScreen(
         }
     }
 
+    // 同一批次的多个文件聚合为一条记录，分页按聚合后的条目计数
+    val entries = remember(visibleFiles) { buildRecentEntries(visibleFiles) }
+    var visibleCount by rememberSaveable { mutableStateOf(RecentPageSize) }
+    val pagedEntries = remember(entries, visibleCount) { entries.take(visibleCount) }
+    val listState = rememberLazyListState()
+    var openedBatchKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val openedBatch = entries.firstOrNull { it.key == openedBatchKey } as? RecentEntry.Batch
+
+    val openRecentFile: (MessageEntity) -> Unit = { message ->
+        val category = FileHelper.fileCategory(message.messageType, message.mimeType, message.fileName)
+        when (category) {
+            FileCategory.IMAGE, FileCategory.VIDEO -> {
+                val uri = FileHelper.localFileUri(context, message.localPath)
+                if (uri == null) {
+                    Toast.makeText(context, AppStrings.get(R.string.status_file_unavailable_moved), Toast.LENGTH_SHORT).show()
+                } else if (category == FileCategory.IMAGE) {
+                    val index = previewImages.indexOfFirst { it.first.messageId == message.messageId }
+                    if (index >= 0) previewImageIndex = index
+                } else {
+                    previewVideo = uri
+                }
+            }
+
+            else -> {
+                val opened = FileHelper.openLocalFile(
+                    context = context,
+                    filePath = message.localPath,
+                    mimeType = message.mimeType,
+                )
+                if (!opened) {
+                    Toast.makeText(context, AppStrings.get(R.string.status_cannot_preview), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(selectedCategory) {
+        listState.scrollToItem(0)
+    }
+
+    // 触底自动加载下一页
+    LaunchedEffect(listState, entries.size) {
+        snapshotFlow {
+            val layout = listState.layoutInfo
+            (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
+        }.collect { (lastVisible, loaded) ->
+            if (loaded > 0 && lastVisible >= loaded - 2 && loaded < entries.size) {
+                visibleCount = minOf(loaded + RecentPageSize, entries.size)
+            }
+        }
+    }
+
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MiuixTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 680.dp)
                 .fillMaxSize()
-                .background(MiuixTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
             HigLargeTitle(title = AppStrings.get(R.string.label_recent))
@@ -216,28 +268,18 @@ fun RecentFilesScreen(
                     } else {
                         categoryCounts[category] ?: 0
                     }
-                    val selected = selectedCategory == category
-                    Surface(
-                        onClick = { selectedCategory = category },
-                        shape = HigShapes.xsmall,
-                        color = if (selected) {
-                            MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        } else {
-                            MiuixTheme.colorScheme.surfaceVariant
-                        },
-                        modifier = Modifier.testTag("recent_filter_${category.name}"),
-                    ) {
-                        Text(
-                            text = "${category.label} $count",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = if (selected) {
-                                MiuixTheme.colorScheme.primary
-                            } else {
-                                MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            },
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
+                    Text(
+                        text = "${category.label} $count",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier
+                            .testTag("recent_filter_${category.name}")
+                            .clickable {
+                                selectedCategory = category
+                                visibleCount = RecentPageSize
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
                 }
             }
 
@@ -256,58 +298,44 @@ fun RecentFilesScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    itemsIndexed(visibleFiles, key = { _, message -> message.messageId }) { index, message ->
-                        val category = FileHelper.fileCategory(
-                            message.messageType,
-                            message.mimeType,
-                            message.fileName,
-                        )
-                        RecentFileRow(
-                            message = message,
-                            timeText = timeFormat.format(Date(message.timestamp)),
-                            onClick = {
-                                when (category) {
-                                    FileCategory.IMAGE, FileCategory.VIDEO -> {
-                                        val uri = FileHelper.localFileUri(context, message.localPath)
-                                        if (uri == null) {
-                                            Toast.makeText(context, AppStrings.get(R.string.status_file_unavailable_moved), Toast.LENGTH_SHORT).show()
-                                        } else if (category == FileCategory.IMAGE) {
-                                            val index = previewImages.indexOfFirst {
-                                                it.first.messageId == message.messageId
-                                            }
-                                            if (index >= 0) previewImageIndex = index
-                                        } else {
-                                            previewVideo = uri
-                                        }
-                                    }
-                                    else -> {
-                                        val opened = FileHelper.openLocalFile(
-                                            context = context,
-                                            filePath = message.localPath,
-                                            mimeType = message.mimeType,
-                                        )
-                                        if (!opened) {
-                                            Toast.makeText(context, AppStrings.get(R.string.status_cannot_preview), Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
-                            },
-                            onShare = { shareMessage(context, message) },
-                            onSaveToDownloads = { downloadImage(message) },
-                            onSaveToGallery = if (category == FileCategory.IMAGE) {
-                                { requestSaveImage(message) }
-                            } else {
-                                null
-                            },
-                            onDelete = { viewModel.deleteMessage(message) },
-                            onToggleImportant = { viewModel.toggleMessageImportant(message) },
-                        )
+                    items(pagedEntries, key = { it.key }) { entry ->
+                        when (entry) {
+                            is RecentEntry.Single -> {
+                                val message = entry.message
+                                val category = FileHelper.fileCategory(
+                                    message.messageType,
+                                    message.mimeType,
+                                    message.fileName,
+                                )
+                                RecentFileRow(
+                                    message = message,
+                                    timeText = timeFormat.format(Date(message.timestamp)),
+                                    onClick = { openRecentFile(message) },
+                                    onShare = { shareMessage(context, message) },
+                                    onSaveToDownloads = { downloadImage(message) },
+                                    onSaveToGallery = if (category == FileCategory.IMAGE) {
+                                        { requestSaveImage(message) }
+                                    } else {
+                                        null
+                                    },
+                                    onDelete = { viewModel.deleteMessage(message) },
+                                    onToggleImportant = { viewModel.toggleMessageImportant(message) },
+                                )
+                            }
+
+                            is RecentEntry.Batch -> RecentBatchRow(
+                                batch = entry,
+                                timeText = timeFormat.format(Date(entry.latestTimestamp)),
+                                onClick = { openedBatchKey = entry.key },
+                            )
+                        }
                     }
                 }
             }
@@ -327,6 +355,13 @@ fun RecentFilesScreen(
     previewVideo?.let { uri ->
         RecentVideoPreviewDialog(uri = uri, onDismiss = { previewVideo = null })
     }
+    openedBatch?.let { batch ->
+        RecentBatchDialog(
+            batch = batch,
+            onDismiss = { openedBatchKey = null },
+            onFileClick = openRecentFile,
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -344,15 +379,8 @@ private fun RecentFileRow(
     val context = LocalContext.current
     val isIncoming = message.direction == "INCOMING"
     val category = FileHelper.fileCategory(message.messageType, message.mimeType, message.fileName)
-    val accent = category == FileCategory.IMAGE || category == FileCategory.VIDEO
     val completed = message.transferStatus == "COMPLETED"
-    val statusText = when (message.transferStatus) {
-        "COMPLETED" -> AppStrings.get(R.string.status_completed)
-        "FAILED" -> AppStrings.get(R.string.status_failed)
-        "SENDING", "PENDING" -> AppStrings.get(R.string.status_sending)
-        "RECEIVING" -> AppStrings.get(R.string.status_receiving)
-        else -> message.transferStatus
-    }
+    val statusText = recentStatusText(message)
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     val density = LocalDensity.current
@@ -378,7 +406,6 @@ private fun RecentFileRow(
                 icon = if (message.isImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
                 label = if (message.isImportant) AppStrings.get(R.string.action_unmark_important) else AppStrings.get(R.string.label_important),
                 onClick = onToggleImportant,
-                accentColor = if (message.isImportant) WarningAmber else null,
             ),
         )
         add(
@@ -393,12 +420,10 @@ private fun RecentFileRow(
     }
 
     Box {
-        Row(
+        Card(
+            insideMargin = PaddingValues(0.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(HigShapes.large)
-                .background(MiuixTheme.colorScheme.surface)
-                .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = onClick,
@@ -407,20 +432,16 @@ private fun RecentFileRow(
                 .secondaryClick {
                     menuOffset = with(density) { toMenuOffset(it) }
                     menuExpanded = true
-                }
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                color = if (accent) {
-                    MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
-                } else {
-                    MiuixTheme.colorScheme.surfaceVariant
                 },
-                shape = HigShapes.medium,
-                modifier = Modifier.size(40.dp),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier.size(40.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     val imageUri = if (category == FileCategory.IMAGE) {
                         FileHelper.localFileUri(context, message.localPath)
                     } else {
@@ -431,60 +452,41 @@ private fun RecentFileRow(
                             model = imageUri,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(HigShapes.medium),
+                            modifier = Modifier.size(40.dp),
                         )
                     } else {
                         Icon(
-                            imageVector = when (category) {
-                                FileCategory.IMAGE -> Icons.Outlined.Image
-                                FileCategory.VIDEO -> Icons.Outlined.Videocam
-                                FileCategory.DOCUMENT -> Icons.Outlined.Description
-                                FileCategory.ARCHIVE -> Icons.Outlined.FolderOpen
-                                else -> Icons.AutoMirrored.Outlined.InsertDriveFile
-                            },
+                            imageVector = categoryIcon(category),
                             contentDescription = null,
-                            tint = if (accent) {
-                                MiuixTheme.colorScheme.primary
-                            } else {
-                                MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            },
                             modifier = Modifier.size(20.dp),
                         )
                     }
                 }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) },
-                    style = MiuixTheme.textStyles.headline2,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "${category.label} · ${FileHelper.formatFileSize(message.fileSizeBytes)} · $statusText",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = timeText,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                Spacer(Modifier.height(4.dp))
-                Surface(
-                    color = MiuixTheme.colorScheme.surfaceVariant,
-                    shape = HigShapes.xsmall,
-                ) {
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) },
+                        style = MiuixTheme.textStyles.headline2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "${category.label} · ${FileHelper.formatFileSize(message.fileSizeBytes)} · $statusText",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = timeText,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (isIncoming) AppStrings.get(R.string.action_receive) else AppStrings.get(R.string.action_send),
                         style = MiuixTheme.textStyles.footnote2,
@@ -520,9 +522,7 @@ private fun RecentVideoPreviewDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
             androidx.compose.ui.viewinterop.AndroidView(
@@ -562,10 +562,436 @@ private fun RecentPreviewCloseButton(
         onClick = onClick,
         modifier = modifier
             .statusBarsPadding()
-            .padding(16.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.5f)),
+            .padding(16.dp),
     ) {
-        Icon(Icons.Filled.Close, contentDescription = AppStrings.get(R.string.action_close_preview), tint = Color.White)
+        Icon(Icons.Filled.Close, contentDescription = AppStrings.get(R.string.action_close_preview))
+    }
+}
+
+private const val RecentPageSize = 20
+
+/** 「最近」列表中的一条记录：单个文件，或同一批次的多个文件。 */
+private sealed interface RecentEntry {
+    val key: String
+    val latestTimestamp: Long
+    val files: List<MessageEntity>
+
+    data class Single(val message: MessageEntity) : RecentEntry {
+        override val key: String get() = message.messageId
+        override val latestTimestamp: Long get() = message.timestamp
+        override val files: List<MessageEntity> get() = listOf(message)
+    }
+
+    data class Batch(
+        val batchId: String,
+        val name: String,
+        val items: List<MessageEntity>,
+    ) : RecentEntry {
+        override val key: String get() = "batch_$batchId"
+        override val latestTimestamp: Long get() = items.maxOf { it.timestamp }
+        override val files: List<MessageEntity> get() = items
+    }
+}
+
+private fun buildRecentEntries(files: List<MessageEntity>): List<RecentEntry> {
+    val entries = ArrayList<RecentEntry>()
+    val batches = LinkedHashMap<String, MutableList<MessageEntity>>()
+    files.forEach { message ->
+        if (message.batchId.isNotBlank()) {
+            batches.getOrPut(message.batchId) { mutableListOf() }.add(message)
+        } else {
+            entries.add(RecentEntry.Single(message))
+        }
+    }
+    batches.forEach { (batchId, items) ->
+        entries.add(
+            RecentEntry.Batch(
+                batchId = batchId,
+                name = items.firstOrNull { it.batchName.isNotBlank() }?.batchName.orEmpty(),
+                items = items,
+            ),
+        )
+    }
+    return entries.sortedByDescending { it.latestTimestamp }
+}
+
+private fun recentStatusText(message: MessageEntity): String = when (message.transferStatus) {
+    TransferStatus.COMPLETED.name -> AppStrings.get(R.string.status_completed)
+    TransferStatus.FAILED.name -> AppStrings.get(R.string.status_failed)
+    TransferStatus.SENDING.name, TransferStatus.PENDING.name -> AppStrings.get(R.string.status_sending)
+    TransferStatus.RECEIVING.name -> AppStrings.get(R.string.status_receiving)
+    else -> message.transferStatus
+}
+
+private fun batchStatusText(files: List<MessageEntity>): String {
+    val statuses = files.map { it.transferStatus }
+    return when {
+        statuses.all { it == TransferStatus.COMPLETED.name } -> AppStrings.get(R.string.status_completed)
+        statuses.any { it == TransferStatus.FAILED.name } -> AppStrings.get(R.string.status_failed)
+        statuses.any { it == TransferStatus.RECEIVING.name } -> AppStrings.get(R.string.status_receiving)
+        statuses.any { it == TransferStatus.SENDING.name } -> AppStrings.get(R.string.status_sending)
+        else -> AppStrings.get(R.string.status_waiting)
+    }
+}
+
+private fun categoryIcon(category: FileCategory): ImageVector = when (category) {
+    FileCategory.IMAGE -> Icons.Outlined.Image
+    FileCategory.VIDEO -> Icons.Outlined.Videocam
+    FileCategory.DOCUMENT -> Icons.Outlined.Description
+    FileCategory.ARCHIVE -> Icons.Outlined.FolderOpen
+    else -> Icons.AutoMirrored.Outlined.InsertDriveFile
+}
+
+/** 批次记录行：展示批次名、文件数、总大小与整体状态，点击打开树形详情。 */
+@Composable
+private fun RecentBatchRow(
+    batch: RecentEntry.Batch,
+    timeText: String,
+    onClick: () -> Unit,
+) {
+    val files = batch.files
+    val totalSize = remember(files) { files.sumOf { it.fileSizeBytes } }
+    val isIncoming = files.firstOrNull()?.direction == "INCOMING"
+
+    Card(
+        insideMargin = PaddingValues(0.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.size(40.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.FolderOpen,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) },
+                    style = MiuixTheme.textStyles.headline2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "${AppStrings.get(R.string.label_file_count_total, files.size, FileHelper.formatFileSize(totalSize))} · ${batchStatusText(files)}",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = timeText,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (isIncoming) AppStrings.get(R.string.action_receive) else AppStrings.get(R.string.action_send),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 批次模态框内的树节点：文件夹节点 children 非空，文件节点携带消息。 */
+private class BatchTreeNode(
+    val name: String,
+    val path: String,
+    val message: MessageEntity? = null,
+) {
+    val children = mutableListOf<BatchTreeNode>()
+}
+
+private data class BatchTreeRow(val node: BatchTreeNode, val depth: Int)
+
+private fun buildBatchTree(files: List<MessageEntity>): List<BatchTreeNode> {
+    val root = BatchTreeNode(name = "", path = "")
+    files.forEach { message ->
+        val segments = message.relPath.ifBlank { message.fileName }
+            .replace('\\', '/')
+            .split('/')
+            .filter { it.isNotBlank() }
+            .ifEmpty { listOf(message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) }) }
+        var parent = root
+        segments.forEachIndexed { index, segment ->
+            if (index == segments.lastIndex) {
+                parent.children.add(
+                    BatchTreeNode(
+                        name = segment,
+                        path = "${parent.path}/$segment#${message.messageId}",
+                        message = message,
+                    ),
+                )
+            } else {
+                val folder = parent.children.firstOrNull { it.message == null && it.name == segment }
+                    ?: BatchTreeNode(name = segment, path = "${parent.path}/$segment")
+                        .also { parent.children.add(it) }
+                parent = folder
+            }
+        }
+    }
+    sortBatchTree(root.children)
+    return root.children
+}
+
+/** 按经典 Windows 规则排序：文件夹在前、文件在后，同类按名称自然排序。 */
+private fun sortBatchTree(nodes: MutableList<BatchTreeNode>) {
+    nodes.sortWith { a, b ->
+        val aIsFile = a.message != null
+        val bIsFile = b.message != null
+        if (aIsFile != bIsFile) {
+            if (aIsFile) 1 else -1
+        } else {
+            naturalCompare(a.name, b.name)
+        }
+    }
+    nodes.forEach { node ->
+        if (node.message == null) sortBatchTree(node.children)
+    }
+}
+
+/** 忽略大小写的自然比较：数字段按数值大小比较，例如 file2 < file10。 */
+private fun naturalCompare(a: String, b: String): Int {
+    var i = 0
+    var j = 0
+    while (i < a.length && j < b.length) {
+        val ca = a[i]
+        val cb = b[j]
+        if (ca.isDigit() && cb.isDigit()) {
+            var endA = i
+            while (endA < a.length && a[endA].isDigit()) endA++
+            var endB = j
+            while (endB < b.length && b[endB].isDigit()) endB++
+            val digitsA = a.substring(i, endA).trimStart('0')
+            val digitsB = b.substring(j, endB).trimStart('0')
+            val cmp = when {
+                digitsA.length != digitsB.length -> digitsA.length - digitsB.length
+                else -> digitsA.compareTo(digitsB)
+            }
+            if (cmp != 0) return cmp
+            i = endA
+            j = endB
+        } else {
+            val cmp = ca.lowercaseChar().compareTo(cb.lowercaseChar())
+            if (cmp != 0) return cmp
+            i++
+            j++
+        }
+    }
+    return (a.length - i) - (b.length - j)
+}
+
+/** 收集所有文件夹节点路径，用于默认折叠。 */
+private fun collectFolderPaths(nodes: List<BatchTreeNode>, out: MutableSet<String> = mutableSetOf()): Set<String> {
+    nodes.forEach { node ->
+        if (node.message == null) {
+            out.add(node.path)
+            collectFolderPaths(node.children, out)
+        }
+    }
+    return out
+}
+
+private fun flattenBatchTree(
+    nodes: List<BatchTreeNode>,
+    depth: Int,
+    collapsedPaths: Set<String>,
+    out: MutableList<BatchTreeRow>,
+) {
+    nodes.forEach { node ->
+        out.add(BatchTreeRow(node, depth))
+        if (node.message == null && node.path !in collapsedPaths) {
+            flattenBatchTree(node.children, depth + 1, collapsedPaths, out)
+        }
+    }
+}
+
+private fun countTreeFiles(node: BatchTreeNode): Int =
+    if (node.message != null) 1 else node.children.sumOf { countTreeFiles(it) }
+
+/** 批量文件模态框：按相对路径组织为可折叠的树形结构。 */
+@Composable
+private fun RecentBatchDialog(
+    batch: RecentEntry.Batch,
+    onDismiss: () -> Unit,
+    onFileClick: (MessageEntity) -> Unit,
+) {
+    val files = batch.files
+    val totalSize = remember(files) { files.sumOf { it.fileSizeBytes } }
+    val tree = remember(files) { buildBatchTree(files) }
+    // 默认全部折叠，由用户手动展开
+    var collapsedPaths by remember(tree) { mutableStateOf(collectFolderPaths(tree)) }
+    val rows = remember(tree, collapsedPaths) {
+        buildList { flattenBatchTree(tree, 0, collapsedPaths, this) }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Card(
+                insideMargin = PaddingValues(0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 480.dp),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) },
+                                style = MiuixTheme.textStyles.title4,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = AppStrings.get(
+                                    R.string.label_file_count_total,
+                                    files.size,
+                                    FileHelper.formatFileSize(totalSize),
+                                ),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = AppStrings.get(R.string.action_close),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        rows.forEach { row ->
+                            BatchTreeRowItem(
+                                row = row,
+                                collapsed = row.node.path in collapsedPaths,
+                                onToggle = {
+                                    collapsedPaths = if (row.node.path in collapsedPaths) {
+                                        collapsedPaths - row.node.path
+                                    } else {
+                                        collapsedPaths + row.node.path
+                                    }
+                                },
+                                onFileClick = onFileClick,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchTreeRowItem(
+    row: BatchTreeRow,
+    collapsed: Boolean,
+    onToggle: () -> Unit,
+    onFileClick: (MessageEntity) -> Unit,
+) {
+    val node = row.node
+    val message = node.message
+    val indent = 4.dp + 18.dp * row.depth
+
+    if (message == null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(start = indent, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = if (collapsed) Icons.Outlined.KeyboardArrowRight else Icons.Outlined.KeyboardArrowDown,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Outlined.FolderOpen,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = node.name,
+                style = MiuixTheme.textStyles.body2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = countTreeFiles(node).toString(),
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+    } else {
+        val category = FileHelper.fileCategory(message.messageType, message.mimeType, message.fileName)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onFileClick(message) }
+                .padding(start = indent + 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = categoryIcon(category),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = node.name,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "${FileHelper.formatFileSize(message.fileSizeBytes)} · ${recentStatusText(message)}",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = if (message.transferStatus == TransferStatus.FAILED.name) {
+                        MiuixTheme.colorScheme.error
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }

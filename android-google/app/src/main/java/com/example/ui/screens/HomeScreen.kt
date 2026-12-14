@@ -1,12 +1,9 @@
 package com.example.ui.screens
 
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 import com.example.R
 
 import com.example.AppStrings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,9 +35,7 @@ fun HomeScreen(
     val sharedAccessPeers by viewModel.sharedAccessPeers.collectAsStateWithLifecycle()
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MiuixTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(

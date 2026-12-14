@@ -7,7 +7,6 @@ import com.example.R
 import com.example.AppStrings
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -41,6 +40,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.VerifiedUser
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
@@ -286,19 +286,11 @@ private fun SectionHeader(
 @Composable
 private fun PeerCard(
     onClick: () -> Unit,
-    isOnline: Boolean,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Surface(
-        shape = HigShapes.large,
-        color = if (isOnline) {
-            MiuixTheme.colorScheme.surface
-        } else {
-            MiuixTheme.colorScheme.surfaceVariant
-        },
-        border = BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
+    Card(
         modifier = modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
@@ -420,7 +412,6 @@ private fun ConversationRow(
     PeerCard(
         onClick = onClick,
         onLongClick = if (menuItems.isNotEmpty()) ({ menuExpanded = true }) else null,
-        isOnline = peer.isOnline,
         modifier = Modifier
             .testTag("peer_card_${peer.deviceCode}")
             .pressPosition { menuOffset = with(density) { toMenuOffset(it) } },
@@ -429,7 +420,7 @@ private fun ConversationRow(
             Row(
                 modifier = Modifier
                     .padding(horizontal = 14.dp, vertical = 12.dp)
-                    .heightIn(min = 56.dp),
+                    .heightIn(min = 46.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HigAvatar(
@@ -693,7 +684,7 @@ private fun ContactRow(
         MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f)
     }
 
-    PeerCard(onClick = onClick, isOnline = peer.isOnline) {
+    PeerCard(onClick = onClick) {
         Row(
             modifier = Modifier
                 .padding(horizontal = 14.dp, vertical = 12.dp)

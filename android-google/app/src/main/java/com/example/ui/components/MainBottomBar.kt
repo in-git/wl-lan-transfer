@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.hig.HigUnreadBadge
 
@@ -53,7 +52,7 @@ fun MainBottomBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface.copy(alpha = 0.94f))
+            .background(colors.surface)
             .navigationBarsPadding(),
     ) {
         HorizontalDivider(thickness = 0.5.dp, color = colors.outline)
@@ -91,7 +90,6 @@ fun MainBottomBar(
                         text = label,
                         style = MiuixTheme.textStyles.footnote2,
                         color = itemColor,
-                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                     )
                 }
             }

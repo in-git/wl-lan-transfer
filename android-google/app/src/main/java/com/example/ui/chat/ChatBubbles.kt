@@ -11,16 +11,14 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,7 +32,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Videocam
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
@@ -46,7 +46,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -73,11 +72,8 @@ import com.example.data.model.TransferStatus
 import com.example.network.LinkPreview
 import com.example.network.LinkPreviewRepository
 import com.example.ui.components.QqAvatar
-import com.example.ui.components.fileKindColor
 import com.example.ui.components.fileKindIcon
 import com.example.ui.components.fileKindOf
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -85,48 +81,14 @@ import okhttp3.Headers
 import java.io.File
 
 @Composable
-internal fun messageBubbleColor(isOutgoing: Boolean, isImportant: Boolean): Color =
-    if (isImportant) {
-        com.example.ui.theme.WarningAmber.copy(alpha = 0.16f)
-    } else if (isOutgoing) {
-        MiuixTheme.colorScheme.primary
-    } else {
-        MiuixTheme.colorScheme.surface
-    }
-
-@Composable
-internal fun messageTextColor(isOutgoing: Boolean, isImportant: Boolean): Color =
-    if (isImportant) {
-        MiuixTheme.colorScheme.onSurface
-    } else if (isOutgoing) {
-        MiuixTheme.colorScheme.onPrimary
-    } else {
-        MiuixTheme.colorScheme.onSurface
-    }
-
-/**
- * 传输进度条（macOS HIG 风格）：2~4dp 圆角细条 + 纯色填充。
- * 自绘实现，不使用 Material3 LinearProgressIndicator，避免轨道末端出现停止圆点。
- */
-@Composable
 internal fun TransferProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MiuixTheme.colorScheme
-    Box(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(colors.surfaceVariant),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .fillMaxHeight()
-                .clip(CircleShape)
-                .background(colors.primary),
-        )
-    }
+    LinearProgressIndicator(
+        progress = progress.coerceIn(0f, 1f),
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -247,7 +209,7 @@ internal fun MessageRow(
                     text = if (message.transferStatus == TransferStatus.FAILED.name) AppStrings.get(R.string.status_send_failed) else AppStrings.get(R.string.status_sending),
                     style = MiuixTheme.textStyles.footnote2,
                     color = if (message.transferStatus == TransferStatus.FAILED.name) {
-                        DangerRed
+                        MiuixTheme.colorScheme.error
                     } else {
                         MiuixTheme.colorScheme.onSurfaceVariantSummary
                     },
@@ -309,11 +271,7 @@ internal fun TextBubble(
     onToggleImportant: () -> Unit,
     onForward: () -> Unit,
 ) {
-    val linkColor = if (isOutgoing) {
-        MiuixTheme.colorScheme.onPrimary
-    } else {
-        MiuixTheme.colorScheme.primary
-    }
+    val linkColor = MiuixTheme.colorScheme.primary
     val linkedText = remember(message.textContent, linkColor) {
         buildLinkedText(message.textContent, linkColor)
     }
@@ -323,17 +281,9 @@ internal fun TextBubble(
     var textExpanded by rememberSaveable(message.messageId) { mutableStateOf(false) }
     var textOverflows by remember(message.messageId) { mutableStateOf(false) }
     val density = LocalDensity.current
-    val shape = HigShapes.large
     Box {
-        Surface(
-            shape = shape,
-            color = messageBubbleColor(isOutgoing, message.isImportant),
-            shadowElevation = 0.dp,
-            border = if (isOutgoing || message.isImportant) {
-                null
-            } else {
-                androidx.compose.foundation.BorderStroke(1.dp, MiuixTheme.colorScheme.outline)
-            },
+        Card(
+            insideMargin = PaddingValues(0.dp),
             modifier = Modifier
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
@@ -348,7 +298,6 @@ internal fun TextBubble(
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Text(
                     text = linkedText,
-                    color = messageTextColor(isOutgoing, message.isImportant),
                     style = MiuixTheme.textStyles.body1,
                     maxLines = if (textExpanded) Int.MAX_VALUE else CollapsedTextMaxLines,
                     overflow = TextOverflow.Ellipsis,
@@ -360,20 +309,15 @@ internal fun TextBubble(
                     Text(
                         text = AppStrings.get(R.string.action_show_more),
                         style = MiuixTheme.textStyles.body1,
-                        color = if (isOutgoing) {
-                            MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                        } else {
-                            MiuixTheme.colorScheme.primary
-                        },
+                        color = MiuixTheme.colorScheme.primary,
                         modifier = Modifier
                             .padding(top = 4.dp)
-                            .clip(HigShapes.small)
                             .clickable { textExpanded = true }
                             .padding(vertical = 2.dp, horizontal = 2.dp),
                     )
                 }
                 if (previewLink != null) {
-                    LinkPreviewCard(link = previewLink, isOutgoing = isOutgoing)
+                    LinkPreviewCard(link = previewLink)
                 }
             }
         }
@@ -415,7 +359,7 @@ private fun buildLinkedText(text: String, linkColor: Color): AnnotatedString {
 }
 
 @Composable
-private fun LinkPreviewCard(link: String, isOutgoing: Boolean) {
+private fun LinkPreviewCard(link: String) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var preview by remember(link) { mutableStateOf<LinkPreview?>(null) }
@@ -423,81 +367,63 @@ private fun LinkPreviewCard(link: String, isOutgoing: Boolean) {
         preview = LinkPreviewRepository.load(context.applicationContext, link)
     }
     val data = preview ?: return
-    val titleColor = if (isOutgoing) {
-        MiuixTheme.colorScheme.onPrimary
-    } else {
-        MiuixTheme.colorScheme.onSurface
-    }
-    val subColor = if (isOutgoing) {
-        MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.75f)
-    } else {
-        MiuixTheme.colorScheme.onSurfaceVariantSummary
-    }
-    val containerColor = if (isOutgoing) {
-        MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
-    } else {
-        MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-    }
-    Row(
+    Card(
+        insideMargin = PaddingValues(0.dp),
         modifier = Modifier
             .padding(top = 8.dp)
             .fillMaxWidth()
-            .clip(HigShapes.medium)
-            .background(containerColor)
-            .clickable { runCatching { uriHandler.openUri(data.url) } }
-            .padding(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clickable { runCatching { uriHandler.openUri(data.url) } },
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = 84.dp, height = 56.dp)
-                .clip(HigShapes.small)
-                .background(subColor.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val coverUrl = data.coverUrl
-            if (coverUrl != null) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(coverUrl)
-                        .apply {
-                            data.coverReferer?.let {
-                                headers(Headers.Builder().set("Referer", it).build())
+            Box(
+                modifier = Modifier.size(width = 84.dp, height = 56.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                val coverUrl = data.coverUrl
+                if (coverUrl != null) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(coverUrl)
+                            .apply {
+                                data.coverReferer?.let {
+                                    headers(Headers.Builder().set("Referer", it).build())
+                                }
                             }
-                        }
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.Link,
-                    contentDescription = null,
-                    tint = subColor,
-                    modifier = Modifier.size(22.dp),
-                )
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Link,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = data.title.ifBlank { data.siteName },
-                style = MiuixTheme.textStyles.footnote1,
-                color = titleColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (data.title.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = data.siteName,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = subColor,
-                    maxLines = 1,
+                    text = data.title.ifBlank { data.siteName },
+                    style = MiuixTheme.textStyles.footnote1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (data.title.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = data.siteName,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -534,12 +460,11 @@ internal fun ImageBubble(
 
     Box {
         Column {
-            Box(
+            Card(
+                insideMargin = PaddingValues(0.dp),
                 modifier = Modifier
                     .width(displaySize.width)
                     .height(displaySize.height)
-                    .clip(HigShapes.large)
-                    .background(messageBubbleColor(isOutgoing, message.isImportant))
                     .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                     .combinedClickable(
                         onClick = { if (canPreview) model?.let(onClick) },
@@ -549,49 +474,53 @@ internal fun ImageBubble(
                         menuOffset = with(density) { toMenuOffset(it) }
                         menuExpanded = true
                     },
-                contentAlignment = Alignment.Center,
             ) {
-                if (canPreview) {
-                    AsyncImage(
-                        model = model,
-                        contentDescription = message.fileName,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
-                        onSuccess = { state ->
-                            val intrinsic = state.painter.intrinsicSize
-                            if (intrinsic.width > 0f && intrinsic.height > 0f) {
-                                aspectRatio = intrinsic.width / intrinsic.height
-                            }
-                        },
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.PhotoLibrary,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.size(36.dp),
-                    )
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (canPreview) {
+                        AsyncImage(
+                            model = model,
+                            contentDescription = message.fileName,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit,
+                            onSuccess = { state ->
+                                val intrinsic = state.painter.intrinsicSize
+                                if (intrinsic.width > 0f && intrinsic.height > 0f) {
+                                    aspectRatio = intrinsic.width / intrinsic.height
+                                }
+                            },
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.PhotoLibrary,
+                            contentDescription = null,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    }
                 }
             }
             if (inProgress || failed) {
-                Column(
+                Card(
+                    insideMargin = PaddingValues(0.dp),
                     modifier = Modifier
                         .padding(top = 4.dp)
-                        .width(displaySize.width)
-                        .clip(HigShapes.large)
-                        .background(messageBubbleColor(isOutgoing, message.isImportant))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .width(displaySize.width),
                 ) {
-                    TransferStatusRow(message = message, isOutgoing = isOutgoing)
-                    if (inProgress) {
-                        TransferProgressBar(
-                            progress = progress,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .clip(HigShapes.xsmall),
-                        )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        TransferStatusRow(message = message, isOutgoing = isOutgoing)
+                        if (inProgress) {
+                            TransferProgressBar(
+                                progress = progress,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(3.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -738,43 +667,44 @@ private fun ImageGridCell(
 ) {
     val model: Any? = remember(message.localPath) { messageLocalModel(message) }
     val canPreview = canPreviewMedia(message, isOutgoing, model)
-    Box(
+    Card(
+        insideMargin = PaddingValues(0.dp),
         modifier = Modifier
             .size(ChatImageGridCellSize)
-            .clip(HigShapes.medium)
-            .background(messageBubbleColor(isOutgoing, message.isImportant))
             .pressPosition(onPressPosition)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .secondaryClick(onSecondaryClick),
-        contentAlignment = Alignment.Center,
     ) {
-        if (canPreview) {
-            AsyncImage(
-                model = model,
-                contentDescription = message.fileName,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-        } else {
-            Icon(
-                imageVector = Icons.Outlined.PhotoLibrary,
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.size(26.dp),
-            )
-        }
-        if (overflowCount > 0) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.5f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = AppStrings.get(R.string.label_overflow_photos, overflowCount),
-                    color = Color.White,
-                    style = MiuixTheme.textStyles.title4,
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (canPreview) {
+                AsyncImage(
+                    model = model,
+                    contentDescription = message.fileName,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
                 )
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.PhotoLibrary,
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            if (overflowCount > 0) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = AppStrings.get(R.string.label_overflow_photos, overflowCount),
+                            style = MiuixTheme.textStyles.title4,
+                        )
+                    }
+                }
             }
         }
     }
@@ -823,12 +753,11 @@ internal fun VideoBubble(
 
     Box {
         Column {
-            Box(
+            Card(
+                insideMargin = PaddingValues(0.dp),
                 modifier = Modifier
                     .width(ChatVideoBubbleWidth)
                     .height(ChatVideoBubbleHeight)
-                    .clip(HigShapes.large)
-                    .background(messageBubbleColor(isOutgoing, message.isImportant))
                     .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                     .combinedClickable(
                         onClick = { if (canPreview) model?.let(onClick) },
@@ -839,58 +768,63 @@ internal fun VideoBubble(
                         menuExpanded = true
                     }
                     .testTag("video_bubble_${message.messageId}"),
-                contentAlignment = Alignment.Center,
             ) {
-                thumbnail?.let { bitmap ->
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = message.fileName,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                }
-                if (thumbnail == null) {
-                    Icon(
-                        imageVector = Icons.Outlined.Videocam,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.size(40.dp),
-                    )
-                }
                 Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.48f)),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = AppStrings.get(R.string.action_play_video),
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp),
-                    )
+                    thumbnail?.let { bitmap ->
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = message.fileName,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                    if (thumbnail == null) {
+                        Icon(
+                            imageVector = Icons.Outlined.Videocam,
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp),
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = AppStrings.get(R.string.action_play_video),
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                    }
                 }
             }
             if (inProgress || failed) {
-                Column(
+                Card(
+                    insideMargin = PaddingValues(0.dp),
                     modifier = Modifier
                         .padding(top = 4.dp)
-                        .width(ChatVideoBubbleWidth)
-                        .clip(HigShapes.large)
-                        .background(messageBubbleColor(isOutgoing, message.isImportant))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .width(ChatVideoBubbleWidth),
                 ) {
-                    TransferStatusRow(message = message, isOutgoing = isOutgoing)
-                    if (inProgress) {
-                        TransferProgressBar(
-                            progress = progress,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .clip(HigShapes.xsmall),
-                        )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        TransferStatusRow(message = message, isOutgoing = isOutgoing)
+                        if (inProgress) {
+                            TransferProgressBar(
+                                progress = progress,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(3.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -926,18 +860,10 @@ internal fun FileBubble(
     val density = LocalDensity.current
 
     Box {
-        Surface(
-            shape = HigShapes.large,
-            color = if (message.isImportant) {
-                messageBubbleColor(isOutgoing, message.isImportant)
-            } else {
-                MiuixTheme.colorScheme.surface
-            },
-            shadowElevation = 0.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
+        Card(
+            insideMargin = PaddingValues(0.dp),
             modifier = Modifier
                 .width(ChatFileCardWidth)
-                .clip(HigShapes.large)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = { if (completed) onClick() },
@@ -957,26 +883,16 @@ internal fun FileBubble(
                     val kind = remember(message.mimeType, message.fileName) {
                         fileKindOf(message.mimeType, message.fileName)
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(HigShapes.medium)
-                            .background(fileKindColor(kind).copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = fileKindIcon(kind),
-                            contentDescription = null,
-                            tint = fileKindColor(kind),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = fileKindIcon(kind),
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                    )
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
                             style = MiuixTheme.textStyles.headline2,
-                            color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -996,8 +912,7 @@ internal fun FileBubble(
                         progress = progress,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(HigShapes.xsmall),
+                            .height(4.dp),
                     )
                 }
 

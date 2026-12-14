@@ -76,7 +76,6 @@ internal fun MyDeviceSection(
         HigValueRow(
             label = AppStrings.get(R.string.label_device_code),
             value = NetworkUtils.formatDeviceCode(profile.deviceCode),
-            mono = true,
             onClick = { copyDeviceCode(context, profile.deviceCode) },
             trailing = {
                 Icon(
@@ -91,7 +90,6 @@ internal fun MyDeviceSection(
         HigValueRow(
             label = AppStrings.get(R.string.label_lan_ip),
             value = localIps.firstOrNull() ?: AppStrings.get(R.string.label_no_lan_ip),
-            mono = true,
         )
     }
 }
@@ -187,7 +185,6 @@ private fun LanguageRow(
         Text(
             text = title,
             style = MiuixTheme.textStyles.headline2,
-            color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         if (selected) {

@@ -7,14 +7,10 @@ import com.example.R
 import com.example.AppStrings
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,11 +27,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,27 +38,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerEntity
 import com.example.data.model.TransferStatus
 import com.example.ui.components.QqAvatar
-import com.example.ui.components.fileKindColor
 import com.example.ui.components.fileKindIcon
 import com.example.ui.components.fileKindOf
-import com.example.ui.components.hig.HigIconButton
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.HigShapes
-import com.example.ui.theme.WarningAmber
 import com.example.util.FileHelper
 
 private val FileGridCellSize = 88.dp
@@ -88,7 +73,6 @@ internal fun FileGroupRow(
     onForward: (MessageEntity) -> Unit,
 ) {
     val totalSize = remember(messages) { messages.sumOf { it.fileSizeBytes } }
-    val anyImportant = remember(messages) { messages.any { it.isImportant } }
     val overflow = messages.size > FileGridMaxCells
     val shownCount = if (overflow) FileGridMaxCells - 1 else messages.size
     val slots: List<MessageEntity?> = remember(messages) {
@@ -122,8 +106,10 @@ internal fun FileGroupRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
             )
-            val batch = messages.firstOrNull()
-            if (batch != null && batch.batchId.isNotBlank() && batch.batchName.isNotBlank()) {
+            val batch = messages.firstOrNull()?.takeIf { first ->
+                first.batchId.isNotBlank() && messages.all { it.batchId == first.batchId }
+            }
+            if (batch != null && batch.batchName.isNotBlank()) {
                 Text(
                     text = "${batch.batchName} · ${messages.size}/${batch.batchTotal}",
                     style = MiuixTheme.textStyles.footnote2,
@@ -133,21 +119,9 @@ internal fun FileGroupRow(
                     modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
                 )
             }
-            Surface(
-                shape = HigShapes.large,
-                color = if (anyImportant) {
-                    WarningAmber.copy(alpha = 0.16f)
-                } else {
-                    MiuixTheme.colorScheme.surface
-                },
-                shadowElevation = 0.dp,
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    MiuixTheme.colorScheme.outline,
-                ),
-                modifier = Modifier
-                    .clip(HigShapes.large)
-                    .testTag("file_group_${messages.first().messageId}"),
+            Card(
+                insideMargin = PaddingValues(0.dp),
+                modifier = Modifier.testTag("file_group_${messages.first().messageId}"),
             ) {
                 Column(
                     modifier = Modifier.padding(8.dp),
@@ -208,11 +182,10 @@ private fun FileGridCell(
     val density = LocalDensity.current
 
     Box {
-        Box(
+        Card(
+            insideMargin = PaddingValues(0.dp),
             modifier = Modifier
                 .size(FileGridCellSize)
-                .clip(HigShapes.medium)
-                .background(MiuixTheme.colorScheme.surfaceVariant)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = { if (completed) onClick() },
@@ -223,54 +196,46 @@ private fun FileGridCell(
                     menuExpanded = true
                 },
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(8.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(HigShapes.small)
-                        .background(fileKindColor(kind).copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxSize()
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
                         imageVector = fileKindIcon(kind),
                         contentDescription = null,
-                        tint = fileKindColor(kind),
                         modifier = Modifier.size(18.dp),
                     )
+                    Text(
+                        text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
+                        style = MiuixTheme.textStyles.footnote2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
-                    fontSize = 11.sp,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (inProgress) {
-                TransferProgressBar(
-                    progress = progress,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(2.dp),
-                )
-            }
-            if (failed) {
-                Icon(
-                    imageVector = Icons.Outlined.ErrorOutline,
-                    contentDescription = AppStrings.get(R.string.status_transfer_failed),
-                    tint = DangerRed,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(14.dp),
-                )
+                if (inProgress) {
+                    TransferProgressBar(
+                        progress = progress,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(2.dp),
+                    )
+                }
+                if (failed) {
+                    Icon(
+                        imageVector = Icons.Outlined.ErrorOutline,
+                        contentDescription = AppStrings.get(R.string.status_transfer_failed),
+                        tint = MiuixTheme.colorScheme.error,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .size(14.dp),
+                    )
+                }
             }
         }
         MessageActionMenu(
@@ -291,33 +256,28 @@ private fun FileOverflowCell(
     count: Int,
     onClick: () -> Unit,
 ) {
-    Column(
+    Card(
+        insideMargin = PaddingValues(0.dp),
         modifier = Modifier
             .size(FileGridCellSize)
-            .clip(HigShapes.medium)
-            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-            .border(
-                width = 1.dp,
-                color = MiuixTheme.colorScheme.primary.copy(alpha = 0.4f),
-                shape = HigShapes.medium,
-            )
             .clickable(onClick = onClick)
             .testTag("file_group_overflow"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            text = "+$count",
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MiuixTheme.colorScheme.primary,
-        )
-        Text(
-            text = AppStrings.get(R.string.action_view_all),
-            fontSize = 11.sp,
-            color = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "+$count",
+                style = MiuixTheme.textStyles.title4,
+            )
+            Text(
+                text = AppStrings.get(R.string.action_view_all),
+                style = MiuixTheme.textStyles.footnote2,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
     }
 }
 
@@ -381,11 +341,10 @@ private fun FileDialogCell(
     val density = LocalDensity.current
 
     Box {
-        Column(
+        Card(
+            insideMargin = PaddingValues(0.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(HigShapes.medium)
-                .background(MiuixTheme.colorScheme.surfaceVariant)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = { if (completed) onClick() },
@@ -394,55 +353,48 @@ private fun FileDialogCell(
                 .secondaryClick {
                     menuOffset = with(density) { toMenuOffset(it) }
                     menuExpanded = true
-                }
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                },
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(HigShapes.small)
-                    .background(fileKindColor(kind).copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
+            Column(
+                modifier = Modifier.padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
                     imageVector = fileKindIcon(kind),
                     contentDescription = null,
-                    tint = fileKindColor(kind),
                     modifier = Modifier.size(20.dp),
                 )
-            }
-            Text(
-                text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
-                fontSize = 11.sp,
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = when (message.transferStatus) {
-                    TransferStatus.SENDING.name -> AppStrings.get(R.string.status_sending_progress, pct)
-                    TransferStatus.RECEIVING.name -> AppStrings.get(R.string.status_receiving_progress, pct)
-                    TransferStatus.COMPLETED.name -> FileHelper.formatFileSize(message.fileSizeBytes)
-                    TransferStatus.FAILED.name -> message.errorMessage ?: AppStrings.get(R.string.status_transfer_failed)
-                    else -> AppStrings.get(R.string.status_waiting)
-                },
-                fontSize = 10.sp,
-                color = if (message.transferStatus == TransferStatus.FAILED.name) {
-                    DangerRed
-                } else {
-                    MiuixTheme.colorScheme.onSurfaceVariantSummary
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (inProgress) {
-                TransferProgressBar(
-                    progress = transferProgress(message),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp),
+                Text(
+                    text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
+                    style = MiuixTheme.textStyles.footnote2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                Text(
+                    text = when (message.transferStatus) {
+                        TransferStatus.SENDING.name -> AppStrings.get(R.string.status_sending_progress, pct)
+                        TransferStatus.RECEIVING.name -> AppStrings.get(R.string.status_receiving_progress, pct)
+                        TransferStatus.COMPLETED.name -> FileHelper.formatFileSize(message.fileSizeBytes)
+                        TransferStatus.FAILED.name -> message.errorMessage ?: AppStrings.get(R.string.status_transfer_failed)
+                        else -> AppStrings.get(R.string.status_waiting)
+                    },
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = if (message.transferStatus == TransferStatus.FAILED.name) {
+                        MiuixTheme.colorScheme.error
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (inProgress) {
+                    TransferProgressBar(
+                        progress = transferProgress(message),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                    )
+                }
             }
         }
         MessageActionMenu(

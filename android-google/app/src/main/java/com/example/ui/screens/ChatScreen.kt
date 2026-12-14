@@ -12,7 +12,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,14 +27,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MoreVert
+import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -82,7 +81,6 @@ import com.example.ui.chat.shareMessage
 import com.example.ui.components.AlbumPickerDialog
 import com.example.ui.components.AppPickerDialog
 import com.example.ui.components.ImageGalleryPreviewDialog
-import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigToolbar
 import com.example.util.ApkInstallResult
 import com.example.util.FileHelper
@@ -344,36 +342,26 @@ fun ChatScreen(
                     backButtonModifier = Modifier.testTag("chat_back_button"),
                     trailing = {
                         if (peerDeviceCode in sharedAccessPeers) {
-                            Surface(
+                            IconButton(
                                 onClick = {
                                     viewModel.endSharedAccess(peerDeviceCode)
                                     Toast.makeText(context, AppStrings.get(R.string.status_access_ended), Toast.LENGTH_SHORT).show()
                                 },
-                                shape = CircleShape,
-                                color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
-                                contentColor = MiuixTheme.colorScheme.error,
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .testTag("end_shared_access_button"),
+                                modifier = Modifier.testTag("end_shared_access_button"),
                             ) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Stop,
-                                        contentDescription = AppStrings.get(R.string.action_end_access),
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Filled.Stop,
+                                    contentDescription = AppStrings.get(R.string.action_end_access),
+                                    tint = MiuixTheme.colorScheme.error,
+                                )
                             }
                         }
-                        HigIconButton(
-                            icon = Icons.Outlined.MoreVert,
-                            contentDescription = AppStrings.get(R.string.action_more),
-                            onClick = onOpenChatSettings,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
+                        IconButton(onClick = onOpenChatSettings) {
+                            Icon(
+                                imageVector = Icons.Outlined.MoreVert,
+                                contentDescription = AppStrings.get(R.string.action_more),
+                            )
+                        }
                     },
                 )
 
@@ -476,7 +464,7 @@ fun ChatScreen(
                 }
 
                 if (showScrollToLatest) {
-                    Surface(
+                    FloatingActionButton(
                         onClick = {
                             scope.launch {
                                 if (displayItems.isNotEmpty()) {
@@ -484,13 +472,6 @@ fun ChatScreen(
                                 }
                             }
                         },
-                        shape = CircleShape,
-                        color = MiuixTheme.colorScheme.surface,
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MiuixTheme.colorScheme.outline,
-                        ),
-                        shadowElevation = 2.dp,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(end = 16.dp, bottom = 12.dp)
@@ -499,10 +480,7 @@ fun ChatScreen(
                         Icon(
                             imageVector = Icons.Outlined.KeyboardArrowDown,
                             contentDescription = AppStrings.get(R.string.action_back_to_latest),
-                            tint = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(10.dp)
-                                .size(22.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }

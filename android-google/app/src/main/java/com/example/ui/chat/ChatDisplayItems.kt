@@ -1,7 +1,6 @@
 package com.example.ui.chat
 
 import com.example.data.local.MessageEntity
-import com.example.data.model.MessageDirection
 import com.example.data.model.MessageType
 import com.example.util.FileHelper
 
@@ -36,17 +35,30 @@ private fun isImageItem(message: MessageEntity): Boolean =
 
 internal fun isChatImageMessage(message: MessageEntity): Boolean = isImageItem(message)
 
+private fun isFileGridItem(message: MessageEntity): Boolean =
+    !isRichHtmlBubbleMessage(message) &&
+        (message.messageType == MessageType.FILE.name ||
+            message.messageType == MessageType.VIDEO.name)
+
+private fun isGridItem(message: MessageEntity): Boolean =
+    isImageItem(message) || isFileGridItem(message)
+
+// 单独发送的文件没有 batchId，需要允许并入相邻的同方向批次
+private fun canGroupTogether(current: MessageEntity, next: MessageEntity): Boolean {
+    if (next.direction != current.direction || !isGridItem(next)) return false
+    return current.batchId.isBlank() ||
+        next.batchId.isBlank() ||
+        current.batchId == next.batchId
+}
+
 internal fun buildChatDisplayItems(messages: List<MessageEntity>): List<ChatDisplayItem> {
     val items = ArrayList<ChatDisplayItem>()
     var index = 0
     while (index < messages.size) {
         val message = messages[index]
-        // 同一批次且方向相同的连续消息优先聚合，与 PC 端批次卡片语义对齐
-        if (message.batchId.isNotBlank()) {
+        if (isGridItem(message)) {
             var end = index
-            while (end + 1 < messages.size) {
-                val next = messages[end + 1]
-                if (next.batchId != message.batchId || next.direction != message.direction) break
+            while (end + 1 < messages.size && canGroupTogether(messages[end], messages[end + 1])) {
                 end++
             }
             if (end > index) {
@@ -58,38 +70,6 @@ internal fun buildChatDisplayItems(messages: List<MessageEntity>): List<ChatDisp
                         ChatDisplayItem.Files(grouped)
                     },
                 )
-                index = end + 1
-                continue
-            }
-        }
-        if (isImageItem(message)) {
-            var end = index
-            while (end + 1 < messages.size) {
-                val next = messages[end + 1]
-                if (next.direction != message.direction || !isImageItem(next)) break
-                end++
-            }
-            if (end > index) {
-                items.add(ChatDisplayItem.Images(messages.subList(index, end + 1).toList()))
-                index = end + 1
-                continue
-            }
-        }
-        if (message.direction == MessageDirection.INCOMING.name &&
-            message.messageType == MessageType.FILE.name &&
-            !isRichHtmlBubbleMessage(message)
-        ) {
-            var end = index
-            while (end + 1 < messages.size) {
-                val next = messages[end + 1]
-                val isNextFile = next.direction == MessageDirection.INCOMING.name &&
-                    next.messageType == MessageType.FILE.name &&
-                    !isRichHtmlBubbleMessage(next)
-                if (!isNextFile) break
-                end++
-            }
-            if (end > index) {
-                items.add(ChatDisplayItem.Files(messages.subList(index, end + 1).toList()))
                 index = end + 1
                 continue
             }

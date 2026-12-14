@@ -7,7 +7,6 @@ import com.example.R
 import com.example.AppStrings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,13 +35,14 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -51,12 +51,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.ui.components.hig.HigButton
-import com.example.ui.components.hig.HigButtonSize
-import com.example.ui.components.hig.HigButtonVariant
-import com.example.ui.components.hig.HigIconButton
-import com.example.ui.theme.HigShapes
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -123,11 +117,10 @@ internal fun EmojiPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)
-                    .clip(HigShapes.small)
                     .clickable { onEmoji(ChatEmojis[index]) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(text = ChatEmojis[index], fontSize = 24.sp)
+                Text(text = ChatEmojis[index], style = MiuixTheme.textStyles.title2)
             }
         }
         item {
@@ -135,7 +128,6 @@ internal fun EmojiPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)
-                    .clip(HigShapes.small)
                     .clickable(onClick = onDelete)
                     .testTag("emoji_delete_button"),
                 contentAlignment = Alignment.Center,
@@ -186,19 +178,20 @@ internal fun ChatInputBar(
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HigIconButton(
-                icon = if (showEmojiPanel) {
-                    Icons.Outlined.Keyboard
-                } else {
-                    Icons.Outlined.EmojiEmotions
-                },
-                contentDescription = if (showEmojiPanel) AppStrings.get(R.string.label_keyboard) else AppStrings.get(R.string.label_emoji),
+            IconButton(
                 onClick = onToggleEmoji,
-                containerSize = 36.dp,
-                iconSize = 22.dp,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.testTag("emoji_toggle_button"),
-            )
+            ) {
+                Icon(
+                    imageVector = if (showEmojiPanel) {
+                        Icons.Outlined.Keyboard
+                    } else {
+                        Icons.Outlined.EmojiEmotions
+                    },
+                    contentDescription = if (showEmojiPanel) AppStrings.get(R.string.label_keyboard) else AppStrings.get(R.string.label_emoji),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
 
             BasicTextField(
                 value = inputText,
@@ -211,9 +204,6 @@ internal fun ChatInputBar(
                     .focusRequester(inputFocusRequester)
                     .onFocusChanged { if (it.isFocused) onInputFocused() }
                     .height(40.dp)
-                    .clip(HigShapes.small)
-                    .background(MiuixTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.small)
                     .padding(horizontal = 12.dp)
                     .testTag("chat_message_input"),
                 decorationBox = { innerTextField ->
@@ -225,7 +215,6 @@ internal fun ChatInputBar(
                             Text(
                                 text = AppStrings.get(R.string.hint_message_input),
                                 style = MiuixTheme.textStyles.body1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                         innerTextField()
@@ -236,23 +225,23 @@ internal fun ChatInputBar(
             Spacer(Modifier.width(8.dp))
 
             if (canSend) {
-                HigButton(
-                    text = AppStrings.get(R.string.action_send),
+                Button(
                     onClick = onSend,
-                    variant = HigButtonVariant.Primary,
-                    size = HigButtonSize.Sm,
                     modifier = Modifier.testTag("send_text_button"),
-                )
+                ) {
+                    Text(text = AppStrings.get(R.string.action_send))
+                }
             } else {
-                HigIconButton(
-                    icon = Icons.Outlined.AddCircleOutline,
-                    contentDescription = AppStrings.get(R.string.label_more),
+                IconButton(
                     onClick = onToggleAttachment,
-                    containerSize = 36.dp,
-                    iconSize = 24.dp,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.testTag("chat_more_button"),
-                )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AddCircleOutline,
+                        contentDescription = AppStrings.get(R.string.label_more),
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
             }
         }
 
@@ -326,27 +315,18 @@ internal fun AttachOptionButton(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(HigShapes.medium)
             .clickable(enabled = enabled, onClick = onClick)
             .testTag(testTag),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(HigShapes.large)
-                .background(MiuixTheme.colorScheme.surfaceVariant)
-                .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large),
+                .aspectRatio(1f),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (enabled) {
-                    MiuixTheme.colorScheme.onSurface
-                } else {
-                    MiuixTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                },
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -354,11 +334,6 @@ internal fun AttachOptionButton(
         Text(
             text = label,
             style = MiuixTheme.textStyles.footnote1,
-            color = if (enabled) {
-                MiuixTheme.colorScheme.onSurfaceVariantSummary
-            } else {
-                MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f)
-            },
         )
     }
 }

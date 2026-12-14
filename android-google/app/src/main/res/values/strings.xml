@@ -151,6 +151,7 @@
     <string name="label_selected_apps">已选 %1$s 个应用</string>
     <string name="label_files_count">文件 (%1$s)</string>
     <string name="label_file_count_total">共 %1$s 个文件 · %2$s</string>
+    <string name="label_batch_files">批量文件</string>
     <string name="label_total_size">共 %1$s</string>
     <string name="label_chunk_suffix">\u0020· %1$s片</string>
     <string name="label_overflow_photos">+%1$s张</string>

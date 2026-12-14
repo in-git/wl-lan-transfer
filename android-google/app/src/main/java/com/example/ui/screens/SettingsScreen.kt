@@ -105,7 +105,6 @@ fun SettingsScreen(
     }
 
     Scaffold(
-        containerColor = MiuixTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
         Box(

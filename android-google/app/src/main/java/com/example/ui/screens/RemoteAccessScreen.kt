@@ -12,9 +12,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,11 +40,14 @@ import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Shield
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -58,7 +59,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,15 +73,10 @@ import com.example.ui.chat.secondaryClick
 import com.example.ui.chat.toMenuOffset
 import com.example.ui.components.HigContextMenu
 import com.example.ui.components.HigContextMenuItem
-import com.example.ui.components.fileKindColor
 import com.example.ui.components.fileKindIcon
 import com.example.ui.components.fileKindOf
-import com.example.ui.components.hig.HigButton
-import com.example.ui.components.hig.HigButtonVariant
 import com.example.ui.components.hig.HigEmptyState
-import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigToolbar
-import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
 import java.io.File
 import java.util.Locale
@@ -271,7 +266,6 @@ fun RemoteAccessScreen(
     }
 
     Scaffold(
-        containerColor = MiuixTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
         Box(
@@ -288,11 +282,14 @@ fun RemoteAccessScreen(
                     onBack = { if (pathStack.size > 1) goUp() else onBack() },
                     leading = if (pathStack.size > 1) {
                         {
-                            HigIconButton(
-                                icon = Icons.Outlined.Home,
-                                contentDescription = AppStrings.get(R.string.action_back_to_remote_home),
+                            IconButton(
                                 onClick = { pathStack = pathStack.take(1) },
-                            )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Home,
+                                    contentDescription = AppStrings.get(R.string.action_back_to_remote_home),
+                                )
+                            }
                         }
                     } else {
                         null
@@ -324,14 +321,12 @@ fun RemoteAccessScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.KeyboardArrowUp,
                                     contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = AppStrings.get(R.string.action_up_one_level),
                                     style = MiuixTheme.textStyles.body1,
-                                    color = MiuixTheme.colorScheme.primary,
                                 )
                             }
                         }
@@ -375,7 +370,6 @@ private fun WaitingContent(onCancel: () -> Unit) {
         Text(
             text = AppStrings.get(R.string.status_waiting_authorization_ellipsis),
             style = MiuixTheme.textStyles.title4,
-            color = MiuixTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(6.dp))
         Text(
@@ -384,11 +378,9 @@ private fun WaitingContent(onCancel: () -> Unit) {
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         Spacer(Modifier.height(20.dp))
-        HigButton(
-            text = AppStrings.get(R.string.action_cancel),
-            onClick = onCancel,
-            variant = HigButtonVariant.Secondary,
-        )
+        Button(onClick = onCancel) {
+            Text(AppStrings.get(R.string.action_cancel))
+        }
     }
 }
 
@@ -405,12 +397,15 @@ private fun ErrorContent(
         modifier = Modifier.fillMaxSize(),
         action = {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HigButton(
-                    text = AppStrings.get(R.string.action_back),
-                    onClick = onBack,
-                    variant = HigButtonVariant.Secondary,
-                )
-                HigButton(text = AppStrings.get(R.string.action_retry), onClick = onRetry)
+                Button(onClick = onBack) {
+                    Text(AppStrings.get(R.string.action_back))
+                }
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text(AppStrings.get(R.string.action_retry))
+                }
             }
         },
     )

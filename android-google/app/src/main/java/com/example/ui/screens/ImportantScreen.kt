@@ -6,13 +6,20 @@ import com.example.R
 
 import com.example.AppStrings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.media.MediaMetadataRetriever
+import android.text.Html
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +87,7 @@ import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.RichHtmlMessageView
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.isRichTextMessage
+import com.example.ui.components.loadRichHtmlMessage
 import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.WarningAmber
@@ -88,6 +97,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -101,6 +111,7 @@ fun ImportantScreen(
     val timeFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     var previewText by remember { mutableStateOf<String?>(null) }
     var previewRichMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    val scope = rememberCoroutineScope()
 
     val openMessage: (MessageEntity) -> Unit = { message ->
         if (message.messageType == MessageType.TEXT.name) {
@@ -180,6 +191,7 @@ fun ImportantScreen(
         ImportantTextPreviewDialog(
             text = text,
             onDismiss = { previewText = null },
+            onLongPress = { copyPlainText(context, text) },
         )
     }
 
@@ -195,6 +207,9 @@ fun ImportantScreen(
                     message = message,
                     modifier = Modifier.fillMaxWidth(),
                     maxHeight = 380.dp,
+                    onLongPress = {
+                        scope.launch { copyRichText(context, message) }
+                    },
                 )
             },
         )
@@ -205,6 +220,7 @@ fun ImportantScreen(
 private fun ImportantTextPreviewDialog(
     text: String,
     onDismiss: () -> Unit,
+    onLongPress: () -> Unit,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -245,6 +261,7 @@ private fun ImportantTextPreviewDialog(
                     Spacer(Modifier.height(8.dp))
                     ScrollableTextBody(
                         text = text,
+                        onLongPress = onLongPress,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 380.dp),
@@ -255,16 +272,28 @@ private fun ImportantTextPreviewDialog(
     }
 }
 
-/** 带细滚动条的长文本区域。 */
+/** 带细滚动条的长文本区域，长按复制全文。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ScrollableTextBody(
     text: String,
+    onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
     var trackHeightPx by remember { mutableStateOf(0) }
+    val interactionSource = remember { MutableInteractionSource() }
 
-    Box(modifier = modifier.onSizeChanged { trackHeightPx = it.height }) {
+    Box(
+        modifier = modifier
+            .onSizeChanged { trackHeightPx = it.height }
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {},
+                onLongClick = onLongPress,
+            ),
+    ) {
         Text(
             text = text,
             style = MiuixTheme.textStyles.body2,
@@ -455,4 +484,27 @@ private fun VideoFrameCover(
     } else {
         CoverPlaceholder(Icons.Outlined.Videocam)
     }
+}
+
+private fun copyPlainText(context: Context, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText(AppStrings.get(R.string.label_messages), text))
+    Toast.makeText(context, AppStrings.get(R.string.status_copied), Toast.LENGTH_SHORT).show()
+}
+
+/** 富文本同时写入纯文本与 HTML 剪贴板，粘贴到支持富文本的应用时保留格式。 */
+private suspend fun copyRichText(context: Context, message: MessageEntity) {
+    val html = loadRichHtmlMessage(message) ?: message.textContent
+    val plain = withContext(Dispatchers.Default) {
+        Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT).toString().trim()
+    }
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(
+        ClipData.newHtmlText(
+            AppStrings.get(R.string.label_rich_text_message),
+            plain,
+            html,
+        ),
+    )
+    Toast.makeText(context, AppStrings.get(R.string.status_copied), Toast.LENGTH_SHORT).show()
 }
