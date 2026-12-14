@@ -38,6 +38,7 @@ interface RemoteFilesViewProps {
   ) => Promise<string | null>
   onOpenRemote: (peerId: string, entry: RemoteEntry) => Promise<string | null>
   onStartRemoteDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
+  onStartSelectionDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<number>
   onZipDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
   onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string[] | null>
   onOpenFile: (path: string) => void
@@ -65,6 +66,7 @@ export default function RemoteFilesView({
   onPreviewUrl,
   onDownloadRemoteFile,
   onStartRemoteDownload,
+  onStartSelectionDownload,
   onZipDownload,
   onPrepareDrag,
   onOpenFile,
@@ -183,6 +185,7 @@ export default function RemoteFilesView({
             onPreviewUrl={onPreviewUrl}
             onDownload={onDownloadRemoteFile}
             onStartDownload={onStartRemoteDownload}
+            onStartSelectionDownload={onStartSelectionDownload}
             onZipDownload={onZipDownload}
             onPrepareDrag={onPrepareDrag}
             onOpenFile={onOpenFile}

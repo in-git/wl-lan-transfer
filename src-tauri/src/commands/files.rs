@@ -178,13 +178,13 @@ pub fn reveal_in_folder(path: String) {
 }
 
 #[tauri::command]
-pub fn open_path(path: String) {
-    util::open_path(&path);
+pub fn open_path(app: AppHandle, path: String) {
+    crate::platform::window::open_external(&app, || util::open_path(&path));
 }
 
 #[tauri::command]
-pub fn open_images(paths: Vec<String>, start: String) {
-    util::open_images(&paths, &start);
+pub fn open_images(app: AppHandle, paths: Vec<String>, start: String) {
+    crate::platform::window::open_external(&app, || util::open_images(&paths, &start));
 }
 
 /// 启动 Windows 原生拖放，把文件拖出到资源管理器等外部程序；

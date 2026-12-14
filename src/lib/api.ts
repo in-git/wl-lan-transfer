@@ -177,6 +177,8 @@ export const api = {
     invoke<string[]>('prepare_remote_drag', { peerId, items }),
   startRemoteDownload: (peerId: string, path: string, name?: string) =>
     invoke<string>('start_remote_download', { peerId, path, name: name ?? null }),
+  startRemoteSelectionDownload: (peerId: string, items: RemoteSelectionItem[]) =>
+    invoke<number>('start_remote_selection_download', { peerId, items }),
   pauseRemoteDownload: (id: string) => invoke<void>('pause_remote_download', { id }),
   resumeRemoteDownload: (id: string) => invoke<void>('resume_remote_download', { id }),
   cancelRemoteDownload: (id: string) => invoke<void>('cancel_remote_download', { id }),

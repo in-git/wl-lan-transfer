@@ -564,6 +564,20 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
     [showToast],
   )
 
+  /** 下载所选：文件夹递归展开，每个文件各入一条下载任务 */
+  const startRemoteSelectionDownload = useCallback(
+    async (peerId: string, items: RemoteSelectionItem[]) => {
+      if (items.length === 0) return 0
+      try {
+        return await api.startRemoteSelectionDownload(peerId, items)
+      } catch (err) {
+        showToast(String(err))
+        return 0
+      }
+    },
+    [showToast],
+  )
+
   const pauseRemoteDownload = useCallback(
     (id: string) => {
       setRemoteDownloads((prev) =>
@@ -690,6 +704,7 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
     downloadRemoteSelection,
     prepareRemoteDrag,
     startRemoteDownload,
+    startRemoteSelectionDownload,
     pauseRemoteDownload,
     resumeRemoteDownload,
     cancelRemoteDownload,

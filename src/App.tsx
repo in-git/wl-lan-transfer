@@ -458,6 +458,7 @@ export default function App() {
           onDownloadRemoteFile={lan.downloadRemoteFile}
           onOpenRemote={lan.openRemoteFile}
           onStartRemoteDownload={lan.startRemoteDownload}
+          onStartSelectionDownload={lan.startRemoteSelectionDownload}
           onZipDownload={lan.downloadRemoteSelection}
           onPrepareDrag={lan.prepareRemoteDrag}
           onOpenFile={lan.openFile}

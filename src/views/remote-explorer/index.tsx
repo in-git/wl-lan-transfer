@@ -49,6 +49,7 @@ interface RemoteExplorerProps {
   onPreviewUrl: (peerId: string, path: string) => Promise<string>
   onDownload: (peerId: string, path: string, name?: string, open?: boolean) => Promise<string | null>
   onStartDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
+  onStartSelectionDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<number>
   onZipDownload: (peerId: string, items: RemoteSelectionItem[]) => Promise<string | null>
   onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string[] | null>
   onOpenFile: (path: string) => void
@@ -71,6 +72,7 @@ export default function RemoteExplorer({
   onPreviewUrl,
   onDownload,
   onStartDownload,
+  onStartSelectionDownload,
   onZipDownload,
   onPrepareDrag,
   onOpenFile,
@@ -93,6 +95,7 @@ export default function RemoteExplorer({
   const [error, setError] = useState('')
   const [downloading, setDownloading] = useState<Set<string>>(new Set())
   const [zipping, setZipping] = useState(false)
+  const [queueing, setQueueing] = useState(false)
   const [savingAs, setSavingAs] = useState(false)
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
   const [qrTarget, setQrTarget] = useState<{ path: string; title: string } | null>(null)
@@ -289,12 +292,18 @@ export default function RemoteExplorer({
   }
 
   const downloadSelection = async () => {
-    if (zipping) return
+    if (zipping || queueing || selectedEntries.length === 0) return
     if (selectedEntries.length === 1 && !selectedEntries[0].isDir) {
       await downloadEntry(selectedEntries[0])
       return
     }
-    await zipEntries(selectedEntries)
+    // 多选/文件夹走下载队列：文件夹由后端递归展开，每个文件一条任务
+    setQueueing(true)
+    try {
+      await onStartSelectionDownload(peerId, selectedEntries.map(toSelection))
+    } finally {
+      setQueueing(false)
+    }
   }
 
   const shareSelectionQr = async () => {
@@ -448,7 +457,7 @@ export default function RemoteExplorer({
         hasSelection={hasSelection}
         loading={loading}
         viewMode={viewMode}
-        zipping={zipping}
+        zipping={zipping || queueing}
         selectedCount={selectedPaths.size}
         singleFileSelected={
           selectedEntries.length === 1 && !selectedEntries[0].isDir

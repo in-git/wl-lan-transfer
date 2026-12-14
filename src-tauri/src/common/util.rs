@@ -436,25 +436,7 @@ pub fn app_version() -> &'static str {
 pub fn open_path(path: &str) {
     #[cfg(target_os = "windows")]
     {
-        use windows::core::PCWSTR;
-        use windows::Win32::UI::Shell::ShellExecuteW;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-
-        let operation: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
-        let file: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-        let result = unsafe {
-            ShellExecuteW(
-                None,
-                PCWSTR(operation.as_ptr()),
-                PCWSTR(file.as_ptr()),
-                None::<&PCWSTR>,
-                None::<&PCWSTR>,
-                SW_SHOWNORMAL,
-            )
-        };
-        if (result.0 as isize) <= 32 {
-            eprintln!("无法打开文件 {path}：ShellExecuteW 返回 {}", result.0 as isize);
-        }
+        windows_open(path);
     }
     #[cfg(target_os = "macos")]
     {
@@ -464,6 +446,140 @@ pub fn open_path(path: &str) {
     {
         let _ = std::process::Command::new("xdg-open").arg(path).spawn();
     }
+}
+
+/// Windows 下用系统默认程序打开文件，并确保打开它的窗口被提到前台。
+/// 已在后台运行的单实例看图软件由外壳转发激活时会被系统前台锁拦下，
+/// 表现为文件已打开、窗口却仍被本应用盖住，因此这里主动交还前台。
+#[cfg(target_os = "windows")]
+fn windows_open(path: &str) {
+    use std::time::{Duration, Instant};
+
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{GetCurrentProcessId, GetProcessId, WaitForInputIdle};
+    use windows::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        AllowSetForegroundWindow, GetForegroundWindow, GetShellWindow, GetWindowThreadProcessId,
+        SetForegroundWindow, ShowWindow, ASFW_ANY, SW_RESTORE, SW_SHOWNORMAL,
+    };
+
+    let operation: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+    let file: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+
+    // 允许被激活的外部程序（含已运行的单实例应用）合法抢占前台
+    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: PCWSTR(operation.as_ptr()),
+        lpFile: PCWSTR(file.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    if let Err(err) = unsafe { ShellExecuteExW(&mut info) } {
+        eprintln!("无法打开文件 {path}：{err}");
+        return;
+    }
+    if info.hProcess.is_invalid() {
+        return;
+    }
+
+    // 外壳（explorer.exe）自身也有带标题的窗口，交给外壳激活即可，
+    // 不再枚举它的窗口，避免误把无关的资源管理器窗口提到前台
+    let shell_pid = unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(GetShellWindow(), Some(&mut pid));
+        pid
+    };
+    let pid = unsafe { GetProcessId(info.hProcess) };
+    if pid == 0 || pid == shell_pid || pid == unsafe { GetCurrentProcessId() } {
+        let _ = unsafe { CloseHandle(info.hProcess) };
+        return;
+    }
+
+    // 等待目标进程创建主窗口；前台仍属于本应用时主动把它提到最前，
+    // 若用户已切到其他程序则不再打扰
+    let process_raw = info.hProcess.0 as isize;
+    std::thread::spawn(move || {
+        let process = windows::Win32::Foundation::HANDLE(process_raw as *mut core::ffi::c_void);
+        unsafe {
+            let _ = WaitForInputIdle(process, 1200);
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                let foreground = GetForegroundWindow();
+                let mut foreground_pid = 0u32;
+                GetWindowThreadProcessId(foreground, Some(&mut foreground_pid));
+                if foreground_pid != GetCurrentProcessId() {
+                    break;
+                }
+                if let Some(target) = find_top_level_window(pid) {
+                    let _ = ShowWindow(target, SW_RESTORE);
+                    let _ = SetForegroundWindow(target);
+                    break;
+                }
+                if Instant::now() >= deadline {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(80));
+            }
+            let _ = CloseHandle(process);
+        }
+    });
+}
+
+/// 找出指定进程下可激活的顶层窗口，跳过桌面、任务栏等外壳窗口与工具窗口
+#[cfg(target_os = "windows")]
+fn find_top_level_window(pid: u32) -> Option<windows::Win32::Foundation::HWND> {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetClassNameW, GetWindow, GetWindowTextLengthW, GetWindowThreadProcessId,
+        IsWindowVisible, GW_OWNER,
+    };
+
+    struct Ctx {
+        pid: u32,
+        found: Option<HWND>,
+    }
+
+    unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let ctx = &mut *(lparam.0 as *mut Ctx);
+        let mut window_pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut window_pid));
+        if window_pid != ctx.pid || !IsWindowVisible(hwnd).as_bool() {
+            return BOOL(1);
+        }
+        let mut class = [0u16; 128];
+        let len = GetClassNameW(hwnd, &mut class);
+        let class = String::from_utf16_lossy(&class[..len.max(0) as usize]);
+        if matches!(
+            class.as_str(),
+            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+        ) {
+            return BOOL(1);
+        }
+        // 只取无所有者、带标题的窗口，过滤工具窗口和隐藏的辅助窗口
+        if GetWindowTextLengthW(hwnd) <= 0 {
+            return BOOL(1);
+        }
+        if let Ok(owner) = GetWindow(hwnd, GW_OWNER) {
+            if !owner.0.is_null() {
+                return BOOL(1);
+            }
+        }
+        ctx.found = Some(hwnd);
+        BOOL(0)
+    }
+
+    let mut ctx = Ctx { pid, found: None };
+    unsafe {
+        let _ = EnumWindows(Some(callback), LPARAM(&mut ctx as *mut _ as isize));
+    }
+    ctx.found
 }
 
 /// 用系统图片查看器打开图片，并把当前页所有图片集中到临时目录以便前后翻看

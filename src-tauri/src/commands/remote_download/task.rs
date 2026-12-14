@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use futures_util::StreamExt;
@@ -10,7 +12,7 @@ use crate::net::access::{AccessDownloadCancelPayload, AccessSession, RemoteDownl
 use crate::net::server;
 use crate::t;
 
-use super::common::remote_file_name;
+use super::common::{fetch_remote_entries, remote_file_name, RemoteSelectionItem};
 
 fn emit_remote_download(
     app: &AppHandle,
@@ -219,6 +221,109 @@ pub async fn start_remote_download(
         run_remote_download(app_handle, state_inner, session, task, path).await;
     });
     Ok(id)
+}
+
+/// 控制方下载所选：文件夹递归展开为文件，每个文件各建一条下载任务进入下载队列
+#[tauri::command]
+pub async fn start_remote_selection_download(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    items: Vec<RemoteSelectionItem>,
+) -> Result<usize, String> {
+    if items.is_empty() {
+        return Err(t!("backend.commands.selectDownloadFile"));
+    }
+    let inner = state.inner().clone();
+    let session = inner
+        .access_sessions
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .cloned()
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
+
+    let mut files: Vec<(String, String)> = Vec::new();
+    let mut pending: Vec<(String, usize)> = Vec::new();
+    for item in &items {
+        if item.is_dir {
+            pending.push((item.path.clone(), 0));
+        } else {
+            files.push((item.path.clone(), item.name.clone()));
+        }
+    }
+    let mut visited: HashSet<String> = HashSet::new();
+    while let Some((dir, depth)) = pending.pop() {
+        if depth > 32 {
+            return Err(t!("backend.commands.folderTooDeep"));
+        }
+        if !visited.insert(dir.clone()) {
+            continue;
+        }
+        for entry in fetch_remote_entries(&app, &inner, &session, &peer_id, &dir).await? {
+            if entry.is_dir {
+                pending.push((entry.path, depth + 1));
+            } else {
+                files.push((entry.path, entry.name));
+            }
+        }
+    }
+    if files.is_empty() {
+        return Err(t!("backend.commands.selectedFolderEmpty"));
+    }
+
+    let download_dir = inner.download_dir.read().unwrap().clone();
+    let count = files.len();
+    // 同批次内已占用的目标路径：不同文件夹下可能有同名文件
+    let mut reserved: HashSet<PathBuf> = HashSet::new();
+    for (remote_path, display_name) in files {
+        let file_name = remote_file_name(&remote_path, Some(display_name));
+        let mut target = util::unique_path(download_dir.as_path(), &file_name);
+        if !reserved.insert(target.clone()) {
+            let current = target
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| file_name.clone());
+            let path = std::path::Path::new(&current);
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(&current);
+            let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+            let mut index = 1;
+            loop {
+                let next = if ext.is_empty() {
+                    format!("{stem} ({index})")
+                } else {
+                    format!("{stem} ({index}).{ext}")
+                };
+                let candidate = download_dir.join(next);
+                if !candidate.exists() && reserved.insert(candidate.clone()) {
+                    target = candidate;
+                    break;
+                }
+                index += 1;
+            }
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let task = Arc::new(RemoteDownloadTask::new(
+            id.clone(),
+            peer_id.clone(),
+            session.peer_name.clone(),
+            file_name,
+            target,
+        ));
+        inner
+            .remote_downloads
+            .lock()
+            .unwrap()
+            .insert(id, task.clone());
+        tokio::spawn(run_remote_download(
+            app.clone(),
+            inner.clone(),
+            session.clone(),
+            task,
+            remote_path,
+        ));
+    }
+    Ok(count)
 }
 
 #[tauri::command]

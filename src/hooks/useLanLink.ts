@@ -435,6 +435,7 @@ export function useLanLink() {
     downloadRemoteSelection: remote.downloadRemoteSelection,
     prepareRemoteDrag: remote.prepareRemoteDrag,
     startRemoteDownload: remote.startRemoteDownload,
+    startRemoteSelectionDownload: remote.startRemoteSelectionDownload,
     pauseRemoteDownload: remote.pauseRemoteDownload,
     resumeRemoteDownload: remote.resumeRemoteDownload,
     cancelRemoteDownload: remote.cancelRemoteDownload,

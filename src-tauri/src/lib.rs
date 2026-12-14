@@ -118,6 +118,12 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::Focused(true) = event {
+                    // 打开外部程序时临时摘除的置顶，主窗口回到前台后恢复
+                    crate::platform::window::restore_parked_topmost(window);
+                }
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "screenshot" {
                     api.prevent_close();
@@ -194,6 +200,7 @@ pub fn run() {
             commands::remote_download::selection::download_remote_access_selection,
             commands::remote_download::selection::prepare_remote_drag,
             commands::remote_download::task::start_remote_download,
+            commands::remote_download::task::start_remote_selection_download,
             commands::remote_download::task::pause_remote_download,
             commands::remote_download::task::resume_remote_download,
             commands::remote_download::task::cancel_remote_download,
