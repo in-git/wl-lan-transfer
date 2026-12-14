@@ -26,20 +26,28 @@ export function mergeMessage(
   return list
 }
 
-/** 批量合并消息：一次建索引、一次排序，避免逐条 mergeMessage 的重复扫描 */
+/** 批量合并消息：一次建索引，纯状态更新不重排，避免上万条每次全量排序 */
 export function mergeMessages(
   existing: ChatMessage[] | undefined,
   incoming: ChatMessage[],
 ): ChatMessage[] {
   if (incoming.length === 0) return existing ?? []
-  const map = new Map<string, ChatMessage>()
-  for (const message of existing ?? []) map.set(message.id, message)
+  const list = existing ? [...existing] : []
+  const index = new Map<string, number>()
+  list.forEach((message, position) => index.set(message.id, position))
+  let appended = false
   for (const message of incoming) {
-    const current = map.get(message.id)
-    map.set(message.id, current ? { ...current, ...message } : message)
+    const position = index.get(message.id)
+    if (position === undefined) {
+      index.set(message.id, list.length)
+      list.push(message)
+      appended = true
+      continue
+    }
+    list[position] = { ...list[position], ...message }
   }
-  const list = Array.from(map.values())
-  list.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
+  // 已有消息只更新字段、位置不变；只有新增消息才需要重新排序
+  if (appended) list.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
   return list
 }
 
@@ -118,7 +126,10 @@ export function groupFileMessages(
     const settled = summary
       ? (summary.done ?? 0) + (summary.failed ?? 0) + (summary.canceled ?? 0) >= summary.total
       : false
-    const announced = active && !settled
+    const retrying = Boolean(summary?.retrying)
+    // 入站批次没收到全部文件时不能收窄总数，否则会把「未传完」误判成完成并落九宫格
+    const incoming = sameBatch.some((file) => file.direction === 'in')
+    const announced = incoming || retrying || (active && !settled)
       ? sameBatch.reduce((max, file) => Math.max(max, file.batchTotal ?? 0), 0)
       : 0
     const total = Math.max(
@@ -170,6 +181,7 @@ export function groupFileMessages(
       failed,
       canceled,
       paused,
+      retrying,
       previewFiles,
     })
   }

@@ -1,12 +1,13 @@
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, State};
 
 use crate::core::model::{
-    BatchFavorite, BatchFilesPage, BatchRemoveAction, BatchSummary, ChatMessage, HistoryPage,
-    MessageAction, MessagesCleared, TransferEvent, TransferPause,
+    BatchFavorite, BatchFilesPage, BatchRemoveAction, BatchRetryingEvent, BatchSummary,
+    ChatMessage, HistoryPage, MessageAction, MessagesCleared, TransferEvent, TransferPause,
 };
 use crate::core::state::AppState;
 use crate::common::util;
@@ -214,6 +215,8 @@ pub async fn delete_batch(
     inner.trash.add(batch, "manual");
     let _ = app.emit("messages-removed", &ids);
     let _ = app.emit("batch-removed", &batch_id);
+    // 删除批次时清理自动重传标记，避免后台继续补传已删除的文件
+    clear_batch_retry(&app, &inner, &batch_id);
     if recall {
         notify_peer_remove_batch(inner, peer_id, batch_id, ids);
     }
@@ -697,6 +700,10 @@ pub fn scan_file_statuses(
         inner.clear_receive_activity(&message.id);
         inner.remove_send_control(&message.id);
         let stored = inner.history.upsert(message.clone());
+        // 扫描判失败也算批次失败：先标记重传中再下发失败状态，避免卡片闪回九宫格
+        if stored.direction == "out" && stored.batch_id.is_some() {
+            note_batch_file_failed(&app, &inner, &stored);
+        }
         let _ = app.emit("chat-message", &stored);
         let _ = app.emit(
             "transfer",
@@ -856,11 +863,11 @@ struct BatchControlPayload {
 }
 
 /// 把整批控制请求发给对方；失败时返回错误供调用方回滚
-async fn send_batch_control(
+async fn send_batch_control<P: serde::Serialize + ?Sized>(
     inner: &Arc<AppState>,
     peer_id: &str,
     path: &str,
-    payload: &BatchControlPayload,
+    payload: &P,
 ) -> Result<(), String> {
     let peer = inner.peers.lock().unwrap().get(peer_id).cloned();
     let Some(peer) = peer else {
@@ -969,25 +976,238 @@ pub async fn cancel_receive_batch(
     Ok(())
 }
 
+/// 自动重传最多补传的轮次：重传到上限仍失败就收尾，避免一直占着接收端卡片
+const AUTO_RETRY_MAX_ROUNDS: u32 = 2;
+/// 批次收尾检查防抖：最后几个文件的完成事件可能挨得很近
+const AUTO_RETRY_CHECK_DELAY_MS: u64 = 600;
+
+#[derive(Default)]
+struct BatchRetryTracker {
+    /// 出现过失败、等待自动重传的批次
+    pending: HashSet<String>,
+    /// 已排定收尾检查的批次
+    scheduled: HashSet<String>,
+    /// 已自动重传的轮次
+    rounds: HashMap<String, u32>,
+    /// 已通知处于重传中的批次
+    retrying: HashSet<String>,
+    /// 批次对应的设备，重传状态变化时通知对端
+    peers: HashMap<String, String>,
+}
+
+static BATCH_RETRY: Mutex<Option<BatchRetryTracker>> = Mutex::new(None);
+
+fn with_batch_retry<R>(action: impl FnOnce(&mut BatchRetryTracker) -> R) -> R {
+    let mut guard = BATCH_RETRY.lock().unwrap();
+    action(guard.get_or_insert_with(BatchRetryTracker::default))
+}
+
+/// 通知对端批次的重传状态
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchRetryingPayload {
+    batch_id: String,
+    retrying: bool,
+    from: String,
+}
+
+/// 批次内文件上传完成：若该批出现过失败，继续安排收尾检查
+pub(crate) fn note_batch_file_settled(app: &AppHandle, state: &Arc<AppState>, batch_id: &str) {
+    let pending = with_batch_retry(|tracker| tracker.pending.contains(batch_id));
+    if pending {
+        schedule_batch_retry_check(app, state, batch_id);
+    }
+}
+
+/// 批次内文件上传失败：立刻把两端卡片标记为重传中，等本批没有在途文件后自动补传
+pub(crate) fn note_batch_file_failed(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    message: &ChatMessage,
+) {
+    let Some(batch_id) = message.batch_id.clone() else {
+        return;
+    };
+    with_batch_retry(|tracker| {
+        if tracker.pending.insert(batch_id.clone()) {
+            tracker.rounds.entry(batch_id.clone()).or_insert(0);
+        }
+        tracker.peers.insert(batch_id.clone(), message.peer_id.clone());
+    });
+    mark_batch_retrying(app, state, &batch_id, true);
+    schedule_batch_retry_check(app, state, &batch_id);
+}
+
+/// 手动重试整批失败文件：同样让两端卡片保持到本轮重传结束
+pub(crate) fn begin_batch_retry(app: &AppHandle, state: &Arc<AppState>, batch_id: &str) {
+    let peer_id = state
+        .history
+        .batch_messages(batch_id, "out")
+        .first()
+        .map(|message| message.peer_id.clone());
+    with_batch_retry(|tracker| {
+        tracker.pending.insert(batch_id.to_string());
+        // 手动重试视为新一轮：重置自动重传轮次
+        tracker.rounds.remove(batch_id);
+        if let Some(peer_id) = peer_id {
+            tracker.peers.insert(batch_id.to_string(), peer_id);
+        }
+    });
+    mark_batch_retrying(app, state, batch_id, true);
+    schedule_batch_retry_check(app, state, batch_id);
+}
+
+/// 取消 / 删除批次时清理自动重传状态，避免残留标记卡住接收端
+pub(crate) fn clear_batch_retry(app: &AppHandle, state: &Arc<AppState>, batch_id: &str) {
+    finish_batch_retry(app, state, batch_id);
+}
+
+fn schedule_batch_retry_check(app: &AppHandle, state: &Arc<AppState>, batch_id: &str) {
+    let inserted = with_batch_retry(|tracker| tracker.scheduled.insert(batch_id.to_string()));
+    if !inserted {
+        return;
+    }
+    let app = app.clone();
+    let state = state.clone();
+    let batch_id = batch_id.to_string();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(AUTO_RETRY_CHECK_DELAY_MS)).await;
+        with_batch_retry(|tracker| {
+            tracker.scheduled.remove(&batch_id);
+        });
+        let check_app = app.clone();
+        let check_state = state.clone();
+        let check_batch = batch_id.clone();
+        // 扫描整批 + 逐个 stat 源文件，放阻塞线程避免占用异步 worker
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            check_batch_retry(&check_app, &check_state, &check_batch);
+        })
+        .await;
+    });
+}
+
+/// 本批没有在途 / 暂停文件后检查失败文件：自动补传，轮次用尽则收尾
+fn check_batch_retry(app: &AppHandle, state: &Arc<AppState>, batch_id: &str) {
+    // 批次可能已被取消失效：迟到的检查任务不能再把文件拉起来
+    let pending = with_batch_retry(|tracker| tracker.pending.contains(batch_id));
+    if !pending {
+        return;
+    }
+    let messages = state.history.batch_messages(batch_id, "out");
+    if messages.iter().any(|message| {
+        matches!(message.status.as_str(), "sending" | "pending" | "paused")
+    }) {
+        // 后续完成 / 恢复事件会再次触发检查
+        return;
+    }
+    if !messages.iter().any(|message| message.status == "failed") {
+        finish_batch_retry(app, state, batch_id);
+        return;
+    }
+    let round = with_batch_retry(|tracker| *tracker.rounds.get(batch_id).unwrap_or(&0));
+    if round >= AUTO_RETRY_MAX_ROUNDS {
+        finish_batch_retry(app, state, batch_id);
+        return;
+    }
+    let restarted = sender::retry_failed_only(app, state, batch_id);
+    if restarted.is_empty() {
+        finish_batch_retry(app, state, batch_id);
+        return;
+    }
+    with_batch_retry(|tracker| {
+        tracker.rounds.insert(batch_id.to_string(), round + 1);
+    });
+}
+
+fn finish_batch_retry(app: &AppHandle, state: &Arc<AppState>, batch_id: &str) {
+    let (was_retrying, peer_id) = with_batch_retry(|tracker| {
+        tracker.pending.remove(batch_id);
+        tracker.rounds.remove(batch_id);
+        tracker.scheduled.remove(batch_id);
+        (tracker.retrying.remove(batch_id), tracker.peers.remove(batch_id))
+    });
+    if was_retrying {
+        set_batch_retrying(app, state, batch_id, false, peer_id.as_deref());
+    }
+}
+
+fn mark_batch_retrying(app: &AppHandle, state: &Arc<AppState>, batch_id: &str, retrying: bool) {
+    let changed = with_batch_retry(|tracker| {
+        if retrying {
+            tracker.retrying.insert(batch_id.to_string())
+        } else {
+            tracker.retrying.remove(batch_id)
+        }
+    });
+    if !changed {
+        return;
+    }
+    let peer_id = with_batch_retry(|tracker| tracker.peers.get(batch_id).cloned());
+    set_batch_retrying(app, state, batch_id, retrying, peer_id.as_deref());
+}
+
+/// 写回批次重传标记并广播：本地事件立即更新卡片，远端通过批次控制接口同步
+fn set_batch_retrying(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    batch_id: &str,
+    retrying: bool,
+    peer_id: Option<&str>,
+) {
+    state.history.set_batch_retrying(batch_id, retrying);
+    let _ = app.emit(
+        "batch-retrying",
+        BatchRetryingEvent {
+            batch_id: batch_id.to_string(),
+            retrying,
+        },
+    );
+    let Some(peer_id) = peer_id else {
+        return;
+    };
+    let inner = state.clone();
+    let peer = peer_id.to_string();
+    let batch_id = batch_id.to_string();
+    tauri::async_runtime::spawn(async move {
+        let payload = BatchRetryingPayload {
+            batch_id,
+            retrying,
+            from: inner.self_id.clone(),
+        };
+        let _ = send_batch_control(&inner, &peer, "/api/batch/retrying", &payload).await;
+    });
+}
+
 /// 发送方暂停 / 继续整批发送：只影响仍在传输或排队（对方离线）的文件，
 /// 已完成 / 失败 / 已取消的不动
 #[tauri::command]
-pub fn set_send_batch_paused(
+pub async fn set_send_batch_paused(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     batch_id: String,
     paused: bool,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
+    // 整批扫描、状态写回与消息下发都要遍历上万条消息：放到阻塞线程，
+    // 避免同步命令占住主线程导致点击暂停 / 继续时界面卡住
+    tauri::async_runtime::spawn_blocking(move || {
+        pause_send_batch(&app, &inner, &batch_id, paused)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+fn pause_send_batch(
+    app: &AppHandle,
+    inner: &Arc<AppState>,
+    batch_id: &str,
+    paused: bool,
+) -> Result<(), String> {
     let targets: Vec<ChatMessage> = inner
         .history
-        .all()
+        .batch_messages(batch_id, "out")
         .into_iter()
-        .filter(|message| {
-            message.direction == "out"
-                && message.batch_id.as_deref() == Some(batch_id.as_str())
-                && matches!(message.status.as_str(), "sending" | "paused" | "pending")
-        })
+        .filter(|message| matches!(message.status.as_str(), "sending" | "paused" | "pending"))
         .collect();
     let peer_id = targets.first().map(|message| message.peer_id.clone());
     let peer = peer_id
@@ -1003,7 +1223,7 @@ pub fn set_send_batch_paused(
         .map(|message| message.id.clone())
         .collect();
     // 断线暂停后原上传任务已结束：继续时按文件重新拉起断点续传
-    let mut restarted: Vec<(String, PathBuf, u64, String)> = Vec::new();
+    let mut restarted: Vec<(usize, PathBuf, u64)> = Vec::new();
     let mut changed = Vec::new();
     for mut message in targets {
         let was_network = message.pause_reason.as_deref() == Some("network");
@@ -1033,7 +1253,7 @@ pub fn set_send_batch_paused(
                         Ok(meta) if meta.is_file() => meta.len(),
                         _ => continue,
                     };
-                    restarted.push((message.id.clone(), path, size, message.peer_id.clone()));
+                    restarted.push((changed.len(), path, size));
                     message.file_size = Some(size);
                     message.status = "sending".to_string();
                 }
@@ -1053,22 +1273,23 @@ pub fn set_send_batch_paused(
     }
     let stored = inner.history.upsert_many(changed);
     if !stored.is_empty() {
-        sender::emit_messages(&app, &stored);
+        sender::emit_messages(app, &stored);
     }
-    for (id, path, size, peer_id) in restarted {
-        let Some(message) = inner.history.get(&id) else {
+    // 用写回结果的下标直接取消息，避免逐个 id 全量扫描历史（上万文件时是 O(n²)）
+    for (index, path, size) in restarted {
+        let Some(message) = stored.get(index).cloned() else {
             continue;
         };
-        let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
+        let peer = inner.peers.lock().unwrap().get(&message.peer_id).cloned();
         if let Some(peer) = peer.filter(|item| item.port > 0) {
-            let _ = sender::resume_send_file(&app, &inner, &peer, path, message, size);
+            let _ = sender::resume_send_file(app, inner, &peer, path, message, size);
         }
     }
     if let Some(peer) = peer {
         // 在途文件的逐条推送：接收端立即冻结分片会话，避免看门狗把暂停误判为中断
         for id in started {
             crate::net::socket::spawn_transfer_control(
-                &inner,
+                inner,
                 &peer,
                 if paused { "pause" } else { "resume" },
                 &id,
@@ -1076,13 +1297,13 @@ pub fn set_send_batch_paused(
         }
         // 批次级通知：接收端整批卡片同步暂停 / 继续（含已建会话但还没收到数据的文件）
         let payload = BatchControlPayload {
-            batch_id: batch_id.clone(),
+            batch_id: batch_id.to_string(),
             paused,
             from: inner.self_id.clone(),
         };
         let control_state = inner.clone();
         let control_peer = peer.id.clone();
-        // 同步命令不在 tokio 运行时上下文里，必须走 tauri 的运行时，否则 tokio::spawn 会 panic
+        // 阻塞线程上没有 tokio 运行时上下文，必须走 tauri 的运行时
         tauri::async_runtime::spawn(async move {
             let _ = send_batch_control(&control_state, &control_peer, "/api/batch/pause", &payload)
                 .await;
@@ -1132,8 +1353,17 @@ pub async fn cancel_send_batch(
             })
             .collect();
         let _ = app.emit("transfers", &events);
+        // 取消可能让本批最后几个在途文件归零：推进自动重传的收尾检查
+        let batches: HashSet<String> = updated
+            .iter()
+            .filter_map(|message| message.batch_id.clone())
+            .collect();
+        for batch_id in batches {
+            note_batch_file_settled(&app, &inner, &batch_id);
+        }
     }
     // 接收方移除这批未完成的接收卡片；通知失败只提示，不影响本地取消结果
+    clear_batch_retry(&app, &inner, &batch_id);
     let payload = BatchControlPayload {
         batch_id,
         paused: false,
@@ -1153,6 +1383,8 @@ pub async fn retry_send_batch(
     batch_id: String,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
+    // 手动重试也让两端保持批次卡片，等本轮重传结束再落九宫格
+    begin_batch_retry(&app, &inner, &batch_id);
     // 每个文件都要 stat 一次源文件，放到阻塞线程池避免卡住 async worker
     tauri::async_runtime::spawn_blocking(move || {
         sender::retry_failed_batch(&app, &inner, &batch_id);
@@ -1218,6 +1450,10 @@ pub fn cancel_send(
     }
     inner.history.remove(&id);
     let _ = app.emit("message-removed", &id);
+    // 取消单个文件可能让本批凑齐终态：推进自动重传的收尾检查
+    if let Some(batch_id) = message.as_ref().and_then(|item| item.batch_id.as_deref()) {
+        note_batch_file_settled(&app, &inner, batch_id);
+    }
     // 通知接收方同步取消：移除卡片并清理已落盘分片
     if let Some(message) = message {
         if let Some(peer) = inner.peers.lock().unwrap().get(&message.peer_id).cloned() {

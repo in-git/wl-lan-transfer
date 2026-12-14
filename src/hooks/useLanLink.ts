@@ -210,6 +210,7 @@ export function useLanLink() {
     onRemoved: messages.handleRemoved,
     onRemovedMany: messages.handleRemovedMany,
     onBatchRemoved: messages.handleBatchRemoved,
+    onBatchRetrying: messages.handleBatchRetrying,
     onCleared: messages.handleCleared,
     onTransfer: messages.handleTransfer,
     onTransfers: messages.handleTransfers,

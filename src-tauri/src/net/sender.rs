@@ -549,23 +549,43 @@ pub fn retry_failed_batch(
     state: &Arc<AppState>,
     batch_id: &str,
 ) -> Vec<ChatMessage> {
-    let failed: Vec<ChatMessage> = state
+    retry_batch_files(app, state, batch_id, true)
+}
+
+/// 自动重传只补传真正失败的文件，不碰用户 / 断线暂停的文件
+pub(crate) fn retry_failed_only(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    batch_id: &str,
+) -> Vec<ChatMessage> {
+    retry_batch_files(app, state, batch_id, false)
+}
+
+fn retry_batch_files(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    batch_id: &str,
+    include_paused: bool,
+) -> Vec<ChatMessage> {
+    let targets: Vec<ChatMessage> = state
         .history
-        .all()
+        .batch_messages(batch_id, "out")
         .into_iter()
         .filter(|message| {
-            message.direction == "out"
-                && message.batch_id.as_deref() == Some(batch_id)
-                && matches!(message.status.as_str(), "failed" | "paused")
+            message.status == "failed" || (include_paused && message.status == "paused")
         })
         .collect();
-    let mut restarted = Vec::new();
-    for mut message in failed {
-        let peer = state.peers.lock().unwrap().get(&message.peer_id).cloned();
-        let Some(peer) = peer else {
-            continue;
-        };
-        if peer.port == 0 {
+    let mut changed = Vec::new();
+    let mut uploading: Vec<(usize, PathBuf, u64)> = Vec::new();
+    for mut message in targets {
+        let online = state
+            .peers
+            .lock()
+            .unwrap()
+            .get(&message.peer_id)
+            .map(|peer| peer.port > 0)
+            .unwrap_or(false);
+        if !online {
             continue;
         }
         let Some(path) = message.file_path.clone().map(PathBuf::from) else {
@@ -579,15 +599,24 @@ pub fn retry_failed_batch(
         message.status = "sending".to_string();
         message.pause_reason = None;
         message.error_message = None;
-        let stored = state.history.upsert(message);
-        if resume_send_file(app, state, &peer, path, stored.clone(), size).is_ok() {
-            restarted.push(stored);
+        uploading.push((changed.len(), path, size));
+        changed.push(message);
+    }
+    // 一次写回、分片下发，避免大批量重传逐条 upsert / emit
+    let stored = state.history.upsert_many(changed);
+    if !stored.is_empty() {
+        emit_messages(app, &stored);
+    }
+    for (index, path, size) in uploading {
+        let Some(message) = stored.get(index).cloned() else {
+            continue;
+        };
+        let peer = state.peers.lock().unwrap().get(&message.peer_id).cloned();
+        if let Some(peer) = peer.filter(|item| item.port > 0) {
+            let _ = resume_send_file(app, state, &peer, path, message, size);
         }
     }
-    if !restarted.is_empty() {
-        let _ = app.emit("chat-messages", &restarted);
-    }
-    restarted
+    stored
 }
 
 /// 为已落库的离线排队文件启动上传（上线补发时使用）

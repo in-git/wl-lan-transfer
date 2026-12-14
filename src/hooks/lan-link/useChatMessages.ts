@@ -12,6 +12,7 @@ import {
 import type {
   AppSummary,
   BatchFavorite,
+  BatchRetryingEvent,
   BatchSummary,
   ChatMessage,
   DropRequest,
@@ -114,6 +115,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const loadingPageRef = useRef(false)
   /** 实时上传/接收时按 batchId 累积消息，用于生成 file-grid 摘要 */
   const batchMessagesRef = useRef(new Map<string, Map<string, ChatMessage>>())
+  /** 正在自动重传的批次：状态事件可能早于摘要创建，生成摘要时补上标记 */
+  const retryingBatchesRef = useRef(new Set<string>())
+  /** 重传状态事件的本地时间：避免较早发出的摘要请求把新状态覆盖回去 */
+  const retryingAtRef = useRef(new Map<string, number>())
   /** 最近一次渲染的批次摘要：对账时据此挑出仍在传输的批次 */
   const batchFilesRef = useRef<Record<string, BatchSummary>>({})
 
@@ -158,13 +163,16 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         const files = Array.from(map.values()).sort(
           (a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts,
         )
+        const retrying = retryingBatchesRef.current.has(batchId)
+        const incoming = files.some((file) => file.direction === 'in')
         // 发送端下发的批次总数让接收端在收齐前也能显示正确总数；
-        // 整批都结束后回落到实际条数，避免删掉个别文件后总数不缩
+        // 整批都结束后回落到实际条数，避免删掉个别文件后总数不缩；
+        // 自动重传 / 入站批次未收齐时必须保住下发总数，否则接收端会把没到的文件当成已完成
         const active = files.some(
           (file) =>
             file.status !== 'done' && file.status !== 'failed' && file.status !== 'canceled',
         )
-        const announced = active
+        const announced = incoming || active || retrying
           ? files.reduce((max, file) => Math.max(max, file.batchTotal ?? 0), 0)
           : 0
         const total = Math.max(files.length, announced, existing?.total ?? 0)
@@ -210,6 +218,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           (existing.pending ?? 0) === (pendingCount ?? 0) &&
           (existing.transferred ?? 0) === (transferredBytes ?? 0) &&
           (existing.totalBytes ?? 0) === (totalBytes ?? 0) &&
+          Boolean(existing.retrying) === retrying &&
           (existing.batchName ?? null) === batchName &&
           existing.previewFiles.length === previewFiles.length &&
           existing.previewFiles.every((file, index) => {
@@ -234,6 +243,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
             pending: pendingCount,
             transferred: transferredBytes,
             totalBytes,
+            retrying,
             previewFiles,
           },
         }
@@ -246,6 +256,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const refreshActiveBatchSummaries = useCallback(async () => {
     const ids = Object.entries(batchFilesRef.current)
       .filter(([, batch]) =>
+        batch.retrying ||
         (batch.done ?? 0) + (batch.failed ?? 0) + (batch.canceled ?? 0) < batch.total,
       )
       .map(([batchId]) => batchId)
@@ -264,6 +275,20 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       for (const summary of summaries) {
         const current = prev[summary.batchId]
         if (!current) continue
+        // 后端摘要可能由更早的请求返回：本地刚收到重传事件时先保留，避免卡片闪回九宫格
+        const localRetrying =
+          retryingBatchesRef.current.has(summary.batchId) &&
+          performance.now() - (retryingAtRef.current.get(summary.batchId) ?? 0) < 5_000
+        const retrying = Boolean(summary.retrying) || localRetrying
+        if (retrying) {
+          retryingBatchesRef.current.add(summary.batchId)
+          if (summary.retrying) {
+            retryingAtRef.current.set(summary.batchId, performance.now())
+          }
+        } else {
+          retryingBatchesRef.current.delete(summary.batchId)
+          retryingAtRef.current.delete(summary.batchId)
+        }
         const map = batchMessagesRef.current.get(summary.batchId)
         const merged = new Map<string, ChatMessage>()
         for (const file of summary.previewFiles) merged.set(file.id, file)
@@ -287,6 +312,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
             batchName: summary.batchName ?? current.batchName ?? null,
             // 整批计数以后端为准，预览文件保留本地的实时进度
             previewFiles,
+            retrying,
           },
         }
       }
@@ -298,7 +324,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const unfinishedBatchKey = Object.keys(batchFiles)
     .filter((batchId) => {
       const batch = batchFiles[batchId]
-      return (batch.done ?? 0) + (batch.failed ?? 0) + (batch.canceled ?? 0) < batch.total
+      return (
+        batch.retrying ||
+        (batch.done ?? 0) + (batch.failed ?? 0) + (batch.canceled ?? 0) < batch.total
+      )
     })
     .sort()
     .join('|')
@@ -613,11 +642,30 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const handleBatchRemoved = useCallback((batchId: string) => {
     if (!batchId) return
     batchMessagesRef.current.delete(batchId)
+    retryingBatchesRef.current.delete(batchId)
+    retryingAtRef.current.delete(batchId)
     setBatchFiles((prev) => {
       if (!(batchId in prev)) return prev
       const next = { ...prev }
       delete next[batchId]
       return next
+    })
+  }, [])
+
+  /** 批次自动重传状态变化：重传期间保持传输卡片，结束后再落九宫格 */
+  const handleBatchRetrying = useCallback(({ batchId, retrying }: BatchRetryingEvent) => {
+    if (!batchId) return
+    if (retrying) {
+      retryingBatchesRef.current.add(batchId)
+      retryingAtRef.current.set(batchId, performance.now())
+    } else {
+      retryingBatchesRef.current.delete(batchId)
+      retryingAtRef.current.delete(batchId)
+    }
+    setBatchFiles((prev) => {
+      const current = prev[batchId]
+      if (!current || Boolean(current.retrying) === retrying) return prev
+      return { ...prev, [batchId]: { ...current, retrying } }
     })
   }, [])
 
@@ -635,6 +683,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
       clearNotices(peerId)
       batchMessagesRef.current.clear()
+      retryingBatchesRef.current.clear()
+      retryingAtRef.current.clear()
       setBatchFiles({})
       if (activeRef.current === peerId) {
         setChatMessages(messages)
@@ -661,6 +711,20 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
               const map = batchMessagesRef.current.get(batch.batchId) ?? new Map()
               for (const file of batch.previewFiles) map.set(file.id, file)
               batchMessagesRef.current.set(batch.batchId, map)
+              if (batch.retrying) {
+                retryingBatchesRef.current.add(batch.batchId)
+                retryingAtRef.current.set(batch.batchId, performance.now())
+              } else if (
+                !(
+                  retryingBatchesRef.current.has(batch.batchId) &&
+                  performance.now() -
+                    (retryingAtRef.current.get(batch.batchId) ?? 0) <
+                    5_000
+                )
+              ) {
+                retryingBatchesRef.current.delete(batch.batchId)
+                retryingAtRef.current.delete(batch.batchId)
+              }
               if (!next[batch.batchId]) next = { ...next, [batch.batchId]: batch }
             }
             return next
@@ -903,6 +967,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     handleRemoved,
     handleRemovedMany,
     handleBatchRemoved,
+    handleBatchRetrying,
     handleCleared,
     loadMoreMessages,
     openChat,

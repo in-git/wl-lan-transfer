@@ -13,6 +13,9 @@ struct TransferClock {
     acc: Duration,
 }
 
+/// 批次自动重传标记的兜底有效期：对端异常退出时避免接收端永久停在传输态
+const BATCH_RETRY_TTL_SECS: u64 = 300;
+
 /// 聊天记录，持久化到 app_data/history.json
 pub struct History {
     path: PathBuf,
@@ -21,6 +24,8 @@ pub struct History {
     next_seq: AtomicI64,
     /// 各文件消息的传输计时器，仅在传输期间存在
     clocks: Mutex<HashMap<String, TransferClock>>,
+    /// 正在自动重传失败文件的批次，带过期时间避免对端异常退出后永久停留
+    retrying_batches: Mutex<HashMap<String, Instant>>,
     /// 有未落盘的修改；后台线程按固定间隔合并写入，避免每次变更都重写整份历史
     dirty: Arc<AtomicBool>,
     /// 重置应用时置位：停掉后台合并写，删除数据文件期间不允许重建 history.json
@@ -79,6 +84,7 @@ impl History {
             messages: Arc::new(Mutex::new(messages)),
             next_seq: AtomicI64::new(next_seq),
             clocks: Mutex::new(HashMap::new()),
+            retrying_batches: Mutex::new(HashMap::new()),
             dirty: Arc::new(AtomicBool::new(false)),
             stopped: Arc::new(AtomicBool::new(false)),
         };
@@ -203,7 +209,9 @@ impl History {
         }
         let batches: Vec<BatchSummary> = batch_ids
             .into_iter()
-            .filter_map(|batch_id| batch_summary(&messages, &batch_id))
+            .filter_map(|batch_id| {
+                batch_summary(&messages, &batch_id, self.is_batch_retrying(&batch_id))
+            })
             .collect();
 
         HistoryPage {
@@ -213,12 +221,53 @@ impl History {
         }
     }
 
+    /// 指定方向与批次的文件消息：只克隆匹配项，避免为了一个批次复制整份历史
+    pub fn batch_messages(&self, batch_id: &str, direction: &str) -> Vec<ChatMessage> {
+        self.messages
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|message| {
+                message.direction == direction && message.batch_id.as_deref() == Some(batch_id)
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// 标记批次正在自动重传：两端批次卡片据此保持传输态，不提前落九宫格
+    pub fn set_batch_retrying(&self, batch_id: &str, retrying: bool) {
+        let mut batches = self.retrying_batches.lock().unwrap();
+        if retrying {
+            batches.insert(
+                batch_id.to_string(),
+                Instant::now() + Duration::from_secs(BATCH_RETRY_TTL_SECS),
+            );
+        } else {
+            batches.remove(batch_id);
+        }
+    }
+
+    /// 批次是否仍在自动重传；超过兜底时限视为已结束，避免对端异常退出后卡片永久卡住
+    pub fn is_batch_retrying(&self, batch_id: &str) -> bool {
+        let mut batches = self.retrying_batches.lock().unwrap();
+        match batches.get(batch_id) {
+            Some(until) if Instant::now() < *until => true,
+            Some(_) => {
+                batches.remove(batch_id);
+                false
+            }
+            None => false,
+        }
+    }
+
     /// 指定批次的当前摘要：传输期间前端按批号向后端对账，避免漏事件后卡片一直停在未完成
     pub fn batch_summaries(&self, batch_ids: &[String]) -> Vec<BatchSummary> {
         let messages = self.messages.lock().unwrap();
         batch_ids
             .iter()
-            .filter_map(|batch_id| batch_summary(&messages, batch_id))
+            .filter_map(|batch_id| {
+                batch_summary(&messages, batch_id, self.is_batch_retrying(batch_id))
+            })
             .collect()
     }
 
@@ -290,6 +339,9 @@ impl History {
             .enumerate()
             .map(|(position, message)| (message.id.clone(), position))
             .collect();
+        // 只有新增消息才可能打乱顺序：纯状态更新不排序，避免整批暂停 / 继续时重排全部历史
+        let mut appended = false;
+        let mut unordered = false;
         let stored: Vec<ChatMessage> = items
             .into_iter()
             .map(|message| {
@@ -307,14 +359,22 @@ impl History {
                     }
                     None => {
                         self.assign_seq(&mut stored);
+                        if let Some(last) = messages.last() {
+                            if (stored.seq, stored.ts) < (last.seq, last.ts) {
+                                unordered = true;
+                            }
+                        }
                         index.insert(stored.id.clone(), messages.len());
                         messages.push(stored.clone());
+                        appended = true;
                     }
                 }
                 stored
             })
             .collect();
-        messages.sort_by_key(|m| (m.seq, m.ts));
+        if appended && unordered {
+            messages.sort_by_key(|m| (m.seq, m.ts));
+        }
         self.mark_dirty();
         stored
     }
@@ -637,7 +697,7 @@ impl History {
 }
 
 /// 汇总单个批次：只带预览文件，完整列表由批次分页接口按需拉取
-fn batch_summary(messages: &[ChatMessage], batch_id: &str) -> Option<BatchSummary> {
+fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: bool) -> Option<BatchSummary> {
     let mut files: Vec<ChatMessage> = messages
         .iter()
         .filter(|message| message.batch_id.as_deref() == Some(batch_id))
@@ -645,11 +705,14 @@ fn batch_summary(messages: &[ChatMessage], batch_id: &str) -> Option<BatchSummar
         .collect();
     files.sort_by_key(|message| (message.seq, message.ts));
     // 发送端会把批次总数随文件带过来：收齐之前总数也保持准确。
-    // 整批都结束了（完成 / 失败）就回落到实际条数，避免删掉个别文件后仍显示在传
+    // 整批都结束了（完成 / 失败）就回落到实际条数，避免删掉个别文件后仍显示在传；
+    // 自动重传期间除外：此时还没收齐，不能提前把总数缩小导致接收端落九宫格；
+    // 入站批次始终保留下发总数：文件没收齐就不能算传完，只能继续显示状态卡片
+    let incoming = files.iter().any(|message| message.direction == "in");
     let active = files.iter().any(|message| {
         message.status != "done" && message.status != "failed" && message.status != "canceled"
     });
-    let announced = if active {
+    let announced = if incoming || active || retrying {
         files
             .iter()
             .filter_map(|message| message.batch_total)
@@ -699,6 +762,7 @@ fn batch_summary(messages: &[ChatMessage], batch_id: &str) -> Option<BatchSummar
         transferred,
         total_bytes,
         pending,
+        retrying,
         preview_files: files,
     })
 }

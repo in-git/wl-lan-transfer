@@ -259,23 +259,19 @@ export default function FileGroupItem({
   const doneFiles = batch.done ?? files.filter((file) => file.status === 'done').length
   const canceledFiles =
     batch.canceled ?? files.filter((file) => file.status === 'canceled').length
-  // 整批已取消：仅显示已取消，唯一可执行操作是删除
-  const canceledMode = isOut && batch.total > 0 && canceledFiles >= batch.total
+  // 整批已取消 / 剩余未完成文件全部取消：只显示已取消卡片
+  const canceledMode =
+    isOut &&
+    batch.total > 0 &&
+    failed === 0 &&
+    canceledFiles > 0 &&
+    doneFiles + canceledFiles >= batch.total
   const receivingNow = files.some((file) => file.status === 'receiving')
-  const inFlight = files.some(
-    (file) =>
-      file.status === 'receiving' ||
-      file.status === 'sending' ||
-      file.status === 'pending' ||
-      file.status === 'paused',
-  )
-  // 传输阶段发送方 / 接收方一致：只要还有文件未进入终态，就只显示一张批次卡片；
-  // 全部完成 / 失败 / 取消后原地切换成九宫格预览。
-  // 整批计数已结算时以摘要为准：预览里可能残留漏收的旧状态，不能把卡片一直卡在传输中
-  const settled =
-    batch.total > 0 && doneFiles + failed + canceledFiles >= batch.total
-  const batchInProgress =
-    !batch.cluster && !settled && (inFlight || doneFiles + failed + canceledFiles < batch.total)
+  // 只有整批文件全部传完才切换九宫格；传输中、排队、暂停、失败、取消、重传中一律保留状态卡片
+  const allDone = batch.total > 0 && doneFiles >= batch.total
+  // 自动重传失败文件期间同样保持批次卡片
+  const retrying = Boolean(batch.retrying)
+  const batchInProgress = !batch.cluster && (retrying || !allDone)
   const pausedFiles =
     batch.paused ?? files.filter((file) => file.status === 'paused').length
   /** 接收卡片状态：进行中优先于失败统计，避免传输途中误报 */
@@ -284,7 +280,9 @@ export default function FileGroupItem({
     ? 'receiving'
     : batchPaused
       ? 'paused'
-      : failed > 0
+      : retrying
+        ? 'receiving'
+        : failed > 0
         ? doneFiles > 0
           ? 'partial'
           : 'failed'
@@ -551,12 +549,14 @@ export default function FileGroupItem({
   if (batchInProgress) {
     const percent =
       batch.total > 0 ? Math.min(100, Math.round((doneFiles / batch.total) * 100)) : 0
-    const batchStateError = batchRecvState === 'partial' || batchRecvState === 'failed'
+    // 全失败用红色，部分失败用橙黄色区分
+    const batchStatePartial = batchRecvState === 'partial'
+    const batchStateError = batchRecvState === 'failed'
     const batchStateText: Record<BatchRecvState, string> = {
       waiting: t('chat.batchStateWaiting'),
       receiving: t('chat.batchReceivingTitle'),
       paused: t('chat.batchStatePaused'),
-      partial: t('chat.batchStatePartialFail'),
+      partial: t('chat.batchStateFailedCount', { count: failed }),
       failed: t('chat.batchStateFailed'),
       done: t('chat.batchStateDone'),
     }
@@ -595,7 +595,7 @@ export default function FileGroupItem({
           >
             <div className="batch-receiving-head">
               <span
-                className={`batch-receiving-anim${batchStateError ? ' is-error' : ''}`}
+                className={`batch-receiving-anim${batchStateError ? ' is-error' : batchStatePartial ? ' is-partial' : ''}`}
                 aria-hidden="true"
               >
                 {batchRecvState === 'receiving' || batchRecvState === 'waiting' ? (
@@ -609,13 +609,13 @@ export default function FileGroupItem({
                 )}
               </span>
               <div className="batch-receiving-text">
-                <div className="batch-receiving-title">{batchStateText[batchRecvState]}</div>
+                <div className={`batch-receiving-title${batchStatePartial ? ' is-partial' : ''}`}>{batchStateText[batchRecvState]}</div>
                 {batch.batchName?.trim() ? (
                   <div className="batch-receiving-sub">{batch.batchName}</div>
                 ) : null}
               </div>
             </div>
-            <div className={`batch-receiving-track${batchStateError ? ' is-error' : ''}`}>
+            <div className={`batch-receiving-track${batchStateError ? ' is-error' : batchStatePartial ? ' is-partial' : ''}`}>
               <span style={{ width: `${percent}%` }} />
             </div>
             <div className="batch-receiving-meta">
@@ -666,6 +666,23 @@ export default function FileGroupItem({
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">{resumeLabel}</TooltipContent>
+                  </Tooltip>
+                )}
+                {(batchRecvState === 'partial' || batchRecvState === 'failed') && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t('chat.batchRetryFailed')}
+                        onClick={() =>
+                          onRetryBatch(batch.batchId, first.peerId, isOut ? 'out' : 'in')
+                        }
+                      >
+                        <RotateCcw size={14} />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">{t('chat.batchRetryFailed')}</TooltipContent>
                   </Tooltip>
                 )}
                 <Tooltip>

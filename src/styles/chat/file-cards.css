@@ -931,6 +931,19 @@
   color: var(--red);
 }
 
+/* 部分失败：进度条、状态图标与标题用橙黄色 */
+.batch-receiving-track.is-partial span {
+  background: var(--system-orange);
+}
+
+.batch-receiving-anim.is-partial {
+  color: var(--system-orange);
+}
+
+.batch-receiving-title.is-partial {
+  color: var(--system-orange);
+}
+
 .batch-receiving-meta {
   display: flex;
   justify-content: space-between;

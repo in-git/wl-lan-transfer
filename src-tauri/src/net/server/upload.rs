@@ -1170,14 +1170,8 @@ pub(super) async fn pause_batch(State(ctx): State<Ctx>, Json(action): Json<Batch
     let targets: Vec<ChatMessage> = ctx
         .state
         .history
-        .all()
-        .into_iter()
-        .filter(|message| {
-            message.direction == "out"
-                && message.batch_id.as_deref() == Some(action.batch_id.as_str())
-        })
-        .collect();
-    let mut restarted: Vec<(String, PathBuf, u64)> = Vec::new();
+        .batch_messages(&action.batch_id, "out");
+    let mut restarted: Vec<(usize, PathBuf, u64)> = Vec::new();
     let mut changed = Vec::new();
     for mut message in targets {
         if !matches!(message.status.as_str(), "sending" | "paused" | "pending") {
@@ -1198,7 +1192,7 @@ pub(super) async fn pause_batch(State(ctx): State<Ctx>, Json(action): Json<Batch
                     if let Ok(meta) = std::fs::metadata(&path) {
                         if meta.is_file() {
                             message.file_size = Some(meta.len());
-                            restarted.push((message.id.clone(), path, meta.len()));
+                            restarted.push((changed.len(), path, meta.len()));
                         }
                     }
                 }
@@ -1216,10 +1210,11 @@ pub(super) async fn pause_batch(State(ctx): State<Ctx>, Json(action): Json<Batch
     }
     let stored = ctx.state.history.upsert_many(changed);
     if !stored.is_empty() {
-        let _ = ctx.app.emit("chat-messages", &stored);
+        crate::net::sender::emit_messages(&ctx.app, &stored);
     }
-    for (id, path, size) in restarted {
-        let Some(message) = ctx.state.history.get(&id) else {
+    // 用写回结果的下标直接取消息，避免逐个 id 全量扫描历史（上万文件时是 O(n²)）
+    for (index, path, size) in restarted {
+        let Some(message) = stored.get(index).cloned() else {
             continue;
         };
         let peer = ctx.state.peers.lock().unwrap().get(&message.peer_id).cloned();
@@ -1246,12 +1241,10 @@ async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
     let inbound: Vec<ChatMessage> = ctx
         .state
         .history
-        .all()
+        .batch_messages(&action.batch_id, "in")
         .into_iter()
         .filter(|message| {
-            message.direction == "in"
-                && message.peer_id == action.from
-                && message.batch_id.as_deref() == Some(action.batch_id.as_str())
+            message.peer_id == action.from
                 && matches!(message.status.as_str(), "receiving" | "paused" | "pending")
         })
         .collect();
@@ -1290,7 +1283,7 @@ async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
     }
     let stored = ctx.state.history.upsert_many(changed);
     if !stored.is_empty() {
-        let _ = ctx.app.emit("chat-messages", &stored);
+        crate::net::sender::emit_messages(&ctx.app, &stored);
     }
 }
 
@@ -1298,6 +1291,8 @@ async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
 pub(super) async fn retry_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
     let state = ctx.state.clone();
     let app = ctx.app.clone();
+    // 接收方请求重传：两端批次卡片保持到本轮重传结束
+    crate::commands::messages::begin_batch_retry(&ctx.app, &ctx.state, &action.batch_id);
     // 每个文件都要 stat 一次源文件，放到阻塞线程池避免卡住 HTTP 运行时
     let _ = tokio::task::spawn_blocking(move || {
         crate::net::sender::retry_failed_batch(&app, &state, &action.batch_id);
@@ -1306,9 +1301,37 @@ pub(super) async fn retry_batch(State(ctx): State<Ctx>, Json(action): Json<Batch
     Json(json!({ "ok": true }))
 }
 
+/// 对端通知：批次正在自动重传失败文件。
+/// 接收端据此把批次继续标记为传输态，等重传结束才落九宫格
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct BatchRetryingControl {
+    pub batch_id: String,
+    pub retrying: bool,
+}
+
+pub(super) async fn batch_retrying(
+    State(ctx): State<Ctx>,
+    Json(action): Json<BatchRetryingControl>,
+) -> Json<Value> {
+    ctx.state
+        .history
+        .set_batch_retrying(&action.batch_id, action.retrying);
+    let _ = ctx.app.emit(
+        "batch-retrying",
+        crate::core::model::BatchRetryingEvent {
+            batch_id: action.batch_id,
+            retrying: action.retrying,
+        },
+    );
+    Json(json!({ "ok": true }))
+}
+
 /// 整批取消：发送方发起时移除本端该批次的接收卡片；
 /// 接收方发起时作废本端尚未上传完的文件（尚未上传的文件也一并作废）
 pub(super) async fn cancel_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
+    // 批次取消：清理自动重传标记，避免残留“重传中”状态卡住任一端卡片
+    crate::commands::messages::clear_batch_retry(&ctx.app, &ctx.state, &action.batch_id);
     // 发送方取消：本端存在该批次的入站消息，直接清理接收卡片
     let inbound: Vec<ChatMessage> = ctx
         .state

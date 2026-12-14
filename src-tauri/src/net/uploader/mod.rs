@@ -214,6 +214,10 @@ async fn run_upload(
                     status: "done".to_string(),
                 },
             );
+            // 该批出现过失败时，继续推进自动重传的收尾检查
+            if let Some(batch_id) = stored.batch_id.as_deref() {
+                crate::commands::messages::note_batch_file_settled(&app, &state, batch_id);
+            }
         }
         Err(err) => {
             upload_log(
@@ -291,6 +295,10 @@ async fn run_upload(
                     message.status = "failed".to_string();
                     state.history.upsert(message.clone())
                 });
+            // 先标记“重传中”再下发失败状态：两端卡片不会先闪一下九宫格
+            if stored.batch_id.is_some() {
+                crate::commands::messages::note_batch_file_failed(&app, &state, &stored);
+            }
             let _ = app.emit("chat-message", &stored);
             // 批量文件不逐条弹失败提示，批次卡片与进度弹窗已汇总
             if stored.batch_id.as_deref().unwrap_or_default().is_empty() {

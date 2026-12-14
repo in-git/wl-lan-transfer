@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { listenShared as listen } from '../lib/tauriEvents'
 import type {
+  BatchRetryingEvent,
   ChatMessage,
   MessagesClearedEvent,
   Peer,
@@ -28,8 +29,8 @@ const PEER_NOTICE_WINDOW = 1_500
 const FILE_MESSAGE_BATCH_DELAY = 80
 /** chat-messages 分片合并窗口：后端按 200 条分片下发，合并后再触发状态更新 */
 const BATCH_MESSAGE_FLUSH_DELAY = 80
-/** 合并缓冲达到该数量立即下发，避免长时间不刷新 */
-const BATCH_MESSAGE_FLUSH_LIMIT = 2000
+/** 合并缓冲达到该数量立即下发，避免长时间不刷新；批量暂停 / 继续一次会重发整批状态 */
+const BATCH_MESSAGE_FLUSH_LIMIT = 10_000
 
 interface LanEventsOptions {
   onPeers: (peers: Peer[]) => void
@@ -39,6 +40,8 @@ interface LanEventsOptions {
   onRemoved: (id: string) => void
   onRemovedMany: (ids: string[]) => void
   onBatchRemoved: (batchId: string) => void
+  /** 批次自动重传状态变化：两端卡片据此保持传输态 */
+  onBatchRetrying: (event: BatchRetryingEvent) => void
   onCleared: (event: MessagesClearedEvent) => void
   onTransfer: (event: TransferEvent) => void
   /** 批量进度事件：后端按批下发，避免上万文件逐条事件 */
@@ -76,6 +79,7 @@ export function useLanEvents({
   onRemoved,
   onRemovedMany,
   onBatchRemoved,
+  onBatchRetrying,
   onCleared,
   onTransfer,
   onTransfers,
@@ -107,6 +111,7 @@ export function useLanEvents({
     onRemoved,
     onRemovedMany,
     onBatchRemoved,
+    onBatchRetrying,
     onCleared,
     onTransfer,
     onTransfers,
@@ -136,6 +141,7 @@ export function useLanEvents({
     onRemoved,
     onRemovedMany,
     onBatchRemoved,
+    onBatchRetrying,
     onCleared,
     onTransfer,
     onTransfers,
@@ -264,6 +270,9 @@ export function useLanEvents({
           break
         case 'batch-removed':
           handlers.current.onBatchRemoved(value as string)
+          break
+        case 'batch-retrying':
+          handlers.current.onBatchRetrying(value as BatchRetryingEvent)
           break
         case 'messages-cleared':
           handlers.current.onCleared(value as MessagesClearedEvent)

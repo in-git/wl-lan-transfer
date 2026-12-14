@@ -45,8 +45,9 @@ function computeBatchStats(batch: BatchSummary | undefined, state: BatchSendStat
       ),
     ),
     known: total,
-    active: total > settled + pending + paused,
-    finished: total > 0 && settled >= total,
+    // 自动重传失败文件期间保持弹窗在传输态，等本轮重传结束再收尾
+    active: Boolean(batch?.retrying) || total > settled + pending + paused,
+    finished: total > 0 && settled >= total && !batch?.retrying,
   }
 }
 

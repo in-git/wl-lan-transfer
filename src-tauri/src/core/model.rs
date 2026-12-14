@@ -355,7 +355,18 @@ pub struct BatchSummary {
     /// 批次内处于待发队列的文件数
     #[serde(default)]
     pub pending: usize,
+    /// 批次正在自动重传失败文件：两端据此继续显示批次卡片，重传结束再落九宫格
+    #[serde(default)]
+    pub retrying: bool,
     pub preview_files: Vec<ChatMessage>,
+}
+
+/// 批次自动重传状态事件：两端批次卡片据此保持传输态，重传结束再落九宫格
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchRetryingEvent {
+    pub batch_id: String,
+    pub retrying: bool,
 }
 
 /// 单会话的一页聊天记录

@@ -318,6 +318,8 @@ export interface BatchUploadMessage {
   canceled?: number
   /** 暂停中的文件数，卡片据此判断整批是否处于暂停态 */
   paused?: number
+  /** 正在自动重传失败文件：保持传输卡片，不提前落九宫格 */
+  retrying?: boolean
   previewFiles: ChatMessage[]
 }
 
@@ -442,7 +444,15 @@ export interface BatchSummary {
   totalBytes?: number
   /** 待发队列中的文件数 */
   pending?: number
+  /** 正在自动重传失败文件：两端据此保持批次卡片，重传结束再展示九宫格 */
+  retrying?: boolean
   previewFiles: ChatMessage[]
+}
+
+/** 批次自动重传状态事件 */
+export interface BatchRetryingEvent {
+  batchId: string
+  retrying: boolean
 }
 
 /** 批量发送命令的返回摘要：完整消息由 chat-messages 分片事件送达 */
