@@ -125,9 +125,12 @@ interface MessageDao {
         """
         UPDATE messages
         SET bytesTransferred = :bytesTransferred,
-            transferStatus = :status,
+            transferStatus = CASE
+                WHEN transferStatus = 'PAUSED' AND :status = 'RECEIVING' THEN 'PAUSED'
+                ELSE :status
+            END,
             completedChunks = :completedChunks
-        WHERE messageId = :messageId
+        WHERE messageId = :messageId AND transferStatus != 'CANCELLED'
         """
     )
     suspend fun updateTransferProgress(
@@ -147,6 +150,7 @@ interface MessageDao {
             fileName = COALESCE(:fileName, fileName),
             errorMessage = :errorMessage
         WHERE messageId = :messageId
+          AND (transferStatus != 'CANCELLED' OR :status = 'CANCELLED')
         """
     )
     suspend fun finishTransfer(

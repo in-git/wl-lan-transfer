@@ -12,7 +12,6 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.text.Html
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,6 +55,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,12 +71,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.local.MessageEntity
@@ -222,53 +219,19 @@ private fun ImportantTextPreviewDialog(
     onDismiss: () -> Unit,
     onLongPress: () -> Unit,
 ) {
-    Dialog(
+    OverlayDialog(
+        show = true,
+        title = AppStrings.get(R.string.label_important_messages),
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        maxWidth = 420.dp,
     ) {
-        Box(
+        ScrollableTextBody(
+            text = text,
+            onLongPress = onLongPress,
             modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                shape = HigShapes.dialog,
-                color = MiuixTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 420.dp),
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = AppStrings.get(R.string.label_important_messages),
-                            style = MiuixTheme.textStyles.title4.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = AppStrings.get(R.string.action_close),
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    ScrollableTextBody(
-                        text = text,
-                        onLongPress = onLongPress,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 380.dp),
-                    )
-                }
-            }
-        }
+                .fillMaxWidth()
+                .heightIn(max = 380.dp),
+        )
     }
 }
 

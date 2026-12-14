@@ -28,6 +28,7 @@ import com.example.data.model.TrustCancelPayload
 import com.example.data.model.TrustRequestPayload
 import com.example.data.model.TrustRespondPayload
 import com.example.data.model.TrustRevokePayload
+import com.example.data.model.TransferControlPayload
 import com.example.data.model.TransferConstants
 import com.example.data.model.TransferStatus
 import com.example.data.prefs.UserProfile
@@ -89,14 +90,70 @@ class LanTransferClient(
     /** 正在重试的消息，避免重复点击并发上传同一条消息。 */
     private val resending = ConcurrentHashMap<String, Boolean>()
 
-    /** 用户主动暂停的消息；上传线程检测到后立即中止当前请求，进度保留在数据库。 */
+    /** 用户主动暂停 / 取消的消息；上传线程检测到后立即中止当前请求。 */
     private val pausedTransfers = ConcurrentHashMap<String, Boolean>()
+    private val cancelledTransfers = ConcurrentHashMap<String, Boolean>()
 
     fun pauseTransfer(messageId: String) {
         if (messageId.isNotBlank()) pausedTransfers[messageId] = true
     }
 
+    fun resumeTransfer(messageId: String) {
+        pausedTransfers.remove(messageId)
+    }
+
+    fun cancelTransfer(messageId: String) {
+        if (messageId.isNotBlank()) {
+            cancelledTransfers[messageId] = true
+            pausedTransfers.remove(messageId)
+        }
+    }
+
+    private fun transferInterruptedException(messageId: String): IOException =
+        IOException(if (isCancelled(messageId)) "Transfer cancelled" else "Transfer paused")
+
+    private fun ensureTransferActive(messageId: String) {
+        if (isPaused(messageId) || isCancelled(messageId)) throw transferInterruptedException(messageId)
+    }
+
+    fun clearCancelled(messageId: String) {
+        cancelledTransfers.remove(messageId)
+    }
+
     private fun isPaused(messageId: String): Boolean = pausedTransfers.containsKey(messageId)
+
+    private fun isCancelled(messageId: String): Boolean = cancelledTransfers.containsKey(messageId)
+
+    suspend fun controlTransfer(
+        peer: PeerEntity,
+        messageId: String,
+        action: String,
+        paused: Boolean = true,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val path = when (action) {
+            "pause", "cancel", "retry" -> "/api/upload/$action"
+            else -> return@withContext Result.failure(IllegalArgumentException("Unknown transfer action"))
+        }
+        val payload = TransferControlPayload(
+            id = messageId,
+            from = profileProvider().deviceCode,
+            paused = paused,
+        )
+        try {
+            val body = json.encodeToString(TransferControlPayload.serializer(), payload)
+                .toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = Request.Builder()
+                .url("http://${peer.ipAddress}:${peer.httpPort}$path")
+                .post(body)
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) Result.success(Unit)
+                else Result.failure(IllegalStateException("HTTP ${response.code}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
     suspend fun sendTextMessage(peer: PeerEntity, content: String): Result<Unit> = withContext(Dispatchers.IO) {
         val profile = profileProvider()
@@ -605,6 +662,7 @@ class LanTransferClient(
                 Result.failure(e)
             } finally {
                 pausedTransfers.remove(msgId)
+                cancelledTransfers.remove(msgId)
             }
         }
 
@@ -618,6 +676,7 @@ class LanTransferClient(
                 return@withContext Result.failure(IllegalStateException("Transfer already running"))
             }
             pausedTransfers.remove(message.messageId)
+            clearCancelled(message.messageId)
             try {
                 val localPath = message.localPath
                 val localFile = if (localPath.startsWith("content://")) {
@@ -737,6 +796,7 @@ class LanTransferClient(
             } finally {
                 resending.remove(message.messageId)
                 pausedTransfers.remove(message.messageId)
+                cancelledTransfers.remove(message.messageId)
             }
         }
 
@@ -784,7 +844,7 @@ class LanTransferClient(
                     val buf = ByteArray(TransferConstants.IO_BUFFER_SIZE)
                     var sent = 0L
                     while (true) {
-                        if (isPaused(messageId)) throw IOException("Transfer paused")
+                        ensureTransferActive(messageId)
                         val read = input.read(buf)
                         if (read == -1) break
                         sink.write(buf, 0, read)
@@ -887,7 +947,7 @@ class LanTransferClient(
         try {
             var totalSentBeforeChunk = startChunk.toLong() * chunkSize
             for (chunkIndex in startChunk until totalChunks) {
-                if (isPaused(messageId)) throw IOException("Transfer paused")
+                ensureTransferActive(messageId)
                 val offset = chunkIndex.toLong() * chunkSize
                 val currentChunkLen = minOf(chunkSize, fileSize - offset)
 
@@ -896,7 +956,7 @@ class LanTransferClient(
                     val arr = ByteArray(currentChunkLen.toInt())
                     var readTotal = 0
                     while (readTotal < arr.size) {
-                        if (isPaused(messageId)) throw IOException("Transfer paused")
+                        ensureTransferActive(messageId)
                         val r = sequentialStream.read(arr, readTotal, arr.size - readTotal)
                         if (r == -1) break
                         readTotal += r
@@ -911,7 +971,7 @@ class LanTransferClient(
                 var lastErr: Exception? = null
 
                 while (attempt < 3 && !chunkOk) {
-                    if (isPaused(messageId)) throw IOException("Transfer paused")
+                    ensureTransferActive(messageId)
                     attempt++
                     try {
                         var lastTick = 0L
@@ -923,7 +983,7 @@ class LanTransferClient(
                                 if (fallbackBytes != null) {
                                     var pos = 0
                                     while (pos < fallbackBytes.size) {
-                                        if (isPaused(messageId)) throw IOException("Transfer paused")
+                                        ensureTransferActive(messageId)
                                         val step = minOf(TransferConstants.IO_BUFFER_SIZE, fallbackBytes.size - pos)
                                         sink.write(fallbackBytes, pos, step)
                                         pos += step
@@ -947,7 +1007,7 @@ class LanTransferClient(
                                     val bb = java.nio.ByteBuffer.wrap(buf)
                                     var chunkSent = 0L
                                     while (chunkSent < currentChunkLen) {
-                                        if (isPaused(messageId)) throw IOException("Transfer paused")
+                                        ensureTransferActive(messageId)
                                         bb.clear()
                                         val maxToRead = minOf(buf.size.toLong(), currentChunkLen - chunkSent).toInt()
                                         bb.limit(maxToRead)
@@ -1029,7 +1089,7 @@ class LanTransferClient(
                 )
             }
 
-            if (isPaused(messageId)) throw IOException("Transfer paused")
+            ensureTransferActive(messageId)
 
             messageDao.finishTransfer(
                 messageId = messageId,

@@ -10,14 +10,8 @@ import com.example.AppStrings
 
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.Intent
-import android.net.Uri
-import android.os.PowerManager
-import android.provider.Settings
 import android.app.Activity
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +49,6 @@ import com.example.ui.settings.EditNicknameDialog
 import com.example.ui.settings.LanguageSection
 import com.example.ui.settings.MessageSection
 import com.example.ui.settings.MyDeviceSection
-import com.example.ui.settings.UpdateDialog
 
 @Composable
 fun SettingsScreen(
@@ -66,43 +58,12 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val profile by viewModel.profile.collectAsStateWithLifecycle()
-    val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
     val isServiceRunning by viewModel.isServiceRunning.collectAsStateWithLifecycle()
     val localIps by viewModel.localIps.collectAsStateWithLifecycle()
-    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     var showEditNicknameDialog by rememberSaveable { mutableStateOf(false) }
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
     var showResetConfirm by rememberSaveable { mutableStateOf(false) }
     var language by remember { mutableStateOf(AppLocale.current(context)) }
-
-    val installPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) {
-        if (viewModel.canRequestPackageInstalls()) {
-            viewModel.createInstallIntent()?.let { intent ->
-                runCatching { context.startActivity(intent) }
-            }
-        } else {
-            Toast.makeText(context, AppStrings.get(R.string.error_allow_install_app), Toast.LENGTH_SHORT).show()
-        }
-    }
-    val launchInstaller = {
-        if (viewModel.canRequestPackageInstalls()) {
-            viewModel.createInstallIntent()?.let { intent ->
-                runCatching { context.startActivity(intent) }.onFailure {
-                    Toast.makeText(context, AppStrings.get(R.string.error_cannot_open_installer), Toast.LENGTH_SHORT).show()
-                }
-            }
-        } else {
-            runCatching { installPermissionLauncher.launch(viewModel.createInstallPermissionIntent()) }
-                .onFailure { Toast.makeText(context, AppStrings.get(R.string.error_cannot_open_install_settings), Toast.LENGTH_SHORT).show() }
-        }
-        Unit
-    }
-
-    LaunchedEffect(allPeers) {
-        viewModel.checkForUpdates(automatic = true)
-    }
 
     Scaffold(
         containerColor = MiuixTheme.colorScheme.background,
@@ -170,9 +131,7 @@ fun SettingsScreen(
                     Spacer(Modifier.size(12.dp))
                     AppSection(
                         profile = profile,
-                        onCheckUpdate = { viewModel.checkForUpdates() },
                         onBackgroundServiceChange = viewModel::setBackgroundServiceEnabled,
-                        onIgnoreBatteryOptimization = { requestIgnoreBatteryOptimizations(context) },
                         onResetApp = { showResetConfirm = true },
                     )
 
@@ -223,13 +182,6 @@ fun SettingsScreen(
         )
     }
 
-    UpdateDialog(
-        state = updateState,
-        onDismiss = viewModel::dismissUpdate,
-        onDownload = viewModel::downloadUpdate,
-        onCancelDownload = viewModel::cancelDownload,
-        onInstall = launchInstaller,
-    )
 }
 
 private fun Context.findActivity(): Activity? {
@@ -239,24 +191,4 @@ private fun Context.findActivity(): Activity? {
         current = (current as? ContextWrapper)?.baseContext
     }
     return null
-}
-
-/** 引导用户在系统中忽略电池优化，避免后台被冻结导致连接中断 */
-private fun requestIgnoreBatteryOptimizations(context: Context) {    val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-    if (power.isIgnoringBatteryOptimizations(context.packageName)) {
-        Toast.makeText(
-            context,
-            AppStrings.get(R.string.status_battery_optimization_ignored),
-            Toast.LENGTH_SHORT,
-        ).show()
-        return
-    }
-    runCatching {
-        context.startActivity(
-            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                data = Uri.parse("package:${context.packageName}")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-        )
-    }
 }

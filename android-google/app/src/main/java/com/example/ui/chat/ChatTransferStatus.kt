@@ -19,6 +19,11 @@ import androidx.compose.material.icons.filled.PauseCircleFilled
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +42,8 @@ internal fun TransferStatusRow(
     message: MessageEntity,
     isOutgoing: Boolean,
     completedIncomingText: String = AppStrings.get(R.string.hint_tap_to_open),
+    compactReceiving: Boolean = false,
+    trailingStatus: String? = null,
 ) {
     // 已发送完成的提示不再展示。
     if (isOutgoing && message.transferStatus == TransferStatus.COMPLETED.name) return
@@ -54,10 +61,18 @@ internal fun TransferStatusRow(
             null,
         )
         TransferStatus.RECEIVING.name -> Triple(
-            if (message.chunkCount > 1) {
-                AppStrings.get(R.string.status_receiving_detail, pct, message.completedChunks, message.chunkCount)
-            } else {
-                AppStrings.get(R.string.status_receiving_progress_long, pct)
+            when {
+                compactReceiving && message.chunkCount > 1 ->
+                    AppStrings.get(
+                        R.string.status_receiving_compact_detail,
+                        pct,
+                        message.completedChunks,
+                        message.chunkCount,
+                    )
+                compactReceiving -> AppStrings.get(R.string.status_receiving_compact, pct)
+                message.chunkCount > 1 ->
+                    AppStrings.get(R.string.status_receiving_detail, pct, message.completedChunks, message.chunkCount)
+                else -> AppStrings.get(R.string.status_receiving_progress_long, pct)
             },
             HigAccentLight,
             null,
@@ -80,6 +95,11 @@ internal fun TransferStatusRow(
             message.errorMessage ?: AppStrings.get(R.string.status_transfer_failed),
             DangerRed,
             Icons.Filled.ErrorOutline,
+        )
+        TransferStatus.CANCELLED.name -> Triple(
+            AppStrings.get(R.string.status_transfer_cancelled),
+            MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            Icons.Filled.PauseCircleFilled,
         )
         else -> Triple(AppStrings.get(R.string.status_waiting), MiuixTheme.colorScheme.onSurfaceVariantSummary, null)
     }
@@ -117,10 +137,48 @@ internal fun TransferStatusRow(
             message.transferStatus == TransferStatus.PAUSED.name
         ) {
             Text(
-                text = "${FileHelper.formatFileSize(message.bytesTransferred)}/${FileHelper.formatFileSize(message.fileSizeBytes)}",
+                text = trailingStatus?.takeIf { it.isNotBlank() }
+                    ?: "${FileHelper.formatFileSize(message.bytesTransferred)}/${FileHelper.formatFileSize(message.fileSizeBytes)}",
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
+}
+
+@Composable
+internal fun rememberTransferSpeedText(message: MessageEntity): String {
+    var stats by remember(message.messageId) { mutableStateOf("") }
+    LaunchedEffect(message.messageId, message.bytesTransferred) {
+        val now = System.currentTimeMillis()
+        val transferred = message.bytesTransferred
+        val previous = transferSamples[message.messageId]
+        if (previous != null && now > previous.time && transferred >= previous.bytes) {
+            val elapsedSeconds = (now - previous.time) / 1000.0
+            if (elapsedSeconds >= 0.4) {
+                val speed = ((transferred - previous.bytes) / elapsedSeconds).toLong()
+                val remaining = (message.fileSizeBytes - transferred).coerceAtLeast(0L)
+                val eta = if (speed > 0L && remaining > 0L) formatEta(remaining / speed) else null
+                stats = buildList {
+                    add("${FileHelper.formatFileSize(speed)}/s")
+                    if (eta != null) add(eta)
+                }.joinToString(" · ")
+            }
+        }
+        transferSamples[message.messageId] = TransferSample(transferred, now)
+    }
+    return stats
+}
+
+private data class TransferSample(val bytes: Long, val time: Long)
+
+private val transferSamples = mutableMapOf<String, TransferSample>()
+
+private fun formatEta(seconds: Long): String = when {
+    seconds < 60 -> AppStrings.get(R.string.status_eta_seconds, seconds.coerceAtLeast(1))
+    seconds < 3600 -> AppStrings.get(R.string.status_eta_minutes, (seconds + 59) / 60)
+    seconds < 86400 -> AppStrings.get(R.string.status_eta_hours, (seconds + 3599) / 3600)
+    else -> AppStrings.get(R.string.status_eta_days, (seconds + 86399) / 86400)
 }

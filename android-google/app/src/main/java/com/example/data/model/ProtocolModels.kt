@@ -33,6 +33,7 @@ enum class TransferStatus {
     PAUSED,
     COMPLETED,
     FAILED,
+    CANCELLED,
 }
 
 @Serializable
@@ -229,6 +230,13 @@ data class BatchActionPayload(
     val fromName: String = "",
     val fromIp: String = "",
     val ts: Long = 0L,
+    val paused: Boolean = true,
+)
+
+@Serializable
+data class TransferControlPayload(
+    val id: String = "",
+    val from: String = "",
     val paused: Boolean = true,
 )
 

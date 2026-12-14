@@ -30,9 +30,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Videocam
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
@@ -143,7 +152,8 @@ internal fun MessageRow(
     onToggleImportant: (MessageEntity) -> Unit,
     onForwardMessage: (MessageEntity) -> Unit,
     onRetrySend: (MessageEntity) -> Unit,
-    onPauseTransfer: (MessageEntity) -> Unit,
+    onSetTransferPaused: (MessageEntity, Boolean) -> Unit,
+    onCancelTransfer: (MessageEntity) -> Unit,
 ) {
     val isOutgoing = message.direction == MessageDirection.OUTGOING.name
     val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: AppStrings.get(R.string.label_device)
@@ -237,6 +247,9 @@ internal fun MessageRow(
                         onToggleImportant = { onToggleImportant(message) },
                         onDelete = { onDeleteMessage(message) },
                         onForward = { onForwardMessage(message) },
+                        onRetry = { onRetrySend(message) },
+                        onSetPaused = { paused -> onSetTransferPaused(message, paused) },
+                        onCancel = { onCancelTransfer(message) },
                     )
                 }
             }
@@ -253,36 +266,6 @@ internal fun MessageRow(
                         MiuixTheme.colorScheme.onSurfaceVariantSummary
                     },
                     modifier = Modifier.padding(top = 4.dp, end = 4.dp),
-                )
-            }
-
-            val canPause = isOutgoing && message.messageType != MessageType.TEXT.name &&
-                message.chunkCount > 1 && message.transferStatus == TransferStatus.SENDING.name
-            val canResume = isOutgoing && message.messageType != MessageType.TEXT.name &&
-                (message.transferStatus == TransferStatus.PAUSED.name ||
-                    message.transferStatus == TransferStatus.FAILED.name)
-            if (canPause || canResume) {
-                Text(
-                    text = AppStrings.get(
-                        when {
-                            canPause -> R.string.action_pause
-                            message.transferStatus == TransferStatus.PAUSED.name -> R.string.action_resume
-                            else -> R.string.action_retry
-                        },
-                    ),
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .testTag("transfer_action_${message.messageId}")
-                        .clickable {
-                            if (canPause) {
-                                onPauseTransfer(message)
-                            } else {
-                                onRetrySend(message)
-                            }
-                        }
-                        .padding(top = 6.dp, end = 8.dp, bottom = 2.dp)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }
@@ -315,34 +298,22 @@ internal fun TextBubble(
     } else {
         MiuixTheme.colorScheme.primary
     }
-    val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
-    val videoLink = remember(message.textContent, isOutgoing) {
-        if (isOutgoing) null else findVideoLink(message.textContent)
-    }
-    var mediaPreview by remember(videoLink) { mutableStateOf<LinkPreview?>(null) }
-    var mediaLoading by remember(videoLink) { mutableStateOf(videoLink != null) }
-    LaunchedEffect(videoLink) {
-        if (videoLink == null) {
-            mediaPreview = null
-            mediaLoading = false
-            return@LaunchedEffect
+    val videoLinks = remember(message.textContent, isOutgoing) {
+        if (isOutgoing) {
+            emptyList()
+        } else {
+            findLinks(message.textContent).filter(::isVideoLinkUrl)
         }
-        mediaLoading = true
-        mediaPreview = LinkPreviewRepository.load(context.applicationContext, videoLink)
-        mediaLoading = false
     }
-    val visibleText = remember(message.textContent, videoLink) {
-        if (videoLink != null) removeLinkFromText(message.textContent, videoLink) else message.textContent
+    val visibleText = remember(message.textContent, videoLinks) {
+        videoLinks.fold(message.textContent) { text, link -> removeLinkFromText(text, link) }
     }
     val linkedText = remember(visibleText, linkColor) {
         buildLinkedText(visibleText, linkColor)
     }
-    val previewLink = remember(visibleText, videoLink) {
-        findLinks(visibleText).firstOrNull { it != videoLink }
-    }
-    val mediaOnly = videoLink != null && visibleText.isBlank()
-    val standaloneMediaCard = mediaOnly && hideVideoLink
+    val previewLink = remember(visibleText) { firstPreviewLink(visibleText) }
+    val mediaOnly = videoLinks.isNotEmpty() && visibleText.isBlank()
+    val standaloneMediaCard = mediaOnly && !message.isImportant
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     var textExpanded by rememberSaveable(message.messageId) { mutableStateOf(false) }
@@ -352,13 +323,13 @@ internal fun TextBubble(
     Box {
         Surface(
             shape = shape,
-            color = if (standaloneMediaCard) {
+            color = if (standaloneMediaCard && !message.isImportant) {
                 Color.Transparent
             } else {
                 messageBubbleColor(isOutgoing, message.isImportant)
             },
             shadowElevation = 0.dp,
-            border = if (standaloneMediaCard || isOutgoing || message.isImportant) {
+            border = if ((standaloneMediaCard && !message.isImportant) || isOutgoing || message.isImportant) {
                 null
             } else {
                 androidx.compose.foundation.BorderStroke(1.dp, MiuixTheme.colorScheme.outline)
@@ -409,15 +380,12 @@ internal fun TextBubble(
                             .padding(vertical = 2.dp, horizontal = 2.dp),
                     )
                 }
-                if (videoLink != null && hideVideoLink) {
-                    MediaLinkPreviewCard(
-                        preview = mediaPreview,
-                        loading = mediaLoading,
+                videoLinks.forEach { link ->
+                    LinkPreviewCard(
+                        link = link,
                         isOutgoing = isOutgoing,
+                        media = true,
                         standalone = mediaOnly,
-                        onClick = {
-                            runCatching { LocalUriHandler.current.openUri(normalizeLink(videoLink)) }
-                        },
                     )
                 }
                 if (previewLink != null) {
@@ -463,14 +431,28 @@ private fun buildLinkedText(text: String, linkColor: Color): AnnotatedString {
 }
 
 @Composable
-private fun LinkPreviewCard(link: String, isOutgoing: Boolean) {
+private fun LinkPreviewCard(
+    link: String,
+    isOutgoing: Boolean,
+    media: Boolean = false,
+    standalone: Boolean = false,
+) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var preview by remember(link) { mutableStateOf<LinkPreview?>(null) }
+    var loading by remember(link) { mutableStateOf(true) }
     LaunchedEffect(link) {
+        loading = true
         preview = LinkPreviewRepository.load(context.applicationContext, link)
+        loading = false
     }
-    val data = preview ?: return
+    val data = preview
+    if (data == null && !media) return
+    val host = remember(link) {
+        runCatching { java.net.URI(normalizeLink(link)).host.orEmpty() }.getOrDefault("")
+    }
+    val siteName = data?.siteName.orEmpty()
+    val title = data?.title?.takeIf { it.isNotBlank() } ?: siteName.ifBlank { host }
     val titleColor = if (isOutgoing) {
         MiuixTheme.colorScheme.onPrimary
     } else {
@@ -488,11 +470,19 @@ private fun LinkPreviewCard(link: String, isOutgoing: Boolean) {
     }
     Row(
         modifier = Modifier
-            .padding(top = 8.dp)
-            .fillMaxWidth()
+            .padding(top = if (standalone) 0.dp else 8.dp)
+            .then(
+                if (standalone) {
+                    Modifier.width(ChatFileCardWidth)
+                } else {
+                    Modifier.fillMaxWidth()
+                },
+            )
             .clip(HigShapes.medium)
             .background(containerColor)
-            .clickable { runCatching { uriHandler.openUri(data.url) } }
+            .clickable(enabled = !loading) {
+                runCatching { uriHandler.openUri(data?.url ?: normalizeLink(link)) }
+            }
             .padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -503,13 +493,19 @@ private fun LinkPreviewCard(link: String, isOutgoing: Boolean) {
                 .background(subColor.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
-            val coverUrl = data.coverUrl
-            if (coverUrl != null) {
-                AsyncImage(
+            val coverUrl = data?.coverUrl
+            when {
+                loading -> CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.dp,
+                    size = 22.dp,
+                )
+
+                coverUrl != null -> AsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(coverUrl)
                         .apply {
-                            data.coverReferer?.let {
+                            data?.coverReferer?.let {
                                 headers(Headers.Builder().set("Referer", it).build())
                             }
                         }
@@ -519,9 +515,9 @@ private fun LinkPreviewCard(link: String, isOutgoing: Boolean) {
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.Link,
+
+                else -> Icon(
+                    imageVector = if (media) Icons.Outlined.Videocam else Icons.Outlined.Link,
                     contentDescription = null,
                     tint = subColor,
                     modifier = Modifier.size(22.dp),
@@ -531,16 +527,16 @@ private fun LinkPreviewCard(link: String, isOutgoing: Boolean) {
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = data.title.ifBlank { data.siteName },
+                text = title,
                 style = MiuixTheme.textStyles.footnote1,
                 color = titleColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (data.title.isNotBlank()) {
+            if (!data?.title.isNullOrBlank() && siteName.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = data.siteName,
+                    text = siteName,
                     style = MiuixTheme.textStyles.footnote2,
                     color = subColor,
                     maxLines = 1,
@@ -666,6 +662,9 @@ internal fun ImageGroupRow(
     onToggleImportant: (MessageEntity) -> Unit,
     onDelete: (MessageEntity) -> Unit,
     onForward: (MessageEntity) -> Unit,
+    onToggleAllImportant: (Boolean) -> Unit,
+    onShareAll: () -> Unit,
+    onDeleteAll: () -> Unit,
 ) {
     val isOutgoing = messages.first().direction == MessageDirection.OUTGOING.name
     val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: AppStrings.get(R.string.label_device)
@@ -744,6 +743,27 @@ internal fun ImageGroupRow(
                         }
                     }
                 }
+                val allImportant = messages.all { it.isImportant }
+                MessageActionButtonRow(
+                    actions = listOf(
+                        ChatIconAction(
+                            icon = if (allImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                            label = AppStrings.get(if (allImportant) R.string.action_unmark_important else R.string.label_important),
+                            onClick = { onToggleAllImportant(!allImportant) },
+                        ),
+                        ChatIconAction(
+                            icon = Icons.Outlined.IosShare,
+                            label = AppStrings.get(R.string.action_share),
+                            onClick = onShareAll,
+                        ),
+                        ChatIconAction(
+                            icon = Icons.Outlined.DeleteOutline,
+                            label = AppStrings.get(R.string.action_delete),
+                            onClick = onDeleteAll,
+                            destructive = true,
+                        ),
+                    ),
+                )
             }
 
             if (isOutgoing) {
@@ -964,11 +984,19 @@ internal fun FileBubble(
     onToggleImportant: () -> Unit,
     onDelete: () -> Unit,
     onForward: () -> Unit,
+    onRetry: () -> Unit,
+    onSetPaused: (Boolean) -> Unit,
+    onCancel: () -> Unit,
 ) {
     val completed = message.transferStatus == TransferStatus.COMPLETED.name
+    val paused = message.transferStatus == TransferStatus.PAUSED.name
+    val failed = message.transferStatus == TransferStatus.FAILED.name
+    val cancelled = message.transferStatus == TransferStatus.CANCELLED.name
     val inProgress = message.transferStatus == TransferStatus.SENDING.name ||
         message.transferStatus == TransferStatus.RECEIVING.name
     val progress = transferProgress(message)
+    val context = LocalContext.current
+    var showCancelConfirm by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     val density = LocalDensity.current
@@ -1050,9 +1078,61 @@ internal fun FileBubble(
                 }
 
                 if (!completed) {
-                    TransferStatusRow(message = message, isOutgoing = isOutgoing)
+                    TransferStatusRow(
+                        message = message,
+                        isOutgoing = isOutgoing,
+                        compactReceiving = true,
+                        trailingStatus = if (inProgress) {
+                            rememberTransferSpeedText(message)
+                        } else {
+                            null
+                        },
+                    )
                 }
+
+                val actions = buildList {
+                    when {
+                        inProgress -> {
+                            add(ChatIconAction(Icons.Outlined.Pause, AppStrings.get(R.string.action_pause), { onSetPaused(true) }))
+                            add(ChatIconAction(Icons.Filled.Stop, AppStrings.get(R.string.action_cancel), { showCancelConfirm = true }, true))
+                        }
+
+                        paused -> {
+                            add(ChatIconAction(Icons.Outlined.PlayArrow, AppStrings.get(R.string.action_resume), {
+                                if (isOutgoing) onRetry() else onSetPaused(false)
+                            }))
+                            add(ChatIconAction(Icons.Filled.Stop, AppStrings.get(R.string.action_cancel), { showCancelConfirm = true }, true))
+                        }
+
+                        failed && isOutgoing -> add(ChatIconAction(Icons.AutoMirrored.Outlined.RotateRight, AppStrings.get(R.string.action_retry), onRetry))
+                    }
+                    if (completed) {
+                        add(ChatIconAction(Icons.AutoMirrored.Outlined.OpenInNew, AppStrings.get(R.string.action_open), onClick))
+                    }
+                    if (!cancelled) {
+                        add(
+                            ChatIconAction(
+                                icon = if (message.isImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                                label = AppStrings.get(if (message.isImportant) R.string.action_unmark_important else R.string.label_important),
+                                onClick = onToggleImportant,
+                            ),
+                        )
+                        add(ChatIconAction(Icons.Outlined.IosShare, AppStrings.get(R.string.action_share), { shareMessage(context, message) }))
+                    }
+                    add(ChatIconAction(Icons.Outlined.DeleteOutline, AppStrings.get(R.string.action_delete), onDelete, true))
+                }
+                MessageActionButtonRow(actions = actions)
             }
+        }
+        if (showCancelConfirm) {
+            CancelTransferDialog(
+                isOutgoing = isOutgoing,
+                onDismiss = { showCancelConfirm = false },
+                onConfirm = {
+                    showCancelConfirm = false
+                    onCancel()
+                },
+            )
         }
         MessageActionMenu(
             expanded = menuExpanded,

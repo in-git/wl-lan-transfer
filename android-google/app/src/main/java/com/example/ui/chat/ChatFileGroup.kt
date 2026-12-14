@@ -27,15 +27,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.IosShare
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.VerticalScrollBar
+import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
+import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,6 +93,9 @@ internal fun FileGroupRow(
     onToggleImportant: (MessageEntity) -> Unit,
     onDelete: (MessageEntity) -> Unit,
     onForward: (MessageEntity) -> Unit,
+    onToggleAllImportant: (Boolean) -> Unit,
+    onShareAll: () -> Unit,
+    onDeleteAll: () -> Unit,
 ) {
     val totalSize = remember(messages) { messages.sumOf { it.fileSizeBytes } }
     val anyImportant = remember(messages) { messages.any { it.isImportant } }
@@ -182,6 +192,28 @@ internal fun FileGroupRow(
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 2.dp, top = 6.dp),
+            )
+            val allImportant = messages.isNotEmpty() && messages.all { it.isImportant }
+            MessageActionButtonRow(
+                actions = listOf(
+                    ChatIconAction(
+                        icon = if (allImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                        label = AppStrings.get(if (allImportant) R.string.action_unmark_important else R.string.label_important),
+                        onClick = { onToggleAllImportant(!allImportant) },
+                    ),
+                    ChatIconAction(
+                        icon = Icons.Outlined.IosShare,
+                        label = AppStrings.get(R.string.action_share),
+                        onClick = onShareAll,
+                    ),
+                    ChatIconAction(
+                        icon = Icons.Outlined.DeleteOutline,
+                        label = AppStrings.get(R.string.action_delete),
+                        onClick = onDeleteAll,
+                        destructive = true,
+                    ),
+                ),
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
     }
@@ -323,7 +355,8 @@ private fun FileOverflowCell(
     }
 }
 
-/** 全部文件模态框：3 列宫格展示所有文件，点击打开，长按弹出操作菜单。 */
+/** 全部文件模态框：纵向列表展示所有文件，点击打开，长按弹出操作菜单。 */
+@OptIn(ExperimentalScrollBarApi::class)
 @Composable
 internal fun FileGroupDialog(
     files: List<MessageEntity>,
@@ -339,29 +372,41 @@ internal fun FileGroupDialog(
         onDismissRequest = onDismiss,
         maxWidth = 440.dp,
     ) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
+        val listState = rememberLazyListState()
+        val scrollBarAdapter = rememberScrollBarAdapter(listState)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 420.dp),
-            contentPadding = PaddingValues(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(files, key = { it.messageId }) { message ->
-                FileDialogCell(
-                    message = message,
-                    onClick = { onFileClick(message) },
-                    onToggleImportant = { onToggleImportant(message) },
-                    onDelete = { onDelete(message) },
-                    onForward = onForward?.let { forward -> { forward(message) } },
-                )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(files, key = { it.messageId }) { message ->
+                    FileDialogCell(
+                        message = message,
+                        onClick = { onFileClick(message) },
+                        onToggleImportant = { onToggleImportant(message) },
+                        onDelete = { onDelete(message) },
+                        onForward = onForward?.let { forward -> { forward(message) } },
+                    )
+                }
             }
+            VerticalScrollBar(
+                adapter = scrollBarAdapter,
+                modifier = Modifier
+                    .matchParentSize()
+                    .align(Alignment.CenterEnd),
+                trackPadding = PaddingValues(vertical = 4.dp),
+            )
         }
     }
 }
 
-/** 模态框内的文件宫格单元：图标 + 文件名 + 大小/状态。 */
+/** 模态框内的文件列表行：图标 + 文件名 + 大小/状态。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileDialogCell(
@@ -383,7 +428,7 @@ private fun FileDialogCell(
     val density = LocalDensity.current
 
     Box {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(HigShapes.medium)
@@ -397,8 +442,9 @@ private fun FileDialogCell(
                     menuOffset = with(density) { toMenuOffset(it) }
                     menuExpanded = true
                 }
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -414,37 +460,42 @@ private fun FileDialogCell(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            Text(
-                text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
-                fontSize = 11.sp,
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = when (message.transferStatus) {
-                    TransferStatus.SENDING.name -> AppStrings.get(R.string.status_sending_progress, pct)
-                    TransferStatus.RECEIVING.name -> AppStrings.get(R.string.status_receiving_progress, pct)
-                    TransferStatus.COMPLETED.name -> FileHelper.formatFileSize(message.fileSizeBytes)
-                    TransferStatus.FAILED.name -> message.errorMessage ?: AppStrings.get(R.string.status_transfer_failed)
-                    else -> AppStrings.get(R.string.status_waiting)
-                },
-                fontSize = 10.sp,
-                color = if (message.transferStatus == TransferStatus.FAILED.name) {
-                    DangerRed
-                } else {
-                    MiuixTheme.colorScheme.onSurfaceVariantSummary
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (inProgress) {
-                TransferProgressBar(
-                    progress = transferProgress(message),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp),
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                Text(
+                    text = when (message.transferStatus) {
+                        TransferStatus.SENDING.name -> AppStrings.get(R.string.status_sending_progress, pct)
+                        TransferStatus.RECEIVING.name -> AppStrings.get(R.string.status_receiving_progress, pct)
+                        TransferStatus.COMPLETED.name -> FileHelper.formatFileSize(message.fileSizeBytes)
+                        TransferStatus.FAILED.name -> message.errorMessage ?: AppStrings.get(R.string.status_transfer_failed)
+                        else -> AppStrings.get(R.string.status_waiting)
+                    },
+                    fontSize = 11.sp,
+                    color = if (message.transferStatus == TransferStatus.FAILED.name) {
+                        DangerRed
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (inProgress) {
+                    TransferProgressBar(
+                        progress = transferProgress(message),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                    )
+                }
             }
         }
         MessageActionMenu(

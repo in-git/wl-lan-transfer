@@ -38,11 +38,24 @@ internal fun DeleteMessageDialog(
     onDismiss: () -> Unit,
     onConfirm: (deleteFile: Boolean) -> Unit,
 ) {
+    DeleteMessagesDialog(
+        messages = listOf(message),
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+    )
+}
+
+@Composable
+internal fun DeleteMessagesDialog(
+    messages: List<MessageEntity>,
+    onDismiss: () -> Unit,
+    onConfirm: (deleteFiles: Boolean) -> Unit,
+) {
     val context = LocalContext.current
-    val hasLocalCopy = remember(message.messageId, message.localPath) {
-        FileHelper.isManagedLocalFile(context, message.localPath)
+    val hasLocalCopy = remember(messages) {
+        messages.any { FileHelper.isManagedLocalFile(context, it.localPath) }
     }
-    var deleteFile by remember(message.messageId) { mutableStateOf(hasLocalCopy) }
+    var deleteFile by remember(messages) { mutableStateOf(hasLocalCopy) }
 
     HigAlertDialog(
         title = AppStrings.get(R.string.dialog_delete_message),
@@ -77,9 +90,14 @@ Checkbox(
                                 style = MiuixTheme.textStyles.body2,
                                 color = MiuixTheme.colorScheme.onSurface,
                             )
-                            if (message.fileName.isNotBlank()) {
+                            val fileName = messages.firstOrNull()?.fileName.orEmpty()
+                            if (fileName.isNotBlank()) {
                                 Text(
-                                    text = message.fileName,
+                                    text = if (messages.size > 1) {
+                                        AppStrings.get(R.string.label_files_count, messages.size)
+                                    } else {
+                                        fileName
+                                    },
                                     style = MiuixTheme.textStyles.footnote2,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     maxLines = 1,

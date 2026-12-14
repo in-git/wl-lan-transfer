@@ -204,6 +204,19 @@ class LanEngine(context: Context) {
         onIncomingAlert = { peer, preview ->
             _incomingAlerts.tryEmit(IncomingNotificationEvent(peer, preview))
         },
+        onOutgoingTransferControl = { messageId, action, paused ->
+            when (action) {
+                "pause" -> if (paused) {
+                    transferClient.pauseTransfer(messageId)
+                } else {
+                    transferClient.resumeTransfer(messageId)
+                    engineScope.launch {
+                        messageDao.getMessage(messageId)?.let { retrySendFile(it) }
+                    }
+                }
+                "cancel" -> transferClient.cancelTransfer(messageId)
+            }
+        },
         onTrustRequest = { payload, remoteIp -> handleTrustRequestPayload(payload, remoteIp) },
         onTrustRespond = { payload -> handleTrustRespondPayload(payload) },
         onTrustCancel = { payload -> handleTrustCancelPayload(payload) },
@@ -417,20 +430,56 @@ class LanEngine(context: Context) {
         }
     }
 
-    /** 暂停正在发送的大文件：上传线程检测到标记后中止当前请求，进度保留。 */
-    fun pauseTransfer(message: MessageEntity) {
-        if (message.direction != MessageDirection.OUTGOING.name) return
-        if (message.transferStatus != TransferStatus.SENDING.name) return
-        transferClient.pauseTransfer(message.messageId)
+    fun setTransferPaused(message: MessageEntity, paused: Boolean) {
+        if (message.messageType == MessageType.TEXT.name) return
         engineScope.launch {
+            val peer = peerDao.getPeer(message.peerDeviceCode)
+            if (message.direction == MessageDirection.INCOMING.name) {
+                if (peer == null) return@launch
+                val result = transferClient.controlTransfer(peer, message.messageId, "pause", paused)
+                if (result.isFailure) return@launch
+                httpServer.setReceivePaused(message.messageId, paused)
+            } else if (paused) {
+                transferClient.pauseTransfer(message.messageId)
+            } else {
+                transferClient.resumeTransfer(message.messageId)
+            }
             val current = messageDao.getMessage(message.messageId) ?: return@launch
-            if (current.transferStatus != TransferStatus.SENDING.name) return@launch
+            if (current.transferStatus != TransferStatus.SENDING.name &&
+                current.transferStatus != TransferStatus.RECEIVING.name &&
+                current.transferStatus != TransferStatus.PAUSED.name
+            ) {
+                return@launch
+            }
             messageDao.finishTransfer(
                 messageId = message.messageId,
-                status = TransferStatus.PAUSED.name,
+                status = when {
+                    paused -> TransferStatus.PAUSED.name
+                    message.direction == MessageDirection.OUTGOING.name -> TransferStatus.SENDING.name
+                    else -> TransferStatus.RECEIVING.name
+                },
                 bytesTransferred = current.bytesTransferred,
                 completedChunks = current.completedChunks,
-                errorMessage = AppStrings.get(R.string.status_transfer_paused),
+                errorMessage = if (paused) AppStrings.get(R.string.status_transfer_paused) else null,
+            )
+        }
+    }
+
+    fun cancelTransfer(message: MessageEntity) {
+        if (message.messageType == MessageType.TEXT.name) return
+        transferClient.cancelTransfer(message.messageId)
+        httpServer.cancelTransfer(message.messageId)
+        engineScope.launch {
+            peerDao.getPeer(message.peerDeviceCode)?.let { peer ->
+                runCatching { transferClient.controlTransfer(peer, message.messageId, "cancel") }
+            }
+            val current = messageDao.getMessage(message.messageId) ?: return@launch
+            messageDao.finishTransfer(
+                messageId = message.messageId,
+                status = TransferStatus.CANCELLED.name,
+                bytesTransferred = current.bytesTransferred,
+                completedChunks = current.completedChunks,
+                errorMessage = AppStrings.get(R.string.status_transfer_cancelled),
             )
         }
     }

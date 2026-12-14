@@ -68,6 +68,7 @@ class LanHttpServer(
     private val profileProvider: () -> UserProfile,
     private val activeChatPeerProvider: () -> String?,
     private val onIncomingAlert: (peer: PeerEntity, preview: String) -> Unit,
+    private val onOutgoingTransferControl: (String, String, Boolean) -> Unit = { _, _, _ -> },
     private val onTrustRequest: suspend (TrustRequestPayload, String) -> Unit = { _, _ -> },
     private val onTrustRespond: suspend (TrustRespondPayload) -> Unit = {},
     private val onTrustCancel: suspend (TrustCancelPayload) -> Unit = {},
@@ -107,9 +108,27 @@ class LanHttpServer(
         val chunkSizes: ConcurrentHashMap<Int, Long> = ConcurrentHashMap(),
         @Volatile var lastChunkAt: Long = System.currentTimeMillis(),
         @Volatile var interrupted: Boolean = false,
+        @Volatile var cancelled: Boolean = false,
     )
 
     private val chunkSessions = ConcurrentHashMap<String, ChunkSession>()
+    private val cancelledUploads = ConcurrentHashMap<String, Boolean>()
+
+    fun setReceivePaused(messageId: String, paused: Boolean) {
+        chunkSessions[messageId]?.interrupted = paused
+    }
+
+    fun cancelTransfer(messageId: String) {
+        cancelledUploads[messageId] = true
+        chunkSessions[messageId]?.cancelled = true
+    }
+
+    fun isTransferCancelled(messageId: String): Boolean =
+        cancelledUploads[messageId] == true || chunkSessions[messageId]?.cancelled == true
+
+    fun clearTransferCancelled(messageId: String) {
+        cancelledUploads.remove(messageId)
+    }
 
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
@@ -544,6 +563,7 @@ class LanHttpServer(
         val message = messageDao.getMessage(id)
         when (path) {
             "/api/upload/cancel" -> {
+                onOutgoingTransferControl(id, "cancel", true)
                 messageDao.finishTransfer(
                     messageId = id,
                     status = TransferStatus.FAILED.name,
@@ -555,10 +575,17 @@ class LanHttpServer(
             }
             "/api/upload/pause" -> {
                 val paused = obj?.booleanField("paused") ?: true
+                if (message?.direction == MessageDirection.OUTGOING.name) {
+                    onOutgoingTransferControl(id, "pause", paused)
+                }
                 chunkSessions[id]?.interrupted = paused
                 messageDao.finishTransfer(
                     messageId = id,
-                    status = if (paused) TransferStatus.PAUSED.name else TransferStatus.RECEIVING.name,
+                    status = when {
+                        paused -> TransferStatus.PAUSED.name
+                        message?.direction == MessageDirection.OUTGOING.name -> TransferStatus.SENDING.name
+                        else -> TransferStatus.RECEIVING.name
+                    },
                     bytesTransferred = message?.bytesTransferred ?: 0L,
                     completedChunks = message?.completedChunks ?: 0,
                 )
@@ -860,6 +887,10 @@ class LanHttpServer(
             val buf = ByteArray(TransferConstants.IO_BUFFER_SIZE)
             FileOutputStream(targetFile).use { fos ->
                 while (remaining > 0L) {
+                    if (isTransferCancelled(messageId)) {
+                        sendJson(output, 409, ApiAckResponse(false, "Transfer cancelled"))
+                        return
+                    }
                     val toRead = minOf(buf.size.toLong(), remaining).toInt()
                     val read = input.read(buf, 0, toRead)
                     if (read == -1) break
@@ -1032,6 +1063,10 @@ class LanHttpServer(
         try {
             FileOutputStream(partFile).use { fos ->
                 while (remaining > 0L) {
+                    if (session.cancelled) {
+                        sendJson(output, 409, ApiAckResponse(false, "Transfer cancelled"))
+                        return
+                    }
                     val toRead = minOf(buf.size.toLong(), remaining).toInt()
                     val read = input.read(buf, 0, toRead)
                     if (read == -1) break

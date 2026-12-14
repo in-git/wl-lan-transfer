@@ -21,11 +21,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material.icons.outlined.SystemUpdate
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
@@ -204,9 +202,7 @@ private fun LanguageRow(
 @Composable
 internal fun AppSection(
     profile: UserProfile,
-    onCheckUpdate: () -> Unit,
     onBackgroundServiceChange: (Boolean) -> Unit,
-    onIgnoreBatteryOptimization: () -> Unit,
     onResetApp: () -> Unit,
 ) {
     HigSectionLabel(AppStrings.get(R.string.label_apps))
@@ -216,35 +212,6 @@ internal fun AppSection(
             checked = profile.backgroundServiceEnabled,
             onCheckedChange = onBackgroundServiceChange,
             testTag = "background_service_switch",
-        )
-        HigInsetDivider()
-        HigListRow(
-            title = AppStrings.get(R.string.action_ignore_battery_optimization),
-            onClick = onIgnoreBatteryOptimization,
-            leading = {
-                Icon(
-                    imageVector = Icons.Outlined.BatterySaver,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-            showChevron = true,
-        )
-        HigInsetDivider()
-        HigListRow(
-            title = AppStrings.get(R.string.action_check_updates),
-            onClick = onCheckUpdate,
-            leading = {
-                Icon(
-                    imageVector = Icons.Outlined.SystemUpdate,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-            showChevron = true,
-            modifier = Modifier.testTag("check_update_button"),
         )
         HigInsetDivider()
         ResetAppRow(onClick = onResetApp)

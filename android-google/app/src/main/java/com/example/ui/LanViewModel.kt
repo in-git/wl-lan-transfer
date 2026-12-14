@@ -1,9 +1,5 @@
 package com.example.ui
 
-import com.example.R
-
-import com.example.AppStrings
-
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -22,11 +18,7 @@ import com.example.network.IncomingAccessRequest
 import com.example.network.IncomingTrustRequest
 import com.example.network.RemoteAccessState
 import com.example.service.LanForegroundService
-import com.example.update.AppUpdateInfo
-import com.example.update.AppUpdateManager
 import java.io.File
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,27 +37,10 @@ enum class PeerFilter {
     ANDROID_ONLY,
 }
 
-sealed interface UpdateUiState {
-    data object Idle : UpdateUiState
-    data class Checking(val silent: Boolean) : UpdateUiState
-    data class Available(val info: AppUpdateInfo) : UpdateUiState
-    data class Downloading(val info: AppUpdateInfo, val progress: Int?) : UpdateUiState
-    data class ReadyToInstall(val info: AppUpdateInfo, val file: File) : UpdateUiState
-    data object UpToDate : UpdateUiState
-    data class Error(val message: String, val info: AppUpdateInfo? = null) : UpdateUiState
-}
-
 class LanViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = application as LanDropApplication
     private val engine = app.lanEngine
-    private val updateManager = AppUpdateManager(application)
-    private var updateCheckJob: Job? = null
-    private var downloadJob: Job? = null
-    private val automaticCheckedSources = mutableSetOf<String>()
-
-    private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
-    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
     val profile: StateFlow<UserProfile> = engine.profileFlow
     val isServiceRunning: StateFlow<Boolean> = engine.isRunning
@@ -123,134 +98,6 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
     fun updateFilter(filter: PeerFilter) {
         _peerFilter.value = filter
     }
-
-    fun checkForUpdates(automatic: Boolean = false) {
-        if (_updateState.value is UpdateUiState.Downloading) return
-        val checking = _updateState.value as? UpdateUiState.Checking
-        if (checking != null) {
-            if (automatic || !checking.silent) return
-            updateCheckJob?.cancel()
-        }
-
-        val peers = allPeers.value
-            .filter { it.isOnline && isDesktopPlatform(it.platform) }
-            .distinctBy { "${it.ipAddress}:${it.httpPort}" }
-        if (peers.isEmpty()) {
-            if (!automatic) {
-                _updateState.value = UpdateUiState.Error(AppStrings.get(R.string.error_no_online_pc))
-            }
-            return
-        }
-        val candidates = if (automatic) {
-            peers.filter { sourceKey(it) !in automaticCheckedSources }
-        } else {
-            peers
-        }
-        if (candidates.isEmpty()) return
-        if (automatic) candidates.forEach { automaticCheckedSources.add(sourceKey(it)) }
-
-        updateCheckJob?.cancel()
-        updateCheckJob = viewModelScope.launch {
-            _updateState.value = UpdateUiState.Checking(silent = automatic)
-            var found: AppUpdateInfo? = null
-            var sawManifest = false
-            var missingManifest = false
-            var lastError: Exception? = null
-
-            for (peer in candidates) {
-                try {
-                    val manifestUrl = "http://${peer.ipAddress}:${peer.httpPort}/api/share/android-update.json"
-                    val info = updateManager.checkForUpdates(manifestUrl)
-                    if (info != null) {
-                        found = info
-                        break
-                    }
-                    sawManifest = true
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    // 404 表示这台 PC 没有更新清单，继续检查下一台
-                    if (e.message?.contains("404") == true) missingManifest = true else lastError = e
-                }
-            }
-
-            _updateState.value = when {
-                found != null -> UpdateUiState.Available(found)
-                automatic -> UpdateUiState.Idle
-                sawManifest -> UpdateUiState.UpToDate
-                missingManifest && lastError == null -> UpdateUiState.Error(
-                    AppStrings.get(R.string.error_no_update_from_pc),
-                )
-                else -> {
-                    UpdateUiState.Error(AppStrings.get(R.string.status_check_update_failed))
-                }
-            }
-        }
-    }
-
-    private fun sourceKey(peer: PeerEntity): String =
-        "${peer.deviceCode}:${peer.ipAddress}:${peer.httpPort}"
-
-    fun downloadUpdate(info: AppUpdateInfo) {
-        if (_updateState.value is UpdateUiState.Downloading) return
-        downloadJob?.cancel()
-        downloadJob = viewModelScope.launch {
-            _updateState.value = UpdateUiState.Downloading(info, progress = 0)
-            try {
-                val file = updateManager.download(info) { downloaded, total ->
-                    val current = _updateState.value as? UpdateUiState.Downloading ?: return@download
-                    val progress = if (total > 0) {
-                        (downloaded * 100 / total).toInt().coerceIn(0, 100)
-                    } else {
-                        null
-                    }
-                    if (current.progress != progress) {
-                        _updateState.value = current.copy(progress = progress)
-                    }
-                }
-                updateManager.validateApk(file, info)
-                _updateState.value = UpdateUiState.ReadyToInstall(info, file)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _updateState.value = UpdateUiState.Error(
-                    message = AppStrings.get(R.string.status_download_update_failed),
-                    info = info,
-                )
-            }
-        }
-    }
-
-    fun cancelDownload() {
-        val current = _updateState.value as? UpdateUiState.Downloading ?: return
-        downloadJob?.cancel()
-        _updateState.value = UpdateUiState.Available(current.info)
-    }
-
-    fun dismissUpdate() {
-        when (_updateState.value) {
-            is UpdateUiState.Checking -> {
-                updateCheckJob?.cancel()
-                _updateState.value = UpdateUiState.Idle
-            }
-            is UpdateUiState.Downloading -> cancelDownload()
-            else -> _updateState.value = UpdateUiState.Idle
-        }
-    }
-
-    fun canRequestPackageInstalls(): Boolean = updateManager.canRequestPackageInstalls()
-
-    fun createInstallIntent(): Intent? {
-        val current = _updateState.value as? UpdateUiState.ReadyToInstall ?: return null
-        return updateManager.createInstallIntent(current.file)
-    }
-
-    fun createInstallPermissionIntent(): Intent = updateManager.createInstallPermissionIntent()
-
-    private fun isDesktopPlatform(platform: String): Boolean =
-        platform.contains("win", ignoreCase = true) ||
-            platform.contains("desktop", ignoreCase = true) ||
-            platform.contains("pc", ignoreCase = true)
 
     fun completeOnboarding(nickname: String) {
         viewModelScope.launch {
@@ -396,8 +243,20 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         engine.deleteMessage(message.peerDeviceCode, message.messageId, deleteFile)
     }
 
-    fun pauseTransfer(message: MessageEntity) {
-        engine.pauseTransfer(message)
+    fun setTransferPaused(message: MessageEntity, paused: Boolean) {
+        engine.setTransferPaused(message, paused)
+    }
+
+    fun cancelTransfer(message: MessageEntity) {
+        engine.cancelTransfer(message)
+    }
+
+    fun setMessagesImportant(messages: List<MessageEntity>, important: Boolean) {
+        messages.forEach { engine.setMessageImportant(it.messageId, important) }
+    }
+
+    fun deleteMessages(messages: List<MessageEntity>, deleteFiles: Boolean = false) {
+        messages.forEach { deleteMessage(it, deleteFiles) }
     }
 
     fun recallMessage(message: MessageEntity) {

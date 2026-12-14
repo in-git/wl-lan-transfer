@@ -68,6 +68,7 @@ import com.example.ui.chat.ChatDisplayItem
 import com.example.ui.chat.ChatInputBar
 import com.example.ui.chat.ChatTimeHeader
 import com.example.ui.chat.DeleteMessageDialog
+import com.example.ui.chat.DeleteMessagesDialog
 import com.example.ui.chat.FileGroupDialog
 import com.example.ui.chat.FileGroupRow
 import com.example.ui.chat.ForwardTargetDialog
@@ -79,6 +80,7 @@ import com.example.ui.chat.canPreviewMedia
 import com.example.ui.chat.isChatImageMessage
 import com.example.ui.chat.messageLocalModel
 import com.example.ui.chat.shareMessage
+import com.example.ui.chat.shareMessages
 import com.example.ui.components.AlbumPickerDialog
 import com.example.ui.components.AppPickerDialog
 import com.example.ui.components.ImageGalleryPreviewDialog
@@ -122,6 +124,7 @@ fun ChatScreen(
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var openedFileGroup by remember { mutableStateOf<List<MessageEntity>?>(null) }
     var pendingDelete by remember { mutableStateOf<MessageEntity?>(null) }
+    var pendingDeleteAll by remember { mutableStateOf<List<MessageEntity>?>(null) }
     var pendingSaveMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var forwardSource by remember { mutableStateOf<MessageEntity?>(null) }
     val scope = rememberCoroutineScope()
@@ -148,15 +151,17 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val inputFocusRequester = remember { FocusRequester() }
 
-    val deleteMessageNow: (MessageEntity, Boolean) -> Unit = { message, deleteFile ->
+    val deleteMessageNow: (MessageEntity, Boolean, Boolean) -> Unit = { message, deleteFile, showToast ->
         viewModel.deleteMessage(message, deleteFile)
         openedFileGroup = openedFileGroup?.filterNot { it.messageId == message.messageId }
-        Toast.makeText(context, AppStrings.get(R.string.status_deleted), Toast.LENGTH_SHORT).show()
+        if (showToast) {
+            Toast.makeText(context, AppStrings.get(R.string.status_deleted), Toast.LENGTH_SHORT).show()
+        }
     }
     val requestDeleteMessage: (MessageEntity) -> Unit = { message ->
         val plainText = message.messageType == MessageType.TEXT.name && message.localPath.isBlank()
         if (plainText) {
-            deleteMessageNow(message, false)
+            deleteMessageNow(message, false, true)
         } else {
             pendingDelete = message
         }
@@ -433,8 +438,11 @@ fun ChatScreen(
                                     onRetrySend = { message ->
                                         viewModel.retrySendFile(message)
                                     },
-                                    onPauseTransfer = { message ->
-                                        viewModel.pauseTransfer(message)
+                                    onSetTransferPaused = { message, paused ->
+                                        viewModel.setTransferPaused(message, paused)
+                                    },
+                                    onCancelTransfer = { message ->
+                                        viewModel.cancelTransfer(message)
                                     },
                                 )
 
@@ -453,6 +461,15 @@ fun ChatScreen(
                                     onForward = { message ->
                                         forwardSource = message
                                     },
+                                    onToggleAllImportant = { important ->
+                                        viewModel.setMessagesImportant(item.messages, important)
+                                    },
+                                    onShareAll = {
+                                        shareMessages(context, item.messages)
+                                    },
+                                    onDeleteAll = {
+                                        pendingDeleteAll = item.messages
+                                    },
                                 )
 
                                 is ChatDisplayItem.Images -> ImageGroupRow(
@@ -468,6 +485,15 @@ fun ChatScreen(
                                     },
                                     onForward = { message ->
                                         forwardSource = message
+                                    },
+                                    onToggleAllImportant = { important ->
+                                        viewModel.setMessagesImportant(item.messages, important)
+                                    },
+                                    onShareAll = {
+                                        shareMessages(context, item.messages)
+                                    },
+                                    onDeleteAll = {
+                                        pendingDeleteAll = item.messages
                                     },
                                 )
                             }
@@ -637,7 +663,19 @@ fun ChatScreen(
             onDismiss = { pendingDelete = null },
             onConfirm = { deleteFile ->
                 pendingDelete = null
-                deleteMessageNow(message, deleteFile)
+                deleteMessageNow(message, deleteFile, true)
+            },
+        )
+    }
+
+    pendingDeleteAll?.let { messages ->
+        DeleteMessagesDialog(
+            messages = messages,
+            onDismiss = { pendingDeleteAll = null },
+            onConfirm = { deleteFiles ->
+                messages.forEach { message -> deleteMessageNow(message, deleteFiles, false) }
+                Toast.makeText(context, AppStrings.get(R.string.status_deleted), Toast.LENGTH_SHORT).show()
+                pendingDeleteAll = null
             },
         )
     }

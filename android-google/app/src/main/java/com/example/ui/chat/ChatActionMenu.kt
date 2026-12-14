@@ -13,6 +13,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,9 @@ import com.example.data.local.MessageEntity
 import com.example.data.model.MessageType
 import com.example.ui.components.HigContextMenu
 import com.example.ui.components.HigContextMenuItem
+import com.example.ui.components.HigAlertDialog
+import com.example.ui.components.hig.HigIconButton
+import com.example.ui.theme.DangerRed
 import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
 
@@ -124,6 +128,59 @@ internal fun MessageActionMenu(
     )
 }
 
+@Composable
+internal fun CancelTransferDialog(
+    isOutgoing: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    HigAlertDialog(
+        title = AppStrings.get(if (isOutgoing) R.string.dialog_cancel_send_title else R.string.dialog_cancel_receive_title),
+        onDismiss = onDismiss,
+        confirmText = AppStrings.get(R.string.action_cancel_transfer_confirm),
+        onConfirm = onConfirm,
+        dismissText = AppStrings.get(R.string.action_cancel),
+        content = {
+            Text(
+                text = AppStrings.get(if (isOutgoing) R.string.dialog_cancel_send_message else R.string.dialog_cancel_receive_message),
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        },
+    )
+}
+
+internal data class ChatIconAction(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val label: String,
+    val onClick: () -> Unit,
+    val destructive: Boolean = false,
+)
+
+@Composable
+internal fun MessageActionButtonRow(
+    actions: List<ChatIconAction>,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        actions.forEach { action ->
+            HigIconButton(
+                icon = action.icon,
+                contentDescription = action.label,
+                onClick = action.onClick,
+                tint = if (action.destructive) DangerRed else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                containerSize = 30.dp,
+                iconSize = 18.dp,
+                touchTarget = 36.dp,
+            )
+        }
+    }
+}
+
 internal fun copyMessageToClipboard(context: Context, message: MessageEntity) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     val clip = if (message.messageType == MessageType.TEXT.name) {
@@ -141,22 +198,37 @@ internal fun copyMessageToClipboard(context: Context, message: MessageEntity) {
 }
 
 internal fun shareMessage(context: Context, message: MessageEntity) {
-    val intent = if (message.messageType == MessageType.TEXT.name) {
-        Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, message.textContent)
-        }
-    } else {
-        val uri = FileHelper.localFileUri(context, message.localPath)
-        if (uri == null) {
-            Toast.makeText(context, AppStrings.get(R.string.status_file_unavailable_share), Toast.LENGTH_SHORT).show()
-            return
-        }
-        Intent(Intent.ACTION_SEND).apply {
-            type = message.mimeType.ifBlank { "*/*" }
-            putExtra(Intent.EXTRA_SUBJECT, message.fileName.ifBlank { AppStrings.get(R.string.label_file) })
-            putExtra(Intent.EXTRA_STREAM, uri)
+    shareMessages(context, listOf(message))
+}
+
+internal fun shareMessages(context: Context, messages: List<MessageEntity>) {
+    val textMessages = messages.filter { it.messageType == MessageType.TEXT.name }
+    val fileUris = messages.mapNotNull { message ->
+        if (message.messageType == MessageType.TEXT.name) null else FileHelper.localFileUri(context, message.localPath)
+    }
+    if (fileUris.isEmpty() && textMessages.isEmpty()) {
+        Toast.makeText(context, AppStrings.get(R.string.status_file_unavailable_share), Toast.LENGTH_SHORT).show()
+        return
+    }
+    val intent = when {
+        fileUris.isNotEmpty() -> Intent(
+            if (fileUris.size > 1 || textMessages.isNotEmpty()) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND,
+        ).apply {
+            type = "*/*"
+            if (fileUris.size == 1 && textMessages.isEmpty()) {
+                putExtra(Intent.EXTRA_STREAM, fileUris.first())
+            } else {
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(fileUris))
+            }
+            if (textMessages.isNotEmpty()) {
+                putExtra(Intent.EXTRA_TEXT, textMessages.joinToString("\n") { it.textContent })
+            }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+        else -> Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, textMessages.joinToString("\n") { it.textContent })
         }
     }
     runCatching {
@@ -164,7 +236,7 @@ internal fun shareMessage(context: Context, message: MessageEntity) {
             Intent.createChooser(intent, AppStrings.get(R.string.action_share)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }.onFailure {
-        Toast.makeText(context, "无法分享", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, AppStrings.get(R.string.status_file_unavailable_share), Toast.LENGTH_SHORT).show()
     }
 }
 

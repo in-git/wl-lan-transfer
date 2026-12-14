@@ -47,19 +47,25 @@ internal fun isVideoLinkUrl(url: String): Boolean {
     val host = runCatching { URI(normalizeLink(url)).host?.lowercase() }.getOrNull().orEmpty()
     return host == "b23.tv" ||
         host == "bilibili.com" || host.endsWith(".bilibili.com") ||
+        host == "bilibili.tv" || host.endsWith(".bilibili.tv") ||
         host == "douyin.com" || host.endsWith(".douyin.com") ||
         host == "iesdouyin.com" || host.endsWith(".iesdouyin.com")
 }
 
-internal fun findVideoLink(text: String): String? =
-    findLinks(text).firstOrNull(::isVideoLinkUrl)
-
 internal fun removeLinkFromText(text: String, link: String): String {
     val start = text.indexOf(link)
     if (start < 0) return text
-    val remaining = text.removeRange(start, start + link.length)
+    val end = start + link.length
+    val remaining = text.removeRange(start, end)
     if (remaining.all { it.isWhitespace() || it in LinkTrailingPunctuation }) return ""
-    return remaining.trim()
+    val left = text.substring(0, start).trimEnd()
+    val right = text.substring(end).trimStart()
+    return when {
+        left.isEmpty() -> right
+        right.isEmpty() -> left
+        text[start - 1].isWhitespace() && text[end].isWhitespace() -> "$left $right"
+        else -> left + right
+    }
 }
 
 internal fun Modifier.secondaryClick(onSecondaryClick: (Offset) -> Unit): Modifier = pointerInput(Unit) {
