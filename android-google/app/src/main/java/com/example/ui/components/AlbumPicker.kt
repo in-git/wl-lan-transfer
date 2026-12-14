@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -51,11 +53,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -117,7 +118,7 @@ fun AlbumPickerDialog(
     ) {
         val view = LocalView.current
         val dialogWindow = remember(view) { (view.parent as? DialogWindowProvider)?.window }
-        val backgroundColor = MaterialTheme.colorScheme.surface.toArgb()
+        val backgroundColor = MiuixTheme.colorScheme.surface.toArgb()
         SideEffect { dialogWindow?.prepareAlbumPickerWindow(backgroundColor) }
         AlbumPickerScreen(onDismiss = onDismiss, onSend = onSend)
     }
@@ -178,10 +179,10 @@ private fun AlbumPickerScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface),
+            .background(MiuixTheme.colorScheme.surface),
     ) {
         AlbumHeader(onDismiss = onDismiss, topInset = topInset)
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+        HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
 
         Box(
             modifier = Modifier
@@ -287,17 +288,17 @@ private fun AlbumHeader(
             icon = Icons.Outlined.Close,
             contentDescription = AppStrings.get(R.string.action_close),
             onClick = onDismiss,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = MiuixTheme.colorScheme.onSurface,
             containerSize = 32.dp,
             iconSize = 20.dp,
             modifier = Modifier.align(Alignment.CenterStart),
         )
         Text(
             text = AppStrings.get(R.string.label_recent_items),
-            style = MaterialTheme.typography.titleMedium.copy(
+            style = MiuixTheme.textStyles.title4.copy(
                 fontWeight = FontWeight.SemiBold,
             ),
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.align(Alignment.Center),
         )
     }
@@ -313,7 +314,7 @@ private fun AlbumCell(
         modifier = Modifier
             .aspectRatio(1f)
             .clip(HigShapes.xsmall)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(MiuixTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick),
     ) {
         if (item.isVideo) {
@@ -345,11 +346,11 @@ private fun AlbumCell(
                 .size(22.dp)
                 .clip(CircleShape)
                 .background(
-                    if (selectionIndex >= 0) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.18f),
+                    if (selectionIndex >= 0) MiuixTheme.colorScheme.primary else Color.Black.copy(alpha = 0.18f),
                 )
                 .border(
                     width = 1.5.dp,
-                    color = if (selectionIndex >= 0) MaterialTheme.colorScheme.primary else Color.White,
+                    color = if (selectionIndex >= 0) MiuixTheme.colorScheme.primary else Color.White,
                     shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,
@@ -421,10 +422,10 @@ private fun AlbumBottomBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MiuixTheme.colorScheme.surface)
             .padding(bottom = bottomInset),
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+        HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -434,11 +435,11 @@ private fun AlbumBottomBar(
         ) {
             Text(
                 text = AppStrings.get(R.string.action_preview),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 color = if (selectedCount > 0) {
-                    MaterialTheme.colorScheme.primary
+                    MiuixTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.5f)
                 },
                 modifier = Modifier
                     .clip(HigShapes.small)
@@ -457,10 +458,10 @@ private fun AlbumBottomBar(
                     modifier = Modifier
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(if (originalQuality) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .background(if (originalQuality) MiuixTheme.colorScheme.primary else Color.Transparent)
                         .border(
                             width = 1.dp,
-                            color = if (originalQuality) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            color = if (originalQuality) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.outline,
                             shape = CircleShape,
                         ),
                     contentAlignment = Alignment.Center,
@@ -477,8 +478,8 @@ private fun AlbumBottomBar(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = AppStrings.get(R.string.label_original),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface,
                 )
             }
             Spacer(Modifier.width(16.dp))

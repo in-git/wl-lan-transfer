@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -31,10 +33,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -324,7 +325,7 @@ fun ChatScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MiuixTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
         Box(
@@ -349,8 +350,8 @@ fun ChatScreen(
                                     Toast.makeText(context, AppStrings.get(R.string.status_access_ended), Toast.LENGTH_SHORT).show()
                                 },
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
-                                contentColor = MaterialTheme.colorScheme.error,
+                                color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
+                                contentColor = MiuixTheme.colorScheme.error,
                                 modifier = Modifier
                                     .size(30.dp)
                                     .testTag("end_shared_access_button"),
@@ -371,7 +372,7 @@ fun ChatScreen(
                             icon = Icons.Outlined.MoreVert,
                             contentDescription = AppStrings.get(R.string.action_more),
                             onClick = onOpenChatSettings,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     },
                 )
@@ -484,10 +485,10 @@ fun ChatScreen(
                             }
                         },
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface,
+                        color = MiuixTheme.colorScheme.surface,
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
-                            MaterialTheme.colorScheme.outline,
+                            MiuixTheme.colorScheme.outline,
                         ),
                         shadowElevation = 2.dp,
                         modifier = Modifier
@@ -498,7 +499,7 @@ fun ChatScreen(
                         Icon(
                             imageVector = Icons.Outlined.KeyboardArrowDown,
                             contentDescription = AppStrings.get(R.string.action_back_to_latest),
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MiuixTheme.colorScheme.primary,
                             modifier = Modifier
                                 .padding(10.dp)
                                 .size(22.dp),

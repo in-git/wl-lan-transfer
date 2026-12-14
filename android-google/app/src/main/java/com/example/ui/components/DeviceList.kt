@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -38,14 +40,13 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.VerifiedUser
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -205,8 +207,8 @@ private fun ConversationSections(
                     item(key = "empty_$title") {
                         Text(
                             text = AppStrings.get(R.string.empty_no_devices),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -259,7 +261,7 @@ private fun SectionHeader(
         Icon(
             imageVector = Icons.Outlined.KeyboardArrowDown,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier
                 .size(18.dp)
                 .rotate(rotation),
@@ -267,15 +269,15 @@ private fun SectionHeader(
         Spacer(Modifier.width(4.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
+            style = MiuixTheme.textStyles.body1,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = count.toString(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
         )
     }
 }
@@ -292,11 +294,11 @@ private fun PeerCard(
     Surface(
         shape = HigShapes.large,
         color = if (isOnline) {
-            MaterialTheme.colorScheme.surface
+            MiuixTheme.colorScheme.surface
         } else {
-            MaterialTheme.colorScheme.surfaceVariant
+            MiuixTheme.colorScheme.surfaceVariant
         },
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
         modifier = modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
@@ -335,14 +337,14 @@ private fun ConversationRow(
     }
     val timestamp = if (peer.lastMessageTime > 0L) peer.lastMessageTime else peer.lastSeenAt
     val nameColor = if (peer.isOnline) {
-        MaterialTheme.colorScheme.onSurface
+        MiuixTheme.colorScheme.onSurface
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
     val secondaryColor = if (peer.isOnline) {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f)
     }
     var menuExpanded by remember { mutableStateOf(false) }
     var aliasDialogVisible by remember { mutableStateOf(false) }
@@ -442,7 +444,7 @@ private fun ConversationRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MiuixTheme.textStyles.headline2,
                             fontWeight = FontWeight.Medium,
                             color = nameColor,
                             maxLines = 1,
@@ -453,7 +455,7 @@ private fun ConversationRow(
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = secondaryText,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                        style = MiuixTheme.textStyles.body2.copy(fontSize = 13.sp),
                         color = secondaryColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -470,8 +472,8 @@ private fun ConversationRow(
                     if (!showActions && timestamp > 0L) {
                         Text(
                             text = formatConversationTime(timestamp),
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = HigMono),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            style = MiuixTheme.textStyles.footnote2.copy(fontFamily = HigMono),
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(
                                 alpha = if (peer.isOnline) 0.8f else 0.6f,
                             ),
                         )
@@ -489,8 +491,8 @@ private fun ConversationRow(
                                 Surface(
                                     onClick = onEndSharedAccess,
                                     shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
-                                    contentColor = MaterialTheme.colorScheme.error,
+                                    color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
+                                    contentColor = MiuixTheme.colorScheme.error,
                                     modifier = Modifier.size(20.dp),
                                 ) {
                                     Box(
@@ -556,30 +558,28 @@ private fun AliasDialog(
     onConfirm: (String) -> Unit,
 ) {
     var text by remember(currentAlias) { mutableStateOf(currentAlias) }
-    AlertDialog(
+    OverlayDialog(
+        show = true,
+        title = AppStrings.get(R.string.action_set_alias),
         onDismissRequest = onDismiss,
-        title = { Text(AppStrings.get(R.string.action_set_alias)) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                placeholder = { Text(AppStrings.get(R.string.hint_input_alias)) },
-                singleLine = true,
-                shape = HigShapes.small,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(text) }) {
-                Text(AppStrings.get(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
+    ) {
+        TextField(
+            value = text,
+            onValueChange = { text = it },
+            label = AppStrings.get(R.string.hint_input_alias),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onDismiss, modifier = Modifier.weight(1f)) {
                 Text(AppStrings.get(R.string.action_cancel))
             }
-        },
-    )
+            Button(onClick = { onConfirm(text) }, modifier = Modifier.weight(1f)) {
+                Text(AppStrings.get(R.string.action_save))
+            }
+        }
+    }
 }
 
 /** 删除设备确认框：可选是否同时清空该设备的全部聊天记录及其文件。 */
@@ -603,8 +603,8 @@ private fun DeletePeerDialog(
             ) {
                 Text(
                     text = AppStrings.get(R.string.dialog_delete_device_desc, name),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Row(
                     modifier = Modifier
@@ -612,15 +612,15 @@ private fun DeletePeerDialog(
                         .clickable { deleteMessages = !deleteMessages },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(
-                        checked = deleteMessages,
-                        onCheckedChange = { deleteMessages = it },
+Checkbox(
+                        state = if (deleteMessages) ToggleableState.On else ToggleableState.Off,
+                        onClick = { deleteMessages = !deleteMessages },
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = AppStrings.get(R.string.label_delete_chat_history_too),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurface,
                     )
                 }
                 Row(
@@ -629,19 +629,19 @@ private fun DeletePeerDialog(
                         .clickable(enabled = deleteMessages) { deleteFiles = !deleteFiles },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(
-                        checked = deleteFiles && deleteMessages,
-                        onCheckedChange = { deleteFiles = it },
+Checkbox(
+                        state = if (deleteFiles && deleteMessages) ToggleableState.On else ToggleableState.Off,
+                        onClick = { deleteFiles = !deleteFiles },
                         enabled = deleteMessages,
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "同时删除该设备发来的文件",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MiuixTheme.textStyles.body2,
                         color = if (deleteMessages) {
-                            MaterialTheme.colorScheme.onSurface
+                            MiuixTheme.colorScheme.onSurface
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
                         },
                     )
                 }
@@ -661,14 +661,14 @@ private fun TrustBadge(level: Int, modifier: Modifier = Modifier) {
         Icon(
             painter = painterResource(R.drawable.ic_shield_filled),
             contentDescription = if (level >= 2) AppStrings.get(R.string.label_full_trust) else AppStrings.get(R.string.label_normal_trust),
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MiuixTheme.colorScheme.primary,
             modifier = Modifier.size(14.dp),
         )
         if (level >= 2) {
             Icon(
                 painter = painterResource(R.drawable.ic_shield_filled),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.size(14.dp),
             )
         }
@@ -683,14 +683,14 @@ private fun ContactRow(
     val isDesktop = peer.isDesktopPlatform()
     val platformLabel = if (isDesktop) "Windows" else AppStrings.get(R.string.label_android)
     val nameColor = if (peer.isOnline) {
-        MaterialTheme.colorScheme.onSurface
+        MiuixTheme.colorScheme.onSurface
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
     val secondaryColor = if (peer.isOnline) {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f)
     }
 
     PeerCard(onClick = onClick, isOnline = peer.isOnline) {
@@ -712,7 +712,7 @@ private fun ContactRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = peer.nickname.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MiuixTheme.textStyles.headline2,
                         fontWeight = FontWeight.Medium,
                         color = nameColor,
                         maxLines = 1,
@@ -730,7 +730,7 @@ private fun ContactRow(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = peer.ipAddress.ifBlank { AppStrings.get(R.string.label_unknown_address) },
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MiuixTheme.textStyles.body2.copy(fontSize = 13.sp),
                     color = secondaryColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

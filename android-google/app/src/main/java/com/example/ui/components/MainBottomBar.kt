@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -22,10 +24,9 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +49,7 @@ fun MainBottomBar(
     onSelect: (MainTab) -> Unit,
     unreadCount: Int = 0,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -59,7 +60,7 @@ fun MainBottomBar(
         Row(modifier = Modifier.fillMaxWidth().height(56.dp)) {
             MainTab.entries.forEach { tab ->
                 val isSelected = selected == tab
-                val itemColor = if (isSelected) colors.primary else colors.onSurfaceVariant
+                val itemColor = if (isSelected) colors.primary else colors.onSurfaceVariantSummary
                 val label = AppStrings.get(tab.labelRes)
                 Column(
                     modifier = Modifier
@@ -88,7 +89,7 @@ fun MainBottomBar(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         color = itemColor,
                         fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                     )

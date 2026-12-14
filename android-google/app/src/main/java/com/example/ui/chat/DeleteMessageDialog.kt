@@ -1,5 +1,9 @@
 package com.example.ui.chat
 
+import androidx.compose.ui.state.ToggleableState
+
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,9 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,8 +56,8 @@ internal fun DeleteMessageDialog(
             ) {
                 Text(
                     text = AppStrings.get(R.string.dialog_delete_irreversible),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 if (hasLocalCopy) {
                     Row(
@@ -63,22 +66,22 @@ internal fun DeleteMessageDialog(
                             .clickable { deleteFile = !deleteFile },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(
-                            checked = deleteFile,
-                            onCheckedChange = { deleteFile = it },
+Checkbox(
+                            state = if (deleteFile) ToggleableState.On else ToggleableState.Off,
+                            onClick = { deleteFile = !deleteFile },
                         )
                         Spacer(Modifier.width(6.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = AppStrings.get(R.string.label_delete_file_too),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurface,
                             )
                             if (message.fileName.isNotBlank()) {
                                 Text(
                                     text = message.fileName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     maxLines = 1,
                                 )
                             }

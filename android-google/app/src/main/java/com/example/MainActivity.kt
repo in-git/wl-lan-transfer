@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.WindowInsets
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -110,6 +112,11 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             LanDropTheme {
+                Scaffold(
+                    containerColor = MiuixTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                 val viewModel: LanViewModel = viewModel()
                 val profile by viewModel.profile.collectAsStateWithLifecycle()
                 val incomingTrust by viewModel.incomingTrustRequest.collectAsStateWithLifecycle()
@@ -157,7 +164,7 @@ class MainActivity : ComponentActivity() {
                                 .safeDrawingPadding(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            CircularProgressIndicator()
                         }
                     }
 
@@ -294,6 +301,8 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
+                    }
+                }
             }
         }
     }
@@ -400,7 +409,7 @@ private fun MainShell(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MiuixTheme.colorScheme.background),
     ) {
         Box(modifier = Modifier.weight(1f)) {
             when (selectedTab) {

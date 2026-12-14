@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.AppLocale
 
 import com.example.R
@@ -29,9 +31,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,7 +105,7 @@ fun SettingsScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MiuixTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
         Box(
@@ -215,8 +216,8 @@ fun SettingsScreen(
             content = {
                 Text(
                     text = AppStrings.get(R.string.dialog_reset_app_message),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             },
         )
@@ -259,4 +260,3 @@ private fun requestIgnoreBatteryOptimizations(context: Context) {    val power =
         )
     }
 }
-

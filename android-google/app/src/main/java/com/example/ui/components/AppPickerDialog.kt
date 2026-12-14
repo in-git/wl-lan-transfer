@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -33,13 +35,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -87,7 +89,7 @@ fun AppPickerDialog(
     ) {
         val view = LocalView.current
         val dialogWindow = remember(view) { (view.parent as? DialogWindowProvider)?.window }
-        val backgroundColor = MaterialTheme.colorScheme.surface.toArgb()
+        val backgroundColor = MiuixTheme.colorScheme.surface.toArgb()
         SideEffect { dialogWindow?.prepareAppPickerWindow(backgroundColor) }
         AppPickerScreen(onDismiss = onDismiss, onSend = onSend)
     }
@@ -170,7 +172,7 @@ private fun AppPickerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface),
+            .background(MiuixTheme.colorScheme.surface),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -194,7 +196,7 @@ private fun AppPickerScreen(
                     Icon(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = AppStrings.get(R.string.action_close),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -202,21 +204,21 @@ private fun AppPickerScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = AppStrings.get(R.string.label_share_apps),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MiuixTheme.textStyles.title3,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = AppStrings.get(R.string.label_select_apk),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
             }
 
-            OutlinedTextField(
+            TextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text(AppStrings.get(R.string.hint_search_apps)) },
+                label = AppStrings.get(R.string.hint_search_apps),
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Outlined.Search,
@@ -224,7 +226,6 @@ private fun AppPickerScreen(
                     )
                 },
                 singleLine = true,
-                shape = HigShapes.small,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
@@ -233,7 +234,7 @@ private fun AppPickerScreen(
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outline,
+                color = MiuixTheme.colorScheme.outline,
             )
 
             when {
@@ -254,8 +255,8 @@ private fun AppPickerScreen(
                 ) {
                     Text(
                         text = if (query.isBlank()) AppStrings.get(R.string.empty_no_shareable_apps) else AppStrings.get(R.string.empty_no_matching_apps),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
 
@@ -277,7 +278,7 @@ private fun AppPickerScreen(
 
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outline,
+                color = MiuixTheme.colorScheme.outline,
             )
             Row(
                 modifier = Modifier
@@ -287,8 +288,8 @@ private fun AppPickerScreen(
             ) {
                 Text(
                     text = AppStrings.get(R.string.label_selected_apps, selected.size),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.weight(1f),
                 )
                 HigButton(
@@ -330,13 +331,13 @@ private fun AppRow(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(HigShapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(MiuixTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Apps,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -345,7 +346,7 @@ private fun AppRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = app.label,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MiuixTheme.textStyles.body1,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -355,15 +356,15 @@ private fun AppRow(
                     app.versionName.ifBlank { AppStrings.get(R.string.unknown_version) },
                     FileHelper.formatFileSize(app.sizeBytes),
                 ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         Checkbox(
-            checked = selected,
-            onCheckedChange = { onToggle() },
+            state = if (selected) ToggleableState.On else ToggleableState.Off,
+            onClick = onToggle,
             enabled = enabled,
         )
     }

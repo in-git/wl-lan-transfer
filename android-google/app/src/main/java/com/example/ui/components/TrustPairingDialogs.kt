@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -27,12 +29,11 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,55 +76,56 @@ fun TrustLevelDialog(
     onSelectAbsolute: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    AlertDialog(
+    OverlayDialog(
+        show = true,
+        title = AppStrings.get(R.string.label_device_trust),
         onDismissRequest = onDismiss,
-        title = { Text(AppStrings.get(R.string.label_device_trust)) },
-        text = {
-            Column {
+    ) {
+        Column {
+            Text(
+                text = AppStrings.get(R.string.label_current_trust_status, peerName, trustLevelName(currentLevel)),
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Spacer(Modifier.height(12.dp))
+            TrustOptionRow(
+                title = AppStrings.get(R.string.label_normal_trust),
+                selected = currentLevel == 1,
+                onClick = {
+                    onSelectNormal()
+                    onDismiss()
+                },
+            )
+            TrustOptionRow(
+                title = AppStrings.get(R.string.label_full_trust),
+                selected = currentLevel == 2,
+                enabled = canPair,
+                onClick = {
+                    onSelectAbsolute()
+                    onDismiss()
+                },
+            )
+            if (currentLevel > 0) {
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = AppStrings.get(R.string.label_current_trust_status, peerName, trustLevelName(currentLevel)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = AppStrings.get(R.string.action_remove_trust),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onRemove()
+                            onDismiss()
+                        }
+                        .padding(vertical = 10.dp),
                 )
-                Spacer(Modifier.height(12.dp))
-                TrustOptionRow(
-                    title = AppStrings.get(R.string.label_normal_trust),
-                    selected = currentLevel == 1,
-                    onClick = {
-                        onSelectNormal()
-                        onDismiss()
-                    },
-                )
-                TrustOptionRow(
-                    title = AppStrings.get(R.string.label_full_trust),
-                    selected = currentLevel == 2,
-                    enabled = canPair,
-                    onClick = {
-                        onSelectAbsolute()
-                        onDismiss()
-                    },
-                )
-                if (currentLevel > 0) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = AppStrings.get(R.string.action_remove_trust),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onRemove()
-                                onDismiss()
-                            }
-                            .padding(vertical = 10.dp),
-                    )
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(AppStrings.get(R.string.action_close)) }
-        },
-    )
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text(AppStrings.get(R.string.action_close))
+            }
+        }
+    }
 }
 
 @Composable
@@ -143,12 +145,12 @@ private fun TrustOptionRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.Medium,
                 color = if (enabled) {
-                    MaterialTheme.colorScheme.onSurface
+                    MiuixTheme.colorScheme.onSurface
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.5f)
                 },
             )
         }
@@ -156,7 +158,7 @@ private fun TrustOptionRow(
             Icon(
                 imageVector = Icons.Outlined.Check,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -205,7 +207,7 @@ fun IncomingTrustDialog(
         ) {
             Surface(
                 shape = HigShapes.dialog,
-                color = MaterialTheme.colorScheme.surface,
+                color = MiuixTheme.colorScheme.surface,
                 modifier = Modifier
                     .widthIn(max = 360.dp)
                     .fillMaxWidth(),
@@ -216,27 +218,27 @@ fun IncomingTrustDialog(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Shield,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MiuixTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(
                             text = AppStrings.get(R.string.label_full_trust_request),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MiuixTheme.textStyles.title4,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = AppStrings.get(R.string.action_decline),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier
                                 .size(18.dp)
                                 .clickable(enabled = !submitting) { submit(false) },
@@ -248,7 +250,7 @@ fun IncomingTrustDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(HigShapes.small)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .background(MiuixTheme.colorScheme.surfaceVariant)
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -263,7 +265,7 @@ fun IncomingTrustDialog(
                         Column {
                             Text(
                                 text = name,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MiuixTheme.textStyles.body2,
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
@@ -271,8 +273,8 @@ fun IncomingTrustDialog(
                                     R.string.label_lan_device_with_ip,
                                     request.fromIp.ifBlank { AppStrings.get(R.string.label_unknown_address) },
                                 ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                     }
@@ -283,7 +285,7 @@ fun IncomingTrustDialog(
                             .fillMaxWidth()
                             .border(
                                 width = 1.dp,
-                                color = MaterialTheme.colorScheme.error,
+                                color = MiuixTheme.colorScheme.error,
                                 shape = HigShapes.small,
                             )
                             .padding(12.dp),
@@ -291,21 +293,21 @@ fun IncomingTrustDialog(
                         Icon(
                             imageVector = Icons.Outlined.Warning,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = MiuixTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text(
                                 text = AppStrings.get(R.string.hint_can_read_all_files),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MiuixTheme.textStyles.body2,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = AppStrings.get(R.string.hint_will_access_all_files),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                     }
@@ -323,8 +325,8 @@ fun IncomingTrustDialog(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = error.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.error,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -336,14 +338,14 @@ fun IncomingTrustDialog(
                             onClick = { submit(false) },
                             enabled = !submitting,
                             shape = HigShapes.small,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            color = MiuixTheme.colorScheme.surfaceVariant,
+                            contentColor = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(40.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text(AppStrings.get(R.string.action_decline), style = MaterialTheme.typography.bodyMedium)
+                                Text(AppStrings.get(R.string.action_decline), style = MiuixTheme.textStyles.body2)
                             }
                         }
                         val confirmEnabled = code.length == 4 && !submitting
@@ -352,14 +354,14 @@ fun IncomingTrustDialog(
                             enabled = confirmEnabled,
                             shape = HigShapes.small,
                             color = if (confirmEnabled) {
-                                MaterialTheme.colorScheme.primary
+                                MiuixTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant
+                                MiuixTheme.colorScheme.surfaceVariant
                             },
                             contentColor = if (confirmEnabled) {
-                                MaterialTheme.colorScheme.onPrimary
+                                MiuixTheme.colorScheme.onPrimary
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                MiuixTheme.colorScheme.onSurfaceVariantSummary
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -368,7 +370,7 @@ fun IncomingTrustDialog(
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = AppStrings.get(R.string.action_confirm_trust),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MiuixTheme.textStyles.body2,
                                     fontWeight = FontWeight.Medium,
                                 )
                             }
@@ -387,7 +389,7 @@ private fun TrustCodeInput(
     onCodeChange: (String) -> Unit,
     focusRequester: FocusRequester,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     Box(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -410,7 +412,7 @@ private fun TrustCodeInput(
                 ) {
                     Text(
                         text = code.getOrNull(index)?.toString().orEmpty(),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MiuixTheme.textStyles.title4,
                         fontFamily = HigMono,
                         textAlign = TextAlign.Center,
                         color = colors.onSurface,
@@ -442,7 +444,7 @@ private fun TrustProgress(fraction: Float, color: Color) {
             .fillMaxWidth()
             .height(4.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(MiuixTheme.colorScheme.surfaceVariant),
     ) {
         Box(
             modifier = Modifier
@@ -482,81 +484,84 @@ fun AbsoluteTrustDialog(
         }
     }
 
-    AlertDialog(
+    OverlayDialog(
+        show = true,
+        title = AppStrings.get(R.string.label_full_trust_pairing),
         onDismissRequest = { if (waiting) onCancel() else onClose() },
-        title = { Text(AppStrings.get(R.string.label_full_trust_pairing)) },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (waiting) {
-                        AppStrings.get(R.string.hint_ask_peer_enter_code)
-                    } else {
-                        AppStrings.get(R.string.status_pairing_failed)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                if (waiting) {
-                    Spacer(Modifier.height(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant,
-                                RoundedCornerShape(12.dp),
-                            )
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = state.code,
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 6.sp,
-                            color = MaterialTheme.colorScheme.primary,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = if (waiting) {
+                    AppStrings.get(R.string.hint_ask_peer_enter_code)
+                } else {
+                    AppStrings.get(R.string.status_pairing_failed)
+                },
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                textAlign = TextAlign.Center,
+            )
+            if (waiting) {
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MiuixTheme.colorScheme.surface)
+                        .border(
+                            1.dp,
+                            MiuixTheme.colorScheme.dividerLine,
+                            RoundedCornerShape(12.dp),
                         )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    TrustProgress(
-                        fraction = 0.38f,
-                        color = MaterialTheme.colorScheme.primary,
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = state.code,
+                        style = MiuixTheme.textStyles.title2,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 6.sp,
+                        color = MiuixTheme.colorScheme.primary,
                     )
-                    Spacer(Modifier.height(8.dp))
                 }
-                Text(
-                    text = if (waiting) AppStrings.get(R.string.status_waiting_peer_confirm) else state.message ?: AppStrings.get(R.string.status_pairing_failed),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (waiting) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
-                    textAlign = TextAlign.Center,
+                Spacer(Modifier.height(12.dp))
+                TrustProgress(
+                    fraction = 0.38f,
+                    color = MiuixTheme.colorScheme.primary,
                 )
+                Spacer(Modifier.height(8.dp))
             }
-        },
-        confirmButton = {
-            if (waiting) {
-                TextButton(
-                    onClick = {
-                        clipboard.setText(AnnotatedString(state.code))
-                        copied = true
-                    },
-                ) { Text(if (copied) AppStrings.get(R.string.status_copied) else AppStrings.get(R.string.action_copy_verification_code)) }
-            } else {
-                TextButton(onClick = onClose) { Text(AppStrings.get(R.string.action_close)) }
+            Text(
+                text = if (waiting) AppStrings.get(R.string.status_waiting_peer_confirm) else state.message ?: AppStrings.get(R.string.status_pairing_failed),
+                style = MiuixTheme.textStyles.footnote1,
+                color = if (waiting) {
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                } else {
+                    MiuixTheme.colorScheme.error
+                },
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (waiting) {
+                    Button(
+                        onClick = onCancel,
+                        modifier = Modifier.weight(1f),
+                    ) { Text(AppStrings.get(R.string.action_cancel)) }
+                    Button(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(state.code))
+                            copied = true
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(if (copied) AppStrings.get(R.string.status_copied) else AppStrings.get(R.string.action_copy_verification_code)) }
+                } else {
+                    Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
+                        Text(AppStrings.get(R.string.action_close))
+                    }
+                }
             }
-        },
-        dismissButton = {
-            if (waiting) {
-                TextButton(onClick = onCancel) { Text(AppStrings.get(R.string.action_cancel)) }
-            }
-        },
-    )
+        }
+    }
 }
 
 /** 配对成功的极简结果页 */
@@ -579,7 +584,7 @@ private fun TrustSuccessDialog(
         ) {
             Surface(
                 shape = HigShapes.dialog,
-                color = MaterialTheme.colorScheme.surface,
+                color = MiuixTheme.colorScheme.surface,
                 modifier = Modifier
                     .widthIn(max = 340.dp)
                     .fillMaxWidth(),
@@ -597,7 +602,7 @@ private fun TrustSuccessDialog(
                                 .size(96.dp)
                                 .border(
                                     1.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                    MiuixTheme.colorScheme.primary.copy(alpha = 0.25f),
                                     RoundedCornerShape(999.dp),
                                 ),
                         )
@@ -606,7 +611,7 @@ private fun TrustSuccessDialog(
                                 .size(74.dp)
                                 .border(
                                     1.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                    MiuixTheme.colorScheme.primary.copy(alpha = 0.5f),
                                     RoundedCornerShape(999.dp),
                                 ),
                         )
@@ -614,10 +619,10 @@ private fun TrustSuccessDialog(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
                                 .border(
                                     1.dp,
-                                    MaterialTheme.colorScheme.primary,
+                                    MiuixTheme.colorScheme.primary,
                                     RoundedCornerShape(999.dp),
                                 ),
                             contentAlignment = Alignment.Center,
@@ -625,7 +630,7 @@ private fun TrustSuccessDialog(
                             Icon(
                                 imageVector = Icons.Outlined.Check,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MiuixTheme.colorScheme.primary,
                                 modifier = Modifier.size(26.dp),
                             )
                         }
@@ -634,22 +639,22 @@ private fun TrustSuccessDialog(
                     Spacer(Modifier.height(16.dp))
                     Text(
                         text = AppStrings.get(R.string.status_pairing_success),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MiuixTheme.textStyles.title3,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MiuixTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = AppStrings.get(R.string.status_trust_established),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = AppStrings.get(R.string.status_can_access_shared_files),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         textAlign = TextAlign.Center,
                     )
 
@@ -657,8 +662,8 @@ private fun TrustSuccessDialog(
                     Surface(
                         onClick = onDone,
                         shape = HigShapes.small,
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        color = MiuixTheme.colorScheme.primary,
+                        contentColor = MiuixTheme.colorScheme.onPrimary,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp),
@@ -666,7 +671,7 @@ private fun TrustSuccessDialog(
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = AppStrings.get(R.string.action_done),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MiuixTheme.textStyles.body2,
                                 fontWeight = FontWeight.Medium,
                             )
                         }
@@ -676,8 +681,8 @@ private fun TrustSuccessDialog(
                         Spacer(Modifier.height(12.dp))
                         Text(
                             text = AppStrings.get(R.string.action_remove_trust),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.error,
                             modifier = Modifier
                                 .clickable {
                                     remove()

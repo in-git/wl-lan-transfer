@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -40,13 +42,12 @@ import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -270,7 +271,7 @@ fun RemoteAccessScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MiuixTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
         Box(
@@ -323,14 +324,14 @@ fun RemoteAccessScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.KeyboardArrowUp,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = MiuixTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = AppStrings.get(R.string.action_up_one_level),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = MiuixTheme.colorScheme.primary,
                                 )
                             }
                         }
@@ -369,18 +370,18 @@ private fun WaitingContent(onCancel: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        CircularProgressIndicator()
         Spacer(Modifier.height(16.dp))
         Text(
             text = AppStrings.get(R.string.status_waiting_authorization_ellipsis),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MiuixTheme.textStyles.title4,
+            color = MiuixTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = AppStrings.get(R.string.status_waiting_authorization),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         Spacer(Modifier.height(20.dp))
         HigButton(
@@ -431,7 +432,7 @@ private fun ListingContent(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            CircularProgressIndicator()
         }
 
         error != null -> HigEmptyState(
@@ -501,8 +502,8 @@ private fun RemoteEntryRow(
     Box {
         Surface(
             shape = HigShapes.small,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            color = MiuixTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(HigShapes.small)
@@ -525,7 +526,7 @@ private fun RemoteEntryRow(
                 imageVector = if (entry.isDir) Icons.Outlined.Folder else fileKindIcon(kind),
                 contentDescription = null,
                 tint = if (entry.isDir) {
-                    MaterialTheme.colorScheme.primary
+                    MiuixTheme.colorScheme.primary
                 } else {
                     fileKindColor(kind)
                 },
@@ -535,8 +536,8 @@ private fun RemoteEntryRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -547,8 +548,8 @@ private fun RemoteEntryRow(
                         progress != null -> progressText(progress)
                         else -> AppStrings.get(R.string.hint_tap_preview_size, FileHelper.formatFileSize(entry.size))
                     },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 if (!entry.isDir && progress != null) {
                     Spacer(Modifier.height(4.dp))
@@ -559,7 +560,7 @@ private fun RemoteEntryRow(
                         0f
                     }
                     LinearProgressIndicator(
-                        progress = { ratio },
+                        progress = ratio,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -569,14 +570,14 @@ private fun RemoteEntryRow(
                 Icon(
                     imageVector = Icons.Outlined.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.size(18.dp),
                 )
             } else if (progress == null) {
                 Row(
                     modifier = Modifier
                         .clip(HigShapes.small)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.10f))
                         .clickable(onClick = onDownload)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -584,14 +585,14 @@ private fun RemoteEntryRow(
                     Icon(
                         imageVector = Icons.Outlined.Download,
                         contentDescription = AppStrings.get(R.string.action_download),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MiuixTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = AppStrings.get(R.string.action_download),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.primary,
                     )
                 }
             }

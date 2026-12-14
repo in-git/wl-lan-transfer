@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,11 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.overlay.OverlayListPopup
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,35 +56,28 @@ fun HigContextMenu(
             .absoluteOffset(x = offset.x, y = offset.y)
             .size(0.dp),
     ) {
-        DropdownMenu(
-            expanded = expanded,
+        OverlayListPopup(
+            show = expanded,
             onDismissRequest = onDismiss,
-            modifier = Modifier
-                .width(200.dp)
-                .background(Color.Transparent),
-            shape = HigShapes.medium,
-            containerColor = MaterialTheme.colorScheme.surface,
-            shadowElevation = 10.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            offset = DpOffset.Zero,
         ) {
-            items.forEach { item ->
+            ListPopupColumn {
+                items.forEach { item ->
                 if (item.dividerBefore) {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MiuixTheme.colorScheme.outline,
                     )
                 }
                 val labelColor = when {
-                    item.destructive -> MaterialTheme.colorScheme.error
+                    item.destructive -> MiuixTheme.colorScheme.error
                     item.accentColor != null -> item.accentColor
-                    else -> MaterialTheme.colorScheme.onSurface
+                    else -> MiuixTheme.colorScheme.onSurface
                 }
                 val iconColor = when {
-                    item.destructive -> MaterialTheme.colorScheme.error
+                    item.destructive -> MiuixTheme.colorScheme.error
                     item.accentColor != null -> item.accentColor
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
                 }
                 Row(
                     modifier = Modifier
@@ -108,6 +103,7 @@ fun HigContextMenu(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
                 }
             }
         }

@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.state.ToggleableState
+
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -24,11 +28,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +68,7 @@ fun ChatSettingsScreen(
     val trustLevel = trustedPeers.firstOrNull { it.deviceCode == peerDeviceCode }?.level ?: 0
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MiuixTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
         Box(
@@ -99,7 +102,7 @@ fun ChatSettingsScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.Security,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = MiuixTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp),
                                 )
                             },
@@ -117,7 +120,7 @@ fun ChatSettingsScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.FolderOpen,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = MiuixTheme.colorScheme.primary,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 },
@@ -165,8 +168,8 @@ fun ChatSettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = AppStrings.get(R.string.dialog_delete_irreversible),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     Row(
                         modifier = Modifier
@@ -174,15 +177,15 @@ fun ChatSettingsScreen(
                             .clickable { clearFilesToo = !clearFilesToo },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(
-                            checked = clearFilesToo,
-                            onCheckedChange = { clearFilesToo = it },
+Checkbox(
+                            state = if (clearFilesToo) ToggleableState.On else ToggleableState.Off,
+                            onClick = { clearFilesToo = !clearFilesToo },
                         )
                         Spacer(Modifier.size(6.dp))
                         Text(
                             text = "同时删除该设备发来的文件",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface,
                         )
                     }
                 }
@@ -206,15 +209,15 @@ private fun ClearChatRow(
         Icon(
             imageVector = Icons.Outlined.DeleteOutline,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
+            tint = MiuixTheme.colorScheme.error,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.size(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = AppStrings.get(R.string.label_clear_chat),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.error,
+                style = MiuixTheme.textStyles.headline2,
+                color = MiuixTheme.colorScheme.error,
             )
         }
     }

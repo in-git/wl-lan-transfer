@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.AppStrings
 
 import androidx.compose.foundation.Image
@@ -29,11 +31,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Shuffle
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,7 +72,7 @@ fun OnboardingScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(MiuixTheme.colorScheme.background)
             .safeDrawingPadding()
             .imePadding(),
         contentAlignment = Alignment.Center,
@@ -98,17 +99,17 @@ fun OnboardingScreen(
 
             Text(
                 text = stringResource(R.string.onboarding_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
+                style = MiuixTheme.textStyles.title2,
+                color = MiuixTheme.colorScheme.onBackground,
                 modifier = Modifier.fillMaxWidth(),
             )
 
             Surface(
                 shape = HigShapes.large,
-                color = MaterialTheme.colorScheme.surface,
+                color = MiuixTheme.colorScheme.surface,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline, HigShapes.large),
+                    .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large),
             ) {
                 Row(
                     modifier = Modifier
@@ -120,13 +121,13 @@ fun OnboardingScreen(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(HigShapes.medium)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Devices,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MiuixTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -134,17 +135,17 @@ fun OnboardingScreen(
                     Column {
                         Text(
                             text = stringResource(R.string.onboarding_device_code_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = deviceCode.ifBlank { AppStrings.get(R.string.status_generating) },
-                            style = MaterialTheme.typography.titleLarge.copy(
+                            style = MiuixTheme.textStyles.title3.copy(
                                 fontFamily = HigMono,
                                 letterSpacing = 2.sp,
                             ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier.testTag("onboarding_device_code_text"),
                         )
                     }
@@ -171,7 +172,7 @@ fun OnboardingScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Shuffle,
                                 contentDescription = AppStrings.get(R.string.action_random_name),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                     },
@@ -181,8 +182,8 @@ fun OnboardingScreen(
                 if (showError) {
                     Text(
                         text = AppStrings.get(R.string.hint_enter_nickname),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.error,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -194,7 +195,7 @@ fun OnboardingScreen(
                     quickSuggestions.forEach { preset ->
                         Surface(
                             shape = HigShapes.xsmall,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = MiuixTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.clickable {
                                 nickname = preset
                                 showError = false
@@ -202,8 +203,8 @@ fun OnboardingScreen(
                         ) {
                             Text(
                                 text = preset,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }

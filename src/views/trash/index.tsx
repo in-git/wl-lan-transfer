@@ -158,6 +158,8 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
   }
 
   const clearTitle = pendingDelete ? itemTitle(pendingDelete) : ''
+  /** 非文件类型条目没有对应磁盘文件，删除确认里不显示「是否彻底删除文件」 */
+  const pendingIsFile = pendingDelete?.message?.kind === 'file'
 
   return (
     <section className="important-panel">
@@ -330,22 +332,27 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
           <AlertDialogHeader>
             <AlertDialogTitle>{t('trash.delete')}</AlertDialogTitle>
           </AlertDialogHeader>
-          <p className="m-0 truncate text-[13px] leading-normal text-muted-foreground" title={clearTitle}>
-            {clearTitle}
+          <p
+            className="m-0 truncate text-[13px] leading-normal text-muted-foreground"
+            title={pendingIsFile ? clearTitle : undefined}
+          >
+            {pendingIsFile ? clearTitle : '确定删除吗？'}
           </p>
-          <label className="flex cursor-pointer items-start gap-2.5">
-            <input
-              type="checkbox"
-              className="mt-0.5 size-4 accent-destructive"
-              checked={deleteFiles}
-              onChange={(event) => setDeleteFiles(event.target.checked)}
-            />
-            <span className="flex min-w-0 flex-col gap-1">
-              <span className="text-[11px] leading-normal text-muted-foreground">
-                是否彻底删除文件?
+          {pendingIsFile && (
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-destructive"
+                checked={deleteFiles}
+                onChange={(event) => setDeleteFiles(event.target.checked)}
+              />
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className="text-[11px] leading-normal text-muted-foreground">
+                  是否彻底删除文件?
+                </span>
               </span>
-            </span>
-          </label>
+            </label>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction

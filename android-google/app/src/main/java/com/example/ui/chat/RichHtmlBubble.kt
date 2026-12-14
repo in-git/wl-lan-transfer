@@ -1,12 +1,13 @@
 package com.example.ui.chat
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import top.yukonga.miuix.kmp.basic.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,12 +44,12 @@ internal fun RichHtmlBubble(
             color = if (message.isImportant) {
                 messageBubbleColor(isOutgoing, true)
             } else {
-                MaterialTheme.colorScheme.surface
+                MiuixTheme.colorScheme.surface
             },
             shadowElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(
                 1.dp,
-                MaterialTheme.colorScheme.outline,
+                MiuixTheme.colorScheme.outline,
             ),
             modifier = Modifier
                 .widthIn(max = 280.dp)

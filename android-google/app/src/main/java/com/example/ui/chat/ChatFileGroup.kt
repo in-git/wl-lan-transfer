@@ -1,5 +1,7 @@
 package com.example.ui.chat
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -31,11 +33,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,8 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerEntity
 import com.example.data.model.TransferStatus
@@ -116,8 +116,8 @@ internal fun FileGroupRow(
         Column(horizontalAlignment = Alignment.Start) {
             Text(
                 text = peerNickname,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
@@ -126,8 +126,8 @@ internal fun FileGroupRow(
             if (batch != null && batch.batchId.isNotBlank() && batch.batchName.isNotBlank()) {
                 Text(
                     text = "${batch.batchName} · ${messages.size}/${batch.batchTotal}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
@@ -138,12 +138,12 @@ internal fun FileGroupRow(
                 color = if (anyImportant) {
                     WarningAmber.copy(alpha = 0.16f)
                 } else {
-                    MaterialTheme.colorScheme.surface
+                    MiuixTheme.colorScheme.surface
                 },
                 shadowElevation = 0.dp,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline,
+                    MiuixTheme.colorScheme.outline,
                 ),
                 modifier = Modifier
                     .clip(HigShapes.large)
@@ -177,8 +177,8 @@ internal fun FileGroupRow(
             }
             Text(
                 text = AppStrings.get(R.string.label_file_count_total, messages.size, FileHelper.formatFileSize(totalSize)),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 2.dp, top = 6.dp),
             )
         }
@@ -212,7 +212,7 @@ private fun FileGridCell(
             modifier = Modifier
                 .size(FileGridCellSize)
                 .clip(HigShapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MiuixTheme.colorScheme.surfaceVariant)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = { if (completed) onClick() },
@@ -247,7 +247,7 @@ private fun FileGridCell(
                 Text(
                     text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -295,10 +295,10 @@ private fun FileOverflowCell(
         modifier = Modifier
             .size(FileGridCellSize)
             .clip(HigShapes.medium)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                color = MiuixTheme.colorScheme.primary.copy(alpha = 0.4f),
                 shape = HigShapes.medium,
             )
             .clickable(onClick = onClick)
@@ -310,12 +310,12 @@ private fun FileOverflowCell(
             text = "+$count",
             fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
+            color = MiuixTheme.colorScheme.primary,
         )
         Text(
             text = AppStrings.get(R.string.action_view_all),
             fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.primary,
+            color = MiuixTheme.colorScheme.primary,
             modifier = Modifier.padding(top = 2.dp),
         )
     }
@@ -331,85 +331,29 @@ internal fun FileGroupDialog(
     onDelete: (MessageEntity) -> Unit,
     onForward: ((MessageEntity) -> Unit)? = null,
 ) {
-    Dialog(
+    OverlayDialog(
+        show = true,
+        title = AppStrings.get(R.string.label_files_count, files.size),
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        maxWidth = 440.dp,
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val gridMaxHeight = maxHeight * 0.7f - 48.dp
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.32f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    shape = HigShapes.dialog,
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .widthIn(max = 440.dp)
-                        .clip(HigShapes.dialog)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {},
-                ) {
-                    Column {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                        ) {
-                            Text(
-                                text = AppStrings.get(R.string.label_files_count, files.size),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.align(Alignment.Center),
-                            )
-                            HigIconButton(
-                                icon = Icons.Outlined.Close,
-                                contentDescription = AppStrings.get(R.string.action_close),
-                                onClick = onDismiss,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .padding(end = 8.dp),
-                            )
-                        }
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outline,
-                        )
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = gridMaxHeight),
-                            contentPadding = PaddingValues(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(files, key = { it.messageId }) { message ->
-                                FileDialogCell(
-                                    message = message,
-                                    onClick = { onFileClick(message) },
-                                    onToggleImportant = { onToggleImportant(message) },
-                                    onDelete = { onDelete(message) },
-                                    onForward = onForward?.let { forward -> { forward(message) } },
-                                )
-                            }
-                        }
-                    }
-                }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp),
+            contentPadding = PaddingValues(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(files, key = { it.messageId }) { message ->
+                FileDialogCell(
+                    message = message,
+                    onClick = { onFileClick(message) },
+                    onToggleImportant = { onToggleImportant(message) },
+                    onDelete = { onDelete(message) },
+                    onForward = onForward?.let { forward -> { forward(message) } },
+                )
             }
         }
     }
@@ -441,7 +385,7 @@ private fun FileDialogCell(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(HigShapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MiuixTheme.colorScheme.surfaceVariant)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = { if (completed) onClick() },
@@ -471,7 +415,7 @@ private fun FileDialogCell(
             Text(
                 text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -487,7 +431,7 @@ private fun FileDialogCell(
                 color = if (message.transferStatus == TransferStatus.FAILED.name) {
                     DangerRed
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

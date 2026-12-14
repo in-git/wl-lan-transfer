@@ -1,5 +1,9 @@
 package com.example.ui.settings
 
+import androidx.compose.ui.state.ToggleableState
+
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -13,13 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Shuffle
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,7 +69,7 @@ internal fun EditNicknameDialog(
                         Icon(
                             imageVector = Icons.Outlined.Shuffle,
                             contentDescription = AppStrings.get(R.string.action_random_name),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                 },
@@ -105,8 +108,8 @@ internal fun ClearAllMessagesDialog(
             ) {
                 Text(
                     text = AppStrings.get(R.string.dialog_delete_irreversible),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Row(
                     modifier = Modifier
@@ -114,21 +117,21 @@ internal fun ClearAllMessagesDialog(
                         .clickable { deleteFiles = !deleteFiles },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(
-                        checked = deleteFiles,
-                        onCheckedChange = { deleteFiles = it },
+Checkbox(
+                        state = if (deleteFiles) ToggleableState.On else ToggleableState.Off,
+                        onClick = { deleteFiles = !deleteFiles },
                     )
                     Text(
                         text = AppStrings.get(R.string.label_clear_files_too),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurface,
                     )
                 }
                 if (remaining > 0) {
                     Text(
                         text = AppStrings.get(R.string.status_clear_countdown, remaining),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -228,12 +231,12 @@ private fun UpdateCheckingContent() {
         CircularProgressIndicator(
             modifier = Modifier.size(18.dp),
             strokeWidth = 2.dp,
-            color = MaterialTheme.colorScheme.primary,
+            size = 18.dp,
         )
         Text(
             text = AppStrings.get(R.string.status_fetching_version),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
     }
 }
@@ -247,15 +250,12 @@ private fun UpdateDownloadContent(progress: Int?) {
         if (progress == null) {
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth(),
-                gapSize = 0.dp,
             )
             UpdateBody(AppStrings.get(R.string.status_downloading_update))
         } else {
             LinearProgressIndicator(
-                progress = { progress / 100f },
+                progress = progress / 100f,
                 modifier = Modifier.fillMaxWidth(),
-                gapSize = 0.dp,
-                drawStopIndicator = {},
             )
             UpdateBody(AppStrings.get(R.string.status_downloaded_progress, progress))
         }
@@ -266,11 +266,11 @@ private fun UpdateDownloadContent(progress: Int?) {
 private fun UpdateBody(text: String, isError: Boolean = false) {
     Text(
         text = text,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MiuixTheme.textStyles.body2,
         color = if (isError) {
-            MaterialTheme.colorScheme.error
+            MiuixTheme.colorScheme.error
         } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+            MiuixTheme.colorScheme.onSurfaceVariantSummary
         },
     )
 }
@@ -287,27 +287,27 @@ private fun UpdateReleaseNotes(info: AppUpdateInfo) {
         ) {
             Text(
                 text = "v${BuildConfig.VERSION_NAME}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(14.dp),
             )
             Text(
                 text = "v${info.manifest.versionName}",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary,
+                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+                color = MiuixTheme.colorScheme.primary,
             )
         }
         val notes = info.manifest.releaseNotes.ifEmpty { listOf(AppStrings.get(R.string.update_notes_default)) }
         notes.take(6).forEach { note ->
             Text(
                 text = "• $note",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

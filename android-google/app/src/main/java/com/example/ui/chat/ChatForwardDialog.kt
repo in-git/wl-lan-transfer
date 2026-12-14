@@ -1,5 +1,7 @@
 package com.example.ui.chat
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -23,11 +25,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +70,7 @@ internal fun ForwardTargetDialog(
         ) {
             Surface(
                 shape = HigShapes.dialog,
-                color = MaterialTheme.colorScheme.surface,
+                color = MiuixTheme.colorScheme.surface,
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
@@ -90,10 +91,10 @@ internal fun ForwardTargetDialog(
                     ) {
                         Text(
                             text = AppStrings.get(R.string.label_forward_to),
-                            style = MaterialTheme.typography.titleMedium.copy(
+                            style = MiuixTheme.textStyles.title4.copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )
                         HigIconButton(
@@ -103,7 +104,7 @@ internal fun ForwardTargetDialog(
                             modifier = Modifier.padding(end = 8.dp),
                         )
                     }
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
                     if (targets.isEmpty()) {
                         Box(
                             modifier = Modifier
@@ -113,8 +114,8 @@ internal fun ForwardTargetDialog(
                         ) {
                             Text(
                                 text = AppStrings.get(R.string.empty_no_forward_targets),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                     } else {

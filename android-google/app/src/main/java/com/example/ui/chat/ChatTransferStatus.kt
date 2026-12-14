@@ -1,5 +1,7 @@
 package com.example.ui.chat
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -14,9 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.PauseCircleFilled
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +50,7 @@ internal fun TransferStatusRow(
             } else {
                 AppStrings.get(R.string.status_sending_progress_long, pct)
             },
-            MaterialTheme.colorScheme.primary,
+            MiuixTheme.colorScheme.primary,
             null,
         )
         TransferStatus.RECEIVING.name -> Triple(
@@ -80,7 +81,7 @@ internal fun TransferStatusRow(
             DangerRed,
             Icons.Filled.ErrorOutline,
         )
-        else -> Triple(AppStrings.get(R.string.status_waiting), MaterialTheme.colorScheme.onSurfaceVariant, null)
+        else -> Triple(AppStrings.get(R.string.status_waiting), MiuixTheme.colorScheme.onSurfaceVariantSummary, null)
     }
 
     Row(
@@ -103,7 +104,7 @@ internal fun TransferStatusRow(
             }
             Text(
                 text = statusText,
-                style = MaterialTheme.typography.labelSmall,
+                style = MiuixTheme.textStyles.footnote2,
                 color = statusColor,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -117,8 +118,8 @@ internal fun TransferStatusRow(
         ) {
             Text(
                 text = "${FileHelper.formatFileSize(message.bytesTransferred)}/${FileHelper.formatFileSize(message.fileSizeBytes)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
     }

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -43,10 +45,9 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -244,7 +245,7 @@ fun AccessRequestDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(MiuixTheme.colorScheme.background)
             .safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -268,14 +269,14 @@ fun AccessRequestDialog(
                     Icon(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = AppStrings.get(R.string.action_decline),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier.size(24.dp),
                     )
                 }
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = AppStrings.get(R.string.label_access_request),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MiuixTheme.textStyles.title3,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
@@ -294,7 +295,7 @@ fun AccessRequestDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(HigShapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(MiuixTheme.colorScheme.surfaceVariant)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -312,7 +313,7 @@ fun AccessRequestDialog(
                         } else {
                             "$name · ${request.fromIp}"
                         },
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -326,7 +327,7 @@ fun AccessRequestDialog(
                         .fillMaxWidth()
                         .border(
                             width = 1.dp,
-                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f),
+                            color = MiuixTheme.colorScheme.primary.copy(alpha = 0.55f),
                             shape = HigShapes.small,
                         )
                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -335,13 +336,13 @@ fun AccessRequestDialog(
                     Icon(
                         imageVector = Icons.Outlined.Warning,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
+                        tint = MiuixTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = AppStrings.get(R.string.hint_read_only),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MiuixTheme.textStyles.footnote1,
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -349,7 +350,7 @@ fun AccessRequestDialog(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = AppStrings.get(R.string.label_shared_content),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.headline2,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -376,8 +377,8 @@ fun AccessRequestDialog(
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = error.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.error,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -390,7 +391,7 @@ fun AccessRequestDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(MaterialTheme.colorScheme.outlineVariant),
+                    .background(MiuixTheme.colorScheme.dividerLine),
             )
             Column(
                 modifier = Modifier
@@ -400,8 +401,8 @@ fun AccessRequestDialog(
                 if (hasSelection) {
                     Text(
                         text = summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -412,8 +413,8 @@ fun AccessRequestDialog(
                         onClick = { submit(false) },
                         enabled = !submitting,
                         shape = HigShapes.small,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        color = MiuixTheme.colorScheme.surfaceVariant,
+                        contentColor = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),
@@ -427,7 +428,7 @@ fun AccessRequestDialog(
                                     R.string.action_decline_with_countdown,
                                     remaining,
                                 ),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MiuixTheme.textStyles.body2,
                             )
                         }
                     }
@@ -437,14 +438,14 @@ fun AccessRequestDialog(
                         enabled = confirmEnabled,
                         shape = HigShapes.small,
                         color = if (confirmEnabled) {
-                            MaterialTheme.colorScheme.primary
+                            MiuixTheme.colorScheme.primary
                         } else {
-                            MaterialTheme.colorScheme.surfaceVariant
+                            MiuixTheme.colorScheme.surfaceVariant
                         },
                         contentColor = if (confirmEnabled) {
-                            MaterialTheme.colorScheme.onPrimary
+                            MiuixTheme.colorScheme.onPrimary
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -456,7 +457,7 @@ fun AccessRequestDialog(
                         ) {
                             Text(
                                 text = if (submitting) AppStrings.get(R.string.status_processing) else AppStrings.get(R.string.action_allow_access),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MiuixTheme.textStyles.body2,
                                 fontWeight = FontWeight.Medium,
                             )
                         }
@@ -495,16 +496,16 @@ private fun MediaShareTile(
         enabled = enabled,
         shape = HigShapes.small,
         color = if (selected) {
-            MaterialTheme.colorScheme.surface
+            MiuixTheme.colorScheme.surface
         } else {
-            MaterialTheme.colorScheme.surfaceVariant
+            MiuixTheme.colorScheme.surfaceVariant
         },
         border = BorderStroke(
             1.dp,
             if (selected) {
-                MaterialTheme.colorScheme.primary
+                MiuixTheme.colorScheme.primary
             } else {
-                MaterialTheme.colorScheme.outline
+                MiuixTheme.colorScheme.outline
             },
         ),
         modifier = modifier.height(68.dp),
@@ -520,20 +521,20 @@ private fun MediaShareTile(
                 imageVector = option.icon,
                 contentDescription = null,
                 tint = if (selected) {
-                    MaterialTheme.colorScheme.primary
+                    MiuixTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
                 },
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = option.label,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 color = if (selected) {
-                    MaterialTheme.colorScheme.primary
+                    MiuixTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.onSurface
+                    MiuixTheme.colorScheme.onSurface
                 },
             )
         }

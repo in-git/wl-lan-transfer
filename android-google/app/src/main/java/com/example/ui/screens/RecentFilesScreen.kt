@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -52,11 +54,10 @@ import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -192,14 +193,14 @@ fun RecentFilesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MiuixTheme.colorScheme.background),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 680.dp)
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(MiuixTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
             HigLargeTitle(title = AppStrings.get(R.string.label_recent))
@@ -220,19 +221,19 @@ fun RecentFilesScreen(
                         onClick = { selectedCategory = category },
                         shape = HigShapes.xsmall,
                         color = if (selected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
                         } else {
-                            MaterialTheme.colorScheme.surfaceVariant
+                            MiuixTheme.colorScheme.surfaceVariant
                         },
                         modifier = Modifier.testTag("recent_filter_${category.name}"),
                     ) {
                         Text(
                             text = "${category.label} $count",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = if (selected) {
-                                MaterialTheme.colorScheme.primary
+                                MiuixTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                MiuixTheme.colorScheme.onSurfaceVariantSummary
                             },
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
@@ -396,8 +397,8 @@ private fun RecentFileRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(HigShapes.large)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline, HigShapes.large)
+                .background(MiuixTheme.colorScheme.surface)
+                .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = onClick,
@@ -412,9 +413,9 @@ private fun RecentFileRow(
         ) {
             Surface(
                 color = if (accent) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant
+                    MiuixTheme.colorScheme.surfaceVariant
                 },
                 shape = HigShapes.medium,
                 modifier = Modifier.size(40.dp),
@@ -445,9 +446,9 @@ private fun RecentFileRow(
                             },
                             contentDescription = null,
                             tint = if (accent) {
-                                MaterialTheme.colorScheme.primary
+                                MiuixTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                MiuixTheme.colorScheme.onSurfaceVariantSummary
                             },
                             modifier = Modifier.size(20.dp),
                         )
@@ -458,16 +459,16 @@ private fun RecentFileRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MiuixTheme.textStyles.headline2,
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "${category.label} · ${FileHelper.formatFileSize(message.fileSizeBytes)} · $statusText",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -476,18 +477,18 @@ private fun RecentFileRow(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = timeText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.height(4.dp))
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = MiuixTheme.colorScheme.surfaceVariant,
                     shape = HigShapes.xsmall,
                 ) {
                     Text(
                         text = if (isIncoming) AppStrings.get(R.string.action_receive) else AppStrings.get(R.string.action_send),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }

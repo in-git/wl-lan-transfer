@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -43,11 +45,10 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,14 +126,14 @@ fun ImportantScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MiuixTheme.colorScheme.background),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 680.dp)
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(MiuixTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
             HigLargeTitle(title = AppStrings.get(R.string.label_important))
@@ -217,8 +218,8 @@ private fun ImportantTextPreviewDialog(
         ) {
             Surface(
                 shape = HigShapes.dialog,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                color = MiuixTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 420.dp),
@@ -227,17 +228,17 @@ private fun ImportantTextPreviewDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = AppStrings.get(R.string.label_important_messages),
-                            style = MaterialTheme.typography.titleMedium.copy(
+                            style = MiuixTheme.textStyles.title4.copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription = AppStrings.get(R.string.action_close),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                     }
@@ -266,8 +267,8 @@ private fun ScrollableTextBody(
     Box(modifier = modifier.onSizeChanged { trackHeightPx = it.height }) {
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
@@ -286,7 +287,7 @@ private fun ScrollableTextBody(
                     .fillMaxHeight(thumbFraction)
                     .offset { IntOffset(0, offsetPx) }
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)),
+                    .background(MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f)),
             )
         }
     }
@@ -328,14 +329,14 @@ private fun ImportantRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(HigShapes.large)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, HigShapes.large)
+            .background(MiuixTheme.colorScheme.surface)
+            .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = MiuixTheme.colorScheme.surfaceVariant,
             shape = HigShapes.medium,
             modifier = Modifier.size(40.dp),
         ) {
@@ -378,7 +379,7 @@ private fun ImportantRow(
                             }
                         },
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -388,16 +389,16 @@ private fun ImportantRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MiuixTheme.textStyles.headline2,
+                color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 text = meta,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -417,7 +418,7 @@ private fun CoverPlaceholder(icon: androidx.compose.ui.graphics.vector.ImageVect
     Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         modifier = Modifier.size(20.dp),
     )
 }

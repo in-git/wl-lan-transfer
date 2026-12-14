@@ -1,5 +1,7 @@
 package com.example.ui.settings
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.AppLocale
 
 import com.example.R
@@ -24,9 +26,8 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,7 +82,7 @@ internal fun MyDeviceSection(
                 Icon(
                     imageVector = Icons.Outlined.ContentCopy,
                     contentDescription = AppStrings.get(R.string.action_copy_device_code),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.size(16.dp),
                 )
             },
@@ -135,14 +136,14 @@ private fun ClearMessagesRow(onClick: () -> Unit) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = AppStrings.get(R.string.label_clear_all_messages),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.error,
+                style = MiuixTheme.textStyles.headline2,
+                color = MiuixTheme.colorScheme.error,
             )
             Spacer(Modifier.size(2.dp))
             Text(
                 text = AppStrings.get(R.string.dialog_delete_irreversible),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
     }
@@ -185,15 +186,15 @@ private fun LanguageRow(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MiuixTheme.textStyles.headline2,
+            color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         if (selected) {
             Icon(
                 imageVector = Icons.Outlined.Check,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -224,7 +225,7 @@ internal fun AppSection(
                 Icon(
                     imageVector = Icons.Outlined.BatterySaver,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
                 )
             },
@@ -238,7 +239,7 @@ internal fun AppSection(
                 Icon(
                     imageVector = Icons.Outlined.SystemUpdate,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
                 )
             },
@@ -263,14 +264,14 @@ private fun ResetAppRow(onClick: () -> Unit) {
         Icon(
             imageVector = Icons.Outlined.RestartAlt,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
+            tint = MiuixTheme.colorScheme.error,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.size(12.dp))
         Text(
             text = AppStrings.get(R.string.label_reset_app),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.error,
+            style = MiuixTheme.textStyles.headline2,
+            color = MiuixTheme.colorScheme.error,
             modifier = Modifier.weight(1f),
         )
     }

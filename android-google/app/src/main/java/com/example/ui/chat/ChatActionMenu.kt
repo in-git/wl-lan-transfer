@@ -1,5 +1,7 @@
 package com.example.ui.chat
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -27,8 +29,7 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -189,9 +190,9 @@ internal fun ForwardTargetRow(
                     .size(32.dp)
                     .background(
                         color = if (isOnline) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
                         } else {
-                            MaterialTheme.colorScheme.surfaceVariant
+                            MiuixTheme.colorScheme.surfaceVariant
                         },
                         shape = HigShapes.medium,
                     ),
@@ -202,9 +203,9 @@ internal fun ForwardTargetRow(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isOnline) {
-                        MaterialTheme.colorScheme.primary
+                        MiuixTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
                     },
                 )
             }
@@ -214,13 +215,13 @@ internal fun ForwardTargetRow(
                     text = nickname.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
                 Text(
                     text = if (isOnline) platform.ifBlank { "在线" } else "离线",
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                 )
             }

@@ -1,5 +1,7 @@
 package com.example.ui.chat
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -32,10 +34,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -88,19 +89,19 @@ internal fun messageBubbleColor(isOutgoing: Boolean, isImportant: Boolean): Colo
     if (isImportant) {
         com.example.ui.theme.WarningAmber.copy(alpha = 0.16f)
     } else if (isOutgoing) {
-        MaterialTheme.colorScheme.primary
+        MiuixTheme.colorScheme.primary
     } else {
-        MaterialTheme.colorScheme.surface
+        MiuixTheme.colorScheme.surface
     }
 
 @Composable
 internal fun messageTextColor(isOutgoing: Boolean, isImportant: Boolean): Color =
     if (isImportant) {
-        MaterialTheme.colorScheme.onSurface
+        MiuixTheme.colorScheme.onSurface
     } else if (isOutgoing) {
-        MaterialTheme.colorScheme.onPrimary
+        MiuixTheme.colorScheme.onPrimary
     } else {
-        MaterialTheme.colorScheme.onSurface
+        MiuixTheme.colorScheme.onSurface
     }
 
 /**
@@ -112,7 +113,7 @@ internal fun TransferProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     Box(
         modifier = modifier
             .clip(CircleShape)
@@ -170,8 +171,8 @@ internal fun MessageRow(
             if (!isOutgoing) {
                 Text(
                     text = peerNickname,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
@@ -244,11 +245,11 @@ internal fun MessageRow(
             ) {
                 Text(
                     text = if (message.transferStatus == TransferStatus.FAILED.name) AppStrings.get(R.string.status_send_failed) else AppStrings.get(R.string.status_sending),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     color = if (message.transferStatus == TransferStatus.FAILED.name) {
                         DangerRed
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
                     },
                     modifier = Modifier.padding(top = 4.dp, end = 4.dp),
                 )
@@ -268,8 +269,8 @@ internal fun MessageRow(
                             else -> R.string.action_retry
                         },
                     ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.primary,
                     modifier = Modifier
                         .testTag("transfer_action_${message.messageId}")
                         .clickable {
@@ -309,9 +310,9 @@ internal fun TextBubble(
     onForward: () -> Unit,
 ) {
     val linkColor = if (isOutgoing) {
-        MaterialTheme.colorScheme.onPrimary
+        MiuixTheme.colorScheme.onPrimary
     } else {
-        MaterialTheme.colorScheme.primary
+        MiuixTheme.colorScheme.primary
     }
     val linkedText = remember(message.textContent, linkColor) {
         buildLinkedText(message.textContent, linkColor)
@@ -331,7 +332,7 @@ internal fun TextBubble(
             border = if (isOutgoing || message.isImportant) {
                 null
             } else {
-                androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                androidx.compose.foundation.BorderStroke(1.dp, MiuixTheme.colorScheme.outline)
             },
             modifier = Modifier
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
@@ -348,7 +349,7 @@ internal fun TextBubble(
                 Text(
                     text = linkedText,
                     color = messageTextColor(isOutgoing, message.isImportant),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MiuixTheme.textStyles.body1,
                     maxLines = if (textExpanded) Int.MAX_VALUE else CollapsedTextMaxLines,
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { result ->
@@ -358,11 +359,11 @@ internal fun TextBubble(
                 if (!textExpanded && textOverflows) {
                     Text(
                         text = AppStrings.get(R.string.action_show_more),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MiuixTheme.textStyles.body1,
                         color = if (isOutgoing) {
-                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                            MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                         } else {
-                            MaterialTheme.colorScheme.primary
+                            MiuixTheme.colorScheme.primary
                         },
                         modifier = Modifier
                             .padding(top = 4.dp)
@@ -423,19 +424,19 @@ private fun LinkPreviewCard(link: String, isOutgoing: Boolean) {
     }
     val data = preview ?: return
     val titleColor = if (isOutgoing) {
-        MaterialTheme.colorScheme.onPrimary
+        MiuixTheme.colorScheme.onPrimary
     } else {
-        MaterialTheme.colorScheme.onSurface
+        MiuixTheme.colorScheme.onSurface
     }
     val subColor = if (isOutgoing) {
-        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f)
+        MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.75f)
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
     val containerColor = if (isOutgoing) {
-        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
+        MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
     }
     Row(
         modifier = Modifier
@@ -483,7 +484,7 @@ private fun LinkPreviewCard(link: String, isOutgoing: Boolean) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = data.title.ifBlank { data.siteName },
-                style = MaterialTheme.typography.bodySmall,
+                style = MiuixTheme.textStyles.footnote1,
                 color = titleColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -492,7 +493,7 @@ private fun LinkPreviewCard(link: String, isOutgoing: Boolean) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = data.siteName,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     color = subColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -567,7 +568,7 @@ internal fun ImageBubble(
                     Icon(
                         imageVector = Icons.Outlined.PhotoLibrary,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.size(36.dp),
                     )
                 }
@@ -652,8 +653,8 @@ internal fun ImageGroupRow(
                 if (!isOutgoing) {
                     Text(
                         text = peerNickname,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
@@ -758,7 +759,7 @@ private fun ImageGridCell(
             Icon(
                 imageVector = Icons.Outlined.PhotoLibrary,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(26.dp),
             )
         }
@@ -772,7 +773,7 @@ private fun ImageGridCell(
                 Text(
                     text = AppStrings.get(R.string.label_overflow_photos, overflowCount),
                     color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MiuixTheme.textStyles.title4,
                 )
             }
         }
@@ -852,7 +853,7 @@ internal fun VideoBubble(
                     Icon(
                         imageVector = Icons.Outlined.Videocam,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.size(40.dp),
                     )
                 }
@@ -930,10 +931,10 @@ internal fun FileBubble(
             color = if (message.isImportant) {
                 messageBubbleColor(isOutgoing, message.isImportant)
             } else {
-                MaterialTheme.colorScheme.surface
+                MiuixTheme.colorScheme.surface
             },
             shadowElevation = 0.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
             modifier = Modifier
                 .width(ChatFileCardWidth)
                 .clip(HigShapes.large)
@@ -974,8 +975,8 @@ internal fun FileBubble(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MiuixTheme.textStyles.headline2,
+                            color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -984,8 +985,8 @@ internal fun FileBubble(
                         val chunkTag = if (message.chunkCount > 1) AppStrings.get(R.string.label_chunk_suffix, message.chunkCount) else ""
                         Text(
                             text = "$sizeText$chunkTag",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                 }

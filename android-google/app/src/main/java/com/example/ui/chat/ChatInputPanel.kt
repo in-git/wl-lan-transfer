@@ -1,5 +1,7 @@
 package com.example.ui.chat
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -34,10 +36,9 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,8 +93,8 @@ internal fun ChatTimeHeader(timestamp: Long) {
     }
     Text(
         text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MiuixTheme.textStyles.footnote2,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp),
@@ -111,7 +112,7 @@ internal fun EmojiPanel(
         modifier = Modifier
             .fillMaxWidth()
             .height(232.dp)
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MiuixTheme.colorScheme.surface)
             .padding(horizontal = 8.dp, vertical = 8.dp)
             .testTag("emoji_panel"),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -142,7 +143,7 @@ internal fun EmojiPanel(
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.Backspace,
                     contentDescription = AppStrings.get(R.string.action_delete),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -174,10 +175,10 @@ internal fun ChatInputBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MiuixTheme.colorScheme.surface)
             .navigationBarsPadding(),
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+        HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -195,7 +196,7 @@ internal fun ChatInputBar(
                 onClick = onToggleEmoji,
                 containerSize = 36.dp,
                 iconSize = 22.dp,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.testTag("emoji_toggle_button"),
             )
 
@@ -203,16 +204,16 @@ internal fun ChatInputBar(
                 value = inputText,
                 onValueChange = onInputTextChange,
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge,
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                textStyle = MiuixTheme.textStyles.body1,
+                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(inputFocusRequester)
                     .onFocusChanged { if (it.isFocused) onInputFocused() }
                     .height(40.dp)
                     .clip(HigShapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, HigShapes.small)
+                    .background(MiuixTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.small)
                     .padding(horizontal = 12.dp)
                     .testTag("chat_message_input"),
                 decorationBox = { innerTextField ->
@@ -223,8 +224,8 @@ internal fun ChatInputBar(
                         if (inputText.isEmpty()) {
                             Text(
                                 text = AppStrings.get(R.string.hint_message_input),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.body1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                         innerTextField()
@@ -249,14 +250,14 @@ internal fun ChatInputBar(
                     onClick = onToggleAttachment,
                     containerSize = 36.dp,
                     iconSize = 24.dp,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.testTag("chat_more_button"),
                 )
             }
         }
 
         if (showEmojiPanel) {
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+            HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
             EmojiPanel(
                 onEmoji = onEmoji,
                 onDelete = onDeleteEmoji,
@@ -264,7 +265,7 @@ internal fun ChatInputBar(
         }
 
         if (showAttachmentPanel) {
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+            HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -334,17 +335,17 @@ internal fun AttachOptionButton(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(HigShapes.large)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .border(1.dp, MaterialTheme.colorScheme.outline, HigShapes.large),
+                .background(MiuixTheme.colorScheme.surfaceVariant)
+                .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (enabled) {
-                    MaterialTheme.colorScheme.onSurface
+                    MiuixTheme.colorScheme.onSurface
                 } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                    MiuixTheme.colorScheme.onSurface.copy(alpha = 0.3f)
                 },
                 modifier = Modifier.size(24.dp),
             )
@@ -352,11 +353,11 @@ internal fun AttachOptionButton(
         Spacer(Modifier.height(8.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MiuixTheme.textStyles.footnote1,
             color = if (enabled) {
-                MaterialTheme.colorScheme.onSurfaceVariant
+                MiuixTheme.colorScheme.onSurfaceVariantSummary
             } else {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f)
             },
         )
     }

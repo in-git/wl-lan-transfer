@@ -1,5 +1,7 @@
 package com.example.ui.components.hig
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
 import com.example.R
 
 import com.example.AppStrings
@@ -26,25 +28,23 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Smartphone
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -54,7 +54,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.HigHeadline
 import com.example.ui.theme.HigMono
 import com.example.ui.theme.HigShapes
 
@@ -72,7 +71,7 @@ fun HigToolbar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f)),
+            .background(MiuixTheme.colorScheme.background.copy(alpha = 0.94f)),
     ) {
         Row(
             modifier = Modifier
@@ -95,12 +94,11 @@ fun HigToolbar(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = HigHeadline,
+                    style = MiuixTheme.textStyles.title4.copy(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 17.sp,
                     ),
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = MiuixTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -111,7 +109,7 @@ fun HigToolbar(
                 content = trailing,
             )
         }
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+        HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
     }
 }
 
@@ -132,11 +130,10 @@ fun HigLargeTitle(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontFamily = HigHeadline,
+                style = MiuixTheme.textStyles.title3.copy(
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = MaterialTheme.colorScheme.onBackground,
+                color = MiuixTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -157,7 +154,7 @@ fun HigIconButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    tint: Color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
     enabled: Boolean = true,
     containerSize: Dp = 32.dp,
     iconSize: Dp = 20.dp,
@@ -200,7 +197,7 @@ fun HigButton(
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val container = when (variant) {
         HigButtonVariant.Primary -> colors.primary
         HigButtonVariant.Secondary -> colors.surfaceVariant
@@ -262,8 +259,8 @@ fun HigSectionLabel(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         modifier = modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp),
     )
 }
@@ -282,8 +279,8 @@ fun HigListSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(HigShapes.large)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline, HigShapes.large),
+                .background(MiuixTheme.colorScheme.surface)
+                .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large),
             content = content,
         )
     }
@@ -319,8 +316,8 @@ fun HigListRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MiuixTheme.textStyles.headline2,
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -338,7 +335,7 @@ fun HigListRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
                 modifier = Modifier
                     .padding(start = 6.dp)
                     .size(16.dp),
@@ -355,7 +352,7 @@ fun HigInsetDivider(
     HorizontalDivider(
         modifier = modifier.padding(start = insetStart),
         thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outline,
+        color = MiuixTheme.colorScheme.outline,
     )
 }
 
@@ -371,7 +368,7 @@ fun HigAvatar(
     showStatusDot: Boolean = true,
     muted: Boolean = false,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val accent = if (muted) com.example.ui.theme.HigOfflineGray else colors.primary
     val isDesktop = platform.contains("win", true) ||
         platform.contains("desktop", true) ||
@@ -445,17 +442,17 @@ fun HigUnreadBadge(
             .widthIn(min = size)
             .height(size)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.error)
+            .background(MiuixTheme.colorScheme.error)
             .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = if (count > 99) "99+" else count.toString(),
-            color = MaterialTheme.colorScheme.onError,
+            color = MiuixTheme.colorScheme.onError,
             fontSize = 10.sp,
             lineHeight = 10.sp,
             fontWeight = FontWeight.Medium,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = HigMono),
+            style = MiuixTheme.textStyles.footnote2.copy(fontFamily = HigMono),
         )
     }
 }
@@ -480,33 +477,32 @@ fun HigEmptyState(
             modifier = Modifier
                 .size(56.dp)
                 .clip(HigShapes.large)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .border(1.dp, MaterialTheme.colorScheme.outline, HigShapes.large),
+                .background(MiuixTheme.colorScheme.surfaceVariant)
+                .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(24.dp),
             )
         }
         Spacer(Modifier.height(16.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontFamily = HigHeadline,
+            style = MiuixTheme.textStyles.title4.copy(
                 fontWeight = FontWeight.SemiBold,
             ),
-            color = MaterialTheme.colorScheme.onBackground,
+            color = MiuixTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
         )
         if (description != null) {
             Spacer(Modifier.height(6.dp))
             Text(
                 text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center,
             )
         }
@@ -530,7 +526,7 @@ fun HigSegmentedControl(
     Row(
         modifier = modifier
             .clip(HigShapes.small)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(MiuixTheme.colorScheme.surfaceVariant)
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -542,7 +538,7 @@ fun HigSegmentedControl(
                     .height(30.dp)
                     .clip(HigShapes.xsmall)
                     .background(
-                        if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                        if (selected) MiuixTheme.colorScheme.surface else Color.Transparent,
                     )
                     .clickable(role = Role.Tab) { onSelect(index) }
                     .then(
@@ -559,9 +555,9 @@ fun HigSegmentedControl(
                     fontSize = 13.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (selected) {
-                        MaterialTheme.colorScheme.onSurface
+                        MiuixTheme.colorScheme.onSurface
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
                     },
                     maxLines = 1,
                 )
@@ -590,8 +586,8 @@ fun HigSwitchRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MiuixTheme.textStyles.headline2,
+                color = MiuixTheme.colorScheme.onSurface,
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -628,17 +624,17 @@ fun HigValueRow(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(10.dp))
         Text(
             text = value,
-            style = MaterialTheme.typography.titleSmall.copy(
+            style = MiuixTheme.textStyles.headline2.copy(
                 fontFamily = if (mono) HigMono else null,
             ),
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MiuixTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -666,53 +662,34 @@ fun HigTextField(
     trailing: (@Composable RowScope.() -> Unit)? = null,
     testTag: String? = null,
 ) {
-    val colors = MaterialTheme.colorScheme
-    BasicTextField(
+    TextField(
         value = value,
         onValueChange = onValueChange,
+        label = placeholder,
+        useLabelAsPlaceholder = true,
         singleLine = singleLine,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
-        cursorBrush = SolidColor(colors.primary),
-        modifier = modifier
-            .heightIn(min = if (singleLine) 44.dp else 88.dp)
-            .clip(HigShapes.small)
-            .background(colors.surfaceVariant)
-            .border(1.dp, colors.outline, HigShapes.small)
-            .padding(horizontal = 12.dp, vertical = 12.dp)
-            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
-        decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (leadingIcon != null) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    if (value.isEmpty() && placeholder.isNotEmpty()) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                    innerTextField()
-                }
-                if (trailing != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        content = trailing,
-                    )
-                }
+        leadingIcon = if (leadingIcon != null) {
+            {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
             }
+        } else {
+            null
         },
+        trailingIcon = if (trailing != null) {
+            {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = trailing,
+                )
+            }
+        } else {
+            null
+        },
+        modifier = modifier.then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
     )
 }
 
@@ -725,11 +702,11 @@ fun HigCodeChip(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelSmall.copy(fontFamily = HigMono),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MiuixTheme.textStyles.footnote2.copy(fontFamily = HigMono),
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         modifier = modifier
             .clip(HigShapes.xsmall)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(MiuixTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }
