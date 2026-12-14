@@ -11,6 +11,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,12 +34,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.MessageEntity
 import com.example.data.model.MessageType
 import com.example.ui.components.HigContextMenu
 import com.example.ui.components.HigContextMenuItem
+import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
 
 /**
@@ -85,6 +89,11 @@ internal fun MessageActionMenu(
                 icon = if (message.isImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
                 label = if (message.isImportant) AppStrings.get(R.string.action_unmark_important) else AppStrings.get(R.string.label_important),
                 onClick = onToggleImportant,
+                accentColor = if (message.isImportant) {
+                    com.example.ui.theme.WarningAmber
+                } else {
+                    null
+                },
             ),
         )
         if (onRecall != null) {
@@ -159,7 +168,7 @@ internal fun shareMessage(context: Context, message: MessageEntity) {
     }
 }
 
-/** 转发弹层里用到的目标设备行。 */
+/** 转发弹层里用到的目标设备行（HIG 风格列表行）。 */
 @Composable
 internal fun ForwardTargetRow(
     nickname: String,
@@ -177,24 +186,41 @@ internal fun ForwardTargetRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(
+                        color = if (isOnline) {
+                            MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        } else {
+                            MiuixTheme.colorScheme.surfaceVariant
+                        },
+                        shape = HigShapes.medium,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = nickname.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "设",
-                    style = MiuixTheme.textStyles.title4,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isOnline) {
+                        MiuixTheme.colorScheme.primary
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
                 )
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = nickname.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
-                    style = MiuixTheme.textStyles.headline2,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
                 Text(
                     text = if (isOnline) platform.ifBlank { "在线" } else "离线",
-                    style = MiuixTheme.textStyles.footnote2,
+                    fontSize = 11.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                 )

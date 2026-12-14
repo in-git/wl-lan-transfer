@@ -30,7 +30,10 @@ if errorlevel 1 (
     pause
     goto :eof
 )
-echo [Version] !NEW_VER!
+echo [Version] PC !NEW_VER!
+set "AND_VER="
+for /f "tokens=4 delims= " %%A in ('findstr /b /c:"val appVersionName" "%ROOT%\android-google\app\build.gradle.kts"') do set "AND_VER=%%~A"
+if defined AND_VER echo [Version] Android !AND_VER!
 
 echo.
 echo [Build] Android APK...

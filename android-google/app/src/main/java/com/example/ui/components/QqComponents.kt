@@ -29,15 +29,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Computer
-import androidx.compose.material.icons.outlined.Smartphone
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import androidx.compose.runtime.Composable
@@ -66,46 +60,14 @@ fun QqAvatar(
     showStatusDot: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val initial = nickname.trim().firstOrNull()?.uppercaseChar()?.toString()
-    val isDesktop = platform.contains("win", true) ||
-        platform.contains("desktop", true) ||
-        platform.contains("pc", true)
-    val isAndroid = platform.contains("android", true)
-
-    Surface(
-        modifier = modifier.size(size),
-        shape = CircleShape,
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                isDesktop -> Icon(
-                    imageVector = Icons.Outlined.Computer,
-                    contentDescription = AppStrings.get(R.string.label_desktop_device),
-                    modifier = Modifier.size(size * 0.48f),
-                )
-
-                isAndroid -> Icon(
-                    imageVector = Icons.Outlined.Smartphone,
-                    contentDescription = AppStrings.get(R.string.label_android_device),
-                    modifier = Modifier.size(size * 0.48f),
-                )
-
-                !initial.isNullOrBlank() -> Text(
-                    text = initial,
-                    style = MiuixTheme.textStyles.title4,
-                )
-
-                else -> Icon(
-                    imageVector = Icons.Outlined.Smartphone,
-                    contentDescription = AppStrings.get(R.string.label_device),
-                    modifier = Modifier.size(size * 0.48f),
-                )
-            }
-        }
-    }
+    com.example.ui.components.hig.HigAvatar(
+        nickname = nickname,
+        platform = platform,
+        isOnline = isOnline,
+        size = size,
+        showStatusDot = showStatusDot,
+        modifier = modifier,
+    )
 }
 
 @Composable

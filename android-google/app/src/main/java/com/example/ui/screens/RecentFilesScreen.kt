@@ -16,6 +16,9 @@ import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +41,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
@@ -57,9 +61,9 @@ import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Videocam
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -73,11 +77,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -99,6 +106,9 @@ import com.example.ui.components.HigContextMenuItem
 import com.example.ui.components.ImageGalleryPreviewDialog
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigLargeTitle
+import com.example.ui.theme.DangerRed
+import com.example.ui.theme.HigShapes
+import com.example.ui.theme.WarningAmber
 import com.example.util.FileCategory
 import com.example.util.FileHelper
 import java.text.SimpleDateFormat
@@ -246,13 +256,16 @@ fun RecentFilesScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.background),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 680.dp)
                 .fillMaxSize()
+                .background(MiuixTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
             HigLargeTitle(title = AppStrings.get(R.string.label_recent))
@@ -268,18 +281,31 @@ fun RecentFilesScreen(
                     } else {
                         categoryCounts[category] ?: 0
                     }
-                    Text(
-                        text = "${category.label} $count",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier
-                            .testTag("recent_filter_${category.name}")
-                            .clickable {
-                                selectedCategory = category
-                                visibleCount = RecentPageSize
-                            }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                    val selected = selectedCategory == category
+                    Surface(
+                        onClick = {
+                            selectedCategory = category
+                            visibleCount = RecentPageSize
+                        },
+                        shape = HigShapes.xsmall,
+                        color = if (selected) {
+                            MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        } else {
+                            MiuixTheme.colorScheme.surfaceVariant
+                        },
+                        modifier = Modifier.testTag("recent_filter_${category.name}"),
+                    ) {
+                        Text(
+                            text = "${category.label} $count",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = if (selected) {
+                                MiuixTheme.colorScheme.primary
+                            } else {
+                                MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
                 }
             }
 
@@ -379,6 +405,7 @@ private fun RecentFileRow(
     val context = LocalContext.current
     val isIncoming = message.direction == "INCOMING"
     val category = FileHelper.fileCategory(message.messageType, message.mimeType, message.fileName)
+    val accent = category == FileCategory.IMAGE || category == FileCategory.VIDEO
     val completed = message.transferStatus == "COMPLETED"
     val statusText = recentStatusText(message)
     var menuExpanded by remember { mutableStateOf(false) }
@@ -406,6 +433,7 @@ private fun RecentFileRow(
                 icon = if (message.isImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
                 label = if (message.isImportant) AppStrings.get(R.string.action_unmark_important) else AppStrings.get(R.string.label_important),
                 onClick = onToggleImportant,
+                accentColor = if (message.isImportant) WarningAmber else null,
             ),
         )
         add(
@@ -420,10 +448,12 @@ private fun RecentFileRow(
     }
 
     Box {
-        Card(
-            insideMargin = PaddingValues(0.dp),
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(HigShapes.large)
+                .background(MiuixTheme.colorScheme.surface)
+                .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = onClick,
@@ -432,16 +462,20 @@ private fun RecentFileRow(
                 .secondaryClick {
                     menuOffset = with(density) { toMenuOffset(it) }
                     menuExpanded = true
-                },
+                }
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                color = if (accent) {
+                    MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                } else {
+                    MiuixTheme.colorScheme.surfaceVariant
+                },
+                shape = HigShapes.medium,
+                modifier = Modifier.size(40.dp),
             ) {
-                Box(
-                    modifier = Modifier.size(40.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     val imageUri = if (category == FileCategory.IMAGE) {
                         FileHelper.localFileUri(context, message.localPath)
                     } else {
@@ -452,41 +486,54 @@ private fun RecentFileRow(
                             model = imageUri,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(HigShapes.medium),
                         )
                     } else {
                         Icon(
                             imageVector = categoryIcon(category),
                             contentDescription = null,
+                            tint = if (accent) {
+                                MiuixTheme.colorScheme.primary
+                            } else {
+                                MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            },
                             modifier = Modifier.size(20.dp),
                         )
                     }
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) },
-                        style = MiuixTheme.textStyles.headline2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "${category.label} · ${FileHelper.formatFileSize(message.fileSizeBytes)} · $statusText",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = timeText,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.height(4.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) },
+                    style = MiuixTheme.textStyles.headline2,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "${category.label} · ${FileHelper.formatFileSize(message.fileSizeBytes)} · $statusText",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = timeText,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Spacer(Modifier.height(4.dp))
+                Surface(
+                    color = MiuixTheme.colorScheme.surfaceVariant,
+                    shape = HigShapes.xsmall,
+                ) {
                     Text(
                         text = if (isIncoming) AppStrings.get(R.string.action_receive) else AppStrings.get(R.string.action_send),
                         style = MiuixTheme.textStyles.footnote2,
@@ -522,7 +569,9 @@ private fun RecentVideoPreviewDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
             androidx.compose.ui.viewinterop.AndroidView(
@@ -562,9 +611,11 @@ private fun RecentPreviewCloseButton(
         onClick = onClick,
         modifier = modifier
             .statusBarsPadding()
-            .padding(16.dp),
+            .padding(16.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.5f)),
     ) {
-        Icon(Icons.Filled.Close, contentDescription = AppStrings.get(R.string.action_close_preview))
+        Icon(Icons.Filled.Close, contentDescription = AppStrings.get(R.string.action_close_preview), tint = Color.White)
     }
 }
 
@@ -653,51 +704,60 @@ private fun RecentBatchRow(
     val totalSize = remember(files) { files.sumOf { it.fileSizeBytes } }
     val isIncoming = files.firstOrNull()?.direction == "INCOMING"
 
-    Card(
-        insideMargin = PaddingValues(0.dp),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clip(HigShapes.large)
+            .background(MiuixTheme.colorScheme.surface)
+            .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            color = MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
+            shape = HigShapes.medium,
+            modifier = Modifier.size(40.dp),
         ) {
-            Box(
-                modifier = Modifier.size(40.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+            Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Outlined.FolderOpen,
                     contentDescription = null,
+                    tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
                 )
             }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) },
-                    style = MiuixTheme.textStyles.headline2,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "${AppStrings.get(R.string.label_file_count_total, files.size, FileHelper.formatFileSize(totalSize))} · ${batchStatusText(files)}",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = timeText,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                Spacer(Modifier.height(4.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) },
+                style = MiuixTheme.textStyles.headline2,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "${AppStrings.get(R.string.label_file_count_total, files.size, FileHelper.formatFileSize(totalSize))} · ${batchStatusText(files)}",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = timeText,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Spacer(Modifier.height(4.dp))
+            Surface(
+                color = MiuixTheme.colorScheme.surfaceVariant,
+                shape = HigShapes.xsmall,
+            ) {
                 Text(
                     text = if (isIncoming) AppStrings.get(R.string.action_receive) else AppStrings.get(R.string.action_send),
                     style = MiuixTheme.textStyles.footnote2,
@@ -851,8 +911,10 @@ private fun RecentBatchDialog(
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Card(
-                insideMargin = PaddingValues(0.dp),
+            Surface(
+                shape = HigShapes.dialog,
+                color = MiuixTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 480.dp),
@@ -862,7 +924,10 @@ private fun RecentBatchDialog(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) },
-                                style = MiuixTheme.textStyles.title4,
+                                style = MiuixTheme.textStyles.title4.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MiuixTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -881,6 +946,7 @@ private fun RecentBatchDialog(
                             Icon(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription = AppStrings.get(R.string.action_close),
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                     }
@@ -927,6 +993,7 @@ private fun BatchTreeRowItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(HigShapes.small)
                 .clickable(onClick = onToggle)
                 .padding(start = indent, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -934,18 +1001,21 @@ private fun BatchTreeRowItem(
             Icon(
                 imageVector = if (collapsed) Icons.Outlined.KeyboardArrowRight else Icons.Outlined.KeyboardArrowDown,
                 contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.Outlined.FolderOpen,
                 contentDescription = null,
+                tint = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 text = node.name,
                 style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -961,6 +1031,7 @@ private fun BatchTreeRowItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(HigShapes.small)
                 .clickable { onFileClick(message) }
                 .padding(start = indent + 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -968,6 +1039,7 @@ private fun BatchTreeRowItem(
             Icon(
                 imageVector = categoryIcon(category),
                 contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
@@ -984,7 +1056,7 @@ private fun BatchTreeRowItem(
                     text = "${FileHelper.formatFileSize(message.fileSizeBytes)} · ${recentStatusText(message)}",
                     style = MiuixTheme.textStyles.footnote2,
                     color = if (message.transferStatus == TransferStatus.FAILED.name) {
-                        MiuixTheme.colorScheme.error
+                        DangerRed
                     } else {
                         MiuixTheme.colorScheme.onSurfaceVariantSummary
                     },

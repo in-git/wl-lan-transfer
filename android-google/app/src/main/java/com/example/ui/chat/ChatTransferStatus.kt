@@ -21,10 +21,15 @@ import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.MessageEntity
 import com.example.data.model.TransferStatus
+import com.example.ui.theme.DangerRed
+import com.example.ui.theme.HigAccentLight
+import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.HigOnlineGreen as OnlineGreen
 import com.example.util.FileHelper
 
 @Composable
@@ -37,7 +42,6 @@ internal fun TransferStatusRow(
     if (isOutgoing && message.transferStatus == TransferStatus.COMPLETED.name) return
 
     val pct = transferPercent(message)
-    val defaultColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
     val (statusText, statusColor, icon) = when (message.transferStatus) {
         TransferStatus.SENDING.name -> Triple(
@@ -46,7 +50,7 @@ internal fun TransferStatusRow(
             } else {
                 AppStrings.get(R.string.status_sending_progress_long, pct)
             },
-            defaultColor,
+            MiuixTheme.colorScheme.primary,
             null,
         )
         TransferStatus.RECEIVING.name -> Triple(
@@ -55,7 +59,7 @@ internal fun TransferStatusRow(
             } else {
                 AppStrings.get(R.string.status_receiving_progress_long, pct)
             },
-            defaultColor,
+            HigAccentLight,
             null,
         )
         TransferStatus.PAUSED.name -> Triple(
@@ -64,20 +68,20 @@ internal fun TransferStatusRow(
                 message.errorMessage ?: AppStrings.get(R.string.status_transfer_interrupted),
                 pct,
             ),
-            defaultColor,
+            WarningAmber,
             Icons.Filled.PauseCircleFilled,
         )
         TransferStatus.COMPLETED.name -> Triple(
             if (isOutgoing) AppStrings.get(R.string.status_sent) else completedIncomingText,
-            defaultColor,
+            OnlineGreen,
             Icons.Filled.CheckCircle,
         )
         TransferStatus.FAILED.name -> Triple(
             message.errorMessage ?: AppStrings.get(R.string.status_transfer_failed),
-            MiuixTheme.colorScheme.error,
+            DangerRed,
             Icons.Filled.ErrorOutline,
         )
-        else -> Triple(AppStrings.get(R.string.status_waiting), defaultColor, null)
+        else -> Triple(AppStrings.get(R.string.status_waiting), MiuixTheme.colorScheme.onSurfaceVariantSummary, null)
     }
 
     Row(
@@ -102,6 +106,7 @@ internal fun TransferStatusRow(
                 text = statusText,
                 style = MiuixTheme.textStyles.footnote2,
                 color = statusColor,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

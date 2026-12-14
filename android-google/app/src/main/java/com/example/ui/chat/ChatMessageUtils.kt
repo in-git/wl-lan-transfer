@@ -16,6 +16,7 @@ import com.example.data.model.TransferStatus
 import com.example.ui.components.isRichHtmlTextContent
 import com.example.ui.components.isRichTextMessage
 import java.io.File
+import java.net.URI
 
 internal val ChatImageMaxWidth = 216.dp
 internal val ChatImageMaxHeight = 280.dp
@@ -41,6 +42,25 @@ internal fun firstPreviewLink(text: String): String? = findLinks(text).firstOrNu
 
 internal fun normalizeLink(url: String): String =
     if (url.startsWith("www.", ignoreCase = true)) "https://$url" else url
+
+internal fun isVideoLinkUrl(url: String): Boolean {
+    val host = runCatching { URI(normalizeLink(url)).host?.lowercase() }.getOrNull().orEmpty()
+    return host == "b23.tv" ||
+        host == "bilibili.com" || host.endsWith(".bilibili.com") ||
+        host == "douyin.com" || host.endsWith(".douyin.com") ||
+        host == "iesdouyin.com" || host.endsWith(".iesdouyin.com")
+}
+
+internal fun findVideoLink(text: String): String? =
+    findLinks(text).firstOrNull(::isVideoLinkUrl)
+
+internal fun removeLinkFromText(text: String, link: String): String {
+    val start = text.indexOf(link)
+    if (start < 0) return text
+    val remaining = text.removeRange(start, start + link.length)
+    if (remaining.all { it.isWhitespace() || it in LinkTrailingPunctuation }) return ""
+    return remaining.trim()
+}
 
 internal fun Modifier.secondaryClick(onSecondaryClick: (Offset) -> Unit): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {

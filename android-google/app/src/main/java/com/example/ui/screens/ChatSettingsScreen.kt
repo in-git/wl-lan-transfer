@@ -68,6 +68,7 @@ fun ChatSettingsScreen(
     val trustLevel = trustedPeers.firstOrNull { it.deviceCode == peerDeviceCode }?.level ?: 0
 
     Scaffold(
+        containerColor = MiuixTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
         Box(
@@ -184,6 +185,7 @@ Checkbox(
                         Text(
                             text = "同时删除该设备发来的文件",
                             style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface,
                         )
                     }
                 }

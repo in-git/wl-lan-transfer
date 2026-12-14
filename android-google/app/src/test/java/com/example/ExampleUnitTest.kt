@@ -1,8 +1,14 @@
 package com.example
 
+import com.example.data.local.MessageEntity
 import com.example.data.model.DiscoveryPacket
+import com.example.data.model.MessageDirection
+import com.example.data.model.MessageType
 import com.example.data.model.TextMessagePayload
 import com.example.data.model.TransferConstants
+import com.example.data.model.TransferStatus
+import com.example.ui.chat.ChatDisplayItem
+import com.example.ui.chat.buildChatDisplayItems
 import com.example.util.FileHelper
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -78,4 +84,55 @@ class ExampleUnitTest {
         val msgDecoded = json.decodeFromString(TextMessagePayload.serializer(), msgEncoded)
         assertEquals(msg, msgDecoded)
     }
+
+    @Test
+    fun `standalone file cannot join adjacent batch`() {
+        val items = buildChatDisplayItems(
+            listOf(
+                fileMessage("batch-1", "batch-a"),
+                fileMessage("batch-2", "batch-a"),
+                fileMessage("standalone"),
+                fileMessage("batch-3", "batch-a"),
+                fileMessage("batch-4", "batch-a"),
+            ),
+        )
+
+        assertEquals(3, items.size)
+        assertEquals(listOf("batch-1", "batch-2"), (items[0] as ChatDisplayItem.Files).messageIds())
+        assertEquals("standalone", (items[1] as ChatDisplayItem.Single).message.messageId)
+        assertEquals(listOf("batch-3", "batch-4"), (items[2] as ChatDisplayItem.Files).messageIds())
+    }
+
+    @Test
+    fun `standalone files remain separate and different batches do not merge`() {
+        val items = buildChatDisplayItems(
+            listOf(
+                fileMessage("standalone-1"),
+                fileMessage("standalone-2"),
+                fileMessage("batch-a-1", "batch-a"),
+                fileMessage("batch-a-2", "batch-a"),
+                fileMessage("batch-b-1", "batch-b"),
+                fileMessage("batch-b-2", "batch-b"),
+            ),
+        )
+
+        assertEquals(4, items.size)
+        assertEquals("standalone-1", (items[0] as ChatDisplayItem.Single).message.messageId)
+        assertEquals("standalone-2", (items[1] as ChatDisplayItem.Single).message.messageId)
+        assertEquals(listOf("batch-a-1", "batch-a-2"), (items[2] as ChatDisplayItem.Files).messageIds())
+        assertEquals(listOf("batch-b-1", "batch-b-2"), (items[3] as ChatDisplayItem.Files).messageIds())
+    }
+
+    private fun ChatDisplayItem.Files.messageIds(): List<String> = messages.map { it.messageId }
+
+    private fun fileMessage(id: String, batchId: String = "") = MessageEntity(
+        messageId = id,
+        peerDeviceCode = "peer",
+        direction = MessageDirection.OUTGOING.name,
+        messageType = MessageType.FILE.name,
+        fileName = "$id.pdf",
+        mimeType = "application/pdf",
+        transferStatus = TransferStatus.COMPLETED.name,
+        batchId = batchId,
+    )
 }

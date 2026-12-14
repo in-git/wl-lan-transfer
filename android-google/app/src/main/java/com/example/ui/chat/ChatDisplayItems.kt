@@ -43,12 +43,9 @@ private fun isFileGridItem(message: MessageEntity): Boolean =
 private fun isGridItem(message: MessageEntity): Boolean =
     isImageItem(message) || isFileGridItem(message)
 
-// 单独发送的文件没有 batchId，需要允许并入相邻的同方向批次
 private fun canGroupTogether(current: MessageEntity, next: MessageEntity): Boolean {
-    if (next.direction != current.direction || !isGridItem(next)) return false
-    return current.batchId.isBlank() ||
-        next.batchId.isBlank() ||
-        current.batchId == next.batchId
+    if (current.batchId.isBlank() || current.batchId != next.batchId) return false
+    return next.direction == current.direction && isGridItem(next)
 }
 
 internal fun buildChatDisplayItems(messages: List<MessageEntity>): List<ChatDisplayItem> {

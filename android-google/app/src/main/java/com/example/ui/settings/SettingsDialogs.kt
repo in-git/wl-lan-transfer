@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.ui.UpdateUiState
@@ -123,6 +124,7 @@ Checkbox(
                     Text(
                         text = AppStrings.get(R.string.label_clear_files_too),
                         style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurface,
                     )
                 }
                 if (remaining > 0) {
@@ -296,7 +298,7 @@ private fun UpdateReleaseNotes(info: AppUpdateInfo) {
             )
             Text(
                 text = "v${info.manifest.versionName}",
-                style = MiuixTheme.textStyles.footnote1,
+                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
                 color = MiuixTheme.colorScheme.primary,
             )
         }
