@@ -160,6 +160,7 @@ pub fn show_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
         let _ = window.request_user_attention(None);
+        crate::platform::window::set_main_visible(true);
     }
     stop_flash(app);
 }
@@ -174,6 +175,7 @@ pub fn toggle_window(app: &AppHandle) {
         let focused = window.is_focused().unwrap_or(false);
         if visible && !minimized && focused {
             let _ = window.hide();
+            crate::platform::window::set_main_visible(false);
             return;
         }
     }

@@ -196,12 +196,8 @@ pub async fn delete_batch(
     if inner.batch_favorites.is_favorited(&batch_id) {
         return Err(t!("backend.commands.favoritedCannotDelete"));
     }
-    let batch: Vec<ChatMessage> = inner
-        .history
-        .all()
-        .into_iter()
-        .filter(|message| message.batch_id.as_deref() == Some(batch_id.as_str()))
-        .collect();
+    let mut batch: Vec<ChatMessage> = inner.history.batch_messages(&batch_id, "out");
+    batch.extend(inner.history.batch_messages(&batch_id, "in"));
     if batch.is_empty() {
         return Ok(());
     }
@@ -664,62 +660,85 @@ pub async fn retry_send(
 
 /// 进入文件列表 / 收藏时扫描：把已中断或长时间无进展的传输标记为失败
 #[tauri::command]
-pub fn scan_file_statuses(
+pub async fn scan_file_statuses(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
-) -> Vec<ChatMessage> {
+) -> Result<Vec<ChatMessage>, String> {
     const RECEIVE_STALE_MS: u128 = 20_000;
     let inner = state.inner().clone();
-    let mut changed = Vec::new();
-    for mut message in inner.history.all() {
-        if message.kind != "file" {
-            continue;
+    // 上万条消息的全库扫描与写回放到阻塞线程，避免同步命令占住主线程
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut changed = Vec::new();
+        for mut message in inner.history.all() {
+            if message.kind != "file" {
+                continue;
+            }
+            let interrupted = message
+                .error_message
+                .as_deref()
+                .map(|value| !value.trim().is_empty())
+                .unwrap_or(false);
+            let failed = match message.status.as_str() {
+                // 接收中但长时间没有收到任何数据
+                "receiving" => inner
+                    .receive_idle(&message.id)
+                    .map(|idle| idle.as_millis() > RECEIVE_STALE_MS)
+                    .unwrap_or(true),
+                // 中断导致的暂停在扫描时转为失败，露出重传入口
+                "paused" => interrupted,
+                // 发送中但已没有上传任务
+                "sending" => {
+                    message.direction == "out" && inner.send_control(&message.id).is_none()
+                }
+                _ => false,
+            };
+            if !failed {
+                continue;
+            }
+            message.status = "failed".to_string();
+            message.error_message = Some(t!("common.transferInterrupted"));
+            inner.clear_receive_activity(&message.id);
+            inner.remove_send_control(&message.id);
+            changed.push(message);
         }
-        let interrupted = message
-            .error_message
-            .as_deref()
-            .map(|value| !value.trim().is_empty())
-            .unwrap_or(false);
-        let failed = match message.status.as_str() {
-            // 接收中但长时间没有收到任何数据
-            "receiving" => inner
-                .receive_idle(&message.id)
-                .map(|idle| idle.as_millis() > RECEIVE_STALE_MS)
-                .unwrap_or(true),
-            // 中断导致的暂停在扫描时转为失败，露出重传入口
-            "paused" => interrupted,
-            // 发送中但已没有上传任务
-            "sending" => message.direction == "out" && inner.send_control(&message.id).is_none(),
-            _ => false,
-        };
-        if !failed {
-            continue;
+        // 一次写回，替代逐条 upsert 的 O(n²)；失败状态分片下发
+        let stored = inner.history.upsert_many(changed);
+        if stored.is_empty() {
+            return stored;
         }
-        message.status = "failed".to_string();
-        message.error_message = Some(t!("common.transferInterrupted"));
-        inner.clear_receive_activity(&message.id);
-        inner.remove_send_control(&message.id);
-        let stored = inner.history.upsert(message.clone());
-        // 扫描判失败也算批次失败：先标记重传中再下发失败状态，避免卡片闪回九宫格
-        if stored.direction == "out" && stored.batch_id.is_some() {
-            note_batch_file_failed(&app, &inner, &stored);
+        // 先标记重传中再下发失败状态，避免批次卡片闪回九宫格
+        let mut batches: HashMap<String, &ChatMessage> = HashMap::new();
+        for message in &stored {
+            if message.direction != "out" {
+                continue;
+            }
+            if let Some(batch_id) = message.batch_id.as_ref() {
+                batches.entry(batch_id.clone()).or_insert(message);
+            }
         }
-        let _ = app.emit("chat-message", &stored);
-        let _ = app.emit(
-            "transfer",
-            TransferEvent {
-                id: stored.id.clone(),
-                peer_id: stored.peer_id.clone(),
-                direction: stored.direction.clone(),
-                file_name: stored.file_name.clone().unwrap_or_default(),
-                size: stored.file_size.unwrap_or_default(),
-                transferred: stored.transferred,
+        for message in batches.values() {
+            note_batch_file_failed(&app, &inner, message);
+        }
+        sender::emit_messages(&app, &stored);
+        let events: Vec<TransferEvent> = stored
+            .iter()
+            .map(|message| TransferEvent {
+                id: message.id.clone(),
+                peer_id: message.peer_id.clone(),
+                direction: message.direction.clone(),
+                file_name: message.file_name.clone().unwrap_or_default(),
+                size: message.file_size.unwrap_or_default(),
+                transferred: message.transferred,
                 status: "failed".to_string(),
-            },
-        );
-        changed.push(stored);
-    }
-    changed
+            })
+            .collect();
+        for chunk in events.chunks(500) {
+            let _ = app.emit("transfers", chunk);
+        }
+        stored
+    })
+    .await
+    .map_err(|err| err.to_string())
 }
 
 /// 接收方请求对方重传失败的文件
@@ -1323,11 +1342,8 @@ pub async fn cancel_send_batch(
     let inner = state.inner().clone();
     let ids: Vec<String> = inner
         .history
-        .all()
+        .batch_messages(&batch_id, "out")
         .into_iter()
-        .filter(|message| {
-            message.direction == "out" && message.batch_id.as_deref() == Some(batch_id.as_str())
-        })
         .map(|message| message.id)
         .collect();
     for id in &ids {
@@ -1339,7 +1355,8 @@ pub async fn cancel_send_batch(
     }
     let updated = inner.history.set_transfer_status_many(&ids, "canceled");
     if !updated.is_empty() {
-        let _ = app.emit("chat-messages", &updated);
+        // 按批分片下发：取消上万文件时单次数 MB 事件会卡住 WebView
+        sender::emit_messages(&app, &updated);
         let events: Vec<TransferEvent> = updated
             .iter()
             .map(|message| TransferEvent {
@@ -1352,7 +1369,9 @@ pub async fn cancel_send_batch(
                 status: "canceled".to_string(),
             })
             .collect();
-        let _ = app.emit("transfers", &events);
+        for chunk in events.chunks(500) {
+            let _ = app.emit("transfers", chunk);
+        }
         // 取消可能让本批最后几个在途文件归零：推进自动重传的收尾检查
         let batches: HashSet<String> = updated
             .iter()

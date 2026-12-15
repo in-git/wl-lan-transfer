@@ -205,7 +205,9 @@
 
 .video-card {
   position: relative;
-  width: 340px;
+  /* 宽度随 mp4 分辨率自适应：默认 16:9，竖屏 / 方屏按宽高比收窄，高度不超过 420px */
+  --video-ar: 1.7778;
+  width: min(340px, calc(420px * var(--video-ar)));
   max-width: 100%;
   padding: 8px;
 }
@@ -213,7 +215,8 @@
 .video-card-media {
   display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  aspect-ratio: var(--video-ar);
   max-height: 420px;
   border-radius: 10px;
   background: #000;

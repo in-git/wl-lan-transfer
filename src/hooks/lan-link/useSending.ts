@@ -31,6 +31,8 @@ interface SendingDeps {
   upsertSnapshots: (messages: ChatMessage[]) => void
   appendShadowMessage: (message: ChatMessage) => void
   shadowName: (peerId: string) => string
+  /** 立即从界面移除整批卡片，返回撤销函数：先处理 UI，再等待后端结果 */
+  dismissBatch: (batchId: string, peerId: string) => () => void
   trustLevelOf: (peerId: string) => number
   setTrustedPeers: (peers: TrustedPeer[]) => void
   trustedRef: MutableRefObject<TrustedPeer[]>
@@ -47,6 +49,7 @@ export function useSending({
   upsertSnapshots,
   appendShadowMessage,
   shadowName,
+  dismissBatch,
   trustLevelOf,
   setTrustedPeers,
   trustedRef,
@@ -181,6 +184,8 @@ export function useSending({
           // 有批次号时走整批取消：接收端同步移除该批次的接收卡片；
           // 单个批量 invoke 替代逐条 cancel_receive（上万文件时是上万次 IPC）
           if (result.batchId) {
+            // 事件可能已经把卡片带进聊天，取消时一并从界面移除
+            dismissBatch(result.batchId, peerId)
             await api.cancelSendBatch(result.batchId, peerId).catch(() => {})
           } else {
             await api
@@ -260,7 +265,7 @@ export function useSending({
     [byPeerRef, peersRef],
   )
 
-  /** 取消本批次仍在传输或排队的文件，已完成 / 已失败的文件保持原样 */
+  /** 取消本批次仍在传输或排队的文件：先把卡片从界面移除，再让后端取消 */
   const cancelBatchSend = useCallback(async () => {
     const current = batchSend
     if (!current) return
@@ -270,10 +275,15 @@ export function useSending({
     // 已有批次号：整批取消，接收端同步移除该批次的接收卡片；
     // 逐条 upload/cancel 只会让接收端把卡片停在接收中
     if (current.batchId) {
-      await api.cancelSendBatch(current.batchId, current.peerId).catch(() => {})
+      const restore = dismissBatch(current.batchId, current.peerId)
+      try {
+        await api.cancelSendBatch(current.batchId, current.peerId)
+      } catch {
+        restore()
+      }
     }
     // 准备阶段还没有批次号：取消标记已置位，发送流程拿到结果后会自行撤销
-  }, [batchSend])
+  }, [batchSend, dismissBatch])
 
   const sendText = useCallback(
     async (text: string, rich = false) => {

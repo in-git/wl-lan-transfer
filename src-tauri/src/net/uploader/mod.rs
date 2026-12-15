@@ -407,7 +407,12 @@ async fn upload(
 
 /// 上报发送进度，并按节流把进度写入历史，应用退出后可恢复
 pub(crate) fn emit_progress(app: &AppHandle, state: &AppState, event: TransferEvent) {
-    let _ = app.emit("transfer", &event);
+    // 主窗口隐藏到托盘时跳过高频进度事件：WebView 会积压，重新显示时一次性处理会卡顿。
+    // 进度仍会落盘，重新显示后由批次摘要轮询与后续事件追平。
+    let progress = event.status == "sending" || event.status == "receiving";
+    if !progress || crate::platform::window::main_visible() {
+        let _ = app.emit("transfer", &event);
+    }
     let now = crate::common::util::now_ms().max(0) as u64;
     let should_save = {
         let Ok(mut guard) = PROGRESS_SAVED_AT.lock() else {

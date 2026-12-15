@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { CircleStop, ExternalLink, FolderOpen, Pause, Play, Star } from 'lucide-react'
 import FileActions from '../../components/file/FileActions'
@@ -49,10 +49,13 @@ export default function VideoCard({
   const videoRef = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
   const [failed, setFailed] = useState(false)
+  /** 视频宽高比（宽 / 高）：读取元数据后让卡片按真实分辨率收放，避免竖屏视频出现黑边 */
+  const [aspectRatio, setAspectRatio] = useState<number | null>(null)
 
   useEffect(() => {
     setPlaying(false)
     setFailed(false)
+    setAspectRatio(null)
   }, [path])
 
   if (!path || missing) return null
@@ -65,6 +68,7 @@ export default function VideoCard({
     <div
       className="video-card"
       draggable
+      style={aspectRatio ? ({ '--video-ar': aspectRatio } as CSSProperties) : undefined}
       onDragStart={(event) => {
         event.preventDefault()
         onNativeDrag(path, false)
@@ -85,6 +89,10 @@ export default function VideoCard({
             playsInline
             controls
             draggable={false}
+            onLoadedMetadata={(event) => {
+              const { videoWidth, videoHeight } = event.currentTarget
+              if (videoWidth > 0 && videoHeight > 0) setAspectRatio(videoWidth / videoHeight)
+            }}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
             onError={() => setFailed(true)}

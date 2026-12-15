@@ -119,6 +119,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const retryingBatchesRef = useRef(new Set<string>())
   /** 重传状态事件的本地时间：避免较早发出的摘要请求把新状态覆盖回去 */
   const retryingAtRef = useRef(new Map<string, number>())
+  /** 已在界面上删除 / 取消的批次：先移除 UI，后端处理期间事件到达时不再把卡片加回来 */
+  const dismissedBatchesRef = useRef(new Set<string>())
   /** 最近一次渲染的批次摘要：对账时据此挑出仍在传输的批次 */
   const batchFilesRef = useRef<Record<string, BatchSummary>>({})
 
@@ -139,6 +141,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     const touched = new Set<string>()
     for (const message of messages) {
       if (message.kind !== 'file' || !message.batchId) continue
+      if (dismissedBatchesRef.current.has(message.batchId)) continue
       let map = batchMessagesRef.current.get(message.batchId)
       if (!map) {
         map = new Map()
@@ -349,6 +352,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   }, [activePeerId, unfinishedBatchKey, refreshActiveBatchSummaries])
 
   const upsertMessage = useCallback((message: ChatMessage) => {
+    // 本地已删除 / 取消的批次：后端随后回传的状态不再把卡片加回来
+    if (message.batchId && dismissedBatchesRef.current.has(message.batchId)) return
     setByPeer((prev) => ({
       ...prev,
       [message.peerId]: mergeMessage(prev[message.peerId], message),
@@ -361,6 +366,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
 
   /** 合并创建时的消息快照：本地已是终态（done/failed）时保留状态，只补全后端回传的路径 */
   const upsertSnapshot = useCallback((message: ChatMessage) => {
+    if (message.batchId && dismissedBatchesRef.current.has(message.batchId)) return
     const apply = (list?: ChatMessage[]) => {
       const current = list?.find((item) => item.id === message.id)
       if (current && (current.status === 'done' || current.status === 'failed')) {
@@ -381,6 +387,12 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   /** 批量合并创建时的消息快照：一次 setState 处理整批，避免上千文件逐条更新 */
   const upsertSnapshots = useCallback((messages: ChatMessage[]) => {
     if (messages.length === 0) return
+    // 已本地删除 / 取消的批次不再合并，避免卡片重新出现
+    const dismissed = dismissedBatchesRef.current
+    if (dismissed.size > 0) {
+      messages = messages.filter((message) => !message.batchId || !dismissed.has(message.batchId))
+      if (messages.length === 0) return
+    }
     const groups = new Map<string, ChatMessage[]>()
     for (const message of messages) {
       const list = groups.get(message.peerId)
@@ -481,14 +493,34 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     if (pending.size === 0) return
     pendingTransfersRef.current = new Map()
     const updates = Array.from(pending.values())
+    // 按 peer 归并进度：重新显示窗口时可能积压上千条进度，
+    // 必须每个 peer 只遍历一次消息列表，避免 O(积压数 × 消息数)
+    const peerUpdates = new Map<string, Map<string, TransferEvent>>()
+    for (const transfer of updates) {
+      let group = peerUpdates.get(transfer.peerId)
+      if (!group) {
+        group = new Map()
+        peerUpdates.set(transfer.peerId, group)
+      }
+      group.set(transfer.id, transfer)
+    }
+    // 批次摘要复用同一份按 peer 的消息索引，避免逐条重建
+    const peerSources = new Map<string, Map<string, ChatMessage>>()
+    for (const peerId of peerUpdates.keys()) {
+      peerSources.set(
+        peerId,
+        new Map((byPeerRef.current[peerId] ?? []).map((item) => [item.id, item])),
+      )
+    }
     setByPeer((prev) => {
       let next = prev
-      for (const transfer of updates) {
-        const list = next[transfer.peerId]
+      for (const [peerId, group] of peerUpdates) {
+        const list = prev[peerId]
         if (!list) continue
         let changed = false
         const updated = list.map((item) => {
-          if (item.id !== transfer.id) return item
+          const transfer = group.get(item.id)
+          if (!transfer) return item
           changed = true
           return {
             ...item,
@@ -497,7 +529,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
             status: transfer.status as ChatMessage['status'],
           }
         })
-        if (changed) next = { ...next, [transfer.peerId]: updated }
+        if (changed) next = { ...next, [peerId]: updated }
       }
       return next
     })
@@ -508,36 +540,30 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     )
     if (terminalUpdate || now - batchSyncAtRef.current >= BATCH_SUMMARY_SYNC_MS) {
       batchSyncAtRef.current = now
-      const peerIndexes = new Map<string, Map<string, ChatMessage>>()
       const batchUpdates: ChatMessage[] = []
-      for (const transfer of updates) {
-        let index = peerIndexes.get(transfer.peerId)
-        if (!index) {
-          index = new Map(
-            (byPeerRef.current[transfer.peerId] ?? []).map((item) => [item.id, item]),
-          )
-          peerIndexes.set(transfer.peerId, index)
+      for (const [peerId, group] of peerUpdates) {
+        const index = peerSources.get(peerId)
+        for (const transfer of group.values()) {
+          const source = index?.get(transfer.id)
+          if (!source?.batchId) continue
+          batchUpdates.push({
+            ...source,
+            transferred: transfer.transferred,
+            fileSize: source.fileSize ?? transfer.size,
+            status: transfer.status as ChatMessage['status'],
+          })
         }
-        const source = index.get(transfer.id)
-        if (!source?.batchId) continue
-        batchUpdates.push({
-          ...source,
-          transferred: transfer.transferred,
-          fileSize: source.fileSize ?? transfer.size,
-          status: transfer.status as ChatMessage['status'],
-        })
       }
       if (batchUpdates.length > 0) noteBatchMessages(batchUpdates)
     }
     const active = activeRef.current
     if (!active) return
-    const activeUpdates = updates.filter((transfer) => transfer.peerId === active)
-    if (activeUpdates.length === 0) return
+    const activeGroup = peerUpdates.get(active)
+    if (!activeGroup || activeGroup.size === 0) return
     setChatMessages((prev) => {
-      const byId = new Map(activeUpdates.map((transfer) => [transfer.id, transfer]))
       let changed = false
       const updated = prev.map((item) => {
-        const transfer = byId.get(item.id)
+        const transfer = activeGroup.get(item.id)
         if (!transfer) return item
         changed = true
         return {
@@ -655,6 +681,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   /** 批次自动重传状态变化：重传期间保持传输卡片，结束后再落九宫格 */
   const handleBatchRetrying = useCallback(({ batchId, retrying }: BatchRetryingEvent) => {
     if (!batchId) return
+    // 批次已从界面删除 / 取消：重传标记不再参与展示
+    if (dismissedBatchesRef.current.has(batchId)) return
     if (retrying) {
       retryingBatchesRef.current.add(batchId)
       retryingAtRef.current.set(batchId, performance.now())
@@ -685,6 +713,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       batchMessagesRef.current.clear()
       retryingBatchesRef.current.clear()
       retryingAtRef.current.clear()
+      dismissedBatchesRef.current.clear()
       setBatchFiles({})
       if (activeRef.current === peerId) {
         setChatMessages(messages)
@@ -704,10 +733,22 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       try {
         const page = await api.getHistoryPage(peerId, beforeId, PAGE_SIZE)
         if (pagePeerRef.current !== peerId) return
-        if (page.batches.length > 0) {
+        // 已在界面上删除 / 取消的批次不再从历史分页里带回来
+        const dismissed = dismissedBatchesRef.current
+        const pageBatches =
+          dismissed.size > 0
+            ? page.batches.filter((batch) => !dismissed.has(batch.batchId))
+            : page.batches
+        const pageMessages =
+          dismissed.size > 0
+            ? page.messages.filter(
+                (message) => !message.batchId || !dismissed.has(message.batchId),
+              )
+            : page.messages
+        if (pageBatches.length > 0) {
           setBatchFiles((prev) => {
             let next = prev
-            for (const batch of page.batches) {
+            for (const batch of pageBatches) {
               const map = batchMessagesRef.current.get(batch.batchId) ?? new Map()
               for (const file of batch.previewFiles) map.set(file.id, file)
               batchMessagesRef.current.set(batch.batchId, map)
@@ -731,10 +772,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           })
         }
         setChatMessages((prev) => {
-          if (!more) return page.messages
+          if (!more) return pageMessages
           const merged = [...prev]
           const ids = new Set(merged.map((message) => message.id))
-          for (const message of page.messages) {
+          for (const message of pageMessages) {
             if (!ids.has(message.id)) merged.push(message)
           }
           merged.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
@@ -831,15 +872,60 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         handleRemovedMany(ids)
         return
       }
+      // 先从界面移除，再交给后端；后端拒绝（如文件已收藏）时把消息放回
+      const idSet = new Set(ids)
+      const removed = (byPeerRef.current[peerId] ?? []).filter((message) =>
+        idSet.has(message.id),
+      )
+      handleRemovedMany(ids)
       try {
         // 后端一次广播 messages-removed，前端只刷新一次
         await api.deleteMessages(ids, peerId, recall)
         void refreshSummary()
       } catch (err) {
+        if (removed.length > 0) upsertSnapshots(removed)
         showToast(String(err))
       }
     },
-    [handleRemovedMany, refreshSummary, showToast],
+    [handleRemovedMany, refreshSummary, showToast, upsertSnapshots],
+  )
+
+  /**
+   * 立即从界面移除整批文件（删除 / 取消）：先更新 UI，后端随后处理。
+   * 返回撤销函数：后端拒绝时恢复现场，避免界面与真实历史不一致。
+   */
+  const dismissBatch = useCallback(
+    (batchId: string, peerId: string) => {
+      if (!batchId) return () => {}
+      const removed = new Map<string, ChatMessage>()
+      for (const [id, message] of batchMessagesRef.current.get(batchId) ?? []) {
+        removed.set(id, message)
+      }
+      for (const message of byPeerRef.current[peerId] ?? []) {
+        if (message.batchId === batchId) removed.set(message.id, message)
+      }
+      const summary = batchFilesRef.current[batchId]
+      for (const file of summary?.previewFiles ?? []) removed.set(file.id, file)
+      dismissedBatchesRef.current.add(batchId)
+      if (removed.size > 0) handleRemovedMany(Array.from(removed.keys()))
+      handleBatchRemoved(batchId)
+      // 分页加载但不在 byPeer / 摘要里的同批消息也一并移除
+      setChatMessages((prev) => {
+        const filtered = prev.filter((message) => message.batchId !== batchId)
+        return filtered.length === prev.length ? prev : filtered
+      })
+      return () => {
+        dismissedBatchesRef.current.delete(batchId)
+        if (summary) {
+          setBatchFiles((prev) => ({ ...prev, [batchId]: summary }))
+          const map = new Map<string, ChatMessage>()
+          for (const file of summary.previewFiles) map.set(file.id, file)
+          batchMessagesRef.current.set(batchId, map)
+        }
+        if (removed.size > 0) upsertSnapshots(Array.from(removed.values()))
+      }
+    },
+    [handleBatchRemoved, handleRemovedMany, upsertSnapshots],
   )
 
   const deleteBatch = useCallback(
@@ -857,14 +943,17 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         handleBatchRemoved(batchId)
         return
       }
+      // 先把卡片从界面移除，再让后端删除；后端拒绝时恢复
+      const restore = dismissBatch(batchId, peerId)
       try {
         await api.deleteBatch(batchId, recall)
         void refreshSummary()
       } catch (err) {
+        restore()
         showToast(String(err))
       }
     },
-    [handleBatchRemoved, handleRemovedMany, refreshSummary, showToast],
+    [dismissBatch, handleBatchRemoved, handleRemovedMany, refreshSummary, showToast],
   )
 
   const clearMessages = useCallback(
@@ -929,10 +1018,12 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const scanFileStatuses = useCallback(async () => {
     try {
       const files = await api.scanFileStatuses()
-      files.forEach(upsertMessage)
-      if (files.length > 0) refreshFavorites()
+      if (files.length === 0) return
+      // 一次合并整批扫描结果；逐条 upsert 在上万文件时是 O(n²)
+      upsertSnapshots(files)
+      refreshFavorites()
     } catch { /* 扫描失败时保持现状 */ }
-  }, [upsertMessage, refreshFavorites])
+  }, [upsertSnapshots, refreshFavorites])
 
   return {
     byPeer,
@@ -975,6 +1066,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     deleteMessage,
     deleteMessages,
     deleteBatch,
+    dismissBatch,
     clearMessages,
     deleteOfflineConversation,
     collectFavoriteFiles,

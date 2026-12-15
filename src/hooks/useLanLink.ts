@@ -118,6 +118,7 @@ export function useLanLink() {
     upsertSnapshots: messages.upsertSnapshots,
     appendShadowMessage: shadow.appendShadowMessage,
     shadowName: shadow.shadowName,
+    dismissBatch: messages.dismissBatch,
     trustLevelOf: trust.trustLevelOf,
     setTrustedPeers: trust.setTrustedPeers,
     trustedRef: trust.trustedRef,
@@ -131,6 +132,7 @@ export function useLanLink() {
   const fileActions = useFileActions({
     showToast,
     handleRemoved: messages.handleRemoved,
+    dismissBatch: messages.dismissBatch,
     selfDragRef: dropZone.selfDragRef,
   })
   const bootstrap = useBootstrap({

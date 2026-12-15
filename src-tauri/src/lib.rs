@@ -138,6 +138,7 @@ pub fn run() {
                 // 关闭窗口时收到托盘，而不是退出程序；通过托盘菜单"退出程序"真正退出
                 api.prevent_close();
                 let _ = window.hide();
+                crate::platform::window::set_main_visible(false);
             }
         })
         .invoke_handler(tauri::generate_handler![

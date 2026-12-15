@@ -696,61 +696,67 @@ impl History {
     }
 }
 
-/// 汇总单个批次：只带预览文件，完整列表由批次分页接口按需拉取
+/// 汇总单个批次：只带预览文件，完整列表由批次分页接口按需拉取。
+/// 一次遍历完成计数与预览收集，不克隆、不排序整批，避免上万文件批次在每次轮询时全量拷贝
 fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: bool) -> Option<BatchSummary> {
-    let mut files: Vec<ChatMessage> = messages
-        .iter()
-        .filter(|message| message.batch_id.as_deref() == Some(batch_id))
-        .cloned()
-        .collect();
-    files.sort_by_key(|message| (message.seq, message.ts));
+    let mut count = 0usize;
+    let mut done = 0usize;
+    let mut failed = 0usize;
+    let mut canceled = 0usize;
+    let mut paused = 0usize;
+    let mut pending = 0usize;
+    let mut transferred = 0u64;
+    let mut total_bytes = 0u64;
+    let mut announced = 0u32;
+    let mut incoming = false;
+    let mut active = false;
+    let mut batch_name: Option<String> = None;
+    let mut preview_files: Vec<ChatMessage> = Vec::with_capacity(40);
+    // messages 全程按 (seq, ts) 有序，顺序遍历即可保持预览文件的原始顺序
+    for message in messages {
+        if message.batch_id.as_deref() != Some(batch_id) {
+            continue;
+        }
+        count += 1;
+        if message.direction == "in" {
+            incoming = true;
+        }
+        match message.status.as_str() {
+            "done" => done += 1,
+            "failed" => failed += 1,
+            "canceled" => canceled += 1,
+            "paused" => paused += 1,
+            "pending" => pending += 1,
+            _ => active = true,
+        }
+        transferred += message.transferred.min(message.file_size.unwrap_or(0));
+        total_bytes += message.file_size.unwrap_or(0);
+        if let Some(total) = message.batch_total {
+            announced = announced.max(total);
+        }
+        if batch_name.is_none() {
+            batch_name = message
+                .batch_name
+                .clone()
+                .filter(|name| !name.trim().is_empty());
+        }
+        if preview_files.len() < 40 {
+            preview_files.push(message.clone());
+        }
+    }
     // 发送端会把批次总数随文件带过来：收齐之前总数也保持准确。
     // 整批都结束了（完成 / 失败）就回落到实际条数，避免删掉个别文件后仍显示在传；
     // 自动重传期间除外：此时还没收齐，不能提前把总数缩小导致接收端落九宫格；
     // 入站批次始终保留下发总数：文件没收齐就不能算传完，只能继续显示状态卡片
-    let incoming = files.iter().any(|message| message.direction == "in");
-    let active = files.iter().any(|message| {
-        message.status != "done" && message.status != "failed" && message.status != "canceled"
-    });
     let announced = if incoming || active || retrying {
-        files
-            .iter()
-            .filter_map(|message| message.batch_total)
-            .max()
-            .unwrap_or(0) as usize
+        announced as usize
     } else {
         0
     };
-    let total = files.len().max(announced);
+    let total = count.max(announced);
     if total <= 1 {
         return None;
     }
-    let count = |status: &str| {
-        files
-            .iter()
-            .filter(|message| message.status == status)
-            .count()
-    };
-    let done = count("done");
-    let failed = count("failed");
-    let canceled = count("canceled");
-    let paused = count("paused");
-    let pending = count("pending");
-    let transferred: u64 = files
-        .iter()
-        .map(|message| message.transferred.min(message.file_size.unwrap_or(0)))
-        .sum();
-    let total_bytes: u64 = files
-        .iter()
-        .map(|message| message.file_size.unwrap_or(0))
-        .sum();
-    let batch_name = files.iter().find_map(|message| {
-        message
-            .batch_name
-            .clone()
-            .filter(|name| !name.trim().is_empty())
-    });
-    files.truncate(40);
     Some(BatchSummary {
         batch_id: batch_id.to_string(),
         batch_name,
@@ -763,6 +769,6 @@ fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: bool) -> Op
         total_bytes,
         pending,
         retrying,
-        preview_files: files,
+        preview_files,
     })
 }

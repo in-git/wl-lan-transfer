@@ -9,12 +9,14 @@ import { isExecutableFile } from '../../lib/format'
 interface FileActionsDeps {
   showToast: (text: string) => void
   handleRemoved: (id: string) => void
+  /** 立即从界面移除整批卡片，返回撤销函数：先处理 UI，再等待后端结果 */
+  dismissBatch: (batchId: string, peerId: string) => () => void
   /** 应用内原生拖拽标记，避免落下时误发送 */
   selfDragRef: MutableRefObject<boolean>
 }
 
 /** 本地文件打开/另存/复制、接收与发送控制等文件操作 */
-export function useFileActions({ showToast, handleRemoved, selfDragRef }: FileActionsDeps) {
+export function useFileActions({ showToast, handleRemoved, dismissBatch, selfDragRef }: FileActionsDeps) {
   /** 打开可执行文件前的安全确认 */
   const [executableOpen, setExecutableOpen] = useState<{ path: string; name: string } | null>(null)
   const executableRef = useRef<{ path: string; name: string } | null>(null)
@@ -234,16 +236,18 @@ export function useFileActions({ showToast, handleRemoved, selfDragRef }: FileAc
     [showToast],
   )
 
-  /** 发送方取消整批发送：未完成的文件标记为已取消 */
+  /** 发送方取消整批发送：先把卡片从界面移除，再让后端取消未完成的文件 */
   const cancelSendBatch = useCallback(
     async (batchId: string, peerId: string) => {
+      const restore = dismissBatch(batchId, peerId)
       try {
         await api.cancelSendBatch(batchId, peerId)
       } catch (err) {
+        restore()
         showToast(String(err))
       }
     },
-    [showToast],
+    [dismissBatch, showToast],
   )
 
   /** 重试整批失败的文件：发送方续传，接收方请求对方重发 */
