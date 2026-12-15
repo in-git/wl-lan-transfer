@@ -305,3 +305,30 @@ export const api = {
     invoke<ImportResult>('restore_backup', { name, localStorage }),
   restartApp: () => invoke<void>('restart_app'),
 }
+
+/**
+ * 分片批量检查文件元信息：上万路径时拆成每批 500 条的 IPC，避免单次超大 payload
+ * 阻塞后端 spawn_blocking。返回结果与输入路径一一对应（保序）；
+ * isAlive 返回 false 时立即中止，适合组件卸载/依赖变化时取消。
+ */
+export async function inspectFilesChunked(
+  paths: string[],
+  isAlive?: () => boolean,
+): Promise<FileMeta[]> {
+  const CHUNK = 500
+  const total = Math.ceil(paths.length / CHUNK)
+  if (total === 0) return []
+  const results: FileMeta[][] = new Array(total)
+  const workers = Math.min(3, total)
+  let cursor = 0
+  const worker = async () => {
+    while (isAlive ? isAlive() : true) {
+      const index = cursor++
+      if (index >= total) break
+      const chunk = paths.slice(index * CHUNK, (index + 1) * CHUNK)
+      results[index] = await api.inspectFiles(chunk).catch(() => [])
+    }
+  }
+  await Promise.all(Array.from({ length: workers }, () => worker()))
+  return results.flatMap((batch) => batch ?? [])
+}

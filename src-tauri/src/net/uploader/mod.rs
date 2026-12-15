@@ -34,8 +34,25 @@ fn clear_progress_throttle(id: &str) {
 /// 100MB 以下直接整体上传，超过则分片上传
 const SINGLE_UPLOAD_LIMIT: u64 = 100 * 1024 * 1024;
 const CHUNK_SIZE: usize = 8 * 1024 * 1024;
-/// 大文件每次占槽最多连续发送的分片数，传完即让出槽位给队列里其它任务
-const LARGE_CHUNK_QUANTUM: usize = 3;
+/// 大文件每次占槽最少连续发送的分片数，传完即让出槽位给队列里其它任务
+const LARGE_CHUNK_QUANTUM_MIN: usize = 3;
+/// 超大文件单次让槽前最多发送的分片数：避免每 3 片就重新 open/seek/init，
+/// 大批量大文件时 task 创建与调度开销会成倍放大
+const LARGE_CHUNK_QUANTUM_MAX: usize = 24;
+/// 一次量子至少持续传输的字节数（约 96MB）：低于该值的文件用小量子保证公平
+const LARGE_QUANTUM_MIN_BYTES: u64 = 12 * 8 * 1024 * 1024;
+
+/// 按文件大小动态决定量子：小的大文件用最小量子保证公平，
+/// 超过一个量子目标字节数的大文件用固定量子（一次多传几片），减少让槽/重开文件的次数。
+/// 分片序号仍连续，传输协议不变，接收端无需改动。
+fn large_chunk_quantum(size: u64) -> usize {
+    if size <= LARGE_QUANTUM_MIN_BYTES {
+        LARGE_CHUNK_QUANTUM_MIN
+    } else {
+        ((LARGE_QUANTUM_MIN_BYTES / CHUNK_SIZE as u64) as usize)
+            .clamp(LARGE_CHUNK_QUANTUM_MIN, LARGE_CHUNK_QUANTUM_MAX)
+    }
+}
 
 /// 单次上传的结果：分片上传可能只推进一个量子就主动让槽
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,12 +162,54 @@ pub(crate) fn spawn_upload(
         ),
     );
     tauri::async_runtime::spawn(async move {
+        // watchguard：即使 run_upload 内部 panic（tokio task panic 会跳过其后的语句），
+        // Drop 仍会归还槽位并重新入队，避免单个任务泄漏槽位导致整个队列卡死。
+        let guard = SlotGuard {
+            app: app.clone(),
+            state: state.clone(),
+            message_id: message_id.clone(),
+            lane,
+            done: false,
+        };
         let outcome =
             run_upload(app.clone(), state.clone(), peer, path, message, size, control).await;
-        state
-            .upload_scheduler
-            .worker_finished(&app, &state, &message_id, lane, outcome);
+        guard.finish(outcome);
     });
+}
+
+/// 保证上传 worker 无论正常结束还是 panic 都归还槽位
+struct SlotGuard {
+    app: AppHandle,
+    state: Arc<AppState>,
+    message_id: String,
+    lane: UploadLane,
+    done: bool,
+}
+
+impl SlotGuard {
+    fn finish(mut self, outcome: WorkerOutcomeKind) {
+        self.done = true;
+        self.release(outcome);
+    }
+
+    fn release(&self, outcome: WorkerOutcomeKind) {
+        self.state.upload_scheduler.worker_finished(
+            &self.app,
+            &self.state,
+            &self.message_id,
+            self.lane,
+            outcome,
+        );
+    }
+}
+
+impl Drop for SlotGuard {
+    fn drop(&mut self) {
+        if !self.done {
+            // run_upload panic 或其他提前退出：按终态回收，任务从队列移除、槽位归还
+            self.release(WorkerOutcomeKind::Finished);
+        }
+    }
 }
 
 async fn run_upload(
@@ -430,7 +489,7 @@ async fn upload(
             message,
             size,
             control,
-            LARGE_CHUNK_QUANTUM,
+            large_chunk_quantum(size),
         )
         .await
     } else {

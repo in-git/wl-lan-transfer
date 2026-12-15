@@ -384,6 +384,11 @@ export function useLanEvents({
         window.clearTimeout(fileFlushTimer.current)
         fileFlushTimer.current = null
       }
+      if (batchFlushTimer.current !== null) {
+        window.clearTimeout(batchFlushTimer.current)
+        batchFlushTimer.current = null
+      }
+      pendingBatchMessages.current.clear()
       disposers.forEach((dispose) => dispose())
     }
     // 只订阅一次，回调通过 handlers ref 取最新值，避免重渲染反复 unlisten/listen

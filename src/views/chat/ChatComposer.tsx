@@ -13,7 +13,7 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { listenShared as listen } from '../../lib/tauriEvents'
 import { useT } from '../../i18n'
-import { api } from '../../lib/api'
+import { api, inspectFilesChunked } from '../../lib/api'
 import { fileExt, fileKind } from '../../lib/format'
 import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
 import { sanitizeRichHtml, serializeRichHtml } from '../../lib/richHtml'
@@ -87,6 +87,7 @@ export default function ChatComposer({
   const [richNonEmpty, setRichNonEmpty] = useState(false)
   const [favoritesSection, setFavoritesSection] = useState<'files' | 'messages' | null>(null)
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([])
+  const pendingIndexRef = useRef<Map<string, PendingFile>>(new Map())
   const [failedThumbs, setFailedThumbs] = useState<Set<string>>(new Set())
   const [pastePreparing, setPastePreparing] = useState(false)
   const [previewsCollapsed, setPreviewsCollapsed] = useState(false)
@@ -183,6 +184,7 @@ export default function ChatComposer({
     clearRichComposer()
     setPendingFiles([])
     pendingFilesRef.current = []
+    pendingIndexRef.current.clear()
     setFailedThumbs(new Set())
     pastePreparingRef.current = 0
     setPastePreparing(false)
@@ -194,19 +196,18 @@ export default function ChatComposer({
     viaDrop = false,
     relPaths?: (string | null)[],
   ): Promise<PendingFile[]> => {
-    const seen = new Set(pendingFilesRef.current.map((f) => f.path))
     const unique: string[] = []
     const relByPath = new Map<string, string | null>()
     paths.forEach((rawPath, index) => {
       const p = normalizeLocalPath(rawPath)
-      if (seen.has(p)) return
-      seen.add(p)
-      unique.push(p)
+      // 同时过滤已在待发送区的路径与本批重复路径，避免每次重建整份 Set
+      if (pendingIndexRef.current.has(p) || relByPath.has(p)) return
       relByPath.set(p, relPaths?.[index] ?? null)
+      unique.push(p)
     })
     if (unique.length === 0) return []
-    // 批量读取元信息，避免上千文件逐个 IPC 往返
-    const metas = await api.inspectFiles(unique).catch(() => [])
+    // 分片批量读取元信息：上万路径拆成每批 500 条 IPC，避免单次超大 payload
+    const metas = await inspectFilesChunked(unique)
     return metas.map((meta) => {
       const ext = fileExt(meta.name).toLowerCase()
       const kind = fileKind(meta.name)
@@ -236,18 +237,18 @@ export default function ChatComposer({
 
   const appendPending = (incoming: PendingFile[], expectedPeerId: string) => {
     if (!incoming.length || peerIdRef.current !== expectedPeerId) return
-    setPendingFiles((prev) => {
-      const seen = new Set(prev.map((f) => f.path))
-      const added = incoming.filter((f) => {
-        if (seen.has(f.path)) return false
-        seen.add(f.path)
-        return true
-      })
-      if (!added.length) return prev
-      const next = [...prev, ...added]
-      pendingFilesRef.current = next
-      return next
-    })
+    const index = pendingIndexRef.current
+    const added: PendingFile[] = []
+    for (const file of incoming) {
+      if (index.has(file.path)) continue
+      index.set(file.path, file)
+      added.push(file)
+    }
+    if (!added.length) return
+    // 顺序数组仍是渲染/发送的来源，但去重不再逐次重建整份 Set
+    const next = [...pendingFilesRef.current, ...added]
+    pendingFilesRef.current = next
+    setPendingFiles(next)
   }
 
   const handleComposerDragOver = (event: ReactDragEvent<HTMLDivElement | HTMLTextAreaElement>) => {
@@ -547,6 +548,7 @@ export default function ChatComposer({
     // 只有整批都来自拖入才走全屏发送进度
     const viaDrop = files.every((file) => file.viaDrop)
     pendingFilesRef.current = []
+    pendingIndexRef.current.clear()
     setPendingFiles([])
     // 把待发送区已扫描的元信息一并传出，避免发送前再次全量 inspect
     onSendFiles(
@@ -585,6 +587,8 @@ export default function ChatComposer({
   }, [richMode])
 
   const removePending = (path: string) => {
+    if (!pendingIndexRef.current.has(path)) return
+    pendingIndexRef.current.delete(path)
     setPendingFiles((prev) => {
       const next = prev.filter((f) => f.path !== path)
       pendingFilesRef.current = next

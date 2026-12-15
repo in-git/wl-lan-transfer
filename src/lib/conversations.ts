@@ -83,6 +83,17 @@ export function groupFileMessages(
 ): Array<ChatMessage | BatchUploadMessage> {
   const groups: Array<ChatMessage | BatchUploadMessage> = []
   const seenBatches = new Set<string>()
+  // 一次预扫描按批次分桶，替代此前每个批次都 messages.filter 一遍的 O(批次×消息)
+  const byBatch = new Map<string, ChatMessage[]>()
+  for (const item of messages) {
+    if (item.kind !== 'file' || item.status === 'confirm' || !item.batchId) continue
+    let bucket = byBatch.get(item.batchId)
+    if (!bucket) {
+      bucket = []
+      byBatch.set(item.batchId, bucket)
+    }
+    bucket.push(item)
+  }
 
   for (const message of messages) {
     if (message.kind !== 'file' || message.status === 'confirm') {
@@ -100,12 +111,28 @@ export function groupFileMessages(
 
     const summary = batchSummaries[batchId]
     // 摘要缺失时从当前可见消息自动组合，清空记录/刷新后仍能保持宫格
-    const sameBatch = messages.filter(
-      (item) =>
-        item.batchId === batchId &&
-        item.kind === 'file' &&
-        item.status !== 'confirm',
-    )
+    const sameBatch = byBatch.get(batchId) ?? []
+    // 单遍历统计批次状态，替代多次 filter/reduce/some
+    let active = false
+    let incoming = false
+    let announcedMax = 0
+    let doneKnown = 0
+    let failedKnown = 0
+    let canceledKnown = 0
+    let pausedKnown = 0
+    for (const file of sameBatch) {
+      if (file.status !== 'done' && file.status !== 'failed' && file.status !== 'canceled') {
+        active = true
+      }
+      if (file.direction === 'in') incoming = true
+      if (file.batchTotal) announcedMax = Math.max(announcedMax, file.batchTotal)
+      switch (file.status) {
+        case 'done': doneKnown += 1; break
+        case 'failed': failedKnown += 1; break
+        case 'canceled': canceledKnown += 1; break
+        case 'paused': pausedKnown += 1; break
+      }
+    }
     const summaryFiles = summary ? summary.previewFiles : []
     const previewFiles = (() => {
       // 摘要可能落后于实时进度：当前已加载的消息优先，摘要只补充本页之外的文件
@@ -116,22 +143,13 @@ export function groupFileMessages(
         .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
         .slice(0, 40)
     })()
-    // 发送端会把批次总数随文件下发：收齐之前也能显示「已接收 x / 总数」。
-    // 整批都结束了就忽略下发总数，避免删掉个别文件后又变回「正在接收」
-    const active = sameBatch.some(
-      (file) =>
-        file.status !== 'done' && file.status !== 'failed' && file.status !== 'canceled',
-    )
     // 对账后的摘要已判定整批结束：即使本页消息状态过期，也不再按下发总数撑大 total
     const settled = summary
       ? (summary.done ?? 0) + (summary.failed ?? 0) + (summary.canceled ?? 0) >= summary.total
       : false
     const retrying = Boolean(summary?.retrying)
-    // 入站批次没收到全部文件时不能收窄总数，否则会把「未传完」误判成完成并落九宫格
-    const incoming = sameBatch.some((file) => file.direction === 'in')
-    const announced = incoming || retrying || (active && !settled)
-      ? sameBatch.reduce((max, file) => Math.max(max, file.batchTotal ?? 0), 0)
-      : 0
+    // 发送端下发总数让收齐前也能显示进度；整批结束后忽略，避免删文件后又变「正在接收」
+    const announced = incoming || retrying || (active && !settled) ? announcedMax : 0
     const total = Math.max(
       sameBatch.length,
       announced,
@@ -145,22 +163,10 @@ export function groupFileMessages(
 
     const first = previewFiles[0] ?? message
     // 完成数按整批统计，避免预览文件被截断后停在 40
-    const done = Math.max(
-      summary?.done ?? 0,
-      sameBatch.filter((file) => file.status === 'done').length,
-    )
-    const failed = Math.max(
-      summary?.failed ?? 0,
-      sameBatch.filter((file) => file.status === 'failed').length,
-    )
-    const canceled = Math.max(
-      summary?.canceled ?? 0,
-      sameBatch.filter((file) => file.status === 'canceled').length,
-    )
-    const paused = Math.max(
-      summary?.paused ?? 0,
-      sameBatch.filter((file) => file.status === 'paused').length,
-    )
+    const done = Math.max(summary?.done ?? 0, doneKnown)
+    const failed = Math.max(summary?.failed ?? 0, failedKnown)
+    const canceled = Math.max(summary?.canceled ?? 0, canceledKnown)
+    const paused = Math.max(summary?.paused ?? 0, pausedKnown)
     const batchName =
       summary?.batchName ??
       previewFiles.find((file) => file.batchName)?.batchName ??

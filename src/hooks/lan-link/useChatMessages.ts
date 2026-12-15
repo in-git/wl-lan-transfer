@@ -115,6 +115,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const loadingPageRef = useRef(false)
   /** 实时上传/接收时按 batchId 累积消息，用于生成 file-grid 摘要 */
   const batchMessagesRef = useRef(new Map<string, Map<string, ChatMessage>>())
+  /** 每个批次按 seq/ts 排好序的 id 缓存；仅当消息集合新增/删除时失效，状态更新直接复用 */
+  const batchOrderCacheRef = useRef(new Map<string, string[]>())
   /** 正在自动重传的批次：状态事件可能早于摘要创建，生成摘要时补上标记 */
   const retryingBatchesRef = useRef(new Set<string>())
   /** 重传状态事件的本地时间：避免较早发出的摘要请求把新状态覆盖回去 */
@@ -158,58 +160,84 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         const map = batchMessagesRef.current.get(batchId)
         if (!map) continue
         const existing = prev[batchId]
+        let collectionChanged = false
         if (existing) {
           for (const file of existing.previewFiles) {
-            if (!map.has(file.id)) map.set(file.id, file)
+            if (!map.has(file.id)) {
+              map.set(file.id, file)
+              collectionChanged = true
+            }
           }
         }
-        const files = Array.from(map.values()).sort(
-          (a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts,
-        )
+        // 排序只依赖 seq/ts（消息创建后不变）。消息集合未变时复用缓存，
+        // 避免每次进度追加消息都把整批上万条重新 sort 一次。
+        let order = collectionChanged ? undefined : batchOrderCacheRef.current.get(batchId)
+        if (!order || order.length !== map.size) {
+          order = Array.from(map.values())
+            .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
+            .map((file) => file.id)
+          batchOrderCacheRef.current.set(batchId, order)
+        }
+        // 一次遍历算完所有计数，替代此前的多次 filter/reduce
+        let incoming = false
+        let active = false
+        let announcedMax = 0
+        let doneKnown = 0
+        let failedKnown = 0
+        let canceledKnown = 0
+        let pausedKnown = 0
+        let pendingKnown = 0
+        let transferredKnown = 0
+        let totalBytesKnown = 0
+        let firstBatchName: string | null = null
+        for (const id of order) {
+          const file = map.get(id)
+          if (!file) continue
+          if (file.direction === 'in') incoming = true
+          if (
+            file.status !== 'done' &&
+            file.status !== 'failed' &&
+            file.status !== 'canceled'
+          ) {
+            active = true
+          }
+          if (file.batchTotal) announcedMax = Math.max(announcedMax, file.batchTotal)
+          switch (file.status) {
+            case 'done': doneKnown += 1; break
+            case 'failed': failedKnown += 1; break
+            case 'canceled': canceledKnown += 1; break
+            case 'paused': pausedKnown += 1; break
+            case 'pending': pendingKnown += 1; break
+          }
+          transferredKnown += Math.min(file.transferred ?? 0, file.fileSize ?? 0)
+          totalBytesKnown += file.fileSize ?? 0
+          if (!firstBatchName && file.batchName) firstBatchName = file.batchName
+        }
         const retrying = retryingBatchesRef.current.has(batchId)
-        const incoming = files.some((file) => file.direction === 'in')
         // 发送端下发的批次总数让接收端在收齐前也能显示正确总数；
         // 整批都结束后回落到实际条数，避免删掉个别文件后总数不缩；
         // 自动重传 / 入站批次未收齐时必须保住下发总数，否则接收端会把没到的文件当成已完成
-        const active = files.some(
-          (file) =>
-            file.status !== 'done' && file.status !== 'failed' && file.status !== 'canceled',
-        )
-        const announced = incoming || active || retrying
-          ? files.reduce((max, file) => Math.max(max, file.batchTotal ?? 0), 0)
-          : 0
-        const total = Math.max(files.length, announced, existing?.total ?? 0)
+        const announced = incoming || active || retrying ? announcedMax : 0
+        const total = Math.max(order.length, announced, existing?.total ?? 0)
         if (total <= 1) continue
-        const previewFiles = files.slice(0, 40)
+        const previewFiles = order.slice(0, 40).map((id) => map.get(id)!).filter(Boolean)
         // 已知消息覆盖整批时精确统计；历史上只加载了预览文件时保留原完成数，避免回退
-        const doneKnown = files.filter((file) => file.status === 'done').length
-        const done =
-          files.length >= total ? doneKnown : Math.max(existing?.done ?? 0, doneKnown)
-        const failedKnown = files.filter((file) => file.status === 'failed').length
+        const done = order.length >= total ? doneKnown : Math.max(existing?.done ?? 0, doneKnown)
         const failed =
-          files.length >= total ? failedKnown : Math.max(existing?.failed ?? 0, failedKnown)
-        const canceledKnown = files.filter((file) => file.status === 'canceled').length
+          order.length >= total ? failedKnown : Math.max(existing?.failed ?? 0, failedKnown)
         const canceled =
-          files.length >= total
+          order.length >= total
             ? canceledKnown
             : Math.max(existing?.canceled ?? 0, canceledKnown)
         // 暂停文件可能全部落在预览之外（前 40 个已完成），单独统计让卡片能显示暂停态
-        const pausedKnown = files.filter((file) => file.status === 'paused').length
         const paused =
-          files.length >= total ? pausedKnown : Math.max(existing?.paused ?? 0, pausedKnown)
+          order.length >= total ? pausedKnown : Math.max(existing?.paused ?? 0, pausedKnown)
         // 整批消息都已加载时才统计字节与待发数，避免分页快照下数值不完整
-        const full = files.length >= total
-        const pendingKnown = files.filter((file) => file.status === 'pending').length
-        const transferredKnown = files.reduce(
-          (sum, file) => sum + Math.min(file.transferred ?? 0, file.fileSize ?? 0),
-          0,
-        )
-        const totalBytesKnown = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
+        const full = order.length >= total
         const pendingCount = full ? pendingKnown : existing?.pending
         const transferredBytes = full ? transferredKnown : existing?.transferred
         const totalBytes = full ? totalBytesKnown : existing?.totalBytes
-        const batchName =
-          existing?.batchName ?? files.find((file) => file.batchName)?.batchName ?? null
+        const batchName = existing?.batchName ?? firstBatchName
         // 进度和状态也要参与比较，否则同一批文件的后续更新会被当作“没变化”丢弃
         const unchanged =
           existing &&
@@ -635,7 +663,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         map.delete(id)
         count += 1
       }
-      if (count > 0) removedByBatch.set(batchId, { count, done: doneCount })
+      if (count > 0) {
+        removedByBatch.set(batchId, { count, done: doneCount })
+        batchOrderCacheRef.current.delete(batchId)
+      }
     }
     setBatchFiles((prev) => {
       let changed = false
@@ -668,6 +699,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const handleBatchRemoved = useCallback((batchId: string) => {
     if (!batchId) return
     batchMessagesRef.current.delete(batchId)
+    batchOrderCacheRef.current.delete(batchId)
     retryingBatchesRef.current.delete(batchId)
     retryingAtRef.current.delete(batchId)
     setBatchFiles((prev) => {
@@ -711,6 +743,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       setUnread((prev) => (prev[peerId] ? { ...prev, [peerId]: 0 } : prev))
       clearNotices(peerId)
       batchMessagesRef.current.clear()
+      batchOrderCacheRef.current.clear()
       retryingBatchesRef.current.clear()
       retryingAtRef.current.clear()
       dismissedBatchesRef.current.clear()
@@ -752,6 +785,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
               const map = batchMessagesRef.current.get(batch.batchId) ?? new Map()
               for (const file of batch.previewFiles) map.set(file.id, file)
               batchMessagesRef.current.set(batch.batchId, map)
+              batchOrderCacheRef.current.delete(batch.batchId)
               if (batch.retrying) {
                 retryingBatchesRef.current.add(batch.batchId)
                 retryingAtRef.current.set(batch.batchId, performance.now())
@@ -814,6 +848,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       pagePeerRef.current = peerId
       setDropRequest(null)
       batchMessagesRef.current.clear()
+      batchOrderCacheRef.current.clear()
       setBatchFiles({})
       if (isShadowPeer(peerId)) {
         setChatMessages(loadShadowMessages(peerId))
@@ -921,6 +956,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           const map = new Map<string, ChatMessage>()
           for (const file of summary.previewFiles) map.set(file.id, file)
           batchMessagesRef.current.set(batchId, map)
+          batchOrderCacheRef.current.delete(batchId)
         }
         if (removed.size > 0) upsertSnapshots(Array.from(removed.values()))
       }
