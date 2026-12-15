@@ -18,6 +18,7 @@ const STATS_SYNC_MS = 200
 interface BatchStats {
   done: number
   failed: number
+  missing: number
   transferred: number
   pending: number
   paused: number
@@ -31,13 +32,16 @@ function computeBatchStats(batch: BatchSummary | undefined, state: BatchSendStat
   const total = batch?.total ?? state.total ?? 0
   const done = batch?.done ?? 0
   const failed = batch?.failed ?? 0
+  const missing = (batch?.missing ?? 0) + (batch?.abandoned ?? 0)
   const canceled = batch?.canceled ?? 0
   const pending = batch?.pending ?? 0
   const paused = batch?.paused ?? 0
-  const settled = done + failed + canceled
+  // 丢失 / 放弃都是终态，和失败一起计入已结算，避免批次卡在“传输中”
+  const settled = done + failed + missing + canceled
   return {
     done,
     failed,
+    missing,
     transferred: batch?.transferred ?? 0,
     pending,
     paused,
@@ -65,7 +69,9 @@ interface BatchSendDialogProps {
 }
 
 function queueLabel(group: UploadQueueGroup | undefined, stats: BatchStats): string {
-  if (stats.finished) return '已完成'
+  if (stats.finished) {
+    return stats.missing > 0 ? '已完成 · ' + stats.missing + ' 个文件丢失' : '已完成'
+  }
   if (group?.frozen) return '等待对方上线'
   if (stats.paused > 0) return stats.networkPaused ? '等待对方上线' : '已暂停'
   if (group && group.queued > 0 && group.running === 0) return '排队中 · 前面还有 ' + group.queued + ' 个文件'

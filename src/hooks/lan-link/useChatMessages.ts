@@ -184,6 +184,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         let announcedMax = 0
         let doneKnown = 0
         let failedKnown = 0
+        let missingKnown = 0
+        let abandonedKnown = 0
         let canceledKnown = 0
         let pausedKnown = 0
         let pendingKnown = 0
@@ -197,6 +199,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           if (
             file.status !== 'done' &&
             file.status !== 'failed' &&
+            file.status !== 'missing' &&
+            file.status !== 'abandoned' &&
             file.status !== 'canceled'
           ) {
             active = true
@@ -205,6 +209,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           switch (file.status) {
             case 'done': doneKnown += 1; break
             case 'failed': failedKnown += 1; break
+            case 'missing': missingKnown += 1; break
+            case 'abandoned': abandonedKnown += 1; break
             case 'canceled': canceledKnown += 1; break
             case 'paused': pausedKnown += 1; break
             case 'pending': pendingKnown += 1; break
@@ -225,6 +231,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         const done = order.length >= total ? doneKnown : Math.max(existing?.done ?? 0, doneKnown)
         const failed =
           order.length >= total ? failedKnown : Math.max(existing?.failed ?? 0, failedKnown)
+        const missing =
+          order.length >= total ? missingKnown : Math.max(existing?.missing ?? 0, missingKnown)
+        const abandoned =
+          order.length >= total ? abandonedKnown : Math.max(existing?.abandoned ?? 0, abandonedKnown)
         const canceled =
           order.length >= total
             ? canceledKnown
@@ -244,6 +254,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           existing.total === total &&
           (existing.done ?? 0) === done &&
           (existing.failed ?? 0) === failed &&
+          (existing.missing ?? 0) === missing &&
+          (existing.abandoned ?? 0) === abandoned &&
           (existing.canceled ?? 0) === canceled &&
           (existing.paused ?? 0) === paused &&
           (existing.pending ?? 0) === (pendingCount ?? 0) &&
@@ -269,6 +281,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
             total,
             done,
             failed,
+            missing,
+            abandoned,
             canceled,
             paused,
             pending: pendingCount,
@@ -288,7 +302,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     const ids = Object.entries(batchFilesRef.current)
       .filter(([, batch]) =>
         batch.retrying ||
-        (batch.done ?? 0) + (batch.failed ?? 0) + (batch.canceled ?? 0) < batch.total,
+        (batch.done ?? 0) + (batch.failed ?? 0) + (batch.missing ?? 0) +
+          (batch.abandoned ?? 0) + (batch.canceled ?? 0) < batch.total,
       )
       .map(([batchId]) => batchId)
     if (ids.length === 0) return
@@ -300,7 +315,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     }
     if (summaries.length === 0) return
     const terminal = (status?: string) =>
-      status === 'done' || status === 'failed' || status === 'canceled'
+      status === 'done' || status === 'failed' || status === 'missing' ||
+      status === 'abandoned' || status === 'canceled'
     setBatchFiles((prev) => {
       let next = prev
       for (const summary of summaries) {

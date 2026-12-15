@@ -702,6 +702,8 @@ fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: bool) -> Op
     let mut count = 0usize;
     let mut done = 0usize;
     let mut failed = 0usize;
+    let mut missing = 0usize;
+    let mut abandoned = 0usize;
     let mut canceled = 0usize;
     let mut paused = 0usize;
     let mut pending = 0usize;
@@ -724,10 +726,14 @@ fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: bool) -> Op
         match message.status.as_str() {
             "done" => done += 1,
             "failed" => failed += 1,
+            "missing" => missing += 1,
+            "abandoned" => abandoned += 1,
             "canceled" => canceled += 1,
             "paused" => paused += 1,
             "pending" => pending += 1,
-            _ => active = true,
+            // sending / receiving / confirm 等仍算进行中，后续完成 / 恢复事件会更新
+            "sending" | "receiving" | "confirm" => active = true,
+            _ => {}
         }
         transferred += message.transferred.min(message.file_size.unwrap_or(0));
         total_bytes += message.file_size.unwrap_or(0);
@@ -763,6 +769,8 @@ fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: bool) -> Op
         total,
         done,
         failed,
+        missing,
+        abandoned,
         canceled,
         paused,
         transferred,

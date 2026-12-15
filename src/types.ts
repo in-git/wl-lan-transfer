@@ -212,7 +212,7 @@ export interface SharedActivityEntry {
   ts: number
 }
 
-export type MessageStatus = 'pending' | 'sending' | 'receiving' | 'paused' | 'done' | 'failed' | 'confirm' | 'canceled'
+export type MessageStatus = 'pending' | 'sending' | 'receiving' | 'paused' | 'done' | 'failed' | 'confirm' | 'canceled' | 'missing' | 'abandoned'
 
 export interface ChatMessage {
   id: string
@@ -251,6 +251,8 @@ export interface ChatMessage {
   relPath?: string | null
   /** 暂停原因：user 用户手动暂停 | network 断线自动暂停，等待重连后续传 */
   pauseReason?: string | null
+  /** 已用过的自动重传次数（每个文件最多一次） */
+  retryCount?: number
 }
 
 /** 批次收藏中的文件快照：只保留卡片渲染需要的字段 */
@@ -460,6 +462,10 @@ export interface BatchSummary {
   done?: number
   /** 已失败的文件数，按整批统计 */
   failed?: number
+  /** 源文件丢失、无法重传的文件数 */
+  missing?: number
+  /** 重传机会用尽后放弃的文件数 */
+  abandoned?: number
   /** 已取消的文件数，按整批统计 */
   canceled?: number
   /** 暂停中的文件数，按整批统计 */

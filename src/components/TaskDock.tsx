@@ -21,7 +21,7 @@ interface TaskDockProps {
   placement?: 'down' | 'up'
 }
 
-const finishedStatus = new Set(['done', 'failed', 'canceled'])
+const finishedStatus = new Set(['done', 'failed', 'canceled', 'missing', 'abandoned'])
 
 const percentOf = (total: number, received: number) => {
   if (total <= 0) return 0

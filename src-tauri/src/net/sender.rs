@@ -65,6 +65,7 @@ pub async fn send_text(
         batch_total: None,
         rel_path: None,
         pause_reason: None,
+        retry_count: 0,
     };
 
     deliver_text(app, state, peer, message, text, false).await
@@ -106,6 +107,7 @@ pub fn queue_text(
         batch_total: None,
         rel_path: None,
         pause_reason: None,
+        retry_count: 0,
     };
 
     let stored = state.history.upsert(message);
@@ -182,6 +184,7 @@ pub fn queue_files(
             batch_total: None,
             rel_path: rels.get(index).cloned().flatten(),
             pause_reason: None,
+        retry_count: 0,
         });
     }
     // 批次总数随文件一起下发，接收端据此在收齐前显示批次占位卡片
@@ -454,6 +457,7 @@ pub fn start_send_file(
         batch_total: None,
         rel_path: None,
         pause_reason: None,
+        retry_count: 0,
     };
 
     state.clear_upload_cancel(&message.id);
@@ -526,6 +530,7 @@ fn prepare_batch_messages(
             batch_total: None,
             rel_path: rels.get(index).cloned().flatten(),
             pause_reason: None,
+        retry_count: 0,
         });
     }
     if prepared.is_empty() {
@@ -582,41 +587,83 @@ pub fn start_send_files(
     Ok(stored)
 }
 
-/// 重试整批发送失败的文件：只重传 failed / paused 的文件，返回重启成功的消息
+/// 手动重试整批文件：failed 文件重置重传机会并重传，paused 文件也一并恢复。
+/// 用户主动重试视为给一次全新机会，因此把 retry_count 清零。
 pub fn retry_failed_batch(
     app: &AppHandle,
     state: &Arc<AppState>,
     batch_id: &str,
-) -> Vec<ChatMessage> {
-    retry_batch_files(app, state, batch_id, true)
-}
-
-/// 自动重传只补传真正失败的文件，不碰用户 / 断线暂停的文件
-pub(crate) fn retry_failed_only(
-    app: &AppHandle,
-    state: &Arc<AppState>,
-    batch_id: &str,
-) -> Vec<ChatMessage> {
-    retry_batch_files(app, state, batch_id, false)
-}
-
-fn retry_batch_files(
-    app: &AppHandle,
-    state: &Arc<AppState>,
-    batch_id: &str,
-    include_paused: bool,
 ) -> Vec<ChatMessage> {
     let targets: Vec<ChatMessage> = state
         .history
         .batch_messages(batch_id, "out")
         .into_iter()
         .filter(|message| {
-            message.status == "failed" || (include_paused && message.status == "paused")
+            matches!(message.status.as_str(), "failed" | "abandoned" | "paused")
+        })
+        .map(|mut message| {
+            if matches!(message.status.as_str(), "failed" | "abandoned") {
+                message.retry_count = 0;
+            }
+            message
         })
         .collect();
-    let mut changed = Vec::new();
+    retry_targets(app, state, targets)
+}
+
+/// 自动重传：等其他文件全部结束后，逐个处理 failed 文件。
+/// 每个文件最多一次机会：已用过则标记 abandoned；文件不存在标记 missing；
+/// 否则重传并把 retry_count +1。返回本轮实际重启的文件，供批次收尾判断。
+pub(crate) fn retry_failed_files(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    batch_id: &str,
+) -> Vec<ChatMessage> {
+    let targets: Vec<ChatMessage> = state
+        .history
+        .batch_messages(batch_id, "out")
+        .into_iter()
+        .filter(|message| message.status == "failed")
+        .collect();
+    // 计入并检查重传机会：retry_count >= 1 的自动放弃，能传的 +1
+    retry_targets(app, state, targets)
+}
+
+/// 处理一批重传目标：检查重传机会与源文件是否存在，能传的重新入队。
+/// 机会用尽（retry_count >= 1）的标记 abandoned，能传的 retry_count +1。
+/// 手动重试入口会先把 retry_count 清零，因此同样适用这套规则。
+fn retry_targets(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    targets: Vec<ChatMessage>,
+) -> Vec<ChatMessage> {
+    let mut changed: Vec<ChatMessage> = Vec::new();
     let mut uploading: Vec<(usize, PathBuf, u64)> = Vec::new();
     for mut message in targets {
+        // 机会已用尽：直接放弃（手动重试已在入口清零 retry_count）
+        if message.retry_count >= 1 {
+            message.status = "abandoned".to_string();
+            message.error_message = Some(t!("chat.chat.sendFailed"));
+            changed.push(message);
+            continue;
+        }
+        let Some(path) = message.file_path.clone().map(PathBuf::from) else {
+            // 没有源路径视为丢失
+            message.status = "missing".to_string();
+            message.error_message = Some(t!("status.status.fileInvalid"));
+            changed.push(message);
+            continue;
+        };
+        // 重传前先检查文件是否仍存在，丢失则标记 missing，不再尝试
+        let size = match std::fs::metadata(&path) {
+            Ok(meta) if meta.is_file() => meta.len(),
+            _ => {
+                message.status = "missing".to_string();
+                message.error_message = Some(t!("status.status.fileInvalid"));
+                changed.push(message);
+                continue;
+            }
+        };
         let online = state
             .peers
             .lock()
@@ -625,19 +672,14 @@ fn retry_batch_files(
             .map(|peer| peer.port > 0)
             .unwrap_or(false);
         if !online {
+            // 对端离线：保持 failed，不消耗重传机会，等上线后由上线广播再次触发
             continue;
         }
-        let Some(path) = message.file_path.clone().map(PathBuf::from) else {
-            continue;
-        };
-        let size = match std::fs::metadata(&path) {
-            Ok(meta) if meta.is_file() => meta.len(),
-            _ => continue,
-        };
         message.file_size = Some(size);
         message.status = "sending".to_string();
         message.pause_reason = None;
         message.error_message = None;
+        message.retry_count = message.retry_count.saturating_add(1);
         uploading.push((changed.len(), path, size));
         changed.push(message);
     }
@@ -646,16 +688,18 @@ fn retry_batch_files(
     if !stored.is_empty() {
         emit_messages(app, &stored);
     }
+    let mut restarted: Vec<ChatMessage> = Vec::new();
     for (index, path, size) in uploading {
         let Some(message) = stored.get(index).cloned() else {
             continue;
         };
         let peer = state.peers.lock().unwrap().get(&message.peer_id).cloned();
         if let Some(peer) = peer.filter(|item| item.port > 0) {
-            let _ = resume_send_file(app, state, &peer, path, message, size);
+            let _ = resume_send_file(app, state, &peer, path, message.clone(), size);
+            restarted.push(message);
         }
     }
-    stored
+    restarted
 }
 
 /// 为已落库的离线排队文件启动上传（上线补发时使用）

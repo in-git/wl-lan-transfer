@@ -131,23 +131,18 @@ export default function MessageItemFile({
   const progressComplete = percent >= 100
   const showProgress = inProgress && !progressComplete
   const showStatusText = !(inProgress && progressComplete)
-  const statusText = missing
-    ? t('chat.fileExpired')
-    : message.status === 'done'
-      ? ''
-      : message.status === 'canceled'
-        ? message.errorMessage || t('chat.canceledShort')
-        : message.status === 'failed'
-          ? isOut
-            ? t('chat.sendFailed')
-            : t('chat.receiveFailed')
-          : pausedNow
-            ? `${message.errorMessage || t('chat.paused')} · ${percent}%`
-            : message.status === 'confirm'
-              ? ''
-              : message.status === 'pending'
-                ? t('chat.waitingForPeer')
-                : ''
+  const statusText = (() => {
+    if (missing || message.status === 'missing') return t('chat.fileExpired')
+    if (message.status === 'abandoned') return t('chat.sendFailed')
+    if (message.status === 'done' || message.status === 'confirm') return ''
+    if (message.status === 'canceled') return message.errorMessage || t('chat.canceledShort')
+    if (message.status === 'failed') {
+      return isOut ? t('chat.sendFailed') : t('chat.receiveFailed')
+    }
+    if (pausedNow) return `${message.errorMessage || t('chat.paused')} · ${percent}%`
+    if (message.status === 'pending') return t('chat.waitingForPeer')
+    return ''
+  })()
   const kind = fileKind(message.fileName)
   const canPreview = Boolean(message.filePath && !missing)
   // 视频 / 图片 / 音频各自独立卡片，其余文件走纸质文件卡
@@ -432,6 +427,7 @@ export default function MessageItemFile({
                   missing={missing}
                   onOpenImage={onOpenImage}
                   onSaveAs={onSaveAs}
+                  onReveal={onReveal}
                   onCopyImage={onCopyImage}
                   onShowQr={onShowQr}
                   onToggleFavorite={onToggleFavorite}

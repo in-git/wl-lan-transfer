@@ -179,6 +179,9 @@ pub struct ChatMessage {
     /// 暂停原因："user" 用户手动暂停 | "network" 断线自动暂停；None 表示未暂停或旧数据
     #[serde(default)]
     pub pause_reason: Option<String>,
+    /// 已用过的自动重传次数（每个文件最多一次）；持久化以便掉线/重启后不重复重传
+    #[serde(default)]
+    pub retry_count: u32,
 }
 
 /// 批次收藏里用于展示的文件快照，只保留卡片渲染需要的字段
@@ -340,6 +343,12 @@ pub struct BatchSummary {
     /// 批次中已失败的文件数，收齐判断用它区分「仍在传」和「已结束」
     #[serde(default)]
     pub failed: usize,
+    /// 源文件丢失、无法重传的文件数
+    #[serde(default)]
+    pub missing: usize,
+    /// 重传机会用尽后放弃的文件数
+    #[serde(default)]
+    pub abandoned: usize,
     /// 批次中已取消的文件数，整批结束判断同样计入
     #[serde(default)]
     pub canceled: usize,
@@ -588,7 +597,7 @@ pub struct PcUpdateInfo {
 
 #[cfg(test)]
 mod tests {
-    use super::{IncomingText, MessageAction};
+    use super::{ChatMessage, IncomingText, MessageAction};
 
     #[test]
     fn deserializes_android_text_aliases() {
@@ -627,5 +636,26 @@ mod tests {
         assert_eq!(action.id, "message-1");
         assert_eq!(action.from_name, "手机");
         assert_eq!(action.from_ip, "192.168.1.20");
+    }
+
+    #[test]
+    fn chat_message_retry_count_defaults_and_roundtrips() {
+        // 旧版本历史没有 retryCount，反序列化应默认为 0
+        let legacy = serde_json::json!({
+            "id": "m1", "peerId": "p", "peerName": "设备", "direction": "out",
+            "kind": "file", "fileName": "a.txt", "status": "failed",
+            "ts": 1_i64
+        });
+        let message: ChatMessage = serde_json::from_value(legacy).expect("旧历史应兼容");
+        assert_eq!(message.retry_count, 0);
+        // 新字段往返
+        let mut retried = message;
+        retried.retry_count = 1;
+        retried.status = "abandoned".to_string();
+        let json = serde_json::to_value(&retried).expect("应能序列化");
+        assert_eq!(json["retryCount"], 1);
+        let back: ChatMessage = serde_json::from_value(json).expect("应能反序列化");
+        assert_eq!(back.retry_count, 1);
+        assert_eq!(back.status, "abandoned");
     }
 }

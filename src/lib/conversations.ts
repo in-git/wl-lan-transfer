@@ -121,7 +121,11 @@ export function groupFileMessages(
     let canceledKnown = 0
     let pausedKnown = 0
     for (const file of sameBatch) {
-      if (file.status !== 'done' && file.status !== 'failed' && file.status !== 'canceled') {
+      if (
+        file.status !== 'done' && file.status !== 'failed' &&
+        file.status !== 'missing' && file.status !== 'abandoned' &&
+        file.status !== 'canceled'
+      ) {
         active = true
       }
       if (file.direction === 'in') incoming = true
@@ -145,7 +149,8 @@ export function groupFileMessages(
     })()
     // 对账后的摘要已判定整批结束：即使本页消息状态过期，也不再按下发总数撑大 total
     const settled = summary
-      ? (summary.done ?? 0) + (summary.failed ?? 0) + (summary.canceled ?? 0) >= summary.total
+      ? (summary.done ?? 0) + (summary.failed ?? 0) + (summary.missing ?? 0) +
+        (summary.abandoned ?? 0) + (summary.canceled ?? 0) >= summary.total
       : false
     const retrying = Boolean(summary?.retrying)
     // 发送端下发总数让收齐前也能显示进度；整批结束后忽略，避免删文件后又变「正在接收」

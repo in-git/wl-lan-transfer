@@ -1001,8 +1001,6 @@ pub async fn cancel_receive_batch(
     Ok(())
 }
 
-/// 自动重传最多补传的轮次：重传到上限仍失败就收尾，避免一直占着接收端卡片
-const AUTO_RETRY_MAX_ROUNDS: u32 = 2;
 /// 批次收尾检查防抖：最后几个文件的完成事件可能挨得很近
 const AUTO_RETRY_CHECK_DELAY_MS: u64 = 600;
 
@@ -1012,8 +1010,6 @@ struct BatchRetryTracker {
     pending: HashSet<String>,
     /// 已排定收尾检查的批次
     scheduled: HashSet<String>,
-    /// 已自动重传的轮次
-    rounds: HashMap<String, u32>,
     /// 已通知处于重传中的批次
     retrying: HashSet<String>,
     /// 批次对应的设备，重传状态变化时通知对端
@@ -1054,9 +1050,7 @@ pub(crate) fn note_batch_file_failed(
         return;
     };
     with_batch_retry(|tracker| {
-        if tracker.pending.insert(batch_id.clone()) {
-            tracker.rounds.entry(batch_id.clone()).or_insert(0);
-        }
+        tracker.pending.insert(batch_id.clone());
         tracker.peers.insert(batch_id.clone(), message.peer_id.clone());
     });
     mark_batch_retrying(app, state, &batch_id, true);
@@ -1072,8 +1066,6 @@ pub(crate) fn begin_batch_retry(app: &AppHandle, state: &Arc<AppState>, batch_id
         .map(|message| message.peer_id.clone());
     with_batch_retry(|tracker| {
         tracker.pending.insert(batch_id.to_string());
-        // 手动重试视为新一轮：重置自动重传轮次
-        tracker.rounds.remove(batch_id);
         if let Some(peer_id) = peer_id {
             tracker.peers.insert(batch_id.to_string(), peer_id);
         }
@@ -1111,7 +1103,8 @@ fn schedule_batch_retry_check(app: &AppHandle, state: &Arc<AppState>, batch_id: 
     });
 }
 
-/// 本批没有在途 / 暂停文件后检查失败文件：自动补传，轮次用尽则收尾
+/// 本批没有在途 / 暂停文件后检查失败文件：逐个重传，每个文件最多一次机会。
+/// 文件丢失标记 missing，机会用尽仍失败标记 abandoned。
 fn check_batch_retry(app: &AppHandle, state: &Arc<AppState>, batch_id: &str) {
     // 批次可能已被取消失效：迟到的检查任务不能再把文件拉起来
     let pending = with_batch_retry(|tracker| tracker.pending.contains(batch_id));
@@ -1119,35 +1112,24 @@ fn check_batch_retry(app: &AppHandle, state: &Arc<AppState>, batch_id: &str) {
         return;
     }
     let messages = state.history.batch_messages(batch_id, "out");
+    // 等其他文件全部结束（含暂停）再重传，避免与在途任务争抢槽位
     if messages.iter().any(|message| {
         matches!(message.status.as_str(), "sending" | "pending" | "paused")
     }) {
         // 后续完成 / 恢复事件会再次触发检查
         return;
     }
-    if !messages.iter().any(|message| message.status == "failed") {
-        finish_batch_retry(app, state, batch_id);
-        return;
-    }
-    let round = with_batch_retry(|tracker| *tracker.rounds.get(batch_id).unwrap_or(&0));
-    if round >= AUTO_RETRY_MAX_ROUNDS {
-        finish_batch_retry(app, state, batch_id);
-        return;
-    }
-    let restarted = sender::retry_failed_only(app, state, batch_id);
+    // 逐个处理失败文件：记录丢失、放弃或重新入队，返回本轮实际重启的数量
+    let restarted = sender::retry_failed_files(app, state, batch_id);
     if restarted.is_empty() {
         finish_batch_retry(app, state, batch_id);
-        return;
     }
-    with_batch_retry(|tracker| {
-        tracker.rounds.insert(batch_id.to_string(), round + 1);
-    });
+    // 有重启则保持 pending：这些文件结束后会再次触发检查
 }
 
 fn finish_batch_retry(app: &AppHandle, state: &Arc<AppState>, batch_id: &str) {
     let (was_retrying, peer_id) = with_batch_retry(|tracker| {
         tracker.pending.remove(batch_id);
-        tracker.rounds.remove(batch_id);
         tracker.scheduled.remove(batch_id);
         (tracker.retrying.remove(batch_id), tracker.peers.remove(batch_id))
     });

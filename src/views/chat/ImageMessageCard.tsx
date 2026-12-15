@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { Copy, QrCode, Save, Star, Undo2 } from 'lucide-react'
+import { Copy, FolderOpen, QrCode, Save, Star, Undo2 } from 'lucide-react'
 import IconActionBar from '../../components/ui/icon-action-bar'
 import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
@@ -10,6 +10,7 @@ interface ImageMessageCardProps {
   missing: boolean
   onOpenImage: (path: string) => void
   onSaveAs: (path: string, fileName?: string) => void
+  onReveal: (path: string) => void
   onCopyImage: (path: string) => void
   onShowQr: () => void
   onToggleFavorite: (id: string) => void
@@ -25,6 +26,7 @@ export default function ImageMessageCard({
   missing,
   onOpenImage,
   onSaveAs,
+  onReveal,
   onCopyImage,
   onShowQr,
   onToggleFavorite,
@@ -83,6 +85,12 @@ export default function ImageMessageCard({
             label: t('chat.saveAs'),
             tooltip: t('chat.saveAs'),
             onClick: () => onSaveAs(message.filePath as string, message.fileName ?? undefined),
+          },
+          {
+            icon: FolderOpen,
+            label: t('chat.showInFolder'),
+            tooltip: t('chat.showInFolder'),
+            onClick: () => onReveal(message.filePath as string),
           },
           {
             icon: Copy,

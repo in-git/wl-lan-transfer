@@ -2,7 +2,7 @@ import { AlertCircle, Check, Download, Eye, Pause, Play, X } from 'lucide-react'
 import { formatSize } from '../../lib/format'
 import { t as translate, useT } from '../../i18n'
 
-export const finishedStatus = new Set(['done', 'failed', 'canceled'])
+export const finishedStatus = new Set(['done', 'failed', 'canceled', 'missing', 'abandoned'])
 
 export const percentOf = (total: number, received: number) => {
   if (total <= 0) return 0
@@ -21,6 +21,9 @@ export const statusLabel = (status: string, shared: boolean) => {
       return translate('task.statusFailed')
     case 'canceled':
       return translate('task.statusCanceled')
+    case 'missing':
+    case 'abandoned':
+      return translate('task.statusFailed')
     default:
       return ''
   }

@@ -85,6 +85,7 @@ pub(super) async fn receive_text(
         batch_total: None,
         rel_path: None,
         pause_reason: None,
+        retry_count: 0,
     };
 
     let stored = ctx.state.history.upsert(message.clone());

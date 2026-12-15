@@ -329,6 +329,7 @@ pub(super) async fn receive_file(
         batch_total: meta.batch_total,
         rel_path: meta.rel_path.clone(),
         pause_reason: None,
+        retry_count: 0,
     };
 
     let stored = ctx.state.history.upsert(message.clone());
@@ -601,6 +602,7 @@ async fn begin_upload(
         batch_total: meta.batch_total,
         rel_path: meta.rel_path.clone(),
         pause_reason: None,
+        retry_count: 0,
     };
 
     let stored = ctx.state.history.upsert(message.clone());
