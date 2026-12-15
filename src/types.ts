@@ -533,6 +533,8 @@ export interface DropRequest {
   paths: string[]
   /** 与 paths 一一对应的相对路径，用于接收端镜像目录结构 */
   relPaths?: string[]
+  /** 拖入瞬间预建的批量会话，展开完成后复用，避免重复建会话/重复弹窗 */
+  preSessionId?: string
 }
 
 export interface PcUpdateInfo {

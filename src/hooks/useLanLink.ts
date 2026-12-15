@@ -128,6 +128,8 @@ export function useLanLink() {
     activeRef: messages.activeRef,
     sendFilesTo: sending.sendFilesTo,
     setDropRequest,
+    beginBatch: sending.beginBatchSession,
+    dropBatch: sending.dropBatchSession,
   })
   const fileActions = useFileActions({
     showToast,
@@ -231,6 +233,7 @@ export function useLanLink() {
     onSharedDownload: remote.handleSharedDownload,
     onSharedActivity: remote.handleSharedActivity,
     onDrop: dropZone.handleDrop,
+    onDropStarted: dropZone.handleDropStarted,
     onDragOver: dropZone.handleDragOver,
     onNativeDragEnd: dropZone.handleNativeDragEnd,
     onEventsReady: handleEventsReady,

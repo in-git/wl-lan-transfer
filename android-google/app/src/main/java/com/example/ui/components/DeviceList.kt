@@ -8,6 +8,7 @@ import com.example.AppStrings
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -78,6 +79,7 @@ import com.example.ui.chat.pressPosition
 import com.example.ui.chat.toMenuOffset
 import com.example.ui.components.hig.HigAvatar
 import com.example.ui.components.hig.HigEmptyState
+import com.example.ui.components.hig.HigInsetDivider
 import com.example.ui.components.hig.HigUnreadBadge
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigMono
@@ -198,8 +200,7 @@ private fun ConversationSections(
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
         sections.forEach { (title, list) ->
             val expanded = title !in collapsed
@@ -266,7 +267,7 @@ private fun SectionHeader(
             .fillMaxWidth()
             .clip(HigShapes.small)
             .clickable(onClick = onToggle)
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+            .padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -290,6 +291,25 @@ private fun SectionHeader(
             style = MiuixTheme.textStyles.footnote1,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
         )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ConversationSurfaceRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MiuixTheme.colorScheme.surface)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        content()
+        HigInsetDivider(insetStart = 72.dp)
     }
 }
 
@@ -423,7 +443,7 @@ private fun ConversationRow(
         }
     }
 
-    PeerCard(
+    ConversationSurfaceRow(
         onClick = onClick,
         onLongClick = if (menuItems.isNotEmpty()) ({ menuExpanded = true }) else null,
         modifier = Modifier
@@ -433,7 +453,7 @@ private fun ConversationRow(
         Box {
             Row(
                 modifier = Modifier
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
                     .heightIn(min = 46.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -458,6 +478,12 @@ private fun ConversationRow(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        DeviceInfoIcon(
+                            tint = secondaryColor,
+                            onClick = { infoDialogVisible = true },
+                            modifier = Modifier.testTag("peer_device_info_${peer.deviceCode}"),
+                        )
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
                             style = MiuixTheme.textStyles.headline2,
@@ -468,39 +494,16 @@ private fun ConversationRow(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                     }
-                    Spacer(Modifier.height(3.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (preview != null) {
-                            DeviceInfoIcon(
-                                tint = secondaryColor,
-                                onClick = { infoDialogVisible = true },
-                                modifier = Modifier.testTag("peer_device_info_${peer.deviceCode}"),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = preview,
-                                style = MiuixTheme.textStyles.body2.copy(fontSize = 13.sp),
-                                color = secondaryColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        } else {
-                            Text(
-                                text = platform,
-                                style = MiuixTheme.textStyles.body2.copy(fontSize = 13.sp),
-                                color = secondaryColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            DeviceInfoIcon(
-                                tint = secondaryColor,
-                                onClick = { infoDialogVisible = true },
-                                modifier = Modifier.testTag("peer_device_info_${peer.deviceCode}"),
-                            )
-                        }
+                    if (preview != null) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = preview,
+                            style = MiuixTheme.textStyles.body2.copy(fontSize = 13.sp),
+                            color = secondaryColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
                 Spacer(Modifier.width(8.dp))

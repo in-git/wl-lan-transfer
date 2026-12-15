@@ -463,6 +463,8 @@ impl UploadScheduler {
         self.emit(app, true);
     }
 
+    /// 注：上线自动续传已改为手动，保留供将来手动恢复整批上传时复用
+    #[allow(dead_code)]
     pub fn peer_online(&self, app: &AppHandle, state: &Arc<AppState>, peer_id: &str) {
         {
             let mut inner = self.lock_inner();

@@ -162,6 +162,7 @@
     <string name="hint_read_only">只读访问，不可修改</string>
     <string name="hint_permission_to_browse">开启权限后可浏览</string>
     <string name="hint_search_apps">搜索应用</string>
+    <string name="hint_search_settings">搜索设置项</string>
     <string name="hint_select_shared_content">请选择共享内容</string>
     <string name="hint_connect_same_lan">请连接同一局域网</string>
     <string name="hint_tap_to_open">点击打开</string>
@@ -306,6 +307,7 @@
     <string name="empty_no_photos_videos">暂无照片或视频</string>
     <string name="empty_album">相册暂无内容</string>
     <string name="empty_no_devices">暂无设备</string>
+    <string name="empty_no_matching_settings">未找到相关设置</string>
     <string name="empty_no_lan_devices">暂无局域网设备</string>
     <string name="empty_no_android_devices">暂无安卓设备</string>
     <string name="empty_no_windows_devices">暂无 Windows 设备</string>

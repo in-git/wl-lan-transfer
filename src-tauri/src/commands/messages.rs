@@ -1040,7 +1040,8 @@ pub(crate) fn note_batch_file_settled(app: &AppHandle, state: &Arc<AppState>, ba
     }
 }
 
-/// 批次内文件上传失败：立刻把两端卡片标记为重传中，等本批没有在途文件后自动补传
+/// 批次内文件上传失败：只在用户已发起的重传轮次内继续安排收尾检查；
+/// 普通失败仅保留状态，不再自动重传。用户点“重试失败文件”时由 begin_batch_retry 开启轮次。
 pub(crate) fn note_batch_file_failed(
     app: &AppHandle,
     state: &Arc<AppState>,
@@ -1049,12 +1050,10 @@ pub(crate) fn note_batch_file_failed(
     let Some(batch_id) = message.batch_id.clone() else {
         return;
     };
-    with_batch_retry(|tracker| {
-        tracker.pending.insert(batch_id.clone());
-        tracker.peers.insert(batch_id.clone(), message.peer_id.clone());
-    });
-    mark_batch_retrying(app, state, &batch_id, true);
-    schedule_batch_retry_check(app, state, &batch_id);
+    let in_retry = with_batch_retry(|tracker| tracker.pending.contains(&batch_id));
+    if in_retry {
+        schedule_batch_retry_check(app, state, &batch_id);
+    }
 }
 
 /// 手动重试整批失败文件：同样让两端卡片保持到本轮重传结束

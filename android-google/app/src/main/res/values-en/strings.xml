@@ -162,6 +162,7 @@
     <string name="hint_read_only">Read-only access</string>
     <string name="hint_permission_to_browse">Grant permission to browse</string>
     <string name="hint_search_apps">Search apps</string>
+    <string name="hint_search_settings">Search settings</string>
     <string name="hint_select_shared_content">Select content to share</string>
     <string name="hint_connect_same_lan">Connect to the same LAN</string>
     <string name="hint_tap_to_open">Tap to open</string>
@@ -306,6 +307,7 @@
     <string name="empty_no_photos_videos">No photos or videos</string>
     <string name="empty_album">Gallery is empty</string>
     <string name="empty_no_devices">No devices</string>
+    <string name="empty_no_matching_settings">No matching settings</string>
     <string name="empty_no_lan_devices">No LAN devices</string>
     <string name="empty_no_android_devices">No Android devices</string>
     <string name="empty_no_windows_devices">No Windows devices</string>

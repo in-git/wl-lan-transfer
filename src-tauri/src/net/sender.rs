@@ -14,6 +14,8 @@ use crate::common::util::{
 /// 大批量消息分片下发：单条事件最多携带 200 条，避免数 MB JSON 一次性序列化并阻塞 WebView
 const MESSAGE_EMIT_CHUNK: usize = 200;
 /// 恢复整批上传时进度事件的分片大小，避免单次数万条 IPC 打满 WebView
+/// 注：上线自动续传已改为手动，保留供将来手动整批续传入口复用
+#[allow(dead_code)]
 const TRANSFER_EMIT_CHUNK: usize = 500;
 
 pub(crate) fn emit_messages(app: &AppHandle, messages: &[ChatMessage]) {
@@ -269,7 +271,9 @@ async fn flush_pending_files(app: &AppHandle, state: &Arc<AppState>, peer: &Peer
     .await;
 }
 
-/// 对端重新上线后，自动续传因断线暂停的发送文件
+/// 对端重新上线后，续传因断线暂停的发送文件
+/// 注：上线自动触发已移除，保留供将来手动整批续传入口复用
+#[allow(dead_code)]
 pub async fn resume_network_paused(app: &AppHandle, state: &Arc<AppState>, peer: &Peer) {
     if peer.port == 0 || !state.try_begin_flush(&peer.id) {
         return;
@@ -672,7 +676,7 @@ fn retry_targets(
             .map(|peer| peer.port > 0)
             .unwrap_or(false);
         if !online {
-            // 对端离线：保持 failed，不消耗重传机会，等上线后由上线广播再次触发
+            // 对端离线：保持 failed，不消耗重传机会；需用户再次手动重试
             continue;
         }
         message.file_size = Some(size);

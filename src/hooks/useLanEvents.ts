@@ -63,6 +63,8 @@ interface LanEventsOptions {
   onSharedDownload: (event: SharedDownloadEvent) => void
   onSharedActivity: (entry: SharedActivityEntry) => void
   onDrop: (paths: string[], screenX: number, screenY: number, relPaths?: string[]) => void
+  /** 拖入瞬间上报顶层项数，用于在后端展开海量文件期间提前弹出进度模态框 */
+  onDropStarted?: (count: number, screenX: number, screenY: number) => void
   /** 外部文件拖拽移动时上报屏幕坐标（来自主窗口自定义 drop target） */
   onDragOver?: (screenX: number, screenY: number) => void
   /** 原生拖拽结束（放下或取消） */
@@ -98,6 +100,7 @@ export function useLanEvents({
   onSharedDownload,
   onSharedActivity,
   onDrop,
+  onDropStarted,
   onDragOver,
   onNativeDragEnd,
   onEventsReady,
@@ -130,6 +133,7 @@ export function useLanEvents({
     onSharedDownload,
     onSharedActivity,
     onDrop,
+    onDropStarted,
     onDragOver,
     onNativeDragEnd,
     onEventsReady,
@@ -160,6 +164,7 @@ export function useLanEvents({
     onSharedDownload,
     onSharedActivity,
     onDrop,
+    onDropStarted,
     onDragOver,
     onNativeDragEnd,
     onEventsReady,
@@ -337,6 +342,16 @@ export function useLanEvents({
           setDragging(true)
           handlers.current.onDragOver?.(payload?.x ?? 0, payload?.y ?? 0)
           break
+        }
+        case 'external-drop-started': {
+          const payload = value as { count?: number; x?: number; y?: number } | null
+          // 此时后端仍在展开海量文件，不清除 dragging，保持拖拽反馈
+          handlers.current.onDropStarted?.(
+            payload?.count ?? 0,
+            payload?.x ?? 0,
+            payload?.y ?? 0,
+          )
+          break;
         }
         case 'external-drop': {
           const payload = value as { paths?: string[]; relPaths?: string[]; x?: number; y?: number } | null

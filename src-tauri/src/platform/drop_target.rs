@@ -49,6 +49,15 @@ struct DropPayload {
     y: i32,
 }
 
+/// 拖入瞬间上报的轻量事件：在后台展开海量文件之前发出，让前端可以立刻预建会话、弹出进度模态框
+#[derive(Clone, serde::Serialize)]
+struct DropStartedPayload {
+    /// 顶层拖入项数量（文件夹尚未展开），前端据此判断是否进入批量预览
+    count: usize,
+    x: i32,
+    y: i32,
+}
+
 #[derive(Clone, serde::Serialize)]
 struct DragPos {
     x: i32,
@@ -138,6 +147,17 @@ impl IDropTarget_Impl for DropTarget_Impl {
             Some(data) => extract_files(data, &inbox_dir(&self.app)),
             None => Vec::new(),
         };
+
+        // 立刻通知前端"已收到拖入"，先于耗时的文件夹展开与超大 IPC 载荷。
+        // 前端据此预建 preparing 会话弹出进度模态框，缓冲展开期间的等待。
+        let _ = self.app.emit(
+            "external-drop-started",
+            DropStartedPayload {
+                count: paths.len(),
+                x: pt.x,
+                y: pt.y,
+            },
+        );
 
         // 文件夹展开可能遍历大量条目，放到后台线程避免阻塞拖放回调
         let app = self.app.clone();

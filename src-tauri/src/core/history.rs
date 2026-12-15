@@ -58,23 +58,27 @@ impl History {
                 message.status = "pending".to_string();
                 needs_save = true;
             }
-            // 上次退出时仍在发送的文件：转为断线暂停态，等对方上线后自动续传
+            // 上次退出时仍在发送、或排队等待上线的文件：统一标记为失败并保留 transferred 断点，
+            // 由用户在消息卡片上手动点“继续发送 / 重新发送”，不再等上线自动发送。
             if message.direction == "out"
                 && message.kind == "file"
-                && message.status == "sending"
+                && (message.status == "sending" || message.status == "pending")
             {
-                message.status = "paused".to_string();
-                message.pause_reason = Some("network".to_string());
+                message.status = "failed".to_string();
                 message.error_message = Some(crate::common::i18n::tr("common.transferInterrupted"));
                 needs_save = true;
             }
-            // 旧版本没有暂停原因：无法区分用户暂停和断线，保持原有的失败归一化
+            // 断线暂停（含旧版本无暂停原因）同样转为失败，以露出手动续传按钮；
+            // 用户主动暂停 pause_reason=user 保持 paused，由用户自行点继续。
             if message.direction == "out"
                 && message.kind == "file"
                 && message.status == "paused"
-                && message.pause_reason.is_none()
+                && (message.pause_reason.is_none()
+                    || message.pause_reason.as_deref() == Some("network"))
             {
                 message.status = "failed".to_string();
+                message.pause_reason = None;
+                message.error_message = Some(crate::common::i18n::tr("common.transferInterrupted"));
                 needs_save = true;
             }
             next_seq = next_seq.max(message.seq + 1);
@@ -553,7 +557,9 @@ impl History {
             .cloned()
     }
 
-    /// 设备是否有因断线自动暂停、等待上线后续传的发送文件
+    /// 设备是否有因断线自动暂停的发送文件
+    /// 注：上线自动续传已改为手动，保留供将来手动整批续传入口复用
+    #[allow(dead_code)]
     pub fn has_network_paused(&self, peer_id: &str) -> bool {
         self.messages.lock().unwrap().iter().any(|message| {
             message.peer_id == peer_id
@@ -564,6 +570,8 @@ impl History {
     }
 
     /// 指定设备因断线暂停的发送文件，按写入顺序升序
+    /// 注：上线自动续传已改为手动，保留供将来手动整批续传入口复用
+    #[allow(dead_code)]
     pub fn network_paused_files(&self, peer_id: &str) -> Vec<ChatMessage> {
         let messages = self.messages.lock().unwrap();
         let mut list: Vec<ChatMessage> = messages

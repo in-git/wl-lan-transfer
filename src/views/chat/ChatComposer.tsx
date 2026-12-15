@@ -227,13 +227,19 @@ export default function ChatComposer({
   ): Promise<PendingFile[]> => {
     const unique: string[] = []
     const relByPath = new Map<string, string | null>()
-    paths.forEach((rawPath, index) => {
-      const p = normalizeLocalPath(rawPath)
-      // 同时过滤已在待发送区的路径与本批重复路径，避免每次重建整份 Set
-      if (pendingIndexRef.current.has(p) || relByPath.has(p)) return
-      relByPath.set(p, relPaths?.[index] ?? null)
-      unique.push(p)
-    })
+    // 分片去重：每 5000 条让出一次事件循环，避免 80 万次同步循环阻塞模态框绘制
+    const DEDUPE_CHUNK = 5000
+    for (let start = 0; start < paths.length; start += DEDUPE_CHUNK) {
+      const end = Math.min(start + DEDUPE_CHUNK, paths.length)
+      for (let index = start; index < end; index++) {
+        const p = normalizeLocalPath(paths[index])
+        // 同时过滤已在待发送区的路径与本批重复路径，避免每次重建整份 Set
+        if (pendingIndexRef.current.has(p) || relByPath.has(p)) continue
+        relByPath.set(p, relPaths?.[index] ?? null)
+        unique.push(p)
+      }
+      if (end < paths.length) await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    }
     if (unique.length === 0) return []
     // 分片批量读取元信息：上万路径拆成每批 500 条 IPC，避免单次超大 payload
     const metas = await inspectFilesChunked(unique)
@@ -495,15 +501,19 @@ export default function ChatComposer({
     if (!dropRequest || dropRequest.id === handledDropIdRef.current) return
     if (dropRequest.peerId !== peer.id) return
     handledDropIdRef.current = dropRequest.id
-    // 超过 50 个：同步预建会话，让全屏进度弹窗立刻出现，不等待逐文件 inspect
-    let sessionId: string | null = null
-    if (dropRequest.paths.length > DROP_BATCH_PREVIEW_THRESHOLD) {
+    // 优先复用拖入瞬间预建的会话（模态框已在文件展开期间显示），否则超过 50 个时在此补建
+    let sessionId: string | null = dropRequest.preSessionId ?? null
+    if (sessionId) {
+      preBatchSessionRef.current = sessionId
+    } else if (dropRequest.paths.length > DROP_BATCH_PREVIEW_THRESHOLD) {
       if (preBatchSessionRef.current) batchActionsRef.current.drop(preBatchSessionRef.current)
       sessionId = batchActionsRef.current.begin(dropRequest.peerId, dropRequest.paths.length)
       preBatchSessionRef.current = sessionId
     }
     void (async () => {
       try {
+        // 先让出一次事件循环，确保 begin() 的 setState 已提交、模态框挂载后再做重活
+        await new Promise<void>((resolve) => setTimeout(resolve, 0))
         const added = await buildPending(dropRequest.paths, true, dropRequest.relPaths)
         if (sessionId) {
           if (added.length === 0) {
