@@ -11,9 +11,13 @@ use crate::t;
 
 mod chunked;
 mod single;
+pub(crate) mod scheduler;
 
 use chunked::chunked_upload;
 use single::single_upload;
+pub(crate) use scheduler::{
+    new_group_id, UploadJob, UploadLane, UploadQueueSnapshot, WorkerOutcomeKind,
+};
 
 /// 进度落盘节流：每 1.5 秒最多写入一次，避免频繁序列化整份历史
 const PROGRESS_SAVE_INTERVAL_MS: u64 = 1500;
@@ -30,6 +34,16 @@ fn clear_progress_throttle(id: &str) {
 /// 100MB 以下直接整体上传，超过则分片上传
 const SINGLE_UPLOAD_LIMIT: u64 = 100 * 1024 * 1024;
 const CHUNK_SIZE: usize = 8 * 1024 * 1024;
+/// 大文件每次占槽最多连续发送的分片数，传完即让出槽位给队列里其它任务
+const LARGE_CHUNK_QUANTUM: usize = 3;
+
+/// 单次上传的结果：分片上传可能只推进一个量子就主动让槽
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UploadOutcome {
+    Done,
+    Paused,
+    Requeue,
+}
 
 fn encode_header_value(value: &str) -> String {
     urlencoding::encode(value).into_owned()
@@ -108,7 +122,7 @@ fn flush_completions(app: &AppHandle) {
     let _ = app.emit("transfers", &events);
 }
 
-/// 后台执行一次文件上传任务（≤100MB 整体流式，>100MB 分片续传），结束时写回消息状态
+/// 由调度器派发一个上传 worker：同时在途的任务数等于通道槽位数。
 pub(crate) fn spawn_upload(
     app: AppHandle,
     state: Arc<AppState>,
@@ -118,41 +132,24 @@ pub(crate) fn spawn_upload(
     size: u64,
     control: Arc<SendControl>,
 ) {
+    let lane = UploadLane::for_size(size);
+    let message_id = message.id.clone();
     upload_log(
         &app,
         format!(
-            "spawn id={} file={} size={} path={}",
-            message.id,
+            "dispatch id={} lane={:?} file={} size={}",
+            message_id,
+            lane,
             message.file_name.clone().unwrap_or_default(),
-            size,
-            path.display()
+            size
         ),
     );
     tauri::async_runtime::spawn(async move {
-        // 全局并发闸门：批量发送大量文件时只允许固定数量同时上传，其余排队
-        let gate = state.upload_gate.clone();
-        let _permit = match gate.acquire_owned().await {
-            Ok(permit) => permit,
-            Err(_) => return,
-        };
-        // 排队期间设备已掉线或任务被暂停：不发请求也不占并发槽，等恢复流程重新拉起
-        if control.is_paused() || state.is_peer_unreachable(&peer.id) {
-            control.finish();
-            state.remove_send_control_if(&message.id, &control);
-            // 退出瞬间恰好被恢复成 sending：补一次重新入队，避免任务悬空
-            let revived = state
-                .history
-                .get(&message.id)
-                .map(|item| item.status == "sending")
-                .unwrap_or(false);
-            if revived && !state.is_peer_unreachable(&peer.id) {
-                let next = state.register_send_control(&message.id);
-                let size = message.file_size.unwrap_or(0);
-                spawn_upload(app, state, peer, path, message, size, next);
-            }
-            return;
-        }
-        run_upload(app, state, peer, path, message, size, control).await;
+        let outcome =
+            run_upload(app.clone(), state.clone(), peer, path, message, size, control).await;
+        state
+            .upload_scheduler
+            .worker_finished(&app, &state, &message_id, lane, outcome);
     });
 }
 
@@ -164,7 +161,7 @@ async fn run_upload(
     mut message: ChatMessage,
     size: u64,
     control: Arc<SendControl>,
-) {
+) -> WorkerOutcomeKind {
     let result = upload(
         app.clone(),
         &state,
@@ -175,13 +172,18 @@ async fn run_upload(
         control.clone(),
     )
     .await;
+    // 大文件只推进了一个分片量子：不写终态、不结束控制句柄，让出槽位后由调度器放回队尾
+    if result == Ok(UploadOutcome::Requeue) {
+        return WorkerOutcomeKind::Requeue;
+    }
     // 暂停状态需在 finish 前读取：掉线暂停时上传请求可能中断，
     // 此时保留暂停状态而不是标记失败，等待用户继续
     let paused = control.is_paused();
     control.finish();
     state.remove_send_control_if(&message.id, &control);
     match result {
-        Ok(()) => {
+        Ok(UploadOutcome::Requeue) => unreachable!("已提前返回"),
+        Ok(UploadOutcome::Done) => {
             state.take_resumed_wakeup(&message.id);
             upload_log(
                 &app,
@@ -219,6 +221,26 @@ async fn run_upload(
                 crate::commands::messages::note_batch_file_settled(&app, &state, batch_id);
             }
         }
+        Ok(UploadOutcome::Paused) => {
+            // 分片大文件在暂停时于分片边界退出：保持暂停态，槽位已由调度器释放
+            let mut next = state.history.get(&message.id).unwrap_or_else(|| message.clone());
+            let reason = next
+                .pause_reason
+                .clone()
+                .unwrap_or_else(|| "user".to_string());
+            next.status = "paused".to_string();
+            next.pause_reason = Some(reason.clone());
+            next.error_message = if reason == "network" {
+                Some(t!("common.transferInterrupted"))
+            } else {
+                None
+            };
+            next.file_size.get_or_insert(size);
+            let stored = state.history.upsert(next);
+            let _ = app.emit("chat-message", &stored);
+            emit_transfer(&app, &stored, size, stored.transferred, "paused");
+            clear_progress_throttle(&message.id);
+        }
         Err(err) => {
             upload_log(
                 &app,
@@ -236,7 +258,7 @@ async fn run_upload(
                 state.take_resumed_wakeup(&message.id);
                 state.clear_upload_cancel(&message.id);
                 clear_progress_throttle(&message.id);
-                return;
+                return WorkerOutcomeKind::Finished;
             }
             let resumed_wakeup = state.take_resumed_wakeup(&message.id);
             let current = state.history.get(&message.id);
@@ -256,7 +278,7 @@ async fn run_upload(
                 let _ = app.emit("chat-message", &stored);
                 emit_transfer(&app, &stored, size, stored.transferred, "paused");
                 clear_progress_throttle(&message.id);
-                return;
+                return WorkerOutcomeKind::Finished;
             }
             // 断线恢复唤醒的旧连接已失效：只让本条回到暂停，下一次上线广播自动重建任务，
             // 不能因为一条旧连接失败就把整批刚恢复的传输再次暂停
@@ -270,7 +292,7 @@ async fn run_upload(
                 let _ = app.emit("chat-message", &stored);
                 emit_transfer(&app, &stored, size, stored.transferred, "paused");
                 clear_progress_throttle(&message.id);
-                return;
+                return WorkerOutcomeKind::Finished;
             }
             // 对端不可达：整条链路上所有该设备的传输都进入断线暂停，等待上线自动续传
             if !peer_reachable(&state, &peer).await {
@@ -285,7 +307,7 @@ async fn run_upload(
                 let _ = app.emit("chat-message", &stored);
                 emit_transfer(&app, &stored, size, stored.transferred, "paused");
                 clear_progress_throttle(&message.id);
-                return;
+                return WorkerOutcomeKind::Finished;
             }
             // 失败时保留已落盘的传输进度，重试可从断点继续
             let stored = state
@@ -310,6 +332,7 @@ async fn run_upload(
         }
     }
     clear_progress_throttle(&message.id);
+    WorkerOutcomeKind::Finished
 }
 
 /// 探测对端是否仍可连接：掉线时上传会中断，此时应保留暂停状态而非直接失败
@@ -328,6 +351,8 @@ async fn peer_reachable(state: &AppState, peer: &Peer) -> bool {
 
 /// 对端离线时立即暂停发往该设备的全部传输任务（不限文件大小）
 pub(crate) fn pause_outgoing_to_peer(app: &AppHandle, state: &Arc<AppState>, peer_id: &str) {
+    // 整组冻结：后续排队任务不再取槽、不再逐文件发起注定失败的请求
+    state.upload_scheduler.peer_blocked(app, peer_id);
     let pending: Vec<ChatMessage> = state
         .history
         .all()
@@ -381,27 +406,37 @@ async fn upload(
     message: &ChatMessage,
     size: u64,
     control: Arc<SendControl>,
-) -> Result<(), String> {
-    upload_log(&app, format!("id={} waiting pause gate", message.id));
-    control.wait_if_paused().await;
+) -> Result<UploadOutcome, String> {
+    if state.is_upload_cancelled(&message.id) {
+        upload_log(&app, format!("id={} cancelled before start", message.id));
+        return Err(t!("common.receiverCancelled"));
+    }
     let chunked = size >= SINGLE_UPLOAD_LIMIT;
     upload_log(
         &app,
         format!(
-            "id={} gate passed mode={} size={}",
+            "id={} start mode={} size={}",
             message.id,
             if chunked { "chunked" } else { "single" },
             size
         ),
     );
-    if state.is_upload_cancelled(&message.id) {
-        upload_log(&app, format!("id={} cancelled before start", message.id));
-        return Err(t!("common.receiverCancelled"));
-    }
     if chunked {
-        chunked_upload(app, state, peer, path, message, size, control).await
+        chunked_upload(
+            app,
+            state,
+            peer,
+            path,
+            message,
+            size,
+            control,
+            LARGE_CHUNK_QUANTUM,
+        )
+        .await
     } else {
-        single_upload(app, state, peer, path, message, size, control).await
+        single_upload(app, state, peer, path, message, size, control)
+            .await
+            .map(|_| UploadOutcome::Done)
     }
 }
 

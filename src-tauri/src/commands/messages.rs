@@ -499,6 +499,12 @@ pub fn get_batch_summaries(
     state.history.batch_summaries(&batch_ids)
 }
 
+/// 上传队列快照：按批聚合，前端用它展示多个并发批次的排队 / 在途状态
+#[tauri::command]
+pub fn get_upload_queue(state: State<'_, Arc<AppState>>) -> crate::net::uploader::UploadQueueSnapshot {
+    state.upload_scheduler.snapshot()
+}
+
 #[tauri::command]
 pub async fn send_text(
     app: AppHandle,
@@ -1294,6 +1300,12 @@ fn pause_send_batch(
     if !stored.is_empty() {
         sender::emit_messages(app, &stored);
     }
+    // 调度器同步排队状态：暂停的批次不再取槽；继续时把仍暂停的项插回队首
+    if paused {
+        inner.upload_scheduler.pause_group(app, batch_id);
+    } else {
+        inner.upload_scheduler.resume_group(app, inner, batch_id);
+    }
     // 用写回结果的下标直接取消息，避免逐个 id 全量扫描历史（上万文件时是 O(n²)）
     for (index, path, size) in restarted {
         let Some(message) = stored.get(index).cloned() else {
@@ -1346,6 +1358,8 @@ pub async fn cancel_send_batch(
         .into_iter()
         .map(|message| message.id)
         .collect();
+    // 排队项一次摘除，避免上万文件逐个抢槽后才检查取消标记
+    inner.upload_scheduler.cancel_group(&app, &batch_id);
     for id in &ids {
         inner.mark_upload_cancelled(id);
         // 唤醒可能处于暂停等待的上传任务，让其立即观察到取消标记
@@ -1464,6 +1478,7 @@ pub fn cancel_send(
         .into_iter()
         .find(|message| message.id == id);
     inner.mark_upload_cancelled(&id);
+    inner.upload_scheduler.cancel_ids(&app, &[id.clone()]);
     if let Some(control) = inner.send_control(&id) {
         let _ = control.set_paused(false);
     }
@@ -1547,6 +1562,11 @@ pub fn set_send_paused(
     };
     let stored = inner.history.upsert(message.clone());
     let _ = app.emit("chat-message", &stored);
+    if paused {
+        inner.upload_scheduler.pause_ids(&app, &[id.clone()]);
+    } else {
+        inner.upload_scheduler.resume_ids(&app, &inner, &[id.clone()]);
+    }
     // 通过 WebSocket 实时通知接收方，避免其只能靠 15 秒看门狗超时感知
     if let Some(peer) = inner.peers.lock().unwrap().get(&stored.peer_id).cloned() {
         crate::net::socket::spawn_transfer_control(

@@ -8,7 +8,6 @@ import {
   Play,
   RotateCcw,
   Star,
-  Trash2,
 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import FileActions, { type FileAction } from '../../components/file/FileActions'
@@ -30,6 +29,7 @@ import {
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
 import AudioMessageCard from './AudioMessageCard'
+import CanceledTransferCard from './CanceledTransferCard'
 import ImageMessageCard from './ImageMessageCard'
 import VideoCard from './VideoCard'
 import {
@@ -176,6 +176,8 @@ export default function MessageItemFile({
     </div>
   ) : null
   const isLargeCard = tier === 'large'
+  /** 传输被取消（发送方取消 / 接收方取消）：收发双方统一渲染「已取消」卡片，只保留删除入口 */
+  const canceledFile = message.status === 'canceled'
   // 对方离线时，发送中的大文件按暂停态展示圆环，不显示传输进度
   const offlineLargeSend =
     isOut && isLargeCard && !peerOnline && (inProgress || message.status === 'pending')
@@ -266,15 +268,6 @@ export default function MessageItemFile({
       : []
   // 统一操作数据源：大文件渲染在底部栏，小 / 中文件渲染在页脚
   const cardActions: FileAction[] = [...sharedActions]
-  // 已取消的大文件没有其它可用操作，底部栏保留删除入口（收发双方一致）
-  if (isLargeCard && message.status === 'canceled') {
-    cardActions.push({
-      icon: Trash2,
-      label: t('common.delete'),
-      tooltip: t('common.delete'),
-      onClick: () => onDelete(message.id, message.peerId, false),
-    })
-  }
   if (inProgress && !isOut && !isLargeCard) {
     cardActions.push({
       icon: CircleStop,
@@ -428,7 +421,12 @@ export default function MessageItemFile({
               )}
             </div>
             <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
-              {imageOnly ? (
+              {canceledFile ? (
+                <CanceledTransferCard
+                  subtitle={message.fileName ?? undefined}
+                  onDelete={() => onDelete(message.id, message.peerId, false)}
+                />
+              ) : imageOnly ? (
                 <ImageMessageCard
                   message={message}
                   missing={missing}

@@ -9,7 +9,7 @@ use crate::core::model::{ChatMessage, Peer, TransferEvent, UploadMeta};
 use crate::core::state::{AppState, SendControl};
 use crate::t;
 
-use super::{emit_progress, encode_header_value, transfer_error, upload_log, CHUNK_SIZE};
+use super::{emit_progress, encode_header_value, transfer_error, upload_log, CHUNK_SIZE, UploadOutcome};
 
 pub(super) async fn chunked_upload(
     app: AppHandle,
@@ -19,7 +19,8 @@ pub(super) async fn chunked_upload(
     message: &ChatMessage,
     size: u64,
     control: Arc<SendControl>,
-) -> Result<(), String> {
+    chunk_budget: usize,
+) -> Result<UploadOutcome, String> {
     let base = format!("http://{}:{}/api/upload", peer.ip, peer.port);
     let meta = UploadMeta {
         id: message.id.clone(),
@@ -73,7 +74,7 @@ pub(super) async fn chunked_upload(
             &app,
             format!("chunked id={} receiver already completed", message.id),
         );
-        return Ok(());
+        return Ok(UploadOutcome::Done);
     }
     let received = init_body
         .get("received")
@@ -123,13 +124,16 @@ pub(super) async fn chunked_upload(
     let encoded_file_name = encode_header_value(&meta.file_name);
     let encoded_sender_name = encode_header_value(&meta.from_name);
 
-    let result: Result<(), String> = async {
+    let result: Result<UploadOutcome, String> = async {
         let mut reader = file;
         let mut buf = vec![0u8; CHUNK_SIZE];
         let mut sent: u64 = received;
+        let mut sent_chunks = 0usize;
 
         loop {
-            control.wait_if_paused().await;
+            if control.is_paused() {
+                return Ok(UploadOutcome::Paused);
+            }
             if state.is_upload_cancelled(&message.id) {
                 return Err(t!("common.receiverCancelled"));
             }
@@ -137,7 +141,9 @@ pub(super) async fn chunked_upload(
             // 否则实际分片数与 x-total-chunks 不一致，安卓端会提前合并出损坏文件。
             let mut filled = 0usize;
             while filled < CHUNK_SIZE {
-                control.wait_if_paused().await;
+                if control.is_paused() {
+                return Ok(UploadOutcome::Paused);
+            }
                 if state.is_upload_cancelled(&message.id) {
                     return Err(t!("common.receiverCancelled"));
                 }
@@ -153,7 +159,9 @@ pub(super) async fn chunked_upload(
             if filled == 0 {
                 break;
             }
-            control.wait_if_paused().await;
+            if control.is_paused() {
+                return Ok(UploadOutcome::Paused);
+            }
             if state.is_upload_cancelled(&message.id) {
                 return Err(t!("common.receiverCancelled"));
             }
@@ -184,6 +192,7 @@ pub(super) async fn chunked_upload(
             }
             index += 1;
             sent += filled as u64;
+            sent_chunks += 1;
             upload_log(
                 &app,
                 format!(
@@ -201,12 +210,18 @@ pub(super) async fn chunked_upload(
                     file_name: message.file_name.clone().unwrap_or_default(),
                     size,
                     transferred: sent,
-                    status: if control.is_paused() { "paused" } else { "sending" }.to_string(),
+                    status: "sending".to_string(),
                 },
             );
+            // 一个量子传完就让出槽位：接收端按分片序号续传，协议不变
+            if sent_chunks >= chunk_budget {
+                return Ok(UploadOutcome::Requeue);
+            }
         }
 
-        control.wait_if_paused().await;
+        if control.is_paused() {
+            return Ok(UploadOutcome::Paused);
+        }
         if state.is_upload_cancelled(&message.id) {
             return Err(t!("common.receiverCancelled"));
         }
@@ -229,7 +244,7 @@ pub(super) async fn chunked_upload(
         if !complete.status().is_success() {
             return Err(t!("backend.sender.receiverConfirmFailed", status = complete.status()));
         }
-        Ok(())
+        Ok(UploadOutcome::Done)
     }
     .await;
 

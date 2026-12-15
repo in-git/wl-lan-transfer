@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { AlertCircle, Ban, Check, Download, ExternalLink, FolderOpen, Loader2, Pause, Play, QrCode, RotateCcw, Send, Share2, Star, Trash2, Undo2, X } from 'lucide-react'
+import { AlertCircle, Check, Download, ExternalLink, FolderOpen, Loader2, Pause, Play, QrCode, RotateCcw, Send, Share2, Star, Trash2, Undo2, X } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { FilePreviewTile } from '../../components/file/FilePreview'
 import FileTile from '../../components/file/FileTile'
 import FileGridMore from './FileGridMore'
+import CanceledTransferCard from './CanceledTransferCard'
 import FileGridDialog from '../../components/file/FileGridDialog'
 import FileTypeIcon from '../../components/file/FileTypeIcon'
 import QrCodeModal from '../../components/QrCodeModal'
@@ -513,35 +514,11 @@ export default function FileGroupItem({
             <span className="msg-time">{formatTime(first.senderTs || first.ts)} · </span>
             {displayName}
           </div>
-          <div className="batch-receiving-card">
-            <div className="batch-receiving-head">
-              <span className="batch-receiving-anim" aria-hidden="true">
-                <Ban size={18} />
-              </span>
-              <div className="batch-receiving-text">
-                <div className="batch-receiving-title">{t('chat.canceledShort')}</div>
-                {batch.batchName?.trim() ? (
-                  <div className="batch-receiving-sub">{batch.batchName}</div>
-                ) : null}
-              </div>
-            </div>
-            <div className="batch-receiving-actions">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    size="icon-sm"
-                    variant="destructive"
-                    aria-label={t('common.delete')}
-                    disabled={pendingAction === 'delete'}
-                    onClick={deleteAll}
-                  >
-                    <Trash2 size={14} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">{t('common.delete')}</TooltipContent>
-              </Tooltip>
-            </div>
-          </div>
+          <CanceledTransferCard
+            subtitle={batch.batchName?.trim() || undefined}
+            busy={pendingAction === 'delete'}
+            onDelete={deleteAll}
+          />
         </div>
       </div>
     )

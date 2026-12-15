@@ -233,6 +233,7 @@ pub fn run() {
             commands::messages::get_history_summaries,
             commands::messages::get_history_page,
             commands::messages::get_batch_summaries,
+            commands::messages::get_upload_queue,
             commands::messages::send_text,
             commands::messages::send_files,
             commands::messages::set_send_paused,

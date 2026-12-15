@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter};
 
-use super::uploader::{emit_transfer, spawn_upload};
+use super::uploader::{emit_transfer, new_group_id, UploadJob, UploadLane};
 use crate::core::model::{ChatMessage, IncomingText, Peer, TransferEvent};
 use crate::core::state::AppState;
 use crate::t;
@@ -20,6 +20,12 @@ pub(crate) fn emit_messages(app: &AppHandle, messages: &[ChatMessage]) {
     for chunk in messages.chunks(MESSAGE_EMIT_CHUNK) {
         let _ = app.emit("chat-messages", chunk);
     }
+}
+
+/// 统一入队：调度器负责限流、公平轮询与状态跟踪
+fn enqueue_upload(app: &AppHandle, state: &Arc<AppState>, job: UploadJob, front: bool) {
+    let group_id = job.group_id.clone();
+    state.upload_scheduler.enqueue(app, state, group_id, vec![job], front);
 }
 
 /// 发送文本消息
@@ -265,6 +271,9 @@ pub async fn resume_network_paused(app: &AppHandle, state: &Arc<AppState>, peer:
     if peer.port == 0 || !state.try_begin_flush(&peer.id) {
         return;
     }
+    let queue_app = app.clone();
+    let queue_state = state.clone();
+    let queue_peer_id = peer.id.clone();
     let app = app.clone();
     let state = state.clone();
     let peer = peer.clone();
@@ -338,6 +347,10 @@ pub async fn resume_network_paused(app: &AppHandle, state: &Arc<AppState>, peer:
         state.end_flush(&peer.id);
     })
     .await;
+    // 解冻该设备此前冻结的队列组，让仍在排队的批次继续取槽
+    queue_state
+        .upload_scheduler
+        .peer_online(&queue_app, &queue_state, &queue_peer_id);
 }
 
 /// 实际投递一条文本消息，requeue_on_error 为 true 时网络失败会退回待发队列
@@ -449,15 +462,8 @@ pub fn start_send_file(
     emit_transfer(app, &stored, size, 0, status);
 
     let control = state.register_send_control(&stored.id);
-    spawn_upload(
-        app.clone(),
-        state.clone(),
-        peer.clone(),
-        path,
-        stored.clone(),
-        size,
-        control,
-    );
+    let job = UploadJob::new(stored.clone(), path, size, control, UploadLane::for_size(size));
+    enqueue_upload(app, state, job, false);
 
     Ok(stored)
 }
@@ -549,25 +555,29 @@ pub fn start_send_files(
     sources: Vec<(PathBuf, Option<String>)>,
     batch_id: Option<String>,
 ) -> Result<Vec<ChatMessage>, String> {
-    let prepared = prepare_batch_messages(peer, sources, batch_id, "sending")?;
+    let prepared = prepare_batch_messages(peer, sources, batch_id.clone(), "sending")?;
     let stored = state.history.upsert_many(prepared);
     // 分片下发，前端合并后再渲染，避免整批数 MB JSON 一次性打到 WebView
     emit_messages(app, &stored);
+    let mut jobs = Vec::with_capacity(stored.len());
     for message in &stored {
         let Some(path) = message.file_path.clone().map(PathBuf::from) else {
             continue;
         };
         state.clear_upload_cancel(&message.id);
+        let size = message.file_size.unwrap_or(0);
         let control = state.register_send_control(&message.id);
-        spawn_upload(
-            app.clone(),
-            state.clone(),
-            peer.clone(),
-            path,
+        jobs.push(UploadJob::new(
             message.clone(),
-            message.file_size.unwrap_or(0),
+            path,
+            size,
             control,
-        );
+            UploadLane::for_size(size),
+        ));
+    }
+    if !jobs.is_empty() {
+        let group_id = batch_id.unwrap_or_else(new_group_id);
+        state.upload_scheduler.enqueue(app, state, group_id, jobs, false);
     }
     Ok(stored)
 }
@@ -661,10 +671,14 @@ pub fn resume_send_file(
         return Err(t!("common.peerPortPending"));
     }
     state.clear_upload_cancel(&message.id);
-    let Some(control) = state.register_send_control_if_absent(&message.id) else {
+    let control = state
+        .send_control(&message.id)
+        .or_else(|| state.register_send_control_if_absent(&message.id));
+    let Some(control) = control else {
         return Ok(());
     };
-    spawn_upload(app.clone(), state.clone(), peer.clone(), path, message, size, control);
+    let job = UploadJob::new(message, path, size, control, UploadLane::for_size(size));
+    enqueue_upload(app, state, job, true);
     Ok(())
 }
 

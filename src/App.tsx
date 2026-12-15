@@ -213,6 +213,7 @@ export default function App() {
   const lan = useLanLink()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [panel, setPanel] = useState<Panel | null>(null)
+  const [activeBatchSessionId, setActiveBatchSessionId] = useState<string | null>(null)
   const [openingFile, setOpeningFile] = useState(false)
   const openingTimer = useRef(0)
 
@@ -314,10 +315,7 @@ export default function App() {
   }
 
   const self = lan.self
-  const batchSend = lan.batchSend
-  const batchSendPlatform = batchSend
-    ? lan.peers.find((peer) => peer.id === batchSend.peerId)?.platform
-    : undefined
+  const batchSessions = lan.batchSessions.filter((session) => !session.dismissed)
   const sharedInfo = sharedPeerId ? lan.sharedAccess[sharedPeerId] ?? null : null
   const sharedPeerName =
     sharedInfo?.peerName ??
@@ -599,14 +597,20 @@ export default function App() {
             </div>
           )}
 
-          {batchSend && (
+          {batchSessions.length > 0 && (
             <BatchSendDialog
-              state={batchSend}
-              batch={batchSend.batchId ? lan.batchFiles[batchSend.batchId] : undefined}
-              peerPlatform={batchSendPlatform}
-              onCancel={() => void lan.cancelBatchSend()}
+              sessions={batchSessions}
+              activeId={activeBatchSessionId ?? undefined}
+              summaries={lan.batchFiles}
+              queue={lan.uploadQueue}
+              peers={lan.peers}
+              onSelect={setActiveBatchSessionId}
+              onCancel={(sessionId) => void lan.cancelBatchSend(sessionId)}
               onSetPaused={(batchId, paused) => void lan.setSendBatchPaused(batchId, paused)}
-              onClose={lan.closeBatchSend}
+              onClose={(sessionId) => {
+                setActiveBatchSessionId(null)
+                lan.closeBatchSend(sessionId)
+              }}
             />
           )}
 

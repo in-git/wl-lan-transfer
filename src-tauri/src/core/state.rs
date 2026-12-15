@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use tokio::sync::{Notify, Semaphore};
+use tokio::sync::Notify;
 
 use crate::net::access::{
     AccessGrant, AccessSession, IncomingAccessRequest, OutgoingAccessRequest, SharedActivityEvent,
@@ -16,10 +16,8 @@ use crate::core::notes::Notes;
 use crate::platform::shell_menu::PendingShare;
 use crate::core::trust::{IncomingTrustRequest, OutgoingTrustRequest, TrustStore};
 use crate::core::trash::Trash;
+use crate::net::uploader::scheduler::UploadScheduler;
 use crate::common::util::Config;
-
-/// 全局上传并发上限：批量发送上千文件时只放行固定数量的上传，其余排队等待
-pub const MAX_CONCURRENT_UPLOADS: usize = 4;
 
 struct SendControlState {
     paused: bool,
@@ -32,7 +30,7 @@ pub struct SendControl {
 }
 
 impl SendControl {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             state: Mutex::new(SendControlState {
                 paused: false,
@@ -265,8 +263,8 @@ pub struct AppState {
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
     /// 传输控制 WebSocket 连接池，key 为 "ip:port"，推送暂停/继续/取消
     pub socket_hub: Mutex<HashMap<String, tokio::sync::mpsc::Sender<String>>>,
-    /// 上传并发闸门，限制同时在传的文件数
-    pub upload_gate: Arc<Semaphore>,
+    /// 上传队列调度器：按批轮询、双通道限流、暂停/取消/续传统一入口
+    pub upload_scheduler: Arc<UploadScheduler>,
     /// 正在补发待发消息的设备，避免重复并发补发
     flushing: Mutex<HashSet<String>>,
     /// 已提醒过的文件批次，同一批多文件只提醒一次
@@ -345,7 +343,7 @@ impl AppState {
             receive_activity: Mutex::new(HashMap::new()),
             send_controls: Mutex::new(HashMap::new()),
             socket_hub: Mutex::new(HashMap::new()),
-            upload_gate: Arc::new(Semaphore::new(MAX_CONCURRENT_UPLOADS)),
+            upload_scheduler: Arc::new(UploadScheduler::new()),
             flushing: Mutex::new(HashSet::new()),
             notified_batches: Mutex::new(HashMap::new()),
             peer_unreachable: Mutex::new(HashMap::new()),

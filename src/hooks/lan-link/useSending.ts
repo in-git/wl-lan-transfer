@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 
 import { t } from '../../i18n'
 import { api } from '../../lib/api'
+import { listenShared } from '../../lib/tauriEvents'
 import { isShadowPeer, shadowMessage } from '../../lib/shadowPeers'
 import type {
   BatchSendState,
@@ -10,6 +11,7 @@ import type {
   FileSendConfirm,
   Peer,
   TrustedPeer,
+  UploadQueueSnapshot,
 } from '../../types'
 import { BATCH_SEND_DIALOG_THRESHOLD } from './constants'
 
@@ -55,14 +57,47 @@ export function useSending({
   trustedRef,
 }: SendingDeps) {
   const [fileSendConfirm, setFileSendConfirm] = useState<FileSendConfirm | null>(null)
-  /** 大批量拖入发送的全屏进度弹窗（普通批量上传模式） */
-  const [batchSend, setBatchSend] = useState<BatchSendState | null>(null)
+  /** 并发的多个批量发送会话：每批独立维护准备态、取消态与弹窗显隐 */
+  const [batchSessions, setBatchSessions] = useState<BatchSendState[]>([])
+  /** 后端上传队列快照：按批聚合，用于展示排队位次与通道占用 */
+  const [uploadQueue, setUploadQueue] = useState<UploadQueueSnapshot>({
+    groups: [],
+    smallSlots: 4,
+    smallUsed: 0,
+    largeSlots: 2,
+    largeUsed: 0,
+    queuedFiles: 0,
+    runningFiles: 0,
+  })
   /** 陌生设备发文件确认弹窗的回调 */
   const fileConfirmResolveRef = useRef<((approved: boolean) => void) | null>(null)
   /** 准备阶段用户点了取消：后端创建完消息后立即撤销，避免取消无效 */
-  const batchAbortRef = useRef(false)
-  /** 用户手动关闭了批量进度弹窗：传输照常进行，弹窗不再自动弹回 */
-  const batchDismissedRef = useRef(false)
+  const batchAbortRef = useRef(new Set<string>())
+  /** 用户手动关闭了某批弹窗：传输继续，弹窗不再自动弹回 */
+  const batchDismissedRef = useRef(new Set<string>())
+  const sessionSeqRef = useRef(0)
+
+  const nextSessionId = useCallback(
+    () => `send-${Date.now().toString(36)}-${(sessionSeqRef.current += 1).toString(36)}`,
+    [],
+  )
+
+  useEffect(() => {
+    let alive = true
+    void api.getUploadQueue().then((snapshot) => {
+      if (alive) setUploadQueue(snapshot)
+    }).catch(() => {})
+    let stop: (() => void) | undefined
+    void listenShared<UploadQueueSnapshot>('upload-queue', ({ payload }) => {
+      if (alive) setUploadQueue(payload)
+    }).then((unlisten) => {
+      stop = unlisten
+    })
+    return () => {
+      alive = false
+      stop?.()
+    }
+  }, [])
 
   const requestFileSendConfirm = useCallback(
     (peerId: string, peerName: string, paths: string[]) =>
@@ -159,28 +194,35 @@ export function useSending({
         const relPaths = valid.map((path) => relByPath.get(path) ?? null)
         // 普通批量上传：先弹全屏进度弹窗，再做发送逻辑，避免发送瞬间聊天页先冒出一堆文件
         const batch = valid.length > BATCH_SEND_DIALOG_THRESHOLD
-        if (batch) {
+        const sessionId = batch ? nextSessionId() : null
+        if (batch && sessionId) {
           const peer = peersRef.current.find((item) => item.id === peerId)
           const history = byPeerRef.current[peerId] ?? []
-          batchAbortRef.current = false
-          batchDismissedRef.current = false
-          setBatchSend({
-            peerId,
-            peerName:
-              peer?.nickname ?? history[history.length - 1]?.peerName ?? t('status.unknownDevice'),
-            batchId: null,
-            preparing: true,
-            total: valid.length,
-            totalBytes: validMetas.reduce((sum, item) => sum + item.size, 0),
-          })
+          batchAbortRef.current.delete(sessionId)
+          batchDismissedRef.current.delete(sessionId)
+          setBatchSessions((prev) => [
+            ...prev,
+            {
+              sessionId,
+              peerId,
+              peerName:
+                peer?.nickname ??
+                history[history.length - 1]?.peerName ??
+                t('status.unknownDevice'),
+              batchId: null,
+              preparing: true,
+              total: valid.length,
+              totalBytes: validMetas.reduce((sum, item) => sum + item.size, 0),
+            },
+          ])
         }
         const result = await api.sendFiles(peerId, valid, relPaths)
         // 加入待发送区后文件被删除：后端已过滤掉失效文件，数量不一致时提示
         if (reuseKnown && result.total < paths.length) showToast(t('status.fileInvalid'))
         // 准备阶段点了取消：消息已创建，直接撤销本批次，不再进入传输
-        if (batch && batchAbortRef.current) {
-          batchAbortRef.current = false
-          setBatchSend(null)
+        if (batch && sessionId && batchAbortRef.current.has(sessionId)) {
+          batchAbortRef.current.delete(sessionId)
+          setBatchSessions((prev) => prev.filter((item) => item.sessionId !== sessionId))
           // 有批次号时走整批取消：接收端同步移除该批次的接收卡片；
           // 单个批量 invoke 替代逐条 cancel_receive（上万文件时是上万次 IPC）
           if (result.batchId) {
@@ -200,19 +242,24 @@ export function useSending({
         // 返回的是创建时快照（状态固定为 sending）；小文件可能在 invoke 返回前就已传完，
         // 用快照合并时不能把本地 done/failed 覆盖回 sending。
         upsertSnapshots(result.preview)
-        // 用户已在准备阶段手动关闭弹窗：只不再弹出，传输继续
-        if (batch && !batchDismissedRef.current) {
-          // 拿到批次号后把弹窗从准备态切到进度态
+        // 每批独立更新：另一个批次正在展示时不会被覆盖
+        if (batch && sessionId) {
           if (result.total === 0 || result.preview.length === 0) {
-            setBatchSend(null)
+            setBatchSessions((prev) => prev.filter((item) => item.sessionId !== sessionId))
           } else {
-            setBatchSend({
-              peerId,
-              peerName: result.preview[0].peerName,
-              batchId: result.batchId,
-              total: result.total,
-              totalBytes: result.totalBytes,
-            })
+            setBatchSessions((prev) =>
+              prev.map((item) =>
+                item.sessionId === sessionId
+                  ? {
+                      ...item,
+                      batchId: result.batchId,
+                      preparing: false,
+                      total: result.total,
+                      totalBytes: result.totalBytes,
+                    }
+                  : item,
+              ),
+            )
           }
         }
         // 对方离线时后端直接排队（状态 pending），上线后自动上传
@@ -221,8 +268,8 @@ export function useSending({
         }
         return result.total > 0
       } catch (err) {
-        // 准备阶段就失败时把弹窗收掉，别停在 0% 上
-        setBatchSend((prev) => (prev?.preparing ? null : prev))
+        // 准备阶段就失败时把对应会话收掉，别停在 0% 上
+        setBatchSessions((prev) => prev.filter((item) => !item.preparing))
         showToast(String(err))
         return false
       }
@@ -237,53 +284,69 @@ export function useSending({
       appendShadowMessage,
       peersRef,
       byPeerRef,
+      nextSessionId,
     ],
   )
 
-  /** 关闭全屏发送进度弹窗：只收起界面，已在传输的批量文件继续传输 */
-  const closeBatchSend = useCallback(() => {
-    batchDismissedRef.current = true
-    setBatchSend(null)
+  /** 收起某一批的弹窗：只影响显示，传输继续 */
+  const closeBatchSend = useCallback((sessionId?: string) => {
+    setBatchSessions((prev) => {
+      const target = sessionId ?? prev.find((item) => !item.dismissed)?.sessionId
+      if (!target) return prev
+      batchDismissedRef.current.add(target)
+      return prev.map((item) =>
+        item.sessionId === target ? { ...item, dismissed: true } : item,
+      )
+    })
   }, [])
 
-  /** 发送方点击聊天里的批次卡片：按批次号重新打开发送进度弹窗 */
+  /** 发送方点击聊天里的批次卡片：按批次号重新打开对应批次的进度 */
   const openBatchProgress = useCallback(
     (peerId: string, batchId: string, total: number) => {
       const history = byPeerRef.current[peerId] ?? []
       const peer = peersRef.current.find((item) => item.id === peerId)
-      batchDismissedRef.current = false
-      setBatchSend({
-        peerId,
-        peerName:
-          peer?.nickname ??
-          history[history.length - 1]?.peerName ??
-          t('status.unknownDevice'),
-        batchId,
-        total,
+      const peerName =
+        peer?.nickname ?? history[history.length - 1]?.peerName ?? t('status.unknownDevice')
+      const sessionId = nextSessionId()
+      batchDismissedRef.current.delete(sessionId)
+      setBatchSessions((prev) => {
+        const existing = prev.find((item) => item.batchId === batchId)
+        if (existing) {
+          return prev.map((item) =>
+            item.sessionId === existing.sessionId ? { ...item, dismissed: false } : item,
+          )
+        }
+        return [
+          ...prev,
+          { sessionId, peerId, peerName, batchId, total, dismissed: false },
+        ]
       })
     },
-    [byPeerRef, peersRef],
+    [byPeerRef, peersRef, nextSessionId],
   )
 
-  /** 取消本批次仍在传输或排队的文件：先把卡片从界面移除，再让后端取消 */
-  const cancelBatchSend = useCallback(async () => {
-    const current = batchSend
-    if (!current) return
-    // 准备阶段还没有消息 id，先立标记，等 sendFiles 返回后由发送流程自行撤销
-    batchAbortRef.current = Boolean(current.preparing)
-    setBatchSend(null)
-    // 已有批次号：整批取消，接收端同步移除该批次的接收卡片；
-    // 逐条 upload/cancel 只会让接收端把卡片停在接收中
-    if (current.batchId) {
-      const restore = dismissBatch(current.batchId, current.peerId)
-      try {
-        await api.cancelSendBatch(current.batchId, current.peerId)
-      } catch {
-        restore()
+  /** 取消指定批次：排队项由后端队列立即摘除，在途项中断后释放槽位 */
+  const cancelBatchSend = useCallback(
+    async (sessionId?: string) => {
+      const current = batchSessions.find(
+        (item) => item.sessionId === sessionId || (!sessionId && !item.dismissed),
+      )
+      if (!current) return
+      if (current.preparing && current.sessionId) {
+        batchAbortRef.current.add(current.sessionId)
       }
-    }
-    // 准备阶段还没有批次号：取消标记已置位，发送流程拿到结果后会自行撤销
-  }, [batchSend, dismissBatch])
+      setBatchSessions((prev) => prev.filter((item) => item.sessionId !== current.sessionId))
+      if (current.batchId) {
+        const restore = dismissBatch(current.batchId, current.peerId)
+        try {
+          await api.cancelSendBatch(current.batchId, current.peerId)
+        } catch {
+          restore()
+        }
+      }
+    },
+    [batchSessions, dismissBatch],
+  )
 
   const sendText = useCallback(
     async (text: string, rich = false) => {
@@ -390,7 +453,8 @@ export function useSending({
   return {
     fileSendConfirm,
     resolveFileSendConfirm,
-    batchSend,
+    batchSessions,
+    uploadQueue,
     cancelBatchSend,
     closeBatchSend,
     openBatchProgress,

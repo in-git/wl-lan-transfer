@@ -32,6 +32,7 @@ import type {
   TrashItemsPage,
   TrustPairingInfo,
   TrustedPeer,
+  UploadQueueSnapshot,
 } from '../types'
 
 const isAndroid = /Android/i.test(navigator.userAgent)
@@ -244,6 +245,7 @@ export const api = {
   getHistorySummaries: () => invoke<ChatMessage[]>('get_history_summaries'),
   getHistoryPage: (peerId: string, beforeId: string | null, limit: number) =>
     invoke<HistoryPage>('get_history_page', { peerId, beforeId, limit }),
+  getUploadQueue: () => invoke<UploadQueueSnapshot>('get_upload_queue'),
   getBatchSummaries: (batchIds: string[]) =>
     invoke<BatchSummary[]>('get_batch_summaries', { batchIds }),
   fetchLinkPreview: (url: string) => invoke<LinkPreview | null>('fetch_link_preview', { url }),

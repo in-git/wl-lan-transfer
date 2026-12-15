@@ -280,8 +280,32 @@ export interface BatchFavorite {
   previewFiles: BatchFavoriteFile[]
 }
 
+/** 上传队列快照：后端按批聚合，避免逐文件下发 */
+export interface UploadQueueGroup {
+  groupId: string
+  batchId: string | null
+  peerId: string
+  /** 对端离线或熔断，整组暂停取槽 */
+  frozen: boolean
+  running: number
+  queued: number
+  paused: number
+}
+
+export interface UploadQueueSnapshot {
+  groups: UploadQueueGroup[]
+  smallSlots: number
+  smallUsed: number
+  largeSlots: number
+  largeUsed: number
+  queuedFiles: number
+  runningFiles: number
+}
+
 /** 大批量拖入发送时的全屏进度弹窗状态 */
 export interface BatchSendState {
+  /** 本地会话号：准备阶段还没有后端批次号时用它在多个并发批次间定位 */
+  sessionId: string
   peerId: string
   peerName: string
   /** 本批次的批次号，用于定位同批消息 */
@@ -292,6 +316,8 @@ export interface BatchSendState {
   total?: number
   /** 本批次文件总字节数 */
   totalBytes?: number
+  /** 用户手动收起弹窗：传输继续，仅不再显示 */
+  dismissed?: boolean
 }
 
 /** 聊天流中的批量上传展示消息：把一组文件消息包装成一条消息 */
