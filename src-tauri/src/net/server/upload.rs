@@ -13,7 +13,8 @@ use tauri::Emitter;
 use tokio::io::AsyncWriteExt;
 
 use crate::common::util::{
-    date_folder_name, device_download_dir, notify_incoming, now_ms, sanitize_file_name, unique_path,
+    date_folder_name, device_download_dir, notify_incoming, now_ms, sanitize_file_name,
+    unique_dir_name, unique_path,
 };
 use crate::core::state::AppState;
 use crate::core::model::{
@@ -43,8 +44,20 @@ fn sanitize_file_id(id: &str) -> String {
         .collect()
 }
 
-/// 批量文件的接收目录：<设备目录>/<批量文件名>；无批次时按发送日期归档到日期文件夹
-async fn batch_download_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
+/// 批次归组键：同批发过来的文件必须落到同一个接收目录。
+/// 大批次有唯一 batch_id；小批次只有批名，按设备+批名+发送分钟归组。
+fn batch_receive_key(meta: &UploadMeta, batch_name: &str, batch_id: Option<&str>) -> String {
+    match batch_id {
+        Some(id) => format!("id:{id}"),
+        None => {
+            let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
+            format!("name:{}:{}:{}", meta.from, batch_name, ts / 60_000)
+        }
+    }
+}
+
+/// 批量文件的接收目录：<设备目录>/<批量文件名>（重名时取新名字）；无批次时按发送日期归档到日期文件夹
+async fn batch_download_dir(ctx: &Ctx, base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
     let batch_name = meta
         .batch_name
         .as_deref()
@@ -55,8 +68,13 @@ async fn batch_download_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, S
         .as_deref()
         .map(str::trim)
         .filter(|id| !id.is_empty());
-    let raw = match (batch_name, batch_id) {
-        (Some(name), _) => name.to_string(),
+    let (raw, cache_key) = match (batch_name, batch_id) {
+        (Some(name), _) => {
+            (
+                name.to_string(),
+                Some(batch_receive_key(meta, name, batch_id)),
+            )
+        }
         // 有批次 ID 但没有名称：用 ID 生成稳定的默认文件夹名
         (None, Some(batch_id)) => {
             let short: String = batch_id
@@ -64,18 +82,39 @@ async fn batch_download_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, S
                 .filter(|ch| ch.is_ascii_alphanumeric())
                 .take(8)
                 .collect();
-            crate::common::i18n::trf(
-                "backend.sender.batchFolderFallback",
-                &[("id", short)],
+            (
+                crate::common::i18n::trf("backend.sender.batchFolderFallback", &[("id", short)]),
+                Some(format!("id:{batch_id}")),
             )
         }
         // 单文件：按发送日期建文件夹（中文 年_月_日，英文 月_日_年）
-        (None, None) => date_folder_name(if meta.ts > 0 { meta.ts } else { now_ms() }),
+        (None, None) => (
+            date_folder_name(if meta.ts > 0 { meta.ts } else { now_ms() }),
+            None,
+        ),
     };
-    let dir = base.join(sanitize_file_name(&raw));
+
+    // 同批后续文件复用已分配的目录，否则每个文件会各自再建一个带后缀的文件夹
+    if let Some(key) = &cache_key {
+        if let Some(dir) = ctx.state.batch_receive_dir(key) {
+            tokio::fs::create_dir_all(&dir)
+                .await
+                .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
+            return Ok(dir);
+        }
+    }
+
+    let name = match &cache_key {
+        Some(_) => unique_dir_name(base, &raw),
+        None => sanitize_file_name(&raw),
+    };
+    let dir = base.join(name);
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
+    if let Some(key) = cache_key {
+        ctx.state.remember_batch_receive_dir(key, dir.clone());
+    }
     Ok(dir)
 }
 
@@ -275,7 +314,7 @@ pub(super) async fn receive_file(
         )
             .into_response();
     }
-    let target = match batch_download_dir(&device_dir, &meta).await {
+    let target = match batch_download_dir(&ctx, &device_dir, &meta).await {
         Ok(dir) => match rel_download_dir(&dir, &meta).await {
             Ok(dir) => unique_path(&dir, &file_name),
             Err(error) => {
@@ -554,7 +593,7 @@ async fn begin_upload(
                 t!("backend.commands.createReceiveDirFailed", err = err),
             )
         })?;
-    let batch_dir = batch_download_dir(&device_dir, &meta).await.map_err(|err| {
+    let batch_dir = batch_download_dir(ctx, &device_dir, &meta).await.map_err(|err| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
             err,
@@ -1497,4 +1536,61 @@ fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
         meta.from_ip = remote_ip.to_string();
     }
     meta
+}
+
+#[cfg(test)]
+mod tests {
+    use super::batch_receive_key;
+    use crate::core::model::UploadMeta;
+
+    fn meta(peer: &str, ts: i64) -> UploadMeta {
+        UploadMeta {
+            id: String::new(),
+            file_name: "a.txt".to_string(),
+            size: 1,
+            from: peer.to_string(),
+            from_name: "phone".to_string(),
+            from_ip: "127.0.0.1".to_string(),
+            ts,
+            batch_id: None,
+            batch_name: None,
+            batch_total: None,
+            rel_path: None,
+        }
+    }
+
+    #[test]
+    fn batch_id_groups_all_files_of_a_send() {
+        let m = meta("peer-1", 1_000);
+        assert_eq!(batch_receive_key(&m, "Photos", Some("abc")), "id:abc");
+        // 批次 ID 是唯一权威：同批文件即使批名不同也落到同一目录，不同批必须分开
+        assert_eq!(
+            batch_receive_key(&m, "Photos", Some("abc")),
+            batch_receive_key(&m, "Videos", Some("abc"))
+        );
+        assert_ne!(
+            batch_receive_key(&m, "Photos", Some("abc")),
+            batch_receive_key(&m, "Photos", Some("xyz"))
+        );
+    }
+
+    #[test]
+    fn batch_name_groups_small_batches_within_one_minute() {
+        let first = meta("peer-1", 60_000);
+        let same_minute = meta("peer-1", 119_999);
+        assert_eq!(
+            batch_receive_key(&first, "Photos", None),
+            batch_receive_key(&same_minute, "Photos", None)
+        );
+        let next_minute = meta("peer-1", 120_000);
+        assert_ne!(
+            batch_receive_key(&first, "Photos", None),
+            batch_receive_key(&next_minute, "Photos", None)
+        );
+        let other_peer = meta("peer-2", 60_000);
+        assert_ne!(
+            batch_receive_key(&first, "Photos", None),
+            batch_receive_key(&other_peer, "Photos", None)
+        );
+    }
 }

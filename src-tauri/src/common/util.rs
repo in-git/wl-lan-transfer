@@ -417,6 +417,23 @@ pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {    let name = sanit
     candidate
 }
 
+/// 在父目录中生成不重名的目录名（不创建目录），规则与 unique_path 的 ` (n)` 后缀一致。
+/// 目录名可能带点号，不能按文件扩展名拆分，因此单独实现。
+pub fn unique_dir_name(parent: &Path, name: &str) -> String {
+    let base = sanitize_file_name(name);
+    if !parent.join(&base).exists() {
+        return base;
+    }
+    let mut i = 1;
+    loop {
+        let candidate = format!("{base} ({i})");
+        if !parent.join(&candidate).exists() {
+            return candidate;
+        }
+        i += 1;
+    }
+}
+
 pub fn self_info(state: &AppState) -> SelfInfo {
     let port = state.http_port.load(std::sync::atomic::Ordering::SeqCst);
     SelfInfo {
@@ -697,5 +714,33 @@ pub fn reveal_in_folder(path: &str) {
         if let Some(parent) = Path::new(path).parent() {
             let _ = std::process::Command::new("xdg-open").arg(parent).spawn();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unique_dir_name;
+    use std::fs;
+
+    #[test]
+    fn unique_dir_name_skips_existing_dirs_and_files() {
+        let base = std::env::temp_dir().join(format!("lanlink-unique-dir-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&base).unwrap();
+        let check = || {
+            assert_eq!(unique_dir_name(&base, "Photos"), "Photos");
+            fs::create_dir(base.join("Photos")).unwrap();
+            assert_eq!(unique_dir_name(&base, "Photos"), "Photos (1)");
+            fs::create_dir(base.join("Photos (1)")).unwrap();
+            assert_eq!(unique_dir_name(&base, "Photos"), "Photos (2)");
+            // 同名普通文件也算占用，不能把接收目录落到它上面
+            fs::write(base.join("note"), b"x").unwrap();
+            assert_eq!(unique_dir_name(&base, "note"), "note (1)");
+            // 目录名中的点号不当扩展名拆分
+            assert_eq!(unique_dir_name(&base, "Photos.2026"), "Photos.2026");
+            fs::create_dir(base.join("Photos.2026")).unwrap();
+            assert_eq!(unique_dir_name(&base, "Photos.2026"), "Photos.2026 (1)");
+        };
+        check();
+        let _ = fs::remove_dir_all(&base);
     }
 }

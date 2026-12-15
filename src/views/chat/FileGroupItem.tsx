@@ -206,7 +206,9 @@ export default function FileGroupItem({
   const tiles = files.slice(0, hasOverflow ? 8 : 9)
   const overflowFiles = hasOverflow ? files.slice(8, 11) : []
   const extra = Math.max(0, batch.total - 11)
-  const sizeTotal = files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
+  // 批次总大小：优先用按整批统计的字节数，缺失时回退到预览文件的累计值
+  const sizeTotal =
+    batch.totalBytes || files.reduce((sum, file) => sum + (file.fileSize ?? 0), 0)
   const done = batch.done ?? files.filter((file) => file.status === 'done').length
   const missingCount = files.filter(
     (file) => file.filePath && missingFiles.has(file.filePath),
@@ -599,6 +601,7 @@ export default function FileGroupItem({
               <span>
                 {doneFiles} / {batch.total}
               </span>
+              {sizeTotal > 0 && <span>{formatSize(sizeTotal)}</span>}
               <span>{percent}%</span>
             </div>
             {batchRecvState !== 'done' && (

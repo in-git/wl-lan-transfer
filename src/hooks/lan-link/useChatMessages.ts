@@ -246,7 +246,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         const full = order.length >= total
         const pendingCount = full ? pendingKnown : existing?.pending
         const transferredBytes = full ? transferredKnown : existing?.transferred
-        const totalBytes = full ? totalBytesKnown : existing?.totalBytes
+        // 入站批次的文件是陆续到达的，未收齐时也要把已知文件大小累计出来，卡片才能显示总大小
+        const totalBytes = full
+          ? totalBytesKnown
+          : Math.max(existing?.totalBytes ?? 0, totalBytesKnown)
         const batchName = existing?.batchName ?? firstBatchName
         // 进度和状态也要参与比较，否则同一批文件的后续更新会被当作“没变化”丢弃
         const unchanged =
@@ -357,6 +360,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           [summary.batchId]: {
             ...summary,
             batchName: summary.batchName ?? current.batchName ?? null,
+            // 后端快照可能早于本地事件：已累计出的文件大小不能被旧快照改小
+            totalBytes: Math.max(summary.totalBytes ?? 0, current.totalBytes ?? 0),
             // 整批计数以后端为准，预览文件保留本地的实时进度
             previewFiles,
             retrying,

@@ -269,6 +269,8 @@ pub struct AppState {
     flushing: Mutex<HashSet<String>>,
     /// 已提醒过的文件批次，同一批多文件只提醒一次
     notified_batches: Mutex<HashMap<String, Instant>>,
+    /// 批次已分配的接收目录：同批文件共享一个不重名的文件夹，避免与旧文件夹合并覆盖
+    pub batch_receive_dirs: Mutex<HashMap<String, (PathBuf, Instant)>>,
     /// 上传失败后短时不可达的设备，熔断后续排队任务，避免逐文件探测/失败
     peer_unreachable: Mutex<HashMap<String, Instant>>,
     /// 断线恢复时被唤醒的在途任务：其连接大概率已失效，失败时应回到暂停而不是判失败
@@ -346,6 +348,7 @@ impl AppState {
             upload_scheduler: Arc::new(UploadScheduler::new()),
             flushing: Mutex::new(HashSet::new()),
             notified_batches: Mutex::new(HashMap::new()),
+            batch_receive_dirs: Mutex::new(HashMap::new()),
             peer_unreachable: Mutex::new(HashMap::new()),
             resumed_wakeups: Mutex::new(HashSet::new()),
         }
@@ -364,6 +367,24 @@ impl AppState {
         }
         batches.insert(batch_id.to_string(), now);
         true
+    }
+
+    /// 取批次已分配的接收目录并刷新活跃时间；超过 24 小时未使用的记录自动清理
+    pub fn batch_receive_dir(&self, key: &str) -> Option<PathBuf> {
+        let mut dirs = self.batch_receive_dirs.lock().unwrap();
+        let now = Instant::now();
+        dirs.retain(|_, (_, at)| now.duration_since(*at) < Duration::from_secs(24 * 3600));
+        let entry = dirs.get_mut(key)?;
+        entry.1 = now;
+        Some(entry.0.clone())
+    }
+
+    /// 记住批次分配到的接收目录，后续同批文件复用，避免再建一个带后缀的文件夹
+    pub fn remember_batch_receive_dir(&self, key: String, dir: PathBuf) {
+        self.batch_receive_dirs
+            .lock()
+            .unwrap()
+            .insert(key, (dir, Instant::now()));
     }
 
     pub fn try_begin_flush(&self, peer_id: &str) -> bool {

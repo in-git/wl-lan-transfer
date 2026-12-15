@@ -346,6 +346,8 @@ export interface BatchUploadMessage {
   canceled?: number
   /** 暂停中的文件数，卡片据此判断整批是否处于暂停态 */
   paused?: number
+  /** 批次内文件总字节数，用于卡片展示总大小 */
+  totalBytes?: number
   /** 正在自动重传失败文件：保持传输卡片，不提前落九宫格 */
   retrying?: boolean
   previewFiles: ChatMessage[]

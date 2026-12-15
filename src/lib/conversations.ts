@@ -172,6 +172,11 @@ export function groupFileMessages(
     const failed = Math.max(summary?.failed ?? 0, failedKnown)
     const canceled = Math.max(summary?.canceled ?? 0, canceledKnown)
     const paused = Math.max(summary?.paused ?? 0, pausedKnown)
+    // 摘要可能落后于实时事件，两侧都统计后取较大值，避免总大小被旧快照改小
+    const totalBytes = Math.max(
+      summary?.totalBytes ?? 0,
+      sameBatch.reduce((sum, file) => sum + (file.fileSize ?? 0), 0),
+    )
     const batchName =
       summary?.batchName ??
       previewFiles.find((file) => file.batchName)?.batchName ??
@@ -192,6 +197,7 @@ export function groupFileMessages(
       failed,
       canceled,
       paused,
+      totalBytes,
       retrying,
       previewFiles,
     })
@@ -220,6 +226,7 @@ export function groupFileMessages(
         senderTs: first.senderTs,
         total: pending.length,
         done: pending.filter((file) => file.status === 'done').length,
+        totalBytes: pending.reduce((sum, file) => sum + (file.fileSize ?? 0), 0),
         previewFiles: pending,
       })
     }

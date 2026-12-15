@@ -261,7 +261,7 @@ export default function BatchSendDialog({
       >
         <X size={16} />
       </button>
-      <div className="flex max-h-full w-[min(460px,100%)] flex-col items-center gap-3 overflow-y-auto">
+      <div className="flex max-h-full w-[min(460px,100%)] flex-col items-center gap-3">
         <BatchProgressPanel
           key={active.sessionId}
           state={active}
