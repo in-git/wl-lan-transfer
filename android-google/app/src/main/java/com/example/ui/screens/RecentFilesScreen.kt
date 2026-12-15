@@ -106,6 +106,7 @@ import com.example.ui.components.HigContextMenuItem
 import com.example.ui.components.ImageGalleryPreviewDialog
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigLargeTitle
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.WarningAmber
@@ -453,7 +454,7 @@ private fun RecentFileRow(
                 .fillMaxWidth()
                 .clip(HigShapes.large)
                 .background(MiuixTheme.colorScheme.surface)
-                .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large)
+                .border(0.5.dp, BorderColor, HigShapes.large)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = onClick,
@@ -709,7 +710,7 @@ private fun RecentBatchRow(
             .fillMaxWidth()
             .clip(HigShapes.large)
             .background(MiuixTheme.colorScheme.surface)
-            .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large)
+            .border(0.5.dp, BorderColor, HigShapes.large)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -914,7 +915,7 @@ private fun RecentBatchDialog(
             Surface(
                 shape = HigShapes.dialog,
                 color = MiuixTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
+                border = BorderStroke(0.5.dp, BorderColor),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 480.dp),

@@ -151,6 +151,13 @@ data class AccessRequestPayload(
     val ts: Long = 0L,
 )
 
+/** 控制方取消尚未授权的远程访问申请：控制方 → 共享方 */
+@Serializable
+data class AccessRequestCancelPayload(
+    val requestId: String = "",
+    val from: String = "",
+)
+
 /** 远程访问授权结果：共享方 → 控制方 */
 @Serializable
 data class AccessRespondPayload(

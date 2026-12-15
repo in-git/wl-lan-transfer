@@ -19,9 +19,20 @@ pub(super) fn start_hover_tracker(app: &AppHandle) {
         .unwrap_or(0);
     let app = app.clone();
     std::thread::spawn(move || {
+        // 截图刚完成时不要立即锁定光标下的窗口；先记住初始位置，
+        // 等用户真正移动鼠标后再开始检测与推送 hover 高亮。
+        let start_pos = cursor_pos();
+        let mut armed = start_pos.is_none();
         let mut tick = 0u32;
         let mut last: Option<HoverRect> = None;
         while !stop.load(Ordering::Relaxed) {
+            if !armed {
+                if cursor_pos() == start_pos {
+                    std::thread::sleep(std::time::Duration::from_millis(45));
+                    continue;
+                }
+                armed = true;
+            }
             let current = window_under_cursor(overlay).map(|(x, y, width, height)| HoverRect {
                 x: x - origin.0,
                 y: y - origin.1,
@@ -39,6 +50,18 @@ pub(super) fn start_hover_tracker(app: &AppHandle) {
             std::thread::sleep(std::time::Duration::from_millis(45));
         }
     });
+}
+
+/// 读取当前光标物理坐标，用于判断鼠标是否已移动
+#[cfg(target_os = "windows")]
+fn cursor_pos() -> Option<(i32, i32)> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let mut point = POINT::default();
+    if unsafe { GetCursorPos(&mut point) }.is_err() {
+        return None;
+    }
+    Some((point.x, point.y))
 }
 
 #[cfg(not(target_os = "windows"))]

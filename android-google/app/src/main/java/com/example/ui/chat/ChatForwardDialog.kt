@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.PeerEntity
+import com.example.ui.components.resolvedDisplayName
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.theme.HigShapes
 
@@ -50,6 +51,7 @@ internal fun ForwardTargetDialog(
     peers: List<PeerEntity>,
     onDismiss: () -> Unit,
     onSelect: (PeerEntity) -> Unit,
+    peerAliases: Map<String, String> = emptyMap(),
 ) {
     val targets = peers
 
@@ -126,7 +128,10 @@ internal fun ForwardTargetDialog(
                         ) {
                             items(targets, key = { it.deviceCode }) { peer ->
                                 ForwardTargetRow(
-                                    nickname = peer.nickname,
+                                    nickname = peer.resolvedDisplayName(
+                                        peerAliases,
+                                        AppStrings.get(R.string.label_unnamed_device),
+                                    ),
                                     platform = peer.platform,
                                     isOnline = peer.isOnline,
                                     onClick = {

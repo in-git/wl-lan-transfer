@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import ChatComposer, { type RecallDraft } from './ChatComposer'
+import ChatComposer, { type BatchSessionActions, type RecallDraft } from './ChatComposer'
 import ChatHeader from './ChatHeader'
 import ChatMessageList, { type ChatStreamEntry } from './ChatMessageList'
 import {
@@ -62,7 +62,9 @@ interface ChatViewProps {
     viaDrop?: boolean,
     relPaths?: (string | null)[],
     knownFiles?: { path: string; size?: number }[],
+    batchSessionId?: string,
   ) => void
+  batchSessionActions: BatchSessionActions
   onOpen: (path: string) => void
   onFileOpening?: () => void
   onReveal: (path: string) => void
@@ -128,6 +130,7 @@ export default function ChatView({
   onSendText,
   onPickFiles,
   onSendFiles,
+  batchSessionActions,
   onOpen,
   onFileOpening,
   onReveal,
@@ -535,6 +538,7 @@ export default function ChatView({
         onSendFiles={onSendFiles}
         onSendMessages={onSendMessages}
         onShowToast={onShowToast}
+        batchSessionActions={batchSessionActions}
       />
 
       <AlertDialog

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::{
-    AppHandle, Emitter, PhysicalPosition, PhysicalSize, Position, Size, State,
+    AppHandle, Emitter, PhysicalPosition, PhysicalSize, Position, Size, State, WebviewWindow,
 };
 
 use crate::core::state::AppState;
@@ -70,14 +70,32 @@ pub async fn begin_capture(app: AppHandle, data_dir: PathBuf) -> Result<CaptureI
     overlay
         .set_size(Size::Physical(PhysicalSize::new(info.width, info.height)))
         .map_err(|err| err.to_string())?;
+    // 不在此处 show：前端要等全屏位图解码完成后再显示浮层，
+    // 保证用户看到的第一帧就是冻结画面，而不是 WebView 的空/黑首帧。
     let _ = app.emit_to("screenshot", "screenshot-refresh", info.clone());
-    overlay.show().map_err(|err| err.to_string())?;
-    overlay.set_focus().map_err(|err| err.to_string())?;
-    // 窗口显示后再推送一次，确保隐藏期间丢失的事件被补发
-    let _ = app.emit_to("screenshot", "screenshot-refresh", info.clone());
+    spawn_show_watchdog(overlay, info.path.clone());
     start_hover_tracker(&app);
 
     Ok(info)
+}
+
+/// 前端会在冻结帧解码完成后自行显示浮层；这里做看门狗兜底，
+/// 避免前端异常时窗口一直隐藏，用户以为截图失效。
+fn spawn_show_watchdog(window: WebviewWindow, path: String) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        if window.is_visible().unwrap_or(true) {
+            return;
+        }
+        // 已经有更新的截图时，不要再显示旧画面
+        let slot = capture_slot().lock().unwrap();
+        if slot.as_ref().map(|info| info.path.as_str()) != Some(path.as_str()) {
+            return;
+        }
+        drop(slot);
+        let _ = window.show();
+        let _ = window.set_focus();
+    });
 }
 
 #[cfg(target_os = "windows")]

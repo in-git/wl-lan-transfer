@@ -46,6 +46,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.LanViewModel
 import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.TrustLevelDialog
+import com.example.ui.components.resolvedDisplayName
+import com.example.network.NetworkUtils
 import com.example.ui.components.hig.HigListRow
 import com.example.ui.components.hig.HigListSection
 import com.example.ui.components.hig.HigSectionLabel
@@ -60,7 +62,11 @@ fun ChatSettingsScreen(
 ) {
     val context = LocalContext.current
     val peer by viewModel.observePeer(peerDeviceCode).collectAsStateWithLifecycle(initialValue = null)
-    val peerName = peer?.nickname?.takeIf { it.isNotBlank() } ?: AppStrings.get(R.string.label_this_device)
+    val peerAliases by viewModel.peerAliases.collectAsStateWithLifecycle()
+    val peerName = peer?.resolvedDisplayName(
+        peerAliases,
+        AppStrings.get(R.string.label_device_with_code, NetworkUtils.formatDeviceCode(peerDeviceCode)),
+    ) ?: AppStrings.get(R.string.label_device_with_code, NetworkUtils.formatDeviceCode(peerDeviceCode))
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
     var clearFilesToo by rememberSaveable { mutableStateOf(false) }
     var showTrustDialog by rememberSaveable { mutableStateOf(false) }
@@ -183,7 +189,7 @@ Checkbox(
                         )
                         Spacer(Modifier.size(6.dp))
                         Text(
-                            text = "同时删除该设备发来的文件",
+                            text = AppStrings.get(R.string.label_delete_peer_files_too),
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurface,
                         )

@@ -8,10 +8,14 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
+import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -26,11 +30,26 @@ enum class MediaCategory(val label: String) {
 }
 
 data class MediaItem(
+    val id: Long,
     val uri: Uri,
     val displayName: String,
     val mimeType: String,
     val sizeBytes: Long,
     val dateAdded: Long,
+    val bucketId: String = "",
+    val bucketName: String = "",
+    val relativePath: String = "",
+    val dateTaken: Long = 0L,
+    val dateModified: Long = 0L,
+    val width: Int = 0,
+    val height: Int = 0,
+)
+
+data class ImageBucket(
+    val id: String,
+    val name: String,
+    val relativePath: String,
+    val count: Int,
 )
 
 data class MediaCategorySummary(
@@ -143,6 +162,46 @@ object MediaLibraryRepository {
         }
     }
 
+    suspend fun loadImageBuckets(context: Context): List<ImageBucket> =
+        withContext(Dispatchers.IO) {
+            val grouped = LinkedHashMap<String, MutableList<MediaItem>>()
+            queryImages(context, null).forEach { item ->
+                val key = item.bucketId.ifBlank { UNCLASSIFIED_BUCKET_ID }
+                grouped.getOrPut(key) { ArrayList() } += item
+            }
+            grouped.map { (id, items) ->
+                val representative = items.firstOrNull { it.relativePath.isNotBlank() } ?: items.first()
+                ImageBucket(
+                    id = id,
+                    name = displayBucketName(representative.bucketName, representative.relativePath),
+                    relativePath = representative.relativePath,
+                    count = items.size,
+                )
+            }.sortedWith(compareByDescending<ImageBucket> { it.count }.thenBy { it.name })
+        }
+
+    suspend fun loadImageItems(
+        context: Context,
+        bucketId: String?,
+        month: String? = null,
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
+        queryImages(context, bucketId).filter { item ->
+            month == null || monthKeyOf(bestDateOf(item)) == month
+        }
+    }
+
+    fun bestDateOf(item: MediaItem): Long = when {
+        item.dateTaken > 0L -> item.dateTaken
+        item.dateModified > 0L -> item.dateModified
+        else -> item.dateAdded
+    }
+
+    fun monthKeyOf(timestamp: Long): String {
+        if (timestamp <= 0L) return "unknown"
+        val calendar = Calendar.getInstance(TimeZone.getDefault()).apply { timeInMillis = timestamp }
+        return String.format(Locale.US, "%04d-%02d", calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH) + 1)
+    }
+
     private fun queryCollection(
         context: Context,
         collection: Uri,
@@ -174,6 +233,7 @@ object MediaLibraryRepository {
                 val size = if (sizeIndex >= 0 && !c.isNull(sizeIndex)) c.getLong(sizeIndex) else 0L
                 val date = if (dateIndex >= 0 && !c.isNull(dateIndex)) c.getLong(dateIndex) else 0L
                 items += MediaItem(
+                    id = id,
                     uri = ContentUris.withAppendedId(collection, id),
                     displayName = name,
                     mimeType = mime.ifBlank { FileHelper.guessMimeType(name) },
@@ -183,6 +243,113 @@ object MediaLibraryRepository {
             }
         }
         return items
+    }
+
+    private fun imageProjection(): Array<String> = buildList {
+        add(MediaStore.MediaColumns._ID)
+        add(MediaStore.MediaColumns.DISPLAY_NAME)
+        add(MediaStore.MediaColumns.MIME_TYPE)
+        add(MediaStore.MediaColumns.SIZE)
+        add(MediaStore.MediaColumns.DATE_ADDED)
+        add(MediaStore.MediaColumns.DATE_MODIFIED)
+        add(MediaStore.MediaColumns.DATE_TAKEN)
+        add(MediaStore.MediaColumns.BUCKET_ID)
+        add(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+        add(MediaStore.MediaColumns.WIDTH)
+        add(MediaStore.MediaColumns.HEIGHT)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            add(MediaStore.MediaColumns.RELATIVE_PATH)
+        }
+    }.toTypedArray()
+
+    private fun imageSelection(bucketId: String?): Pair<String?, Array<String>?> {
+        val clauses = ArrayList<String>()
+        val args = ArrayList<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            clauses += "${MediaStore.MediaColumns.IS_TRASHED} = 0"
+        }
+        if (bucketId != null) {
+            if (bucketId == UNCLASSIFIED_BUCKET_ID) {
+                clauses += "(${MediaStore.MediaColumns.BUCKET_ID} IS NULL OR ${MediaStore.MediaColumns.BUCKET_ID} = 0 OR ${MediaStore.MediaColumns.BUCKET_ID} = '')"
+            } else {
+                clauses += "${MediaStore.MediaColumns.BUCKET_ID} = ?"
+                args += bucketId
+            }
+        }
+        return if (clauses.isEmpty()) {
+            null to null
+        } else {
+            clauses.joinToString(" AND ") to args.toTypedArray()
+        }
+    }
+
+    private fun queryImages(context: Context, bucketId: String?): List<MediaItem> {
+        val (selection, args) = imageSelection(bucketId)
+        val cursor = runCatching {
+            context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                imageProjection(),
+                selection,
+                args,
+                "${MediaStore.MediaColumns.DATE_TAKEN} DESC, ${MediaStore.MediaColumns._ID} DESC",
+            )
+        }.getOrNull() ?: return emptyList()
+        val items = ArrayList<MediaItem>()
+        cursor.use { c ->
+            while (c.moveToNext()) {
+                val id = c.longAt(MediaStore.MediaColumns._ID)
+                if (id <= 0L) continue
+                val name = c.stringAt(MediaStore.MediaColumns.DISPLAY_NAME)?.takeIf { it.isNotBlank() }
+                    ?: continue
+                val mime = c.stringAt(MediaStore.MediaColumns.MIME_TYPE).orEmpty()
+                    .ifBlank { FileHelper.guessMimeType(name) }
+                items += MediaItem(
+                    id = id,
+                    uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id),
+                    displayName = name,
+                    mimeType = mime,
+                    sizeBytes = c.longAt(MediaStore.MediaColumns.SIZE),
+                    dateAdded = c.longAt(MediaStore.MediaColumns.DATE_ADDED),
+                    bucketId = c.stringAt(MediaStore.MediaColumns.BUCKET_ID).orEmpty().trim(),
+                    bucketName = c.stringAt(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME).orEmpty().trim(),
+                    relativePath = c.stringAt(MediaStore.MediaColumns.RELATIVE_PATH).orEmpty().trim(),
+                    dateTaken = c.longAt(MediaStore.MediaColumns.DATE_TAKEN),
+                    dateModified = c.longAt(MediaStore.MediaColumns.DATE_MODIFIED),
+                    width = c.intAt(MediaStore.MediaColumns.WIDTH),
+                    height = c.intAt(MediaStore.MediaColumns.HEIGHT),
+                )
+            }
+        }
+        return items
+    }
+
+    private fun displayBucketName(raw: String, relativePath: String): String {
+        val fallback = relativePath.trim('/').split('/').lastOrNull().orEmpty()
+        val name = raw.trim().ifBlank { fallback }
+        return when (name.lowercase(Locale.ROOT)) {
+            "screenshots", "screenshot" -> "截图"
+            "camera" -> "相机"
+            "weixin", "wechat" -> "微信"
+            "qq" -> "QQ"
+            "alipay" -> "支付宝"
+            "" -> "未分类"
+            else -> name
+        }
+    }
+
+    private fun Cursor.longAt(column: String): Long {
+        val index = getColumnIndex(column)
+        return if (index >= 0 && !isNull(index)) getLong(index) else 0L
+    }
+
+    private fun Cursor.intAt(column: String): Int {
+        val index = getColumnIndex(column)
+        return if (index >= 0 && !isNull(index)) getInt(index) else 0
+    }
+
+    private fun Cursor.stringAt(column: String): String? {
+        val index = getColumnIndex(column)
+        return if (index >= 0 && !isNull(index)) getString(index) else null
     }
 
     private fun nonMediaCategory(item: MediaItem): MediaCategory? = when {
@@ -199,4 +366,5 @@ object MediaLibraryRepository {
 
     private val FILES_URI: Uri = MediaStore.Files.getContentUri("external")
     private const val NON_MEDIA_SELECTION = "media_type = 0"
+    private const val UNCLASSIFIED_BUCKET_ID = "0"
 }

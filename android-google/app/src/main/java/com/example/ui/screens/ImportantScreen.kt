@@ -89,6 +89,7 @@ import com.example.ui.chat.shareMessage
 import com.example.ui.components.HigContextMenu
 import com.example.ui.components.HigContextMenuItem
 import com.example.ui.components.RichHtmlMessageView
+import com.example.ui.components.resolvedDisplayName
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigToolbar
@@ -97,6 +98,7 @@ import com.example.ui.components.loadRichHtmlMessage
 import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.WarningAmber
+import com.example.util.ApkInstallResult
 import com.example.util.FileCategory
 import com.example.util.FileHelper
 import java.text.SimpleDateFormat
@@ -106,6 +108,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** 重要页文件卡片统一高度。 */
+private val ImportantCardHeight = 72.dp
+
 @Composable
 fun ImportantScreen(
     viewModel: LanViewModel,
@@ -114,14 +119,38 @@ fun ImportantScreen(
     val context = LocalContext.current
     val importantMessages by viewModel.importantMessages.collectAsStateWithLifecycle()
     val peers by viewModel.allPeers.collectAsStateWithLifecycle()
-    val peerNames = remember(peers) { peers.associate { it.deviceCode to it.nickname } }
+    val peerAliases by viewModel.peerAliases.collectAsStateWithLifecycle()
+    val peerNames = remember(peers, peerAliases) {
+        peers.associate { peer ->
+            peer.deviceCode to peer.resolvedDisplayName(
+                peerAliases,
+                AppStrings.get(R.string.label_unnamed_device),
+            )
+        }
+    }
     val timeFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
 
     val openMessage: (MessageEntity) -> Unit = { message ->
         if (message.messageType == MessageType.TEXT.name) {
             onOpenText(message.messageId)
+        } else if (message.localPath.isBlank() || FileHelper.localFileUri(context, message.localPath) == null) {
+            Toast.makeText(context, AppStrings.get(R.string.status_file_unavailable_moved), Toast.LENGTH_SHORT).show()
         } else if (message.transferStatus != TransferStatus.COMPLETED.name) {
             Toast.makeText(context, AppStrings.get(R.string.status_file_incomplete), Toast.LENGTH_SHORT).show()
+        } else if (FileHelper.isApk(message.mimeType, message.fileName)) {
+            when (FileHelper.installApk(context, message.localPath)) {
+                ApkInstallResult.STARTED -> Unit
+                ApkInstallResult.NEED_PERMISSION -> Toast.makeText(
+                    context,
+                    AppStrings.get(R.string.error_allow_install_app),
+                    Toast.LENGTH_LONG,
+                ).show()
+                ApkInstallResult.FAILED -> Toast.makeText(
+                    context,
+                    AppStrings.get(R.string.status_apk_unavailable),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
         } else {
             val opened = FileHelper.openLocalFile(
                 context = context,
@@ -199,6 +228,7 @@ fun ImportantTextScreen(
         .collectAsStateWithLifecycle(initialValue = null)
     val peers by viewModel.allPeers.collectAsStateWithLifecycle()
     val allPeers = peers
+    val peerAliases by viewModel.peerAliases.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var menuExpanded by remember { mutableStateOf(false) }
     var showForward by remember { mutableStateOf(false) }
@@ -319,6 +349,7 @@ fun ImportantTextScreen(
     if (showForward && current != null) {
         ForwardTargetDialog(
             peers = allPeers,
+            peerAliases = peerAliases,
             onDismiss = { showForward = false },
             onSelect = { target ->
                 viewModel.forwardMessage(target, current)
@@ -402,27 +433,22 @@ private fun ImportantRow(
         isText -> message.textContent
         else -> message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) }
     }
-    val meta = if (isText) {
-        listOf(if (isRich) AppStrings.get(R.string.label_rich_text) else AppStrings.get(R.string.label_text_message), timeText, peerName.ifBlank { AppStrings.get(R.string.label_device) })
-            .filter { it.isNotBlank() }
-            .joinToString(" · ")
-    } else {
-        listOf(
-            category.label,
-            FileHelper.formatFileSize(message.fileSizeBytes),
-            timeText,
-            peerName.ifBlank { AppStrings.get(R.string.label_device) },
-        ).joinToString(" · ")
-    }
+    // 标题下方只保留大小、时间、设备，不再显示消息类型
+    val meta = buildList {
+        if (!isText) add(FileHelper.formatFileSize(message.fileSizeBytes))
+        add(timeText)
+        add(peerName.ifBlank { AppStrings.get(R.string.label_device) })
+    }.joinToString(" · ")
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(ImportantCardHeight)
             .clip(HigShapes.large)
             .background(MiuixTheme.colorScheme.surface)
             .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
@@ -481,8 +507,8 @@ private fun ImportantRow(
                 text = title,
                 style = MiuixTheme.textStyles.headline2,
                 color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
             )
             Spacer(Modifier.height(3.dp))
             Text(

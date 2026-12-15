@@ -7,15 +7,11 @@ import com.example.R
 import com.example.AppStrings
 
 import android.net.Uri
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
@@ -24,9 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,7 +33,6 @@ import com.example.ui.components.DeviceList
 import com.example.ui.components.DeviceListStyle
 import com.example.ui.components.hig.HigButton
 import com.example.ui.components.hig.HigButtonVariant
-import com.example.ui.theme.HigShapes
 
 data class SharedFileItem(
     val uri: Uri,
@@ -64,6 +57,7 @@ fun ShareTargetDialog(
     onSent: (PeerEntity) -> Unit,
 ) {
     val peers by viewModel.allPeers.collectAsStateWithLifecycle()
+    val peerAliases by viewModel.peerAliases.collectAsStateWithLifecycle()
     var autoSent by rememberSaveable(content.peerCode) { mutableStateOf(false) }
     val autoTarget = content.peerCode?.let { code -> peers.firstOrNull { it.deviceCode == code } }
 
@@ -92,59 +86,49 @@ fun ShareTargetDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.32f))
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center,
+        Surface(
+            color = MiuixTheme.colorScheme.background,
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Surface(
-                shape = HigShapes.dialog,
-                color = MiuixTheme.colorScheme.surface,
+            Column(
                 modifier = Modifier
-                    .padding(24.dp)
-                    .widthIn(max = 420.dp)
-                    .fillMaxWidth()
-                    .clickable(enabled = false) {},
+                    .fillMaxSize()
+                    .statusBarsPadding(),
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = AppStrings.get(R.string.label_share_to_device),
-                        style = MiuixTheme.textStyles.title4.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = MiuixTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = content.summary(),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    DeviceList(
-                        peers = peers,
-                        style = DeviceListStyle.Contact,
-                        onPeerClick = { peer -> sendTo(peer) },
-                        modifier = Modifier
-                            .padding(top = 12.dp)
-                            .heightIn(max = 380.dp),
-                        emptyText = AppStrings.get(R.string.empty_no_lan_devices),
-                    )
-                    HigButton(
-                        text = AppStrings.get(R.string.action_cancel),
-                        onClick = onDismiss,
-                        variant = HigButtonVariant.Secondary,
-                        modifier = Modifier
-                            .padding(top = 12.dp)
-                            .fillMaxWidth(),
-                    )
-                }
+                Text(
+                    text = AppStrings.get(R.string.label_share_to_device),
+                    style = MiuixTheme.textStyles.title4.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp),
+                )
+                Text(
+                    text = content.summary(),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp),
+                )
+                DeviceList(
+                    peers = peers,
+                    style = DeviceListStyle.Contact,
+                    onPeerClick = { peer -> sendTo(peer) },
+                    modifier = Modifier
+                        .padding(top = 12.dp)
+                        .weight(1f),
+                    emptyText = AppStrings.get(R.string.empty_no_lan_devices),
+                    peerAliases = peerAliases,
+                )
+                HigButton(
+                    text = AppStrings.get(R.string.action_cancel),
+                    onClick = onDismiss,
+                    variant = HigButtonVariant.Secondary,
+                    modifier = Modifier
+                        .padding(top = 12.dp, bottom = 16.dp, start = 16.dp, end = 16.dp)
+                        .fillMaxWidth(),
+                )
             }
         }
     }

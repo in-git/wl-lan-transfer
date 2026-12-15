@@ -1,7 +1,5 @@
 package com.example.service
 
-import com.example.AppStrings
-
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
@@ -10,13 +8,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
+import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import com.example.LanDropApplication
 import com.example.MainActivity
@@ -27,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class LanForegroundService : Service() {
@@ -36,7 +32,6 @@ class LanForegroundService : Service() {
     private var observersJob: Job? = null
     private lateinit var engine: LanEngine
     private val messageNotificationIds = mutableSetOf<Int>()
-    private var notificationsMode: Boolean? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -46,24 +41,8 @@ class LanForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val initialNotification = buildPersistentNotification(
-            nickname = engine.profileFlow.value.nickname,
-            deviceCode = engine.profileFlow.value.deviceCode,
-            onlineCount = 0,
-            notificationsEnabled = engine.profileFlow.value.notificationsEnabled,
-        )
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID_SERVICE,
-                initialNotification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID_SERVICE, initialNotification)
-        }
-        notificationsMode = engine.profileFlow.value.notificationsEnabled
+        // 旧版本的常驻“在线设备”通知不再需要，升级后主动移除。
+        getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID_SERVICE)
 
         acquireKeepAliveLocks()
         engine.startNetworking()
@@ -109,31 +88,7 @@ class LanForegroundService : Service() {
         if (observersJob?.isActive == true) return
         observersJob = serviceScope.launch {
             launch {
-                combine(engine.profileFlow, engine.observePeers()) { profile, peers ->
-                    profile to peers.count { it.isOnline }
-                }.collect { (profile, onlineCount) ->
-                    val notification = buildPersistentNotification(
-                        nickname = profile.nickname,
-                        deviceCode = profile.deviceCode,
-                        onlineCount = onlineCount,
-                        notificationsEnabled = profile.notificationsEnabled,
-                    )
-                    val manager = getSystemService(NotificationManager::class.java)
-                    if (notificationsMode != profile.notificationsEnabled) {
-                        notificationsMode = profile.notificationsEnabled
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            ServiceCompat.startForeground(
-                                this@LanForegroundService,
-                                NOTIFICATION_ID_SERVICE,
-                                notification,
-                                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-                            )
-                        } else {
-                            startForeground(NOTIFICATION_ID_SERVICE, notification)
-                        }
-                    } else {
-                        manager?.notify(NOTIFICATION_ID_SERVICE, notification)
-                    }
+                engine.profileFlow.collect { profile ->
                     if (!profile.notificationsEnabled) {
                         cancelMessageNotifications()
                     }
@@ -153,46 +108,6 @@ class LanForegroundService : Service() {
                 }
             }
         }
-    }
-
-    private fun buildPersistentNotification(
-        nickname: String,
-        deviceCode: String,
-        onlineCount: Int,
-        notificationsEnabled: Boolean,
-    ): Notification {
-        val openAppIntent = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val title = if (nickname.isNotBlank()) {
-            AppStrings.get(R.string.notification_title_with_nickname, nickname)
-        } else {
-            AppStrings.get(R.string.notification_service_running)
-        }
-        val text = AppStrings.get(
-            R.string.service_notification_text,
-            deviceCode.ifBlank { AppStrings.get(R.string.status_generating_plain) },
-            onlineCount,
-        )
-
-        return NotificationCompat.Builder(
-            this,
-            if (notificationsEnabled) LanDropApplication.CHANNEL_SERVICE else LanDropApplication.CHANNEL_SERVICE_QUIET,
-        )
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(openAppIntent)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build()
     }
 
     private fun postIncomingMessageNotification(
@@ -218,13 +133,24 @@ class LanForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        // 会话式横幅：IMPORTANCE_HIGH 渠道会在屏幕顶部弹出 heads-up 通知，
+        // MessagingStyle 让横幅呈现「对方 · 消息内容」的会话样式，接近 QQ 的提醒效果。
+        // 提示音由 playIncomingSound() 按用户铃声设置播放，这里保持系统渠道静音避免双响，
+        // 但不能调用 setSilent(true)，否则部分国产 ROM 会抑制 heads-up 横幅。
+        val person = Person.Builder()
+            .setName(peerName)
+            .build()
+        val messagingStyle = NotificationCompat.MessagingStyle(person)
+            .addMessage(preview, System.currentTimeMillis(), person)
+
         val notification = NotificationCompat.Builder(this, LanDropApplication.CHANNEL_MESSAGES_SILENT)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(peerName)
             .setContentText(preview)
+            .setStyle(messagingStyle)
+            .setCategory(Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setSilent(true)
             .setContentIntent(chatIntent)
             .build()
 
@@ -260,7 +186,7 @@ class LanForegroundService : Service() {
             val intent = Intent(context, LanForegroundService::class.java).apply {
                 action = ACTION_START
             }
-            ContextCompat.startForegroundService(context, intent)
+            context.startService(intent)
         }
 
         fun stop(context: Context) {

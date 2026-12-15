@@ -12,6 +12,7 @@ import com.example.data.local.MessageEntity
 import com.example.data.local.OrderedMessage
 import com.example.data.local.PeerEntity
 import com.example.data.model.AccessEndedPayload
+import com.example.data.model.AccessRequestCancelPayload
 import com.example.data.model.AccessRequestPayload
 import com.example.data.model.AccessRespondPayload
 import com.example.data.model.AccessRevokePayload
@@ -224,6 +225,7 @@ class LanEngine(context: Context) {
         onTrustRevoke = { payload -> handleTrustRevokePayload(payload) },
         onAccessRespond = { payload -> handleAccessRespondPayload(payload) },
         onAccessRequest = { payload, remoteIp -> handleAccessRequestPayload(payload, remoteIp) },
+        onAccessRequestCancel = { payload -> handleAccessRequestCancelPayload(payload) },
         onAccessRevoke = { payload -> handleAccessRevokePayload(payload) },
         onAccessEnded = { payload -> handleAccessEndedPayload(payload) },
         accessGrantProvider = { token -> accessGrantRoots(token) },
@@ -619,6 +621,8 @@ class LanEngine(context: Context) {
                 messageDao.clearChat(deviceCode)
             }
             peerDao.deletePeer(deviceCode)
+            // 设备删除后清除别名，避免重新发现时旧别名静默恢复
+            prefs.setPeerAlias(deviceCode, "")
         }
     }
 
@@ -1095,6 +1099,18 @@ class LanEngine(context: Context) {
         )
         incomingAccessRequests[request.requestId] = request
         _incomingAccessRequest.value = request
+    }
+
+    /** 控制方取消了尚未授权的访问申请：立即关闭本机访问请求弹窗 */
+    private fun handleAccessRequestCancelPayload(payload: AccessRequestCancelPayload) {
+        if (payload.requestId.isBlank()) return
+        incomingAccessRequests.remove(payload.requestId)
+        val current = _incomingAccessRequest.value ?: return
+        if (current.requestId == payload.requestId ||
+            (payload.from.isNotBlank() && current.fromDeviceCode == payload.from)
+        ) {
+            _incomingAccessRequest.value = null
+        }
     }
 
     /** 共享方处理访问申请；返回 null 表示成功，否则为错误提示 */

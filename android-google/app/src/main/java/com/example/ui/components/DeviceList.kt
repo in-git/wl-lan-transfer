@@ -8,6 +8,7 @@ import com.example.AppStrings
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Computer
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GppGood
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
@@ -57,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
@@ -69,11 +73,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.PeerEntity
 import com.example.data.model.TrustedPeerRecord
+import com.example.network.NetworkUtils
 import com.example.ui.chat.pressPosition
 import com.example.ui.chat.toMenuOffset
 import com.example.ui.components.hig.HigAvatar
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigUnreadBadge
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigMono
 import com.example.ui.theme.HigShapes
 import java.text.SimpleDateFormat
@@ -149,7 +155,11 @@ fun DeviceList(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             itemsIndexed(peers, key = { _, peer -> peer.deviceCode }) { _, peer ->
-                ContactRow(peer = peer, onClick = { onPeerClick(peer) })
+                ContactRow(
+                    peer = peer,
+                    alias = peerAliases[peer.deviceCode],
+                    onClick = { onPeerClick(peer) },
+                )
             }
         }
     }
@@ -179,7 +189,7 @@ private fun ConversationSections(
         // 即使分组内设备数量为 0 也不能过滤或隐藏，此逻辑禁止改动。
         listOf(
             // 绝对信任设备单独成组，置于信任设备之上；信任设备只保留普通信任，避免重复显示
-            "绝对信任" to peers.filter { levelOf(it) >= 2 },
+            AppStrings.get(R.string.label_full_trust) to peers.filter { levelOf(it) >= 2 },
             AppStrings.get(R.string.label_trusted_devices) to peers.filter { levelOf(it) == 1 },
             AppStrings.get(R.string.label_stranger_devices) to peers.filter { levelOf(it) == 0 },
         ).map { (title, list) -> title to list.sortedByDescending { it.isOnline } }
@@ -294,6 +304,7 @@ private fun PeerCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .border(1.dp, BorderColor, RoundedCornerShape(16.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         content()
@@ -322,12 +333,6 @@ private fun ConversationRow(
     }
     val preview = peer.lastMessagePreview.takeIf { it.isNotBlank() }
         ?.replace("\n", " ")
-    // 会话列表必须始终显示设备 IP 地址
-    val secondaryText = if (preview != null) {
-        "${peer.ipAddress} · $preview"
-    } else {
-        "$platform · ${peer.ipAddress}"
-    }
     val timestamp = if (peer.lastMessageTime > 0L) peer.lastMessageTime else peer.lastSeenAt
     val nameColor = if (peer.isOnline) {
         MiuixTheme.colorScheme.onSurface
@@ -340,6 +345,7 @@ private fun ConversationRow(
         MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f)
     }
     var menuExpanded by remember { mutableStateOf(false) }
+    var infoDialogVisible by remember { mutableStateOf(false) }
     var aliasDialogVisible by remember { mutableStateOf(false) }
     var deleteDialogVisible by remember { mutableStateOf(false) }
     val displayName = alias?.takeIf { it.isNotBlank() } ?: peer.nickname
@@ -348,6 +354,13 @@ private fun ConversationRow(
     val density = LocalDensity.current
 
     val menuItems = buildList {
+        add(
+            HigContextMenuItem(
+                icon = Icons.Outlined.Info,
+                label = AppStrings.get(R.string.action_device_info),
+                onClick = { infoDialogVisible = true },
+            ),
+        )
         if (onSetAlias != null) {
             add(
                 HigContextMenuItem(
@@ -426,7 +439,7 @@ private fun ConversationRow(
             ) {
                 Box {
                     HigAvatar(
-                        nickname = peer.nickname,
+                        nickname = displayName,
                         platform = peer.platform,
                         isOnline = peer.isOnline,
                         size = 44.dp,
@@ -456,13 +469,39 @@ private fun ConversationRow(
                         )
                     }
                     Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = secondaryText,
-                        style = MiuixTheme.textStyles.body2.copy(fontSize = 13.sp),
-                        color = secondaryColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (preview != null) {
+                            DeviceInfoIcon(
+                                tint = secondaryColor,
+                                onClick = { infoDialogVisible = true },
+                                modifier = Modifier.testTag("peer_device_info_${peer.deviceCode}"),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = preview,
+                                style = MiuixTheme.textStyles.body2.copy(fontSize = 13.sp),
+                                color = secondaryColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            Text(
+                                text = platform,
+                                style = MiuixTheme.textStyles.body2.copy(fontSize = 13.sp),
+                                color = secondaryColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            DeviceInfoIcon(
+                                tint = secondaryColor,
+                                onClick = { infoDialogVisible = true },
+                                modifier = Modifier.testTag("peer_device_info_${peer.deviceCode}"),
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(
@@ -521,6 +560,15 @@ private fun ConversationRow(
         }
     }
 
+    if (infoDialogVisible) {
+        DeviceInfoDialog(
+            peer = peer,
+            displayName = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
+            platformLabel = platform,
+            onDismiss = { infoDialogVisible = false },
+        )
+    }
+
     if (aliasDialogVisible && onSetAlias != null) {
         AliasDialog(
             currentAlias = alias.orEmpty(),
@@ -539,6 +587,115 @@ private fun ConversationRow(
                 if (trustLevel > 0) onSetTrust?.invoke(peer, 0)
                 onDeletePeer(peer, deleteMessages, deleteFiles)
             },
+        )
+    }
+}
+
+@Composable
+private fun DeviceInfoIcon(
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Info,
+            contentDescription = AppStrings.get(R.string.action_device_info),
+            tint = tint,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun DeviceInfoDialog(
+    peer: PeerEntity,
+    displayName: String,
+    platformLabel: String,
+    onDismiss: () -> Unit,
+) {
+    HigAlertDialog(
+        title = AppStrings.get(R.string.action_device_info),
+        onDismiss = onDismiss,
+        confirmText = AppStrings.get(R.string.action_close),
+        onConfirm = onDismiss,
+        dismissText = null,
+        content = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                DeviceInfoRow(
+                    label = AppStrings.get(R.string.label_device_name),
+                    value = displayName,
+                )
+                DeviceInfoRow(
+                    label = AppStrings.get(R.string.label_lan_ip),
+                    value = peer.ipAddress.ifBlank { AppStrings.get(R.string.label_unknown_address) },
+                    mono = true,
+                )
+                DeviceInfoRow(
+                    label = AppStrings.get(R.string.label_device_code),
+                    value = NetworkUtils.formatDeviceCode(peer.deviceCode),
+                    mono = true,
+                )
+                DeviceInfoRow(
+                    label = AppStrings.get(R.string.label_device_type),
+                    value = platformLabel,
+                )
+                DeviceInfoRow(
+                    label = AppStrings.get(R.string.label_status),
+                    value = AppStrings.get(if (peer.isOnline) R.string.status_online else R.string.status_offline),
+                )
+                DeviceInfoRow(
+                    label = AppStrings.get(R.string.label_service_port),
+                    value = if (peer.httpPort > 0) {
+                        peer.httpPort.toString()
+                    } else {
+                        AppStrings.get(R.string.label_unknown)
+                    },
+                    mono = true,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun DeviceInfoRow(
+    label: String,
+    value: String,
+    mono: Boolean = false,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = value,
+            style = if (mono) {
+                MiuixTheme.textStyles.body2.copy(fontFamily = HigMono)
+            } else {
+                MiuixTheme.textStyles.body2
+            },
+            color = MiuixTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1.4f),
         )
     }
 }
@@ -628,7 +785,7 @@ Checkbox(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "同时删除该设备发来的文件",
+                        text = AppStrings.get(R.string.label_delete_peer_files_too),
                         style = MiuixTheme.textStyles.body2,
                         color = if (deleteMessages) {
                             MiuixTheme.colorScheme.onSurface
@@ -670,8 +827,12 @@ private fun TrustBadge(level: Int, modifier: Modifier = Modifier) {
 @Composable
 private fun ContactRow(
     peer: PeerEntity,
+    alias: String?,
     onClick: () -> Unit,
 ) {
+    val displayName = alias?.takeIf { it.isNotBlank() }
+        ?: peer.nickname.takeIf { it.isNotBlank() }
+        ?: AppStrings.get(R.string.label_unnamed_device)
     val isDesktop = peer.isDesktopPlatform()
     val platformLabel = if (isDesktop) "Windows" else AppStrings.get(R.string.label_android)
     val nameColor = if (peer.isOnline) {
@@ -693,7 +854,7 @@ private fun ContactRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HigAvatar(
-                nickname = peer.nickname,
+                nickname = displayName,
                 platform = peer.platform,
                 isOnline = peer.isOnline,
                 size = 44.dp,
@@ -703,7 +864,7 @@ private fun ContactRow(
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = peer.nickname.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
+                        text = displayName,
                         style = MiuixTheme.textStyles.headline2,
                         fontWeight = FontWeight.Medium,
                         color = nameColor,

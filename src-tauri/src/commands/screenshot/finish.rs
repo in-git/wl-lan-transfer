@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
 
 use crate::core::state::AppState;
 
-use super::overlay::{disable_transitions, hide_overlay, restore_main_focus};
+use super::overlay::{disable_transitions, hide_overlay};
 use super::state::{capture_origin, capture_slot, timestamp, CaptureInfo, CropRect};
 
 /// 框选窗口读取当前截图信息
@@ -74,8 +74,8 @@ pub async fn finish_screenshot(
     // 立即收起浮层；完成后默认不拉起主窗口，由用户自行切回查看
     hide_overlay(&app);
 
+    // 截图只写入系统剪贴板，不再自动插入应用待发送区；用户自行粘贴即可
     let path = task.await.map_err(|err| err.to_string())??;
-    let _ = app.emit_to("main", "screenshot-captured", serde_json::json!({ "path": path }));
     Ok(path)
 }
 
@@ -212,7 +212,6 @@ pub fn cancel_screenshot(app: AppHandle) {
         let _ = std::fs::remove_file(PathBuf::from(info.path));
     }
     hide_overlay(&app);
-    restore_main_focus(&app);
 }
 
 /// 把截图写入系统剪贴板（同时提供 CF_DIB、PNG 与 CF_HDROP 文件格式，

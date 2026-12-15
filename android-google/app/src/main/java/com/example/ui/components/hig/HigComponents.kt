@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigMono
 import com.example.ui.theme.HigShapes
 
@@ -280,7 +281,7 @@ fun HigListSection(
                 .fillMaxWidth()
                 .clip(HigShapes.large)
                 .background(MiuixTheme.colorScheme.surface)
-                .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large),
+                .border(0.5.dp, BorderColor, HigShapes.large),
             content = content,
         )
     }
@@ -352,7 +353,7 @@ fun HigInsetDivider(
     HorizontalDivider(
         modifier = modifier.padding(start = insetStart),
         thickness = 0.5.dp,
-        color = MiuixTheme.colorScheme.outline,
+        color = BorderColor,
     )
 }
 

@@ -73,6 +73,7 @@ export default function ScreenshotOverlay() {
   const [favorited, setFavorited] = useState(false)
   const [favoriteBusy, setFavoriteBusy] = useState(false)
   const infoRef = useRef<CaptureInfo | null>(null)
+  const backdropRef = useRef<HTMLImageElement | null>(null)
   const rectRef = useRef<Rect | null>(null)
   const dragRef = useRef<DragState | null>(null)
   const busyRef = useRef(false)
@@ -126,6 +127,42 @@ export default function ScreenshotOverlay() {
       unlisten?.()
     }
   }, [])
+
+  // 冻结帧解码完成后再显示浮层：保证 WebView 首帧就是截图内容，消除初次截图闪黑
+  useEffect(() => {
+    if (!info) return
+    let cancelled = false
+    const reveal = async () => {
+      const image = backdropRef.current
+      if (image) {
+        try {
+          await image.decode()
+        } catch {
+          // 解码失败也要显示，避免浮层卡在隐藏状态
+        }
+      }
+      if (cancelled) return
+      // 等一帧让位图提交到合成器；隐藏窗口的 rAF 可能暂停，加超时兜底
+      await new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, 50)
+        requestAnimationFrame(() => {
+          window.clearTimeout(timer)
+          resolve()
+        })
+      })
+      if (cancelled) return
+      try {
+        await getCurrentWindow().show()
+        await getCurrentWindow().setFocus()
+      } catch {
+        // 权限不足或窗口已关闭时忽略，后端看门狗会兜底显示
+      }
+    }
+    void reveal()
+    return () => {
+      cancelled = true
+    }
+  }, [info])
 
   // 鼠标移动时高亮光标下的应用窗口
   useEffect(() => {
@@ -388,6 +425,7 @@ export default function ScreenshotOverlay() {
       {info && (
         <img
           key={info.path}
+          ref={backdropRef}
           className="screenshot-backdrop"
           src={convertFileSrc(info.path)}
           alt=""

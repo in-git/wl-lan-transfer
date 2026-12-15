@@ -89,6 +89,7 @@ import com.example.ui.chat.shareMessages
 import com.example.ui.components.AlbumPickerDialog
 import com.example.ui.components.AppPickerDialog
 import com.example.ui.components.ImageGalleryPreviewDialog
+import com.example.ui.components.resolvedDisplayName
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigToolbar
 import com.example.util.ApkInstallResult
@@ -113,11 +114,16 @@ fun ChatScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val peer by viewModel.observePeer(peerDeviceCode).collectAsStateWithLifecycle(initialValue = null)
     val profile by viewModel.profile.collectAsStateWithLifecycle()
+    val peerAliases by viewModel.peerAliases.collectAsStateWithLifecycle()
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
     val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
     val sharedAccessPeers by viewModel.sharedAccessPeers.collectAsStateWithLifecycle()
     val trustLevel = trustedPeers.firstOrNull { it.deviceCode == peerDeviceCode }?.level ?: 0
     val canRemoteAccess = trustLevel >= 2 && peer?.isOnline == true
+    val peerTitle = peer?.resolvedDisplayName(
+        peerAliases,
+        AppStrings.get(R.string.label_device_with_code, NetworkUtils.formatDeviceCode(peerDeviceCode)),
+    ) ?: AppStrings.get(R.string.label_device_with_code, NetworkUtils.formatDeviceCode(peerDeviceCode))
 
     var inputText by rememberSaveable { mutableStateOf("") }
     var showAttachmentPanel by rememberSaveable { mutableStateOf(false) }
@@ -443,7 +449,7 @@ fun ChatScreen(
                     .imePadding(),
             ) {
                 HigToolbar(
-                    title = peer?.nickname ?: AppStrings.get(R.string.label_device_with_code, NetworkUtils.formatDeviceCode(peerDeviceCode)),
+                    title = peerTitle,
                     onBack = onBack,
                     backButtonModifier = Modifier.testTag("chat_back_button"),
                     trailing = {
@@ -499,7 +505,7 @@ fun ChatScreen(
                                 keyboardController?.hide()
                             }
                         },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     itemsIndexed(displayItems, key = { _, item -> item.key }) { index, item ->
@@ -515,6 +521,7 @@ fun ChatScreen(
                                     message = item.message,
                                     peer = peer,
                                     ownNickname = profile.nickname,
+                                    peerAliases = peerAliases,
                                     onImageClick = { model -> openImagePreview(model, item.message) },
                                     onVideoClick = { model -> previewVideoModel = model },
                                     onFileClick = openFile,
@@ -549,7 +556,7 @@ fun ChatScreen(
                                 is ChatDisplayItem.Files -> FileGroupRow(
                                     messages = item.messages,
                                     peer = peer,
-                                    peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: AppStrings.get(R.string.label_device),
+                                    peerNickname = peerTitle,
                                     onFileClick = openFile,
                                     onOpenAll = { openedFileGroup = item.messages },
                                     onToggleImportant = { message ->
@@ -576,6 +583,7 @@ fun ChatScreen(
                                     messages = item.messages,
                                     peer = peer,
                                     ownNickname = profile.nickname,
+                                    peerAliases = peerAliases,
                                     onImageClick = { model, message -> openImagePreview(model, message) },
                                     onToggleImportant = { message ->
                                         viewModel.toggleMessageImportant(message)
@@ -824,6 +832,7 @@ fun ChatScreen(
     forwardSource?.let { source ->
         ForwardTargetDialog(
             peers = allPeers,
+            peerAliases = peerAliases,
             onDismiss = { forwardSource = null },
             onSelect = { target -> forwardMessage(source, target) },
         )

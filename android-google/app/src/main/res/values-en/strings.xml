@@ -93,7 +93,13 @@
     <string name="label_device_trust">Device trust</string>
     <string name="label_my_device">My device</string>
     <string name="label_device_code">Device code</string>
+    <string name="label_device_name">Device name</string>
+    <string name="label_device_type">Device type</string>
     <string name="label_lan_ip">LAN IP</string>
+    <string name="label_status">Status</string>
+    <string name="label_service_port">Service port</string>
+    <string name="label_unknown">Unknown</string>
+    <string name="action_device_info">Device info</string>
     <string name="label_no_lan_ip">No LAN IP</string>
     <string name="label_allow_notifications">Allow notifications</string>
     <string name="label_message_sound">Message sound</string>
@@ -132,7 +138,6 @@
     <string name="label_forward_to">Forward to</string>
     <string name="label_share_to_device">Share to device</string>
     <string name="label_select_receiver">Select receiver</string>
-    <string name="label_select_apk">Select package</string>
     <string name="label_share_apps">Share apps</string>
     <string name="label_image_preview">Image preview</string>
     <string name="label_full_trust_request">Full trust request</string>
@@ -371,6 +376,7 @@
     <string name="dialog_cancel_receive_message">Receiving will stop and the sender will be notified.</string>
     <string name="dialog_delete_message">Delete message</string>
     <string name="label_delete_file_too">Delete local file too</string>
+    <string name="label_delete_peer_files_too">Also delete files from this device</string>
     <string name="label_clear_files_too">Clear all files too</string>
     <string name="status_clear_countdown">Available in %1$d s</string>
     <string name="action_delete_device">Delete device</string>

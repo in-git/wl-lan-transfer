@@ -26,6 +26,9 @@ import org.json.JSONObject
 object AccessRootsHelper {
 
     const val MEDIA_IMAGES = "media://images"
+    const val MEDIA_IMAGES_ALBUM = "media://images/album"
+    const val MEDIA_IMAGES_ALL = "media://images/all"
+    const val MEDIA_IMAGES_FILE = "media://images/file"
     const val MEDIA_VIDEOS = "media://videos"
     const val MEDIA_DOCUMENTS = "media://documents"
     const val MEDIA_ARCHIVES = "media://archives"
@@ -104,6 +107,9 @@ object AccessRootsHelper {
         val media = mediaRoots.firstOrNull { path == it.path || path.startsWith("${it.path}/") }
         if (media != null) {
             if (media.path !in roots) throw AccessPathDeniedException()
+            if (media.category == MediaCategory.IMAGE) {
+                return listImages(context, path)
+            }
             if (path != media.path) throw AccessEntryNotFoundException()
             val items = try {
                 MediaLibraryRepository.load(context, media.category, limit = 1000)
@@ -139,7 +145,130 @@ object AccessRootsHelper {
         return SafAccessHelper.list(context, safRoots(roots), path)
     }
 
+    private suspend fun listImages(context: Context, path: String): RemoteListing {
+        if (path == MEDIA_IMAGES) {
+            val buckets = MediaLibraryRepository.loadImageBuckets(context)
+            val duplicateNames = buckets.groupingBy { it.name }.eachCount()
+            val total = buckets.sumOf { it.count }
+            val entries = ArrayList<RemoteEntry>()
+            entries += RemoteEntry(
+                name = "全部图片 ($total)",
+                path = MEDIA_IMAGES_ALL,
+                isDir = true,
+                size = 0L,
+            )
+            buckets.forEach { bucket ->
+                val suffix = if (
+                    (duplicateNames[bucket.name] ?: 0) > 1 && bucket.relativePath.isNotBlank()
+                ) {
+                    " · ${bucket.relativePath.trim('/')}"
+                } else {
+                    ""
+                }
+                entries += RemoteEntry(
+                    name = "${bucket.name}$suffix (${bucket.count})",
+                    path = "$MEDIA_IMAGES_ALBUM/${bucket.id}",
+                    isDir = true,
+                    size = 0L,
+                )
+            }
+            return RemoteListing(path = path, entries = entries)
+        }
+
+        if (path == MEDIA_IMAGES_ALL) {
+            return RemoteListing(
+                path = path,
+                entries = imageMonthEntries(context, bucketId = null, basePath = MEDIA_IMAGES_ALL),
+            )
+        }
+
+        if (path.startsWith("$MEDIA_IMAGES_ALL/")) {
+            val month = path.removePrefix("$MEDIA_IMAGES_ALL/")
+            if (!isValidImageMonth(month)) throw AccessEntryNotFoundException()
+            return RemoteListing(
+                path = path,
+                entries = imageMonthFiles(context, bucketId = null, month = month),
+            )
+        }
+
+        if (path.startsWith("$MEDIA_IMAGES_ALBUM/")) {
+            val parts = path.removePrefix("$MEDIA_IMAGES_ALBUM/").split('/')
+            val bucketId = validateBucketId(parts.firstOrNull().orEmpty())
+            return when (parts.size) {
+                1 -> RemoteListing(
+                    path = path,
+                    entries = imageMonthEntries(context, bucketId, "$MEDIA_IMAGES_ALBUM/$bucketId"),
+                )
+
+                2 -> {
+                    val month = parts[1]
+                    if (!isValidImageMonth(month)) throw AccessEntryNotFoundException()
+                    RemoteListing(
+                        path = path,
+                        entries = imageMonthFiles(context, bucketId, month),
+                    )
+                }
+
+                else -> throw AccessEntryNotFoundException()
+            }
+        }
+
+        throw AccessEntryNotFoundException()
+    }
+
+    private suspend fun imageMonthEntries(
+        context: Context,
+        bucketId: String?,
+        basePath: String,
+    ): List<RemoteEntry> {
+        val items = MediaLibraryRepository.loadImageItems(context, bucketId)
+        val counts = items
+            .groupingBy { MediaLibraryRepository.monthKeyOf(MediaLibraryRepository.bestDateOf(it)) }
+            .eachCount()
+        return counts.entries
+            .sortedByDescending { it.key }
+            .map { (month, count) ->
+                RemoteEntry(
+                    name = "$month ($count)",
+                    path = "$basePath/$month",
+                    isDir = true,
+                    size = 0L,
+                )
+            }
+    }
+
+    private suspend fun imageMonthFiles(
+        context: Context,
+        bucketId: String?,
+        month: String,
+    ): List<RemoteEntry> =
+        MediaLibraryRepository.loadImageItems(context, bucketId, month).map { item ->
+            RemoteEntry(
+                name = item.displayName,
+                path = "$MEDIA_IMAGES_FILE/${item.id}",
+                isDir = false,
+                size = item.sizeBytes,
+            )
+        }
+
+    private fun isValidImageMonth(value: String): Boolean =
+        MEDIA_MONTH_REGEX.matches(value)
+
+    private fun validateBucketId(value: String): String {
+        if (value.isBlank() || value.length > 64) throw AccessEntryNotFoundException()
+        if (value.any { !it.isLetterOrDigit() && it != '-' && it != '_' }) {
+            throw AccessEntryNotFoundException()
+        }
+        return value
+    }
+
     fun openFile(context: Context, roots: List<String>, path: String): AccessFile {
+        if (path == MEDIA_IMAGES || path.startsWith("$MEDIA_IMAGES/")) {
+            if (MEDIA_IMAGES !in roots) throw AccessPathDeniedException()
+            val id = parseImageFileId(path) ?: throw AccessEntryNotFoundException()
+            return openMediaStoreImage(context, id)
+        }
+
         val media = mediaRoots.firstOrNull { path.startsWith("${it.path}/") }
         if (media != null) {
             if (media.path !in roots) throw AccessPathDeniedException()
@@ -300,6 +429,29 @@ object AccessRootsHelper {
             info.versionCode.toLong()
         }
 
+    private fun openMediaStoreImage(context: Context, id: Long): AccessFile {
+        val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+        val (name, size) = queryMeta(context, uri) ?: throw AccessEntryNotFoundException()
+        val stream = try {
+            context.contentResolver.openInputStream(uri)
+        } catch (_: SecurityException) {
+            throw AccessPathDeniedException()
+        } ?: throw AccessEntryNotFoundException()
+        return AccessFile(name, size, stream)
+    }
+
+    private fun parseImageFileId(path: String): Long? = when {
+        path == MEDIA_IMAGES_FILE -> null
+        path.startsWith("$MEDIA_IMAGES_FILE/") ->
+            path.removePrefix("$MEDIA_IMAGES_FILE/").toLongOrNull()?.takeIf { it > 0L }
+
+        path.startsWith("$MEDIA_IMAGES_ALBUM/") || path.startsWith("$MEDIA_IMAGES_ALL/") -> null
+        path.startsWith("$MEDIA_IMAGES/") ->
+            path.removePrefix("$MEDIA_IMAGES/").toLongOrNull()?.takeIf { it > 0L }
+
+        else -> null
+    }
+
     private fun queryMeta(context: Context, uri: Uri): Pair<String, Long?>? = runCatching {
         context.contentResolver.query(
             uri,
@@ -328,6 +480,7 @@ object AccessRootsHelper {
         roots.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
             .filter { SafAccessHelper.isLocalTree(it) }
 
+    private val MEDIA_MONTH_REGEX = Regex("\\d{4}-(0[1-9]|1[0-2])")
     private const val MEDIA_SCHEME = "media://"
     private const val APPS_SCHEME = "app://"
     private const val ALL_FILES_SCHEME = "storage://"

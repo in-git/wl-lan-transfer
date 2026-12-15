@@ -271,7 +271,9 @@ internal fun ForwardTargetRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = nickname.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "设",
+                    text = nickname.trim().firstOrNull()?.uppercaseChar()?.toString()
+                        ?: AppStrings.get(R.string.label_device).firstOrNull()?.uppercaseChar()?.toString()
+                        ?: "?",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isOnline) {
@@ -291,7 +293,11 @@ internal fun ForwardTargetRow(
                     maxLines = 1,
                 )
                 Text(
-                    text = if (isOnline) platform.ifBlank { "在线" } else "离线",
+                    text = if (isOnline) {
+                        platform.ifBlank { AppStrings.get(R.string.status_online) }
+                    } else {
+                        AppStrings.get(R.string.status_offline)
+                    },
                     fontSize = 11.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,

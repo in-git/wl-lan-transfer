@@ -13,6 +13,7 @@ import com.example.data.local.PeerDao
 import com.example.data.local.PeerEntity
 import com.example.data.model.ApiAckResponse
 import com.example.data.model.AccessEndedPayload
+import com.example.data.model.AccessRequestCancelPayload
 import com.example.data.model.AccessRequestPayload
 import com.example.data.model.AccessRespondPayload
 import com.example.data.model.AccessRevokePayload
@@ -75,6 +76,7 @@ class LanHttpServer(
     private val onTrustRevoke: suspend (TrustRevokePayload) -> Unit = {},
     private val onAccessRespond: suspend (AccessRespondPayload) -> Unit = {},
     private val onAccessRequest: suspend (AccessRequestPayload, String) -> Unit = { _, _ -> },
+    private val onAccessRequestCancel: suspend (AccessRequestCancelPayload) -> Unit = {},
     private val onAccessRevoke: suspend (AccessRevokePayload) -> Unit = {},
     private val onAccessEnded: suspend (AccessEndedPayload) -> Unit = {},
     private val accessGrantProvider: (String) -> List<String>? = { null },
@@ -258,7 +260,7 @@ class LanHttpServer(
                     val profile = profileProvider()
                     val resp = PeerInfoResponse(
                         deviceCode = profile.deviceCode,
-                        nickname = profile.nickname.ifBlank { "Android" },
+                        nickname = profile.nickname.ifBlank { AppStrings.get(R.string.label_android_device) },
                         platform = "android",
                         port = boundPort,
                     )
@@ -396,6 +398,20 @@ class LanHttpServer(
                     }
                 }
 
+                method == "POST" && path == "/api/access/request-cancel" -> {
+                    val payload = readTrustJsonBody(input, headers)?.let { raw ->
+                        runCatching {
+                            json.decodeFromString(AccessRequestCancelPayload.serializer(), raw)
+                        }.getOrNull()
+                    }
+                    if (payload == null || payload.requestId.isBlank()) {
+                        sendJson(output, 400, ApiAckResponse(false, "Invalid access request cancel"))
+                    } else {
+                        onAccessRequestCancel(payload)
+                        sendJson(output, 200, ApiAckResponse(true, "ok"))
+                    }
+                }
+
                 method == "POST" && path == "/api/access/revoke" -> {
                     val payload = readTrustJsonBody(input, headers)?.let { raw ->
                         runCatching {
@@ -476,6 +492,7 @@ class LanHttpServer(
             transferStatus = TransferStatus.COMPLETED.name,
             // 排序以本机接收时刻为准，避免对端时钟偏差影响本地顺序
             timestamp = System.currentTimeMillis(),
+            senderName = payload.senderName,
         )
         messageDao.upsertMessage(message)
 
@@ -877,6 +894,7 @@ class LanHttpServer(
             batchName = batch.batchName,
             batchTotal = batch.batchTotal,
             relPath = batch.relPath,
+            senderName = peer.nickname,
         )
         messageDao.upsertMessage(initialMsg)
 
@@ -1039,6 +1057,7 @@ class LanHttpServer(
                     batchName = session.batchName,
                     batchTotal = session.batchTotal,
                     relPath = session.relPath,
+                    senderName = peer.nickname,
                 ),
             )
         }
@@ -1216,6 +1235,7 @@ class LanHttpServer(
                             batchName = batch.batchName,
                             batchTotal = batch.batchTotal,
                             relPath = batch.relPath,
+                            senderName = peer.nickname,
                         ),
                     )
                     val isViewing = activeChatPeerProvider() == peer.deviceCode

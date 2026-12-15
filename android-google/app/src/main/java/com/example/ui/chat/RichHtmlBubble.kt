@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.MessageEntity
 import com.example.data.model.TransferStatus
 import com.example.ui.components.RichHtmlMessageView
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -49,7 +50,7 @@ internal fun RichHtmlBubble(
             shadowElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(
                 1.dp,
-                MiuixTheme.colorScheme.outline,
+                BorderColor,
             ),
             modifier = Modifier
                 .widthIn(max = 280.dp)

@@ -4,5 +4,7 @@ export const PAGE_SIZE = 30
 export const COMPOSER_DROP_ZONE = 280
 /** 远程访问申请等待对方授权的时限 */
 export const ACCESS_REQUEST_TIMEOUT = 30_000
-/** 一次发送/拖入超过该文件数（>5）时先弹出全屏发送进度弹窗，聊天页只显示一张批次卡片 */
+/** 一次发送/拖入超过该文件数（>5）时进入批量模式，聊天页只显示一张批次卡片 */
 export const BATCH_SEND_DIALOG_THRESHOLD = 5
+/** PC 端拖入输入框超过该文件数（>50）时立即弹出全屏进度模态框，不等元信息扫描完成 */
+export const DROP_BATCH_PREVIEW_THRESHOLD = 50

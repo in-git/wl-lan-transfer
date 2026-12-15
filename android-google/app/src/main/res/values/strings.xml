@@ -93,7 +93,13 @@
     <string name="label_device_trust">设备信任</string>
     <string name="label_my_device">我的设备</string>
     <string name="label_device_code">设备码</string>
+    <string name="label_device_name">设备名称</string>
+    <string name="label_device_type">设备类型</string>
     <string name="label_lan_ip">局域网 IP</string>
+    <string name="label_status">状态</string>
+    <string name="label_service_port">服务端口</string>
+    <string name="label_unknown">未知</string>
+    <string name="action_device_info">设备信息</string>
     <string name="label_no_lan_ip">无局域网 IP</string>
     <string name="label_allow_notifications">允许通知</string>
     <string name="label_message_sound">接收消息提示音</string>
@@ -132,7 +138,6 @@
     <string name="label_forward_to">转发给</string>
     <string name="label_share_to_device">分享到设备</string>
     <string name="label_select_receiver">选择接收设备</string>
-    <string name="label_select_apk">选择安装包</string>
     <string name="label_share_apps">分享应用</string>
     <string name="label_image_preview">图片大图预览</string>
     <string name="label_full_trust_request">绝对信任请求</string>
@@ -371,6 +376,7 @@
     <string name="dialog_cancel_receive_message">将停止接收此文件，并通知发送方停止传输。</string>
     <string name="dialog_delete_message">删除消息</string>
     <string name="label_delete_file_too">同时删除本地文件</string>
+    <string name="label_delete_peer_files_too">同时删除该设备发来的文件</string>
     <string name="label_clear_files_too">同时清空全部文件</string>
     <string name="status_clear_countdown">%1$d 秒后可清空</string>
     <string name="action_delete_device">删除设备</string>

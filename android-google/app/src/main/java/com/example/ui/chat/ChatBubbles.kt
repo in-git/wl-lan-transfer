@@ -86,6 +86,7 @@ import com.example.ui.components.QqAvatar
 import com.example.ui.components.fileKindColor
 import com.example.ui.components.fileKindIcon
 import com.example.ui.components.fileKindOf
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
@@ -144,6 +145,7 @@ internal fun MessageRow(
     message: MessageEntity,
     peer: PeerEntity?,
     ownNickname: String,
+    peerAliases: Map<String, String> = emptyMap(),
     onImageClick: (Any) -> Unit,
     onVideoClick: (Any) -> Unit,
     onFileClick: (MessageEntity) -> Unit,
@@ -156,7 +158,12 @@ internal fun MessageRow(
     onCancelTransfer: (MessageEntity) -> Unit,
 ) {
     val isOutgoing = message.direction == MessageDirection.OUTGOING.name
-    val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: AppStrings.get(R.string.label_device)
+    // 别名 > 接收时固化的昵称 > 当前设备昵称 > 兜底，避免对方改名后历史消息跟着变
+    val alias = peer?.deviceCode?.let { peerAliases[it] }?.takeIf { it.isNotBlank() }
+    val peerNickname = alias
+        ?: message.senderName.takeIf { it.isNotBlank() }
+        ?: peer?.nickname?.takeIf { it.isNotBlank() }
+        ?: AppStrings.get(R.string.label_device)
     val avatarSize = 36.dp
 
     Row(
@@ -332,7 +339,7 @@ internal fun TextBubble(
             border = if ((standaloneMediaCard && !message.isImportant) || isOutgoing || message.isImportant) {
                 null
             } else {
-                androidx.compose.foundation.BorderStroke(1.dp, MiuixTheme.colorScheme.outline)
+                androidx.compose.foundation.BorderStroke(1.dp, BorderColor)
             },
             modifier = Modifier
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
@@ -386,10 +393,25 @@ internal fun TextBubble(
                         isOutgoing = isOutgoing,
                         media = true,
                         standalone = mediaOnly,
+                        onLongPress = { menuExpanded = true },
+                        onPressPosition = { menuOffset = with(density) { toMenuOffset(it) } },
+                        onSecondaryClick = { pos ->
+                            menuOffset = with(density) { toMenuOffset(pos) }
+                            menuExpanded = true
+                        },
                     )
                 }
                 if (previewLink != null) {
-                    LinkPreviewCard(link = previewLink, isOutgoing = isOutgoing)
+                    LinkPreviewCard(
+                        link = previewLink,
+                        isOutgoing = isOutgoing,
+                        onLongPress = { menuExpanded = true },
+                        onPressPosition = { menuOffset = with(density) { toMenuOffset(it) } },
+                        onSecondaryClick = { pos ->
+                            menuOffset = with(density) { toMenuOffset(pos) }
+                            menuExpanded = true
+                        },
+                    )
                 }
             }
         }
@@ -430,12 +452,16 @@ private fun buildLinkedText(text: String, linkColor: Color): AnnotatedString {
     return builder.toAnnotatedString()
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LinkPreviewCard(
     link: String,
     isOutgoing: Boolean,
     media: Boolean = false,
     standalone: Boolean = false,
+    onLongPress: () -> Unit,
+    onPressPosition: (Offset) -> Unit,
+    onSecondaryClick: (Offset) -> Unit,
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -480,9 +506,16 @@ private fun LinkPreviewCard(
             )
             .clip(HigShapes.medium)
             .background(containerColor)
-            .clickable(enabled = !loading) {
-                runCatching { uriHandler.openUri(data?.url ?: normalizeLink(link)) }
-            }
+            .pressPosition(onPressPosition)
+            .combinedClickable(
+                onClick = {
+                    if (!loading) {
+                        runCatching { uriHandler.openUri(data?.url ?: normalizeLink(link)) }
+                    }
+                },
+                onLongClick = onLongPress,
+            )
+            .secondaryClick(onSecondaryClick)
             .padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -658,6 +691,7 @@ internal fun ImageGroupRow(
     messages: List<MessageEntity>,
     peer: PeerEntity?,
     ownNickname: String,
+    peerAliases: Map<String, String> = emptyMap(),
     onImageClick: (Any, MessageEntity) -> Unit,
     onToggleImportant: (MessageEntity) -> Unit,
     onDelete: (MessageEntity) -> Unit,
@@ -667,7 +701,11 @@ internal fun ImageGroupRow(
     onDeleteAll: () -> Unit,
 ) {
     val isOutgoing = messages.first().direction == MessageDirection.OUTGOING.name
-    val peerNickname = peer?.nickname?.takeIf { it.isNotBlank() } ?: AppStrings.get(R.string.label_device)
+    val alias = peer?.deviceCode?.let { peerAliases[it] }?.takeIf { it.isNotBlank() }
+    val frozenName = messages.first().senderName.takeIf { it.isNotBlank() }
+    val peerNickname = alias ?: frozenName
+        ?: peer?.nickname?.takeIf { it.isNotBlank() }
+        ?: AppStrings.get(R.string.label_device)
     val avatarSize = 36.dp
     val shown = remember(messages) { messages.take(ChatImageGridMaxCount) }
     val overflowCount = messages.size - shown.size
@@ -1010,7 +1048,7 @@ internal fun FileBubble(
                 MiuixTheme.colorScheme.surface
             },
             shadowElevation = 0.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
+            border = androidx.compose.foundation.BorderStroke(1.dp, BorderColor),
             modifier = Modifier
                 .width(ChatFileCardWidth)
                 .clip(HigShapes.large)

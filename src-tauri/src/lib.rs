@@ -16,6 +16,12 @@ use crate::core::history::History;
 use crate::core::state::AppState;
 
 pub fn run() {
+    // WebView2 默认背景色必须在任何 WebView 创建前通过环境变量设置：
+    // 用 API 设置会残留一帧默认背景（白/黑闪），环境变量可消除首次绘制前的闪烁。
+    // 仅支持 alpha=0 或 255；主窗口 body 有 opaque 背景，不受影响。
+    #[cfg(target_os = "windows")]
+    std::env::set_var("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "00000000");
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(paths) = crate::platform::shell_menu::parse_launch_args(&args) {

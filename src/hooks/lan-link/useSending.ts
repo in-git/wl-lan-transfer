@@ -21,6 +21,8 @@ interface SendFilesOptions {
   relPaths?: (string | null)[]
   /** 加入待发送区时已扫描过的文件信息，发送前直接复用，避免重复 inspect */
   knownFiles?: { path: string; size?: number }[]
+  /** 拖入时预建的批量会话：复用它，避免弹窗延后或重复弹出 */
+  existingSessionId?: string
 }
 
 interface SendingDeps {
@@ -82,6 +84,55 @@ export function useSending({
     [],
   )
 
+  /** 拖入大批量文件时先建"准备中"会话，让模态框立即显示，不等待逐文件扫描 */
+  const beginBatchSession = useCallback(
+    (peerId: string, total: number) => {
+      const sessionId = nextSessionId()
+      const peer = peersRef.current.find((item) => item.id === peerId)
+      const history = byPeerRef.current[peerId] ?? []
+      batchAbortRef.current.delete(sessionId)
+      batchDismissedRef.current.delete(sessionId)
+      setBatchSessions((prev) => [
+        ...prev,
+        {
+          sessionId,
+          peerId,
+          peerName:
+            peer?.nickname ??
+            history[history.length - 1]?.peerName ??
+            t('status.unknownDevice'),
+          batchId: null,
+          preparing: true,
+          total,
+          totalBytes: 0,
+        },
+      ])
+      return sessionId
+    },
+    [nextSessionId, peersRef, byPeerRef],
+  )
+
+  /** 预建会话的文件数/字节数在元信息扫描完成后修正（去重、失效都会改变实际数量） */
+  const updateBatchSession = useCallback(
+    (sessionId: string, total: number, totalBytes: number) => {
+      setBatchSessions((prev) =>
+        prev.map((item) =>
+          item.sessionId === sessionId && item.preparing
+            ? { ...item, total, totalBytes }
+            : item,
+        ),
+      )
+    },
+    [],
+  )
+
+  /** 拖入后未真正发送（全部去重/失效，或切换会话）：收掉预建会话 */
+  const dropBatchSession = useCallback((sessionId: string) => {
+    batchAbortRef.current.delete(sessionId)
+    batchDismissedRef.current.delete(sessionId)
+    setBatchSessions((prev) => prev.filter((item) => item.sessionId !== sessionId))
+  }, [])
+
   useEffect(() => {
     let alive = true
     void api.getUploadQueue().then((snapshot) => {
@@ -133,6 +184,7 @@ export function useSending({
     async (peerId: string, paths: string[], options?: SendFilesOptions) => {
       if (paths.length === 0) return false
       if (isShadowPeer(peerId)) {
+        if (options?.existingSessionId) dropBatchSession(options.existingSessionId)
         const name = shadowName(peerId)
         const metas = await api.inspectFiles(paths)
         const valid = metas.filter((item) => item.exists)
@@ -158,7 +210,10 @@ export function useSending({
         const peerName =
           peer?.nickname ?? history[history.length - 1]?.peerName ?? t('status.unknownDevice')
         const approved = await requestFileSendConfirm(peerId, peerName, paths)
-        if (!approved) return false
+        if (!approved) {
+          if (options?.existingSessionId) dropBatchSession(options.existingSessionId)
+          return false
+        }
       }
       try {
         // 待发送区已扫描过元信息：直接复用，发送前不再全量 inspect；size 为空表示加入时文件已失效
@@ -184,6 +239,7 @@ export function useSending({
         // 复用待发送区结果时，已被删除的文件由后端过滤，等发送后再统一提示
         if (!reuseKnown && valid.length < paths.length) showToast(t('status.fileInvalid'))
         if (valid.length === 0) {
+          if (options?.existingSessionId) dropBatchSession(options.existingSessionId)
           if (reuseKnown) showToast(t('status.fileInvalid'))
           return false
         }
@@ -192,10 +248,20 @@ export function useSending({
           paths.map((path, index) => [path, options?.relPaths?.[index] ?? null]),
         )
         const relPaths = valid.map((path) => relByPath.get(path) ?? null)
-        // 普通批量上传：先弹全屏进度弹窗，再做发送逻辑，避免发送瞬间聊天页先冒出一堆文件
+        // 批量上传：拖入超过 50 时会话已在拖入瞬间预建，这里直接复用；否则此时才建
         const batch = valid.length > BATCH_SEND_DIALOG_THRESHOLD
-        const sessionId = batch ? nextSessionId() : null
-        if (batch && sessionId) {
+        const existingSessionId = options?.existingSessionId
+        if (existingSessionId && batchAbortRef.current.has(existingSessionId)) {
+          // 准备阶段用户已点取消
+          dropBatchSession(existingSessionId)
+          return false
+        }
+        if (existingSessionId && !batch) {
+          // 预建后去重/失效导致数量掉到批量阈值以下
+          dropBatchSession(existingSessionId)
+        }
+        const sessionId = batch ? existingSessionId ?? nextSessionId() : null
+        if (batch && sessionId && !existingSessionId) {
           const peer = peersRef.current.find((item) => item.id === peerId)
           const history = byPeerRef.current[peerId] ?? []
           batchAbortRef.current.delete(sessionId)
@@ -285,6 +351,7 @@ export function useSending({
       peersRef,
       byPeerRef,
       nextSessionId,
+      dropBatchSession,
     ],
   )
 
@@ -455,6 +522,9 @@ export function useSending({
     resolveFileSendConfirm,
     batchSessions,
     uploadQueue,
+    beginBatchSession,
+    updateBatchSession,
+    dropBatchSession,
     cancelBatchSend,
     closeBatchSend,
     openBatchProgress,

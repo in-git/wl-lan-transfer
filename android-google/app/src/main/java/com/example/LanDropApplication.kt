@@ -28,15 +28,6 @@ class LanDropApplication : Application() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java) ?: return
 
-            val serviceChannel = NotificationChannel(
-                CHANNEL_SERVICE,
-                getString(R.string.notification_channel_service),
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = AppStrings.get(R.string.channel_service_desc)
-                setShowBadge(false)
-            }
-
             val messageChannel = NotificationChannel(
                 CHANNEL_MESSAGES,
                 getString(R.string.notification_channel_messages),
@@ -54,19 +45,12 @@ class LanDropApplication : Application() {
                 setSound(null, null)
             }
 
-            val quietServiceChannel = NotificationChannel(
-                CHANNEL_SERVICE_QUIET,
-                getString(R.string.notification_channel_service_quiet, getString(R.string.notification_channel_service)),
-                NotificationManager.IMPORTANCE_MIN,
-            ).apply {
-                description = AppStrings.get(R.string.channel_quiet_desc)
-                setShowBadge(false)
-            }
+            // 旧版本的“在线设备/常驻服务”通知已移除，删除历史渠道避免系统设置里残留。
+            manager.deleteNotificationChannel(CHANNEL_SERVICE)
+            manager.deleteNotificationChannel(CHANNEL_SERVICE_QUIET)
 
-            manager.createNotificationChannel(serviceChannel)
             manager.createNotificationChannel(messageChannel)
             manager.createNotificationChannel(silentMessageChannel)
-            manager.createNotificationChannel(quietServiceChannel)
         }
     }
 

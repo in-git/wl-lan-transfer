@@ -11,7 +11,6 @@ import {
 } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { listenShared as listen } from '../../lib/tauriEvents'
 import { useT } from '../../i18n'
 import { api, inspectFilesChunked } from '../../lib/api'
 import { fileExt, fileKind } from '../../lib/format'
@@ -35,6 +34,7 @@ import {
   readImageAsDataUrl,
 } from './chat-composer/helpers'
 import { useComposerHeight } from './chat-composer/useComposerHeight'
+import { DROP_BATCH_PREVIEW_THRESHOLD } from '../../hooks/lan-link/constants'
 import type { ChatMessage, ConversationTarget, DropRequest, Note } from '../../types'
 
 /** 撤回消息回填到输入框的草稿 */
@@ -44,6 +44,13 @@ export interface RecallDraft {
   peerId: string
   text: string
   rich: boolean
+}
+
+/** 拖入大批量文件时由 useSending 提供的预建会话操作 */
+export interface BatchSessionActions {
+  begin: (peerId: string, total: number) => string
+  update: (sessionId: string, total: number, totalBytes: number) => void
+  drop: (sessionId: string) => void
 }
 
 interface ChatComposerProps {
@@ -64,9 +71,11 @@ interface ChatComposerProps {
     viaDrop?: boolean,
     relPaths?: (string | null)[],
     knownFiles?: { path: string; size?: number }[],
+    batchSessionId?: string,
   ) => void
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onShowToast?: (msg: string) => void
+  batchSessionActions: BatchSessionActions
 }
 
 export default function ChatComposer({
@@ -80,6 +89,7 @@ export default function ChatComposer({
   onSendFiles,
   onSendMessages,
   onShowToast,
+  batchSessionActions,
 }: ChatComposerProps) {
   const t = useT()
   const [text, setText] = useState('')
@@ -98,6 +108,10 @@ export default function ChatComposer({
   const peerIdRef = useRef(peer.id)
   const pastePreparingRef = useRef(0)
   const handledDropIdRef = useRef(0)
+  /** 拖入时预建、尚未随发送移交的批量会话 */
+  const preBatchSessionRef = useRef<string | null>(null)
+  const batchActionsRef = useRef(batchSessionActions)
+  batchActionsRef.current = batchSessionActions
   const lastRecallKeyRef = useRef('')
   const focusAfterRecallRef = useRef(false)
   const richHtmlRef = useRef('')
@@ -180,6 +194,11 @@ export default function ChatComposer({
   }, [recallDraft, peer.id])
 
   useEffect(() => {
+    // 切换会话时丢掉尚未发送的预建批量会话，避免弹窗卡在"准备中"
+    if (preBatchSessionRef.current) {
+      batchActionsRef.current.drop(preBatchSessionRef.current)
+      preBatchSessionRef.current = null
+    }
     setText('')
     clearRichComposer()
     setPendingFiles([])
@@ -190,6 +209,16 @@ export default function ChatComposer({
     setPastePreparing(false)
     setFavoritesSection(null)
   }, [peer.id])
+
+  useEffect(
+    () => () => {
+      if (preBatchSessionRef.current) {
+        batchActionsRef.current.drop(preBatchSessionRef.current)
+        preBatchSessionRef.current = null
+      }
+    },
+    [],
+  )
 
   const buildPending = async (
     paths: string[],
@@ -466,12 +495,50 @@ export default function ChatComposer({
     if (!dropRequest || dropRequest.id === handledDropIdRef.current) return
     if (dropRequest.peerId !== peer.id) return
     handledDropIdRef.current = dropRequest.id
+    // 超过 50 个：同步预建会话，让全屏进度弹窗立刻出现，不等待逐文件 inspect
+    let sessionId: string | null = null
+    if (dropRequest.paths.length > DROP_BATCH_PREVIEW_THRESHOLD) {
+      if (preBatchSessionRef.current) batchActionsRef.current.drop(preBatchSessionRef.current)
+      sessionId = batchActionsRef.current.begin(dropRequest.peerId, dropRequest.paths.length)
+      preBatchSessionRef.current = sessionId
+    }
     void (async () => {
-      const added = await buildPending(dropRequest.paths, true, dropRequest.relPaths)
-      appendPending(added, dropRequest.peerId)
-      if (added.length > 0) onShowToast?.(t('chat.filesAdded', { count: added.length }))
+      try {
+        const added = await buildPending(dropRequest.paths, true, dropRequest.relPaths)
+        if (sessionId) {
+          if (added.length === 0) {
+            batchActionsRef.current.drop(sessionId)
+            if (preBatchSessionRef.current === sessionId) preBatchSessionRef.current = null
+            return
+          }
+          batchActionsRef.current.update(
+            sessionId,
+            added.length,
+            added.reduce((sum, file) => sum + (file.size ?? 0), 0),
+          )
+          // 全屏模态框已挡住输入框，扫描完成后直接发送并复用预建会话
+          preBatchSessionRef.current = null
+          onSendFiles(
+            dropRequest.peerId,
+            added.map((file) => file.path),
+            true,
+            added.map((file) => file.relPath ?? null),
+            added.map((file) => ({ path: file.path, size: file.size })),
+            sessionId,
+          )
+          return
+        }
+        appendPending(added, dropRequest.peerId)
+        if (added.length > 0) onShowToast?.(t('chat.filesAdded', { count: added.length }))
+      } catch (err) {
+        if (sessionId) {
+          batchActionsRef.current.drop(sessionId)
+          if (preBatchSessionRef.current === sessionId) preBatchSessionRef.current = null
+        }
+        onShowToast?.(String(err))
+      }
     })()
-  }, [dropRequest, peer.id, onShowToast, buildPending, appendPending])
+  }, [dropRequest, peer.id, onShowToast, onSendFiles, buildPending, appendPending])
 
   const pickAndPreview = async () => {
     const expectedPeerId = peer.id
@@ -496,33 +563,6 @@ export default function ChatComposer({
       onShowToast?.(String(err))
     }
   }
-
-  const screenshotHandlerRef = useRef<(path: string) => void>(() => {})
-  screenshotHandlerRef.current = (path: string) => {
-    void (async () => {
-      const added = await buildPending([path])
-      appendPending(added, peerIdRef.current)
-    })()
-  }
-
-  // 框选截图完成后由后端通知主窗口，加入待发送预览
-  useEffect(() => {
-    let disposed = false
-    let unlisten: (() => void) | undefined
-    void listen<{ path: string }>('screenshot-captured', (event) => {
-      const path = event.payload?.path
-      if (path) screenshotHandlerRef.current(path)
-    })
-      .then((fn) => {
-        if (disposed) fn()
-        else unlisten = fn
-      })
-      .catch(() => {})
-    return () => {
-      disposed = true
-      unlisten?.()
-    }
-  }, [])
 
   /** 发送输入区内容：富文本按 HTML 发送，纯文本按普通消息发送 */
   const sendComposerText = () => {
@@ -550,6 +590,9 @@ export default function ChatComposer({
     pendingFilesRef.current = []
     pendingIndexRef.current.clear()
     setPendingFiles([])
+    // 预建会话随本次发送移交，由 sendFilesTo 复用，卸载/切会话时不再清理
+    const batchSessionId = preBatchSessionRef.current ?? undefined
+    preBatchSessionRef.current = null
     // 把待发送区已扫描的元信息一并传出，避免发送前再次全量 inspect
     onSendFiles(
       peer.id,
@@ -557,6 +600,7 @@ export default function ChatComposer({
       viaDrop,
       relPaths,
       files.map((file) => ({ path: file.path, size: file.size })),
+      batchSessionId,
     )
   }
 
@@ -625,6 +669,10 @@ export default function ChatComposer({
   }
 
   const handleTextPaste = (event: ReactClipboardEvent<HTMLTextAreaElement>) => {
+    // 文本模式粘贴图片时，若上方预览条处于收起状态则展开，避免新图片不可见
+    if (readClipboardImageFiles(event.clipboardData).length > 0) {
+      setPreviewsCollapsed(false)
+    }
     const handled = handlePasteFiles({
       clipboard: event.clipboardData,
       expectedPeerId: peer.id,

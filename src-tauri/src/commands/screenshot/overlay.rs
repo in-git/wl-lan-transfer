@@ -22,9 +22,15 @@ pub(crate) fn ensure_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
         // 截图位图与压暗层在前端淡入，避免首帧黑屏闪烁
         .transparent(true)
         .background_color(tauri::window::Color(0, 0, 0, 0))
+        // Windows：避免 WebView 内容渲染前 DWM 重定向位图带来的首帧闪白/闪黑
+        .no_redirection_bitmap(true)
         .build()
         .map_err(|err| crate::t!("backend.screenshot.windowFailed", err = err))?;
     disable_transitions(&window);
+    // visible(false) 会让 WebView2 的 IsVisible=false，隐藏期间完全不渲染；
+    // 首次显示时它才冷启动第一帧，这是初次截图闪黑的主因。
+    // 原生窗口仍保持隐藏，这里只把 WebView 设为可见，让它在后台提前完成首帧渲染。
+    let _ = window.as_ref().show();
     Ok(window)
 }
 
@@ -60,17 +66,11 @@ pub(super) fn hide_overlay(app: &AppHandle) {
     }
 }
 
-/// 框选窗口被系统关闭（如 Alt+F4）时清理临时截图并恢复主窗口
-pub(crate) fn handle_overlay_closed(app: &AppHandle) {
+/// 框选窗口被系统关闭（如 Alt+F4）时清理临时截图。
+/// 不再主动聚焦主窗口：截图结束后应保持用户当前所在的应用，避免把主窗口拉到前台。
+pub(crate) fn handle_overlay_closed(_app: &AppHandle) {
     stop_hover_tracker();
     if let Some(info) = capture_slot().lock().unwrap().take() {
         let _ = std::fs::remove_file(std::path::PathBuf::from(info.path));
-    }
-    restore_main_focus(app);
-}
-
-pub(super) fn restore_main_focus(app: &AppHandle) {
-    if let Some(main) = app.get_webview_window("main") {
-        let _ = main.set_focus();
     }
 }

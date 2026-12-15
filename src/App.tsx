@@ -338,17 +338,23 @@ export default function App() {
           dragging={lan.dragging}
           dropOverComposer={lan.dragOverComposer}
           dropRequest={lan.dropRequest}
+          batchSessionActions={{
+            begin: lan.beginBatchSession,
+            update: lan.updateBatchSession,
+            drop: lan.dropBatchSession,
+          }}
           onBack={() => {
             lan.closeChat()
             closeFavorites()
           }}
           onSendText={lan.sendText}
           onPickFiles={lan.pickFiles}
-          onSendFiles={(peerId, paths, viaDrop, relPaths, knownFiles) =>
+          onSendFiles={(peerId, paths, viaDrop, relPaths, knownFiles, batchSessionId) =>
             void lan.sendFilesTo(peerId, paths, {
               viaDrop,
               relPaths: relPaths ?? undefined,
               knownFiles,
+              existingSessionId: batchSessionId,
             })
           }
           onOpen={(path) => {

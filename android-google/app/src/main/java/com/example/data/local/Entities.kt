@@ -43,4 +43,6 @@ data class MessageEntity(
     val batchName: String = "",
     val batchTotal: Int = 0,
     val relPath: String = "",
+    /** 接收时固化的对端昵称；为空时回退到当前设备名，避免对方改名后历史消息漂移 */
+    val senderName: String = "",
 )

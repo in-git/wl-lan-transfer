@@ -65,7 +65,9 @@ class LanDiscoveryManager(
                     onLocalIpsUpdated(NetworkUtils.getLocalIpv4Addresses())
                     val profile = profileProvider()
                     if (profile.isOnboarded && profile.deviceCode.length == 9) {
-                        val nickname = profile.nickname.ifBlank { "Android-${profile.deviceCode.takeLast(4)}" }
+                        val nickname = profile.nickname.ifBlank {
+                            AppStrings.get(R.string.label_device_with_code, profile.deviceCode.takeLast(4))
+                        }
                         val httpPort = httpPortProvider()
                         val packet = DiscoveryPacket(
                             deviceCode = profile.deviceCode,
@@ -188,7 +190,9 @@ class LanDiscoveryManager(
                         peerDao.upsertPeer(
                             PeerEntity(
                                 deviceCode = parsed.id,
-                                nickname = parsed.nickname.ifBlank { "Desktop-${parsed.id.takeLast(4)}" },
+                                nickname = parsed.nickname.ifBlank {
+                                    AppStrings.get(R.string.label_device_with_code, parsed.id.takeLast(4))
+                                },
                                 ipAddress = remoteIp,
                                 httpPort = if (parsed.port > 0) parsed.port else TransferConstants.DESKTOP_HTTP_PORT,
                                 platform = parsed.platform.ifBlank { existing?.platform ?: "desktop" },
