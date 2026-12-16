@@ -31,14 +31,18 @@ pub(super) async fn douyin_preview(
     client: &reqwest::Client,
     original: &str,
     final_url: &str,
-    html: &str,
+    _html: &str,
 ) -> Option<LinkPreview> {
     let mut title = String::new();
     let mut cover = None;
     let mut author = None;
     let mut duration = None;
 
-    if let Some(id) = douyin_id(final_url).or_else(|| douyin_id(original)) {
+    let id = match douyin_id(final_url).or_else(|| douyin_id(original)) {
+        Some(id) => id,
+        None => return None, // 用户主页、发现页等非视频页不产出卡片
+    };
+    {
         let page = format!("https://www.douyin.com/video/{id}");
         if let Ok(resp) = client
             .get(page)
@@ -78,13 +82,6 @@ pub(super) async fn douyin_preview(
                     cover = meta_content(&page_html, "og:image");
                 }
             }
-        }
-    }
-
-    if title.is_empty() || is_generic_douyin_title(&title) {
-        let og_title = meta_content(html, "og:title").unwrap_or_default();
-        if !is_generic_douyin_title(&og_title) {
-            title = og_title;
         }
     }
 

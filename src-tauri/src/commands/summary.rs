@@ -80,38 +80,43 @@ fn is_stale(inner: &AppState, message: &ChatMessage) -> bool {
     }
 }
 
-/// 启动时的一次性计数：收藏、便签、信任设备与卡住的传输
+/// 应用级计数：收藏、便签、信任设备与卡住的传输
 #[tauri::command]
-pub fn get_app_summary(state: State<'_, Arc<AppState>>) -> AppSummary {
+pub async fn get_app_summary(state: State<'_, Arc<AppState>>) -> Result<AppSummary, String> {
     let inner = state.inner().clone();
-    // 旧数据先迁移成批次收藏，避免逐条与整批重复计数
-    inner.batch_favorites.migrate(&inner.history);
-    let messages = inner.history.all();
-    let mut favorite_files = 0;
-    let mut favorite_items = 0;
-    let mut stale_transfers = 0;
-    for message in &messages {
-        if message.favorited {
-            favorite_items += 1;
-            if message.kind != "text" && !is_rich_text_file(message.file_name.as_deref()) {
-                favorite_files += 1;
+    // 迁移 + 全量克隆历史消息并遍历，放到阻塞线程，避免同步命令占住主线程
+    tauri::async_runtime::spawn_blocking(move || {
+        // 旧数据先迁移成批次收藏，避免逐条与整批重复计数
+        inner.batch_favorites.migrate(&inner.history);
+        let messages = inner.history.all();
+        let mut favorite_files = 0;
+        let mut favorite_items = 0;
+        let mut stale_transfers = 0;
+        for message in &messages {
+            if message.favorited {
+                favorite_items += 1;
+                if message.kind != "text" && !is_rich_text_file(message.file_name.as_deref()) {
+                    favorite_files += 1;
+                }
+            }
+            if is_stale(inner.as_ref(), message) {
+                stale_transfers += 1;
             }
         }
-        if is_stale(inner.as_ref(), message) {
-            stale_transfers += 1;
+        // 批次收藏按一个收藏项计入，文件数按批次总数计入
+        for batch in inner.batch_favorites.all() {
+            favorite_items += 1;
+            favorite_files += batch.total as usize;
         }
-    }
-    // 批次收藏按一个收藏项计入，文件数按批次总数计入
-    for batch in inner.batch_favorites.all() {
-        favorite_items += 1;
-        favorite_files += batch.total as usize;
-    }
-    AppSummary {
-        favorite_files,
-        favorite_items,
-        notes: inner.notes.len(),
-        trusted_peers: inner.trust.len(),
-        stale_transfers,
-        trash: inner.trash.len(),
-    }
+        AppSummary {
+            favorite_files,
+            favorite_items,
+            notes: inner.notes.len(),
+            trusted_peers: inner.trust.len(),
+            stale_transfers,
+            trash: inner.trash.len(),
+        }
+    })
+    .await
+    .map_err(|err| err.to_string())
 }

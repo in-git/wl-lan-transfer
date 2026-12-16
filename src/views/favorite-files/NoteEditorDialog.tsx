@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import { EditorContent, useEditor, type Editor } from '@tiptap/react'
-import StarterKit from '@tiptap/starter-kit'
-import Image from '@tiptap/extension-image'
-import Placeholder from '@tiptap/extension-placeholder'
-import { Bold, Check, Italic, Link, Underline } from 'lucide-react'
+import '@blocknote/core/fonts/inter.css'
+import '@blocknote/mantine/style.css'
+
+import { useEffect, useState, type ClipboardEvent as ReactClipboardEvent } from 'react'
+import { zh } from '@blocknote/core/locales'
+import { useCreateBlockNote } from '@blocknote/react'
+import { BlockNoteView } from '@blocknote/mantine'
+import { Check } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -14,10 +16,15 @@ import {
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { formatTime } from '../../lib/format'
-import { api } from '../../lib/api'
+import { readImageAsDataUrl } from '../chat/chat-composer/helpers'
 import { DEFAULT_NOTE_COLOR, NOTE_COLORS, type NoteColorId } from '../../lib/noteColors'
-import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
-import { isRichHtmlMessage, plainTextFromRichHtml, sanitizeRichHtml, serializeRichHtml } from '../../lib/richHtml'
+import { looksLikeMarkdown } from '../../lib/markdown'
+import {
+  isRichHtmlMessage,
+  plainTextFromRichHtml,
+  sanitizeRichHtml,
+  serializeRichHtml,
+} from '../../lib/richHtml'
 import { useT } from '../../i18n'
 import type { Note } from '../../types'
 
@@ -31,7 +38,7 @@ interface NoteEditorDialogProps {
 
 /** 带基础格式的富文本输入，判断是否需要按富文本存储 */
 const hasRichFormat = (html: string) =>
-  /<(img|a|b|strong|i|em|u|s|h[1-6]|ul|ol|li|blockquote|pre|code|hr)\b|<span[^>]*style=/i.test(
+  /<(img|a|b|strong|i|em|u|s|h[1-6]|ul|ol|li|blockquote|pre|code|hr|table|th|td)\b|<span[^>]*style=/i.test(
     html,
   )
 
@@ -55,70 +62,15 @@ const plainTextToHtml = (text: string) =>
     .map((line) => `<p>${line ? escapeHtml(line) : '<br>'}</p>`)
     .join('')
 
-/** 判断文本是否可作为链接地址 */
-const isLinkText = (text: string) =>
-  /^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(text) || /^(?:[\w-]+\.)+[a-z]{2,}(?:[/?#]\S*)?$/i.test(text)
-
-const openExternalUrl = (href: string) => {
-  if (!href) return
-  void api.openUrl(href).catch(() => window.open(href, '_blank', 'noopener,noreferrer'))
-}
-
 export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEditorDialogProps) {
   const t = useT()
   const [title, setTitle] = useState('')
   const [color, setColor] = useState<NoteColorId>(DEFAULT_NOTE_COLOR)
-  const editorRef = useRef<Editor | null>(null)
 
-  const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        link: { openOnClick: false, autolink: true, linkOnPaste: false },
-      }),
-      Image.configure({
-        allowBase64: true,
-        resize: {
-          enabled: true,
-          directions: ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
-          minWidth: 80,
-          minHeight: 60,
-          alwaysPreserveAspectRatio: true,
-        },
-      }),
-      Placeholder.configure({ placeholder: t('favorite.noteBody') }),
-    ],
-    content: '',
-    editorProps: {
-      attributes: {
-        'aria-label': t('favorite.noteBody'),
-        'aria-multiline': 'true',
-        role: 'textbox',
-      },
-      handlePaste: (_view, event) => {
-        const clipboard = event.clipboardData
-        if (!clipboard) return false
-        const plain = clipboard.getData('text/plain') ?? ''
-        if (looksLikeMarkdown(plain)) {
-          event.preventDefault()
-          editorRef.current?.commands.insertContent(markdownToHtml(plain))
-          return true
-        }
-        const html = clipboard.getData('text/html') ?? ''
-        if (!html) return false
-        event.preventDefault()
-        editorRef.current?.commands.insertContent(sanitizeRichHtml(html))
-        return true
-      },
-      handleClick: (_view, _pos, event) => {
-        const anchor = (event.target as HTMLElement).closest?.('a[href]') as HTMLAnchorElement | null
-        if (!anchor) return false
-        event.preventDefault()
-        openExternalUrl(anchor.getAttribute('href') ?? '')
-        return true
-      },
-    },
+  const editor = useCreateBlockNote({
+    dictionary: zh,
+    uploadFile: (file) => readImageAsDataUrl(file),
   })
-  editorRef.current = editor
 
   useEffect(() => {
     if (!open) return
@@ -137,29 +89,39 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
         ? sanitizeRichHtml(note.content)
         : plainTextToHtml(note.content)
       : ''
-    editor.commands.setContent(html, { emitUpdate: false })
+    const blocks = editor.tryParseHTMLToBlocks(html)
+    editor.replaceBlocks(editor.document, blocks.length > 0 ? blocks : [{ type: 'paragraph' }])
   }, [open, note, editor])
 
-  /** 选中文本转链接；已处于链接中再次点击则取消链接 */
-  const createLink = () => {
-    if (!editor) return
-    if (editor.isActive('link')) {
-      editor.chain().focus().unsetLink().run()
+  /** 粘贴 Markdown 时解析为 BlockNote 内容并插入光标处，不覆盖已有文本 */
+  const handlePasteCapture = (event: ReactClipboardEvent<HTMLDivElement>) => {
+    const plain = event.clipboardData.getData('text/plain') ?? ''
+    if (!looksLikeMarkdown(plain)) return
+    event.preventDefault()
+    event.stopPropagation()
+    const blocks = editor.tryParseMarkdownToBlocks(plain)
+    if (blocks.length === 0) return
+    // 单个段落（如 **加粗**）按行内内容插入，保留光标前后的文字
+    const only = blocks[0]
+    const inline = only.content
+    if (
+      blocks.length === 1 &&
+      !only.children?.length &&
+      (typeof inline === 'string' || Array.isArray(inline))
+    ) {
+      editor.insertInlineContent(inline)
       return
     }
-    const { from, to } = editor.state.selection
-    const selected = editor.state.doc.textBetween(from, to, ' ').trim()
-    if (!selected || !isLinkText(selected)) return
-    const href = /^[a-z][a-z0-9+.-]*:\/\//i.test(selected) ? selected : `https://${selected}`
-    editor.chain().focus().setLink({ href }).run()
+    // 多块 Markdown 插在光标所在块之后，不替换整篇文档
+    const { block } = editor.getTextCursorPosition()
+    editor.insertBlocks(blocks, block, 'after')
   }
 
   const content = () => {
-    if (!editor) return ''
-    const html = editor.getHTML()
+    const html = editor.blocksToHTMLLossy(editor.document)
     if (hasRichFormat(html)) return serializeRichHtml(html)
-    // 段落间用单个换行连接；默认 \n\n 会让每次编辑保存后都多出空行
-    return editor.getText({ blockSeparator: '\n' }).trim()
+    // 段落间用单个换行连接；避免每次编辑保存后都多出空行
+    return plainTextFromRichHtml(html).trim()
   }
 
   const submit = () => {
@@ -168,8 +130,6 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
     onSave(title.trim(), value, color)
     onClose()
   }
-
-  const keepFocus = (event: ReactMouseEvent) => event.preventDefault()
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
@@ -234,52 +194,8 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
             ) : null}
           </aside>
 
-          <div className="note-editor-main">
-            <div className="note-editor-toolbar">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className={editor?.isActive('bold') ? 'is-active' : undefined}
-                aria-label={t('favorite.bold')}
-                onMouseDown={keepFocus}
-                onClick={() => editor?.chain().focus().toggleBold().run()}
-              >
-                <Bold size={15} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className={editor?.isActive('italic') ? 'is-active' : undefined}
-                aria-label={t('favorite.italic')}
-                onMouseDown={keepFocus}
-                onClick={() => editor?.chain().focus().toggleItalic().run()}
-              >
-                <Italic size={15} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className={editor?.isActive('underline') ? 'is-active' : undefined}
-                aria-label={t('favorite.underline')}
-                onMouseDown={keepFocus}
-                onClick={() => editor?.chain().focus().toggleUnderline().run()}
-              >
-                <Underline size={15} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className={editor?.isActive('link') ? 'is-active' : undefined}
-                aria-label={t('favorite.link')}
-                title={t('favorite.link')}
-                onMouseDown={keepFocus}
-                onClick={createLink}
-              >
-                <Link size={15} />
-              </Button>
-            </div>
-
-            <EditorContent editor={editor} className="note-editor-body" />
+          <div className="note-editor-main" onPasteCapture={handlePasteCapture}>
+            <BlockNoteView editor={editor} theme="light" className="note-editor-body" />
           </div>
         </div>
 

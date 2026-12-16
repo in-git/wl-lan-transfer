@@ -9,17 +9,27 @@ function trimUrl(raw: string): string {
   return raw.replace(/[.,;:!?，。！？、)\]】》）"']+$/u, '')
 }
 
+/**
+ * 只把明确的视频页识别为媒体卡片。
+ * 用户主页、频道页、专栏等即使属于 bilibili/douyin 域也不渲染，避免把个人空间解析成视频卡片。
+ * 短链无法从路径判断，放行后由后端跟随重定向再校验。
+ */
 export function isVideoLinkUrl(url: string): boolean {
   try {
-    const host = new URL(url).hostname.toLowerCase()
-    return (
-      host === 'b23.tv' ||
-      host === 'bilibili.com' ||
-      host.endsWith('.bilibili.com') ||
-      host === 'douyin.com' ||
-      host.endsWith('.douyin.com') ||
-      host.endsWith('iesdouyin.com')
-    )
+    const parsed = new URL(url)
+    const host = parsed.hostname.toLowerCase()
+    const path = parsed.pathname
+
+    if (host === 'b23.tv') return true
+    if (host === 'bilibili.com' || host.endsWith('.bilibili.com')) {
+      return /^\/video\/(BV[0-9A-Za-z]+|av\d+)/.test(path)
+    }
+
+    if (host === 'v.douyin.com') return true
+    if (host === 'douyin.com' || host.endsWith('.douyin.com') || host.endsWith('iesdouyin.com')) {
+      return /^\/(video|share\/video|note)\/\d+/.test(path)
+    }
+    return false
   } catch {
     return false
   }

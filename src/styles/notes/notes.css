@@ -186,13 +186,6 @@
   padding: 16px 24px 84px;
 }
 
-.note-editor-toolbar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
 .note-editor-colors {
   display: flex;
   flex-wrap: wrap;
@@ -200,13 +193,14 @@
   gap: 8px;
 }
 
-.note-editor-body {
+/* BlockNote 根容器即 .bn-container：边框与裁剪放外层，滚动交给 .bn-editor */
+.note-editor-body.bn-container {
   flex: 1;
   min-height: 0;
   max-height: none;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border: 1px solid var(--separator);
   border-radius: 10px;
   background: var(--system-bg);
@@ -214,6 +208,15 @@
   font-size: 14px;
   line-height: 1.65;
   outline: none;
+}
+
+.note-editor-body .bn-editor {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 14px;
+  background: transparent;
   word-break: break-word;
   overflow-wrap: anywhere;
 }
@@ -271,67 +274,11 @@
   }
 }
 
-.note-editor-body .ProseMirror {
-  min-height: 100%;
-  outline: none;
-  white-space: pre-wrap;
-}
-
-/* 首尾段落不保留外边距，避免内容未超出时也出现滚动条 */
-.note-editor-body .ProseMirror > :first-child {
-  margin-top: 0;
-}
-
-.note-editor-body .ProseMirror > :last-child {
-  margin-bottom: 0;
-}
-
-.note-editor-body .ProseMirror p.is-editor-empty:first-child::before {
-  content: attr(data-placeholder);
-  float: left;
-  height: 0;
-  color: var(--label-3);
-  pointer-events: none;
-}
-
 .note-editor-body img {
   display: block;
   max-width: 100%;
   height: auto;
   border-radius: 8px;
-}
-
-.note-editor-body [data-resize-container] {
-  margin: 8px 0;
-}
-
-.note-editor-body [data-resize-wrapper] {
-  max-width: 100%;
-}
-
-.note-editor-body [data-resize-handle] {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--accent);
-  border-radius: 3px;
-  background: #fff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
-  z-index: 2;
-}
-
-.note-editor-body [data-resize-handle='top-left'],
-.note-editor-body [data-resize-handle='bottom-right'] {
-  cursor: nwse-resize;
-}
-
-.note-editor-body [data-resize-handle='top-right'],
-.note-editor-body [data-resize-handle='bottom-left'] {
-  cursor: nesw-resize;
-}
-
-.note-editor-toolbar .is-active {
-  color: var(--accent);
-  background: var(--accent-soft);
 }
 
 .note-editor-body a {

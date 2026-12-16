@@ -33,26 +33,30 @@ pub(super) async fn bilibili_preview(
     let mut author = None;
     let mut duration = None;
 
-    if let Some(param) = bilibili_param(final_url).or_else(|| bilibili_param(original)) {
-        let api = format!("https://api.bilibili.com/x/web-interface/view?{param}");
-        if let Ok(resp) = client
-            .get(api)
-            .header("Referer", "https://www.bilibili.com/")
-            .send()
-            .await
-        {
-            if let Ok(json) = resp.json::<serde_json::Value>().await {
-                if json.get("code").and_then(|code| code.as_i64()) == Some(0) {
-                    let data = &json["data"];
-                    title = data["title"].as_str().unwrap_or("").to_string();
-                    cover = data["pic"].as_str().map(|pic| pic.to_string());
-                    author = data["owner"]["name"].as_str().map(|name| name.to_string());
-                    duration = data["duration"].as_u64();
-                }
+    // 必须能定位到具体视频（BV/av）才产出卡片；用户主页、专栏、直播等不再解析
+    let Some(param) = bilibili_param(final_url).or_else(|| bilibili_param(original)) else {
+        return None;
+    };
+
+    let api = format!("https://api.bilibili.com/x/web-interface/view?{param}");
+    if let Ok(resp) = client
+        .get(api)
+        .header("Referer", "https://www.bilibili.com/")
+        .send()
+        .await
+    {
+        if let Ok(json) = resp.json::<serde_json::Value>().await {
+            if json.get("code").and_then(|code| code.as_i64()) == Some(0) {
+                let data = &json["data"];
+                title = data["title"].as_str().unwrap_or("").to_string();
+                cover = data["pic"].as_str().map(|pic| pic.to_string());
+                author = data["owner"]["name"].as_str().map(|name| name.to_string());
+                duration = data["duration"].as_u64();
             }
         }
     }
 
+    // 已确认是视频页，接口失败时才用页面 meta 兜底
     if title.is_empty() {
         title = meta_content(html, "og:title")
             .or_else(|| page_title(html))
