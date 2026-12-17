@@ -119,6 +119,8 @@ export function groupFileMessages(
     let doneKnown = 0
     let failedKnown = 0
     let canceledKnown = 0
+    let missingKnown = 0
+    let abandonedKnown = 0
     let pausedKnown = 0
     for (const file of sameBatch) {
       if (
@@ -134,6 +136,8 @@ export function groupFileMessages(
         case 'done': doneKnown += 1; break
         case 'failed': failedKnown += 1; break
         case 'canceled': canceledKnown += 1; break
+        case 'missing': missingKnown += 1; break
+        case 'abandoned': abandonedKnown += 1; break
         case 'paused': pausedKnown += 1; break
       }
     }
@@ -171,6 +175,8 @@ export function groupFileMessages(
     const done = Math.max(summary?.done ?? 0, doneKnown)
     const failed = Math.max(summary?.failed ?? 0, failedKnown)
     const canceled = Math.max(summary?.canceled ?? 0, canceledKnown)
+    const missing = Math.max(summary?.missing ?? 0, missingKnown)
+    const abandoned = Math.max(summary?.abandoned ?? 0, abandonedKnown)
     const paused = Math.max(summary?.paused ?? 0, pausedKnown)
     // 摘要可能落后于实时事件，两侧都统计后取较大值，避免总大小被旧快照改小
     const totalBytes = Math.max(
@@ -196,6 +202,8 @@ export function groupFileMessages(
       done,
       failed,
       canceled,
+      missing,
+      abandoned,
       paused,
       totalBytes,
       retrying,

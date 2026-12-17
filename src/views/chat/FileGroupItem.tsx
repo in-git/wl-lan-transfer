@@ -262,13 +262,18 @@ export default function FileGroupItem({
   const doneFiles = batch.done ?? files.filter((file) => file.status === 'done').length
   const canceledFiles =
     batch.canceled ?? files.filter((file) => file.status === 'canceled').length
-  // 整批已取消 / 剩余未完成文件全部取消：只显示已取消卡片
+  const missingFilesByStatus =
+    batch.missing ?? files.filter((file) => file.status === 'missing').length
+  const abandonedFiles =
+    batch.abandoned ?? files.filter((file) => file.status === 'abandoned').length
+  // 整批已取消 / 剩余未完成文件全部取消：只显示已取消卡片。
+  // missing / abandoned 也是终态，必须计入，否则个别文件丢失会让整批卡在传输中、取消按钮一直不消失。
   const canceledMode =
     isOut &&
     batch.total > 0 &&
     failed === 0 &&
     canceledFiles > 0 &&
-    doneFiles + canceledFiles >= batch.total
+    doneFiles + canceledFiles + missingFilesByStatus + abandonedFiles >= batch.total
   const receivingNow = files.some((file) => file.status === 'receiving')
   // 只有整批文件全部传完才切换九宫格；传输中、排队、暂停、失败、取消、重传中一律保留状态卡片
   const allDone = batch.total > 0 && doneFiles >= batch.total

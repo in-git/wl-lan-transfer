@@ -344,6 +344,10 @@ export interface BatchUploadMessage {
   failed?: number
   /** 已取消的文件数，整批结束判断同样计入 */
   canceled?: number
+  /** 源文件丢失的文件数，整批结束判断同样计入 */
+  missing?: number
+  /** 放弃重传的文件数，整批结束判断同样计入 */
+  abandoned?: number
   /** 暂停中的文件数，卡片据此判断整批是否处于暂停态 */
   paused?: number
   /** 批次内文件总字节数，用于卡片展示总大小 */

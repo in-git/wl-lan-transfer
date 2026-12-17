@@ -380,7 +380,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       const batch = batchFiles[batchId]
       return (
         batch.retrying ||
-        (batch.done ?? 0) + (batch.failed ?? 0) + (batch.canceled ?? 0) < batch.total
+        (batch.done ?? 0) + (batch.failed ?? 0) + (batch.missing ?? 0) +
+          (batch.abandoned ?? 0) + (batch.canceled ?? 0) < batch.total
       )
     })
     .sort()
