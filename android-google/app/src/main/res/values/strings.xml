@@ -176,7 +176,7 @@
     <string name="label_onboarding_illustration">局域网互传插图</string>
     <string name="label_clear_chat">清空聊天记录</string>
     <string name="label_clear_all_messages">清空全部消息</string>
-    <string name="hint_read_only">只读访问，不可修改</string>
+    <string name="hint_read_only">对方将能看到你的文件</string>
     <string name="hint_permission_to_browse">开启权限后可浏览</string>
     <string name="hint_search_apps">搜索应用</string>
     <string name="hint_search_settings">搜索设置项</string>
@@ -419,6 +419,7 @@
     <string name="action_search">搜索</string>
     <string name="status_no_files">无可迁移文件</string>
     <string name="action_select_all">全选</string>
+    <string name="action_invert_selection">反选</string>
     <string name="action_exit_selection">退出选择</string>
     <string name="action_toggle_view">切换视图</string>
     <string name="action_refresh">刷新</string>

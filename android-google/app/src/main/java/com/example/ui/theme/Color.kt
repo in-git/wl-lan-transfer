@@ -70,6 +70,9 @@ val BorderColor: Color
 val ChatBackgroundColor: Color
     @Composable get() = if (isSystemInDarkTheme()) HigDarkBackground else Color(0xFFF8F8F8)
 
+val ChatInputBarColor: Color
+    @Composable get() = if (isSystemInDarkTheme()) HigDarkCard else Color(0xFFFFFFFF)
+
 // 语义色
 val HigOnlineGreen = Color(0xFF34C759)
 val HigOfflineGray = Color(0xFF8E8E93)

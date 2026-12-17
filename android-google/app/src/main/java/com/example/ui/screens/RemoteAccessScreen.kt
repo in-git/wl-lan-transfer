@@ -56,7 +56,6 @@ import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
@@ -187,7 +186,6 @@ fun RemoteAccessScreen(
     var viewMode by remember(peerDeviceCode) { mutableStateOf(RemoteViewMode.LIST) }
     var query by remember(peerDeviceCode) { mutableStateOf("") }
     var searchActive by remember(peerDeviceCode) { mutableStateOf(false) }
-    var selectionMode by remember(peerDeviceCode) { mutableStateOf(false) }
     var reloadTick by remember(peerDeviceCode) { mutableStateOf(0) }
     var sortMenu by remember { mutableStateOf(false) }
     var orderMenu by remember { mutableStateOf(false) }
@@ -258,13 +256,10 @@ fun RemoteAccessScreen(
     val allSelected = visibleEntries.isNotEmpty() && visibleEntries.all { it.path in selectedPaths }
 
     val goUp = { if (pathStack.size > 1) pathStack = pathStack.dropLast(1) }
-    val exitSelection = {
-        selectionMode = false
-        selectedPaths = emptySet()
-    }
+    val exitSelection = { selectedPaths = emptySet() }
     val handleBack = {
         when {
-            selectionMode -> exitSelection()
+            selectedPaths.isNotEmpty() -> exitSelection()
             searchActive -> {
                 searchActive = false
                 query = ""
@@ -600,7 +595,7 @@ fun RemoteAccessScreen(
                         iconSize = 22.dp,
                     )
                     Text(
-                        text = if (selectionMode) {
+                        text = if (selectedPaths.isNotEmpty()) {
                             AppStrings.get(R.string.label_selected_count, selectedPaths.size)
                         } else {
                             pathStack.last().name
@@ -616,28 +611,12 @@ fun RemoteAccessScreen(
                             .weight(1f)
                             .padding(start = 4.dp),
                     )
-                    if (status == RemoteAccessStatus.GRANTED && selectionMode) {
+                    if (status == RemoteAccessStatus.GRANTED) {
                         HigIconButton(
-                            icon = Icons.Outlined.SelectAll,
-                            contentDescription = AppStrings.get(R.string.action_select_all),
-                            onClick = {
-                                selectedPaths = if (allSelected) {
-                                    emptySet()
-                                } else {
-                                    visibleEntries.map { it.path }.toSet()
-                                }
-                            },
-                            tint = if (allSelected) {
-                                MiuixTheme.colorScheme.primary
-                            } else {
-                                MiuixTheme.colorScheme.onSurface
-                            },
-                        )
-                        HigIconButton(
-                            icon = Icons.Outlined.Close,
-                            contentDescription = AppStrings.get(R.string.action_exit_selection),
-                            onClick = exitSelection,
-                            tint = MiuixTheme.colorScheme.onSurface,
+                            icon = Icons.Outlined.LinkOff,
+                            contentDescription = AppStrings.get(R.string.action_disconnect),
+                            onClick = onBack,
+                            tint = MiuixTheme.colorScheme.error,
                         )
                     }
                 }
@@ -708,62 +687,68 @@ fun RemoteAccessScreen(
                                 modifier = Modifier.testTag("remote_view_toggle"),
                             )
                         }
-                        if (!selectionMode) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RemoteActionButton(
-                                    icon = Icons.Outlined.Search,
-                                    label = AppStrings.get(R.string.action_search),
-                                    tint = if (searchActive) {
-                                        MiuixTheme.colorScheme.primary
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RemoteActionButton(
+                                icon = Icons.Outlined.Search,
+                                label = AppStrings.get(R.string.action_search),
+                                tint = if (searchActive) {
+                                    MiuixTheme.colorScheme.primary
+                                } else {
+                                    MiuixTheme.colorScheme.onSurface
+                                },
+                                onClick = {
+                                    searchActive = !searchActive
+                                    if (!searchActive) query = ""
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            RemoteActionButton(
+                                icon = if (allSelected) {
+                                    Icons.Outlined.CheckBox
+                                } else {
+                                    Icons.Outlined.SelectAll
+                                },
+                                label = AppStrings.get(
+                                    if (allSelected) {
+                                        R.string.action_invert_selection
                                     } else {
-                                        MiuixTheme.colorScheme.onSurface
+                                        R.string.action_select_all
                                     },
-                                    onClick = {
-                                        searchActive = !searchActive
-                                        if (!searchActive) query = ""
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                RemoteActionButton(
-                                    icon = Icons.Outlined.CheckBox,
-                                    label = AppStrings.get(R.string.action_select),
-                                    onClick = { selectionMode = true },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                RemoteActionButton(
-                                    icon = Icons.Outlined.SelectAll,
-                                    label = AppStrings.get(R.string.action_select_all),
-                                    onClick = {
-                                        selectionMode = true
-                                        selectedPaths = visibleEntries.map { it.path }.toSet()
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                RemoteActionButton(
-                                    icon = Icons.Outlined.Refresh,
-                                    label = AppStrings.get(R.string.action_refresh),
-                                    onClick = { reloadTick++ },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                RemoteActionButton(
-                                    icon = Icons.Outlined.SaveAlt,
-                                    label = AppStrings.get(R.string.action_migrate_short),
-                                    onClick = { migrateKind = MigrateKind.ALL },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                RemoteActionButton(
-                                    icon = Icons.Outlined.LinkOff,
-                                    label = AppStrings.get(R.string.action_disconnect),
-                                    tint = MiuixTheme.colorScheme.error,
-                                    onClick = onBack,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
+                                ),
+                                tint = if (allSelected) {
+                                    MiuixTheme.colorScheme.primary
+                                } else {
+                                    MiuixTheme.colorScheme.onSurface
+                                },
+                                onClick = {
+                                    selectedPaths = if (allSelected) {
+                                        visibleEntries
+                                            .filterNot { it.path in selectedPaths }
+                                            .map { it.path }
+                                            .toSet()
+                                    } else {
+                                        visibleEntries.map { it.path }.toSet()
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            RemoteActionButton(
+                                icon = Icons.Outlined.Refresh,
+                                label = AppStrings.get(R.string.action_refresh),
+                                onClick = { reloadTick++ },
+                                modifier = Modifier.weight(1f),
+                            )
+                            RemoteActionButton(
+                                icon = Icons.Outlined.SaveAlt,
+                                label = AppStrings.get(R.string.action_migrate_short),
+                                onClick = { migrateKind = MigrateKind.ALL },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                         if (searchActive) {
                             HigSearchField(
@@ -820,16 +805,15 @@ fun RemoteAccessScreen(
                             downloads = downloads,
                             viewMode = viewMode,
                             searching = query.isNotBlank(),
-                            selectionMode = selectionMode,
                             selectedPaths = selectedPaths,
                             thumbnails = thumbnails,
                             onLoadThumbnail = { entry -> loadThumbnail(entry) },
                             onEntryClick = { entry ->
-                                when {
-                                    selectionMode -> toggleSelection(entry)
-                                    entry.isDir -> pathStack =
+                                if (entry.isDir) {
+                                    pathStack =
                                         pathStack + RemotePathNode(entry.name, entry.path)
-                                    else -> openRemoteFile(entry)
+                                } else {
+                                    openRemoteFile(entry)
                                 }
                             },
                             onToggleSelect = { entry -> toggleSelection(entry) },
@@ -841,7 +825,7 @@ fun RemoteAccessScreen(
                             },
                             modifier = Modifier.weight(1f),
                         )
-                        if (selectionMode) {
+                        if (selectedPaths.isNotEmpty()) {
                             Surface(color = MiuixTheme.colorScheme.surface) {
                                 Column {
                                     HorizontalDivider(
@@ -1069,7 +1053,6 @@ private fun ListingContent(
     downloads: Map<String, Pair<Long, Long>>,
     viewMode: RemoteViewMode,
     searching: Boolean,
-    selectionMode: Boolean,
     selectedPaths: Set<String>,
     thumbnails: Map<String, Any>,
     onLoadThumbnail: (RemoteEntry) -> Unit,
@@ -1116,7 +1099,6 @@ private fun ListingContent(
                     entry = entry,
                     progress = downloads[entry.path],
                     thumbnail = thumbnails[entry.path],
-                    selectionMode = selectionMode,
                     selected = entry.path in selectedPaths,
                     onToggleSelect = { onToggleSelect(entry) },
                     onLoadThumbnail = { onLoadThumbnail(entry) },
@@ -1133,7 +1115,6 @@ private fun ListingContent(
                 RemoteEntryRow(
                     entry = entry,
                     progress = downloads[entry.path],
-                    selectionMode = selectionMode,
                     selected = entry.path in selectedPaths,
                     onClick = { onEntryClick(entry) },
                     onToggleSelect = { onToggleSelect(entry) },
@@ -1159,7 +1140,6 @@ private fun GalleryEntryCell(
     entry: RemoteEntry,
     progress: Pair<Long, Long>?,
     thumbnail: Any?,
-    selectionMode: Boolean,
     selected: Boolean,
     onToggleSelect: () -> Unit,
     onLoadThumbnail: () -> Unit,
@@ -1209,16 +1189,12 @@ private fun GalleryEntryCell(
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .secondaryClick {
                     menuOffset = with(density) { toMenuOffset(it) }
-                    if (!entry.isDir && !selectionMode) menuExpanded = true
+                    if (!entry.isDir) menuExpanded = true
                 }
                 .combinedClickable(
                     enabled = progress == null,
                     onClick = onClick,
-                    onLongClick = when {
-                        selectionMode -> { { onToggleSelect() } }
-                        entry.isDir -> null
-                        else -> { { menuExpanded = true } }
-                    },
+                    onLongClick = if (entry.isDir) null else { { menuExpanded = true } },
                 )
                 .padding(vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1331,39 +1307,37 @@ private fun GalleryEntryCell(
                 )
             }
         }
-        if (selectionMode) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(2.dp)
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (selected) {
-                            MiuixTheme.colorScheme.primary
-                        } else {
-                            MiuixTheme.colorScheme.surface.copy(alpha = 0.9f)
-                        }
-                    )
-                    .clickable { onToggleSelect() }
-                    .testTag("remote_entry_select"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (selected) {
-                        Icons.Filled.CheckCircle
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(2.dp)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(
+                    if (selected) {
+                        MiuixTheme.colorScheme.primary
                     } else {
-                        Icons.Outlined.RadioButtonUnchecked
-                    },
-                    contentDescription = AppStrings.get(R.string.action_select),
-                    tint = if (selected) {
-                        MiuixTheme.colorScheme.onPrimary
-                    } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    },
-                    modifier = Modifier.size(14.dp),
+                        MiuixTheme.colorScheme.surface.copy(alpha = 0.9f)
+                    }
                 )
-            }
+                .clickable { onToggleSelect() }
+                .testTag("remote_entry_select"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (selected) {
+                    Icons.Filled.CheckCircle
+                } else {
+                    Icons.Outlined.RadioButtonUnchecked
+                },
+                contentDescription = AppStrings.get(R.string.action_select),
+                tint = if (selected) {
+                    MiuixTheme.colorScheme.onPrimary
+                } else {
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                },
+                modifier = Modifier.size(14.dp),
+            )
         }
         HigContextMenu(
             expanded = menuExpanded,
@@ -1379,7 +1353,6 @@ private fun GalleryEntryCell(
 private fun RemoteEntryRow(
     entry: RemoteEntry,
     progress: Pair<Long, Long>?,
-    selectionMode: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     onToggleSelect: () -> Unit,
@@ -1427,16 +1400,12 @@ private fun RemoteEntryRow(
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .secondaryClick {
                     menuOffset = with(density) { toMenuOffset(it) }
-                    if (!entry.isDir && !selectionMode) menuExpanded = true
+                    if (!entry.isDir) menuExpanded = true
                 }
                 .combinedClickable(
                     enabled = progress == null,
                     onClick = onClick,
-                    onLongClick = when {
-                        selectionMode -> { { onToggleSelect() } }
-                        entry.isDir -> null
-                        else -> { { menuExpanded = true } }
-                    },
+                    onLongClick = if (entry.isDir) null else { { menuExpanded = true } },
                 )
                 .background(
                     if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent,
@@ -1445,6 +1414,30 @@ private fun RemoteEntryRow(
                 .padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .clickable { onToggleSelect() }
+                    .testTag("remote_entry_select"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (selected) {
+                        Icons.Filled.CheckCircle
+                    } else {
+                        Icons.Outlined.RadioButtonUnchecked
+                    },
+                    contentDescription = AppStrings.get(R.string.action_select),
+                    tint = if (selected) {
+                        MiuixTheme.colorScheme.primary
+                    } else {
+                        MiuixTheme.colorScheme.outline
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Icon(
                 imageVector = if (entry.isDir) Icons.Filled.Folder else fileKindIcon(kind),
                 contentDescription = null,
@@ -1482,35 +1475,22 @@ private fun RemoteEntryRow(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            if (selectionMode) {
-                Icon(
-                    imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                    contentDescription = AppStrings.get(R.string.action_select),
-                    tint = if (selected) {
-                        MiuixTheme.colorScheme.primary
-                    } else {
-                        MiuixTheme.colorScheme.outline
-                    },
-                    modifier = Modifier.size(22.dp),
+            if (trailing.isNotBlank()) {
+                Text(
+                    text = trailing,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
                 )
-            } else {
-                if (trailing.isNotBlank()) {
-                    Text(
-                        text = trailing,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                    )
-                }
-                if (entry.isDir) {
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.Outlined.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+            }
+            if (entry.isDir) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
         HigContextMenu(

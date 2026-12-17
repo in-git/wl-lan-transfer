@@ -13,6 +13,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.os.storage.StorageManager
+import android.os.storage.StorageStatsManager
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -90,9 +92,7 @@ import kotlinx.coroutines.withContext
 /** 访问请求未处理时的自动拒绝倒计时（秒） */
 private const val REQUEST_TIMEOUT_SECONDS = 30
 
-private data class StorageInfo(val totalBytes: Long, val freeBytes: Long) {
-    val usedBytes: Long get() = (totalBytes - freeBytes).coerceAtLeast(0L)
-}
+private data class StorageInfo(val totalBytes: Long, val freeBytes: Long)
 
 /** 共享方处理桌面端的远程文件访问申请 */
 @Composable
@@ -126,8 +126,18 @@ fun AccessRequestDialog(
                 context.packageManager.getInstalledApplications(PackageManager.GET_META_DATA).size
             }.getOrDefault(0)
             val info = runCatching {
-                val stat = StatFs(Environment.getExternalStorageDirectory().path)
-                StorageInfo(totalBytes = stat.totalBytes, freeBytes = stat.availableBytes)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val storageManager = context.getSystemService(StorageManager::class.java)
+                    val statsManager = context.getSystemService(StorageStatsManager::class.java)
+                    val uuid = storageManager.getUuidForPath(Environment.getExternalStorageDirectory())
+                    StorageInfo(
+                        totalBytes = statsManager.getTotalBytes(uuid),
+                        freeBytes = statsManager.getFreeBytes(uuid),
+                    )
+                } else {
+                    val stat = StatFs(Environment.getExternalStorageDirectory().path)
+                    StorageInfo(totalBytes = stat.totalBytes, freeBytes = stat.availableBytes)
+                }
             }.getOrNull()
             count to info
         }
@@ -319,20 +329,26 @@ fun AccessRequestDialog(
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = AppStrings.get(R.string.hint_access_request_from, name),
+                            text = name,
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (request.fromIp.isNotBlank()) {
+                            Spacer(Modifier.height(1.dp))
+                            Text(
+                                text = request.fromIp,
+                                fontSize = 11.5.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Spacer(Modifier.height(1.dp))
                         Text(
-                            text = if (request.fromIp.isBlank()) {
-                                AppStrings.get(R.string.hint_read_only)
-                            } else {
-                                "${request.fromIp} · ${AppStrings.get(R.string.hint_read_only)}"
-                            },
+                            text = AppStrings.get(R.string.hint_read_only),
                             fontSize = 11.5.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             maxLines = 1,
@@ -441,54 +457,6 @@ fun AccessRequestDialog(
                     }
                 }
 
-                val info = storage
-                if (info != null && info.totalBytes > 0L && allFilesSupported) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = AppStrings.get(
-                                R.string.hint_storage_used,
-                                FileHelper.formatFileSize(info.usedBytes),
-                            ),
-                            fontSize = 12.5.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(MiuixTheme.colorScheme.surfaceVariant),
-                        ) {
-                            if (info.usedBytes > 0L) {
-                                val fraction = (info.usedBytes.toFloat() / info.totalBytes.toFloat())
-                                    .coerceIn(0.01f, 1f)
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(fraction)
-                                        .height(4.dp)
-                                        .clip(CircleShape)
-                                        .background(StorageBarColor),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = AppStrings.get(
-                                R.string.hint_storage_available,
-                                FileHelper.formatFileSize(info.freeBytes),
-                            ),
-                            fontSize = 12.5.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-
                 if (error != null) {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -579,8 +547,6 @@ fun AccessRequestDialog(
         }
     }
 }
-
-private val StorageBarColor = Color(0xFFFFB02E)
 
 private data class MediaShareOption(
     val label: String,

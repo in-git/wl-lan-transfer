@@ -37,7 +37,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,6 +90,7 @@ import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 
 private enum class LocalCategory {
@@ -100,8 +101,6 @@ private enum class LocalCategory {
     DOCUMENT,
     APK,
 }
-
-private enum class LocalSort { DATE, NAME, SIZE }
 
 private data class LocalFileItem(
     val uri: Uri,
@@ -220,7 +219,6 @@ fun LocalFilePickerScreen(
     val context = LocalContext.current
     val peer by viewModel.observePeer(peerDeviceCode).collectAsStateWithLifecycle(initialValue = null)
     var category by remember { mutableStateOf(LocalCategory.ALL) }
-    var sort by remember { mutableStateOf(LocalSort.DATE) }
     var query by remember { mutableStateOf("") }
     var searchActive by remember { mutableStateOf(false) }
     var items by remember { mutableStateOf<List<LocalFileItem>>(emptyList()) }
@@ -243,16 +241,11 @@ fun LocalFilePickerScreen(
         loading = false
     }
 
-    val visibleItems = remember(items, query, sort) {
-        val filtered = if (query.isBlank()) {
+    val visibleItems = remember(items, query) {
+        if (query.isBlank()) {
             items
         } else {
             items.filter { it.name.contains(query.trim(), ignoreCase = true) }
-        }
-        when (sort) {
-            LocalSort.DATE -> filtered.sortedByDescending { it.date }
-            LocalSort.NAME -> filtered.sortedBy { it.name.lowercase(Locale.getDefault()) }
-            LocalSort.SIZE -> filtered.sortedByDescending { it.size }
         }
     }
     val selectedItems = visibleItems.filter { it.uri.toString() in selected }
@@ -316,27 +309,9 @@ fun LocalFilePickerScreen(
                             )
                         }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        LocalSort.values().forEach { value ->
-                            LocalCategoryChip(
-                                text = when (value) {
-                                    LocalSort.DATE -> AppStrings.get(R.string.sort_date)
-                                    LocalSort.NAME -> AppStrings.get(R.string.sort_name)
-                                    LocalSort.SIZE -> AppStrings.get(R.string.sort_size)
-                                },
-                                selected = sort == value,
-                                onClick = { sort = value },
-                            )
-                        }
-                    }
                 }
             }
+            Spacer(Modifier.height(12.dp))
 
             if (searchActive) {
                 HigSearchField(
@@ -411,19 +386,30 @@ fun LocalFilePickerScreen(
                     }
                 }
 
-                else -> LazyColumn(
+                else -> Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MiuixTheme.colorScheme.surface,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = 28.dp),
                 ) {
-                    items(visibleItems, key = { it.uri.toString() }) { item ->
-                        SettingsCard {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                    ) {
+                        itemsIndexed(visibleItems, key = { _, item -> item.uri.toString() }) { index, item ->
                             LocalFileRow(
                                 item = item,
                                 selected = item.uri.toString() in selected,
                                 onToggle = { toggleItem(item) },
                             )
+                            if (index != visibleItems.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 72.dp),
+                                    thickness = 0.5.dp,
+                                    color = BorderColor,
+                                )
+                            }
                         }
                     }
                 }
@@ -502,18 +488,27 @@ private fun LocalFileRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(HigShapes.small)
-                .background(fileKindColor(item.kind).copy(alpha = 0.16f)),
+            modifier = Modifier.size(40.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = fileKindIcon(item.kind),
-                contentDescription = null,
-                tint = fileKindColor(item.kind),
-                modifier = Modifier.size(22.dp),
-            )
+            if (item.kind == FileKind.Image || item.kind == FileKind.Video) {
+                AsyncImage(
+                    model = item.uri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(HigShapes.xsmall)
+                        .border(0.5.dp, BorderColor, HigShapes.xsmall),
+                )
+            } else {
+                Icon(
+                    imageVector = fileKindIcon(item.kind),
+                    contentDescription = null,
+                    tint = fileKindColor(item.kind),
+                    modifier = Modifier.size(28.dp),
+                )
+            }
         }
         Spacer(Modifier.width(14.dp))
         val timeText = if (item.date > 0) {

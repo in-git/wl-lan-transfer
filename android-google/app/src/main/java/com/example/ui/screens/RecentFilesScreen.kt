@@ -349,6 +349,7 @@ fun RecentFilesScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(12.dp))
 
                 if (visibleFiles.isEmpty()) {
                     Box(

@@ -176,7 +176,7 @@
     <string name="label_onboarding_illustration">LAN transfer illustration</string>
     <string name="label_clear_chat">Clear chat history</string>
     <string name="label_clear_all_messages">Clear all messages</string>
-    <string name="hint_read_only">Read-only access</string>
+    <string name="hint_read_only">They will be able to view your files</string>
     <string name="hint_permission_to_browse">Grant permission to browse</string>
     <string name="hint_search_apps">Search apps</string>
     <string name="hint_search_settings">Search settings</string>
@@ -419,6 +419,7 @@
     <string name="action_search">Search</string>
     <string name="status_no_files">No files to migrate</string>
     <string name="action_select_all">Select all</string>
+    <string name="action_invert_selection">Invert</string>
     <string name="action_exit_selection">Exit selection</string>
     <string name="action_toggle_view">Toggle view</string>
     <string name="action_refresh">Refresh</string>

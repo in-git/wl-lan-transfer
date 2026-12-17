@@ -29,7 +29,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
-import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.DesktopMac
 import androidx.compose.material.icons.outlined.EmojiEmotions
@@ -59,7 +59,7 @@ import com.example.ui.components.hig.HigButtonVariant
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
-import com.example.ui.theme.ChatBackgroundColor
+import com.example.ui.theme.ChatInputBarColor
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -201,7 +201,7 @@ internal fun ChatInputBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(ChatBackgroundColor)
+            .background(ChatInputBarColor)
             .navigationBarsPadding(),
     ) {
         HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
@@ -333,7 +333,7 @@ private fun ChatInputToolbar(
             onClick = onPickFile,
         )
         ChatToolbarIcon(
-            icon = Icons.Filled.Android,
+            icon = Icons.Outlined.Android,
             label = AppStrings.get(R.string.label_apps),
             testTag = "pick_apps_button",
             onClick = onPickApp,

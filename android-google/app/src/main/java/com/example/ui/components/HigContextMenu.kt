@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -66,6 +67,7 @@ fun HigContextMenu(
         ) {
             Column(
                 modifier = Modifier
+                    .widthIn(min = 180.dp, max = 220.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(MiuixTheme.colorScheme.surface)
             ) {
