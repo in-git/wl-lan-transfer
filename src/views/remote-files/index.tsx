@@ -180,6 +180,7 @@ export default function RemoteFilesView({
           <RemoteExplorer
             key={selected.id}
             peerId={selected.id}
+            peerName={selected.name}
             roots={session.roots}
             onList={onListRemoteAccess}
             onPreviewUrl={onPreviewUrl}

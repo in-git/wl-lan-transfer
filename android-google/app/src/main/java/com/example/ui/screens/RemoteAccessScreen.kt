@@ -82,8 +82,8 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.ViewList
-import androidx.compose.material.icons.rounded.Folder
 import coil.compose.AsyncImage
+import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -113,6 +113,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -594,10 +595,24 @@ fun RemoteAccessScreen(
         containerColor = MiuixTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
+        val isWaiting = status == null || status == RemoteAccessStatus.REQUESTING
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) {
+            if (isWaiting) {
+                RemoteShareWaitingScreen(
+                    onCancel = {
+                        Toast.makeText(
+                            context,
+                            AppStrings.get(R.string.status_access_request_cancelled),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        onBack()
+                    },
+                    modifier = Modifier.widthIn(max = 680.dp),
+                )
+            } else {
             Column(
                 modifier = Modifier
                     .widthIn(max = 680.dp)
@@ -643,12 +658,7 @@ fun RemoteAccessScreen(
                 }
 
                 when (status) {
-                    null, RemoteAccessStatus.REQUESTING -> WaitingContent(
-                        peerName = peerDisplayName,
-                        peerIsAndroid = peer?.isAndroidPlatform() == true,
-                        peerOnline = peer?.isOnline == true,
-                        onCancel = onBack,
-                    )
+                    null, RemoteAccessStatus.REQUESTING -> Unit
 
                     RemoteAccessStatus.DENIED,
                     RemoteAccessStatus.FAILED,
@@ -883,6 +893,7 @@ fun RemoteAccessScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -1225,7 +1236,7 @@ private fun RowScope.WaitingStep(
 }
 
 @Composable
-private fun WaitingVisual(modifier: Modifier = Modifier) {
+internal fun WaitingVisual(modifier: Modifier = Modifier) {
     val colors = MiuixTheme.colorScheme
     val transition = rememberInfiniteTransition(label = "waiting_visual")
     val breathe by transition.animateFloat(
@@ -1551,12 +1562,7 @@ private fun GalleryEntryCell(
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    entry.isDir -> Icon(
-                        imageVector = Icons.Rounded.Folder,
-                        contentDescription = null,
-                        tint = FolderYellow,
-                        modifier = Modifier.size(78.dp),
-                    )
+                    entry.isDir -> FolderGlyph()
 
                     thumbnail is File -> AsyncImage(
                         model = thumbnail,
@@ -1607,6 +1613,18 @@ private fun GalleryEntryCell(
                         )
                     }
                 }
+                Checkbox(
+                    state = if (selected) ToggleableState.On else ToggleableState.Off,
+                    onClick = onToggleSelect,
+                    enabled = progress == null,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .graphicsLayer {
+                            scaleX = 0.72f
+                            scaleY = 0.72f
+                        }
+                        .testTag("remote_entry_select"),
+                )
             }
             if (progress != null) {
                 Spacer(Modifier.height(6.dp))
@@ -1624,8 +1642,8 @@ private fun GalleryEntryCell(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = entry.name,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.Normal,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1636,7 +1654,7 @@ private fun GalleryEntryCell(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = dateText,
-                    fontSize = 15.5.sp,
+                    fontSize = 12.5.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     textAlign = TextAlign.Center,
@@ -1646,7 +1664,7 @@ private fun GalleryEntryCell(
                 Spacer(Modifier.height(1.dp))
                 Text(
                     text = metaText,
-                    fontSize = 15.5.sp,
+                    fontSize = 12.5.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1654,43 +1672,35 @@ private fun GalleryEntryCell(
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(2.dp)
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(
-                    if (selected) {
-                        MiuixTheme.colorScheme.primary
-                    } else {
-                        MiuixTheme.colorScheme.surface.copy(alpha = 0.9f)
-                    }
-                )
-                .clickable { onToggleSelect() }
-                .testTag("remote_entry_select"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (selected) {
-                    Icons.Filled.CheckCircle
-                } else {
-                    Icons.Outlined.RadioButtonUnchecked
-                },
-                contentDescription = AppStrings.get(R.string.action_select),
-                tint = if (selected) {
-                    MiuixTheme.colorScheme.onPrimary
-                } else {
-                    MiuixTheme.colorScheme.onSurfaceVariantSummary
-                },
-                modifier = Modifier.size(14.dp),
-            )
-        }
         HigContextMenu(
             expanded = menuExpanded,
             onDismiss = { menuExpanded = false },
             offset = menuOffset,
             items = menuItems,
+        )
+    }
+}
+
+@Composable
+private fun FolderGlyph(modifier: Modifier = Modifier) {
+    Box(modifier = modifier.size(width = 68.dp, height = 54.dp)) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(top = 2.dp)
+                .size(width = 30.dp, height = 15.dp)
+                .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                .background(Color(0xFFF1B233)),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(44.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(
+                    Brush.verticalGradient(listOf(Color(0xFFFFDB64), Color(0xFFF7BD3D))),
+                ),
         )
     }
 }

@@ -64,6 +64,8 @@ interface ChatComposerProps {
   favoriteFiles: ChatMessage[]
   /** 收藏消息（便签，可复制） */
   favoriteNotes: Note[]
+  /** 打开收藏弹层时加载收藏文件 / 收藏消息 */
+  onRequestFavorites: () => void
   /** 返回 Promise，供输入区串行等待，保证文本先于附件落库 */
   onSendText: (text: string, rich?: boolean) => Promise<void>
   onSendFiles: (
@@ -86,6 +88,7 @@ export default function ChatComposer({
   recallDraft,
   favoriteFiles,
   favoriteNotes,
+  onRequestFavorites,
   onSendText,
   onSendFiles,
   onSendMessages,
@@ -710,6 +713,8 @@ export default function ChatComposer({
   }
 
   const toggleFavorites = (section: 'files' | 'messages') => {
+    // 打开收藏弹层时发起请求，确保收藏文件 / 消息为最新数据
+    if (favoritesSection !== section) onRequestFavorites()
     setFavoritesSection((current) => (current === section ? null : section))
   }
 

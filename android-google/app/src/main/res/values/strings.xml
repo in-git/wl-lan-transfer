@@ -245,6 +245,10 @@
     <string name="status_shared_access_peer_offline">「%1$s」已离线，共享已结束</string>
     <string name="status_waiting_authorization">等待对方授权</string>
     <string name="status_waiting_authorization_ellipsis">等待对方授权…</string>
+    <string name="status_waiting_consent">等待对方同意</string>
+    <string name="status_access_granted">已允许访问</string>
+    <string name="status_access_rejected">已拒绝访问</string>
+    <string name="status_access_request_cancelled">已取消访问申请</string>
     <string name="status_waiting_peer_confirm">等待对方确认…</string>
     <string name="status_processing">处理中…</string>
     <string name="status_preparing">准备中…</string>

@@ -47,7 +47,6 @@ import com.example.data.local.PeerEntity
 import com.example.data.model.TransferConstants
 import com.example.service.LanForegroundService
 import com.example.share.ShareShortcuts
-import com.example.network.RemoteAccessStatus
 import com.example.ui.LanViewModel
 import com.example.ui.components.AccessRequestDialog
 import com.example.ui.components.AbsoluteTrustDialog
@@ -210,34 +209,6 @@ class MainActivity : ComponentActivity() {
 
                         StartupStage.Home -> {
                             val navController = rememberNavController()
-                            val remoteAccessMap by viewModel.remoteAccess.collectAsStateWithLifecycle()
-                            var pendingRemoteCode by remember { mutableStateOf<String?>(null) }
-
-                            LaunchedEffect(remoteAccessMap, pendingRemoteCode) {
-                                val code = pendingRemoteCode ?: return@LaunchedEffect
-                                val state = remoteAccessMap[code]
-                                when (state?.status) {
-                                    RemoteAccessStatus.GRANTED -> {
-                                        pendingRemoteCode = null
-                                        navController.navigate(RemoteAccessRoute(code)) {
-                                            launchSingleTop = true
-                                        }
-                                    }
-                                    RemoteAccessStatus.DENIED,
-                                    RemoteAccessStatus.FAILED,
-                                    RemoteAccessStatus.REVOKED,
-                                    -> {
-                                        pendingRemoteCode = null
-                                        Toast.makeText(
-                                            this@MainActivity,
-                                            state.message
-                                                ?: AppStrings.get(R.string.status_remote_unavailable),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    }
-                                    else -> Unit
-                                }
-                            }
 
                         LaunchedEffect(pendingPeerCodeFromIntent) {
                             val peerCode = pendingPeerCodeFromIntent
@@ -289,16 +260,18 @@ class MainActivity : ComponentActivity() {
                                     peerDeviceCode = route.deviceCode,
                                     viewModel = viewModel,
                                     onBack = {
-                                        pendingRemoteCode = null
                                         navController.popBackStack()
                                     },
                                     onOpenChatSettings = {
-                                        pendingRemoteCode = null
                                         navController.navigate(ChatSettingsRoute(route.deviceCode)) {
                                             launchSingleTop = true
                                         }
                                     },
-                                    onOpenRemoteAccess = { pendingRemoteCode = route.deviceCode },
+                                    onOpenRemoteAccess = {
+                                        navController.navigate(RemoteAccessRoute(route.deviceCode)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
                                     onOpenFilePicker = {
                                         navController.navigate(LocalFilePickerRoute(route.deviceCode)) {
                                             launchSingleTop = true

@@ -409,6 +409,7 @@ export default function App() {
           }}
           favoriteFiles={composerFavoriteFiles}
           favoriteNotes={lan.notes}
+          onRequestFavorites={() => void lan.ensureFavoritesLoaded()}
         />
       )
     }

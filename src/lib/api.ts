@@ -25,6 +25,8 @@ import type {
   Peer,
   RemoteEntry,
   RemoteListing,
+  RemoteMigrationFile,
+  RemoteMigrationGroup,
   RemoteSelectionItem,
   SelfInfo,
   SendFilesResult,
@@ -152,6 +154,8 @@ export const api = {
     invoke<void>('respond_remote_access', { requestId, approved, roots }),
   listRemoteAccess: (peerId: string, path: string, enter?: boolean) =>
     invoke<RemoteListing>('list_remote_access', { peerId, path, enter: enter ?? false }),
+  listRemoteMigrationFiles: (peerId: string, groups: RemoteMigrationGroup[]) =>
+    invoke<RemoteMigrationFile[]>('list_remote_migration_files', { peerId, groups }),
   remoteAccessPreviewUrl: (peerId: string, path: string) =>
     invoke<string>('remote_access_preview_url', { peerId, path }),
   remoteAccessAlive: (peerId: string) =>
@@ -164,6 +168,8 @@ export const api = {
       name: name ?? null,
       open: open ?? false,
     }),
+  downloadRemoteAccessFileTo: (peerId: string, path: string, target: string) =>
+    invoke<string>('download_remote_access_file_to', { peerId, path, target }),
   openRemoteAccessFile: (
     peerId: string,
     path: string,

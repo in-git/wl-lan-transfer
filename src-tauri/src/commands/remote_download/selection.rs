@@ -2,16 +2,159 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use futures_util::stream::{self, StreamExt};
 use tauri::{AppHandle, State};
 
 use crate::common::util;
 use crate::core::state::AppState;
+use crate::net::access::RemoteEntry;
 use crate::t;
 
 use super::common::{
     fetch_remote_entries, fetch_remote_file, remote_file_name, sanitize_zip_segment,
     zip_local_files, RemoteSelectionItem, RemoteZipFile,
 };
+
+const VIRTUAL_ALL_IMAGES_PATH: &str = "media://images/all";
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteMigrationGroup {
+    pub key: String,
+    pub name: String,
+    pub path: String,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteMigrationFile {
+    pub path: String,
+    pub name: String,
+    pub rel_dir: String,
+    pub size: u64,
+    pub group_key: String,
+    pub group_name: String,
+}
+
+#[derive(Clone)]
+struct PendingDir {
+    path: String,
+    prefix: String,
+    group_key: String,
+    group_name: String,
+    depth: usize,
+}
+
+fn migration_segment(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|ch| {
+            if matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                ch
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        "file".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// 一次列出待迁移目录下的全部文件，递归在 Rust 内完成
+#[tauri::command]
+pub async fn list_remote_migration_files(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    groups: Vec<RemoteMigrationGroup>,
+) -> Result<Vec<RemoteMigrationFile>, String> {
+    let inner = state.inner().clone();
+    let session = inner
+        .access_sessions
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .cloned()
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
+
+    let mut pending: Vec<PendingDir> = groups
+        .into_iter()
+        .filter(|group| !group.path.is_empty() && group.path != VIRTUAL_ALL_IMAGES_PATH)
+        .map(|group| PendingDir {
+            path: group.path,
+            prefix: format!("{}/", migration_segment(&group.name)),
+            group_key: group.key,
+            group_name: group.name,
+            depth: 0,
+        })
+        .collect();
+    let mut visited = HashSet::new();
+    let mut files = Vec::new();
+
+    while !pending.is_empty() {
+        let mut batch = Vec::with_capacity(pending.len());
+        for item in pending.drain(..) {
+            if item.depth > 32 {
+                return Err(t!("backend.commands.folderTooDeep"));
+            }
+            if visited.insert(item.path.clone()) {
+                batch.push(item);
+            }
+        }
+        if batch.is_empty() {
+            break;
+        }
+
+        let results: Vec<Result<(PendingDir, Vec<RemoteEntry>), String>> = stream::iter(batch)
+            .map(|item| {
+                let app = &app;
+                let inner = &inner;
+                let session = &session;
+                let peer_id = peer_id.as_str();
+                async move {
+                    let entries =
+                        fetch_remote_entries(app, inner, session, peer_id, &item.path).await?;
+                    Ok((item, entries))
+                }
+            })
+            .buffer_unordered(6)
+            .collect()
+            .await;
+
+        for result in results {
+            let (item, entries) = result?;
+            for entry in entries {
+                if entry.is_dir {
+                    if entry.path == VIRTUAL_ALL_IMAGES_PATH {
+                        continue;
+                    }
+                    pending.push(PendingDir {
+                        path: entry.path,
+                        prefix: format!("{}{}/", item.prefix, migration_segment(&entry.name)),
+                        group_key: item.group_key.clone(),
+                        group_name: item.group_name.clone(),
+                        depth: item.depth + 1,
+                    });
+                } else {
+                    files.push(RemoteMigrationFile {
+                        path: entry.path,
+                        name: entry.name,
+                        rel_dir: item.prefix.clone(),
+                        size: entry.size,
+                        group_key: item.group_key.clone(),
+                        group_name: item.group_name.clone(),
+                    });
+                }
+            }
+        }
+    }
+
+    Ok(files)
+}
 
 /// 控制方打包下载多个远程文件/文件夹
 #[tauri::command]

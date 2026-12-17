@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use futures_util::StreamExt;
@@ -103,6 +103,34 @@ pub async fn download_remote_access_file(
         open.unwrap_or(false),
     )
     .await?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+/// 一键迁移专用：把授权目录内的文件流式写到指定目标路径，避免临时文件和二次复制
+#[tauri::command]
+pub async fn download_remote_access_file_to(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    path: String,
+    target: String,
+) -> Result<String, String> {
+    let inner = state.inner().clone();
+    let session = inner
+        .access_sessions
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .cloned()
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
+
+    let target = PathBuf::from(target);
+    if let Some(parent) = target.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|err| t!("backend.commands.createDirFailed", err = err))?;
+    }
+    fetch_remote_file_content(&app, &inner, &session, &peer_id, &path, &target, false).await?;
     Ok(target.to_string_lossy().to_string())
 }
 

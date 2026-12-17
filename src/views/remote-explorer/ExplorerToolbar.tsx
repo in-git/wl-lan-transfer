@@ -184,24 +184,14 @@ export default function ExplorerToolbar({
         <TooltipContent>{t('ui.migrateAll')}</TooltipContent>
       </Tooltip>
       {loading && <Loader2 size={15} className="spin" />}
-      <div className="explorer-view-toggle" role="group" aria-label={t('remote.viewMode')}>
+      <div className="explorer-view-toggle">
         <button
           type="button"
-          className={viewMode === 'list' ? 'active' : ''}
-          title={t('remote.list')}
-          aria-label={t('remote.listView')}
-          onClick={() => onChangeView('list')}
+          title={viewMode === 'grid' ? t('remote.listView') : t('remote.gridView')}
+          aria-label={viewMode === 'grid' ? t('remote.listView') : t('remote.gridView')}
+          onClick={() => onChangeView(viewMode === 'grid' ? 'list' : 'grid')}
         >
-          <List size={14} />
-        </button>
-        <button
-          type="button"
-          className={viewMode === 'grid' ? 'active' : ''}
-          title={t('remote.grid')}
-          aria-label={t('remote.gridView')}
-          onClick={() => onChangeView('grid')}
-        >
-          <LayoutGrid size={14} />
+          {viewMode === 'grid' ? <List size={14} /> : <LayoutGrid size={14} />}
         </button>
       </div>
     </div>

@@ -1,12 +1,14 @@
-import { useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useT } from '../../i18n'
 import type { RemoteEntry } from '../../types'
 import MacFolderIcon from './MacFolderIcon'
+import { useVirtualRange } from './useVirtualRange'
 
 const TREE_MIN_WIDTH = 150
 const TREE_MAX_WIDTH = 420
+const TREE_ROW_HEIGHT = 38
 
 interface ExplorerTreeProps {
   rootNodes: RemoteEntry[]
@@ -29,8 +31,20 @@ export default function ExplorerTree({
 }: ExplorerTreeProps) {
   const t = useT()
   const treeRef = useRef<HTMLElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const [treeWidth, setTreeWidth] = useState<number | null>(null)
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null)
+  const rows = useMemo(() => {
+    const result: Array<{ node: RemoteEntry; depth: number }> = []
+    const visit = (node: RemoteEntry, depth: number) => {
+      result.push({ node, depth })
+      if (!treeExpanded.has(node.path)) return
+      for (const child of treeChildren[node.path] ?? []) visit(child, depth + 1)
+    }
+    rootNodes.forEach((node) => visit(node, 0))
+    return result
+  }, [rootNodes, treeExpanded, treeChildren])
+  const { start, end } = useVirtualRange(scrollRef, rows.length, TREE_ROW_HEIGHT)
 
   const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault()
@@ -53,40 +67,37 @@ export default function ExplorerTree({
     event.currentTarget.releasePointerCapture(event.pointerId)
   }
 
-  const renderTreeNode = (node: RemoteEntry, depth: number): ReactNode => {
+  const renderRow = ({ node, depth }: { node: RemoteEntry; depth: number }) => {
     const expanded = treeExpanded.has(node.path)
     const nodeLoading = treeLoading.has(node.path)
     const children = treeChildren[node.path]
     return (
-      <div key={node.path}>
-        <div
-          className={`explorer-tree-row${currentPath === node.path ? ' selected' : ''}`}
-          style={{ paddingLeft: 8 + depth * 14 }}
-          onClick={() => onSelect(node)}
-        >
-          {nodeLoading ? (
-            <span className="explorer-tree-loading" aria-hidden="true" />
-          ) : children === undefined || children.length > 0 ? (
-            <button
-              type="button"
-              className={`explorer-tree-arrow${expanded ? ' open' : ''}`}
-              style={{ width: 18, height: 18 }}
-              aria-label={expanded ? t('remote.collapse') : t('remote.expand')}
-              onClick={(event) => {
-                event.stopPropagation()
-                onToggle(node)
-              }}
-            >
-              <ChevronRight size={12} />
-            </button>
-          ) : (
-            <span className="explorer-tree-arrow-placeholder" aria-hidden="true" />
-          )}
-          <MacFolderIcon size={15} />
-          <span className="explorer-tree-name">{node.name}</span>
-        </div>
-        {expanded &&
-          (treeChildren[node.path] ?? []).map((child) => renderTreeNode(child, depth + 1))}
+      <div
+        key={node.path}
+        className={`explorer-tree-row${currentPath === node.path ? ' selected' : ''}`}
+        style={{ paddingLeft: 8 + depth * 14 }}
+        onClick={() => onSelect(node)}
+      >
+        {nodeLoading ? (
+          <span className="explorer-tree-loading" aria-hidden="true" />
+        ) : children === undefined || children.length > 0 ? (
+          <button
+            type="button"
+            className={`explorer-tree-arrow${expanded ? ' open' : ''}`}
+            style={{ width: 18, height: 18 }}
+            aria-label={expanded ? t('remote.collapse') : t('remote.expand')}
+            onClick={(event) => {
+              event.stopPropagation()
+              onToggle(node)
+            }}
+          >
+            <ChevronRight size={12} />
+          </button>
+        ) : (
+          <span className="explorer-tree-arrow-placeholder" aria-hidden="true" />
+        )}
+        <MacFolderIcon size={15} />
+        <span className="explorer-tree-name">{node.name}</span>
       </div>
     )
   }
@@ -99,12 +110,17 @@ export default function ExplorerTree({
       role="tree"
       aria-label={t('remote.authorizedDirs')}
     >
-      <div className="explorer-tree-scroll">
+      <div className="explorer-tree-scroll" ref={scrollRef}>
         <div className="explorer-tree-title">{t('remote.locations')}</div>
         {rootNodes.length === 0 && (
           <div className="explorer-tree-hint">{t('remote.noAuthorizedFolders')}</div>
         )}
-        {rootNodes.map((node) => renderTreeNode(node, 0))}
+        <div style={{ height: start * TREE_ROW_HEIGHT }} aria-hidden="true" />
+        {rows.slice(start, end).map(renderRow)}
+        <div
+          style={{ height: Math.max(0, (rows.length - end) * TREE_ROW_HEIGHT) }}
+          aria-hidden="true"
+        />
       </div>
       <div
         className="explorer-tree-resizer"

@@ -113,6 +113,8 @@ interface ChatViewProps {
   favoriteFiles: ChatMessage[]
   /** 收藏消息（输入框收藏弹层使用） */
   favoriteNotes: Note[]
+  /** 打开输入框收藏弹层时加载收藏文件 / 消息 */
+  onRequestFavorites: () => void
 }
 
 export default function ChatView({
@@ -172,6 +174,7 @@ export default function ChatView({
   notices = [],
   favoriteFiles,
   favoriteNotes,
+  onRequestFavorites,
 }: ChatViewProps) {
   const t = useT()
   const [clearOpen, setClearOpen] = useState(false)
@@ -549,6 +552,7 @@ export default function ChatView({
         recallDraft={recallDraft}
         favoriteFiles={favoriteFiles}
         favoriteNotes={favoriteNotes}
+        onRequestFavorites={onRequestFavorites}
         onSendText={onSendText}
         onSendFiles={onSendFiles}
         onSendMessages={onSendMessages}

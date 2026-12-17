@@ -7,12 +7,31 @@ import {
   type MouseEvent,
 } from 'react'
 import { open as pickDirectory } from '@tauri-apps/plugin-dialog'
-import { Download, ExternalLink, LayoutGrid, Loader2, Package, QrCode, Save } from 'lucide-react'
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  Folder,
+  FolderInput,
+  FolderOpen,
+  LayoutGrid,
+  Loader2,
+  Minus,
+  Monitor,
+  Package,
+  QrCode,
+  RotateCw,
+  Save,
+} from 'lucide-react'
+import { Button } from '../../components/ui/button'
 import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
 } from '../../components/ui/context-menu'
+import { Dialog, DialogContent, DialogTitle } from '../../components/ui/dialog'
 import QrCodeModal from '../../components/QrCodeModal'
 import { TaskDock } from '../../components/TaskDock'
 import { useT } from '../../i18n'
@@ -29,7 +48,6 @@ import ExplorerRow from './ExplorerRow'
 import ExplorerToolbar from './ExplorerToolbar'
 import ExplorerTree from './ExplorerTree'
 import {
-  GRID_PAGE_SIZE,
   rootName,
   toSelection,
   type Crumb,
@@ -42,12 +60,40 @@ import {
   useMediaPreviews,
 } from './useExplorerData'
 import { useMarqueeSelection } from './useMarqueeSelection'
+import { useVirtualRange } from './useVirtualRange'
 
 const safeFileName = (name: string) =>
   name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'file'
 
+/** 安卓媒体库中的聚合虚拟目录，内容与其他相册重复，迁移时跳过 */
+const VIRTUAL_ALL_IMAGES_PATH = 'media://images/all'
+const LIST_ROW_HEIGHT = 32
+const TREE_ROW_HEIGHT = 38
+
+interface MigrateFile {
+  path: string
+  name: string
+  relDir: string
+  size: number
+  groupKey: string
+  groupName: string
+}
+
+interface MigrateGroup {
+  key: string
+  name: string
+  size: number
+  childCount?: number
+  entryPath?: string
+  files: MigrateFile[]
+}
+
+const migrateGroupKey = (file: MigrateFile) => file.groupKey
+const migrateGroupName = (file: MigrateFile) => file.groupName || '根目录文件'
+
 interface RemoteExplorerProps {
   peerId: string
+  peerName: string
   roots: string[]
   onList: (peerId: string, path: string, enter?: boolean) => Promise<RemoteListing>
   onPreviewUrl: (peerId: string, path: string) => Promise<string>
@@ -71,6 +117,7 @@ interface RemoteExplorerProps {
 /** 资源管理器结构的远程文件浏览模块 */
 export default function RemoteExplorer({
   peerId,
+  peerName,
   roots,
   onList,
   onPreviewUrl,
@@ -101,16 +148,38 @@ export default function RemoteExplorer({
   const [zipping, setZipping] = useState(false)
   const [queueing, setQueueing] = useState(false)
   const [savingAs, setSavingAs] = useState(false)
-  const [migrating, setMigrating] = useState(false)
+  const [migrateOpen, setMigrateOpen] = useState(false)
+  const [migrateStage, setMigrateStage] = useState<'confirm' | 'migrating' | 'done'>('confirm')
+  const [migrateGroups, setMigrateGroups] = useState<MigrateGroup[]>([])
+  const [migrateSelected, setMigrateSelected] = useState<Set<string>>(new Set())
+  const [migrateTarget, setMigrateTarget] = useState('')
+  const [migrateProgress, setMigrateProgress] = useState({
+    done: 0,
+    total: 0,
+    bytesDone: 0,
+    bytesTotal: 0,
+    folder: '',
+  })
+  const [migrateResult, setMigrateResult] = useState<{
+    migrated: number
+    failed: MigrateFile[]
+    elapsedMs: number
+  } | null>(null)
+  const [migrateCancelling, setMigrateCancelling] = useState(false)
+  const migrateCancelRef = useRef(false)
+  const migrateRunRef = useRef(0)
+  const migrating = migrateOpen && migrateStage === 'migrating'
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
   const [qrTarget, setQrTarget] = useState<{ path: string; title: string } | null>(null)
   /** 通过根目录列表获取真实显示名（安卓为 content URI，需用对方返回的名称） */
   const [listedRoots, setListedRoots] = useState<RemoteEntry[] | null>(null)
-  const [visibleCount, setVisibleCount] = useState(GRID_PAGE_SIZE)
   const [gridColumns, setGridColumns] = useState(8)
+  const [gridWidth, setGridWidth] = useState(0)
   const listingCache = useRef<Record<string, RemoteEntry[]>>({})
+  const pendingListings = useRef<Record<string, Promise<RemoteEntry[]>>>({})
   const localCache = useRef<Record<string, string>>({})
   const anchorPath = useRef('')
+  const listRef = useRef<HTMLDivElement>(null)
 
   const {
     gridRef,
@@ -124,19 +193,47 @@ export default function RemoteExplorer({
     suppressGridClickRef,
   } = useMarqueeSelection({ selectedPaths, setSelectedPaths })
 
-  const fetchListing = async (path: string, enter = false) => {
+  const listRange = useVirtualRange(listRef, entries.length, LIST_ROW_HEIGHT)
+  const gridRowCount = Math.ceil(entries.length / gridColumns)
+  const gridCellWidth =
+    gridWidth > 0
+      ? Math.max(72, (gridWidth - 40 - (gridColumns - 1) * 18) / gridColumns)
+      : 148
+  const gridRowHeight = gridCellWidth + 68
+  const gridRange = useVirtualRange(gridRef, gridRowCount, gridRowHeight, 3)
+
+  useEffect(() => {
+    const el = gridRef.current
+    if (!el) return
+    const update = () => setGridWidth(el.clientWidth)
+    update()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    observer?.observe(el)
+    return () => observer?.disconnect()
+  }, [gridRef, viewMode])
+
+  const fetchListing = (path: string, enter = false): Promise<RemoteEntry[]> => {
     const cached = listingCache.current[path]
-    if (!enter && path !== '' && cached) return cached
-    const listing = await onList(peerId, path, enter)
-    listingCache.current[path] = listing.entries
-    return listing.entries
+    if (!enter && path !== '' && cached) return Promise.resolve(cached)
+    const key = `${enter ? 'enter:' : ''}${path}`
+    const pending = pendingListings.current[key]
+    if (pending) return pending
+    const request = onList(peerId, path, enter)
+      .then((listing) => {
+        listingCache.current[path] = listing.entries
+        return listing.entries
+      })
+      .finally(() => {
+        delete pendingListings.current[key]
+      })
+    pendingListings.current[key] = request
+    return request
   }
 
   const loadPath = async (path: string, enter = false) => {
     setCurrentPath(path)
     setSelectedPaths(new Set())
     clearMarquee()
-    setVisibleCount(GRID_PAGE_SIZE)
     setError('')
     setHasSelection(path !== '')
     if (!path) {
@@ -413,62 +510,250 @@ export default function RemoteExplorer({
     }
   }
 
-  /** 一键迁移：选择目标文件夹，把当前文件夹内所有文件另存过去 */
-  const migrateFolder = async () => {
+  /** 弹窗打开时只用当前已加载的目录项生成分组，不发列表请求 */
+  const collectMigrateGroups = (): MigrateGroup[] => {
+    const groups: MigrateGroup[] = []
+    const rootFiles: MigrateFile[] = []
+    const seen = new Set<string>()
+    for (const [index, entry] of entries.entries()) {
+      if (!entry.isDir) {
+        rootFiles.push({
+          path: entry.path,
+          name: entry.name,
+          relDir: '',
+          size: entry.size,
+          groupKey: '',
+          groupName: '根目录文件',
+        })
+        continue
+      }
+      if (entry.path === VIRTUAL_ALL_IMAGES_PATH) continue
+      const key = entry.path || `${safeFileName(entry.name)}#${index}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      groups.push({
+        key,
+        name: entry.name,
+        size: entry.size,
+        childCount: entry.childCount,
+        entryPath: entry.path,
+        files: [],
+      })
+    }
+    if (rootFiles.length > 0) {
+      groups.unshift({
+        key: '',
+        name: '根目录文件',
+        size: rootFiles.reduce((sum, file) => sum + file.size, 0),
+        files: rootFiles,
+      })
+    }
+    return groups
+  }
+
+  /** 确定后一次取回勾选目录的全部待迁移文件 */
+  const collectMigrateFiles = async (groups: MigrateGroup[]): Promise<MigrateFile[]> => {
+    const rootFiles = groups
+      .filter((group) => !group.entryPath)
+      .flatMap((group) => group.files)
+    const dirGroups = groups
+      .filter((group) => group.entryPath)
+      .map((group) => ({
+        key: group.key,
+        name: group.name,
+        path: group.entryPath ?? '',
+      }))
+    const remoteFiles: MigrateFile[] =
+      dirGroups.length > 0
+        ? await api.listRemoteMigrationFiles(peerId, dirGroups)
+        : []
+    return [...rootFiles, ...remoteFiles]
+  }
+
+  /** 一键迁移：展示分组清单供勾选确认 */
+  const requestMigrateFolder = () => {
     if (!hasSelection || migrating) return
-    let target: string
+    const groups = collectMigrateGroups()
+    if (groups.length === 0) {
+      onToast(t('ui.folderEmpty'))
+      return
+    }
+    setMigrateGroups(groups)
+    setMigrateSelected(new Set(groups.map((group) => group.key)))
+    setMigrateTarget('')
+    setMigrateResult(null)
+    setMigrateStage('confirm')
+    setMigrateOpen(true)
+  }
+
+  const toggleMigrateGroup = (key: string) => {
+    setMigrateSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  const toggleAllMigrateGroups = () => {
+    if (migrateSelected.size === migrateGroups.length) {
+      setMigrateSelected(new Set())
+    } else {
+      setMigrateSelected(new Set(migrateGroups.map((group) => group.key)))
+    }
+  }
+
+  const handleMigrateOpenChange = (open: boolean) => {
+    if (open) return
+    if (migrateStage === 'migrating') return
+    setMigrateOpen(false)
+  }
+
+  const runMigrate = async (
+    files: MigrateFile[],
+    target: string,
+    base: { migrated: number; elapsedMs: number },
+  ) => {
+    const runId = migrateRunRef.current + 1
+    migrateRunRef.current = runId
+    migrateCancelRef.current = false
+    setMigrateCancelling(false)
+    const startedAt = Date.now()
+    const bytesTotal = files.reduce((sum, file) => sum + file.size, 0)
+    setMigrateStage('migrating')
+    setMigrateProgress({
+      done: 0,
+      total: files.length,
+      bytesDone: 0,
+      bytesTotal,
+      folder: files[0] ? migrateGroupName(files[0]) : '',
+    })
+    const sep = target.includes('\\') && !target.includes('/') ? '\\' : '/'
+    let migrated = base.migrated
+    let done = 0
+    let bytesDone = 0
+    let nextIndex = 0
+    const failed: MigrateFile[] = []
+    const processed = new Set<number>()
+    const worker = async () => {
+      while (true) {
+        if (migrateCancelRef.current || migrateRunRef.current !== runId) return
+        const index = nextIndex
+        nextIndex += 1
+        if (index >= files.length) return
+        const file = files[index]
+        try {
+          const dir = [target, ...file.relDir.split('/').filter(Boolean)].join(sep)
+          await api.downloadRemoteAccessFileTo(
+            peerId,
+            file.path,
+            `${dir}${sep}${safeFileName(file.name)}`,
+          )
+          migrated += 1
+        } catch {
+          failed.push(file)
+        }
+        processed.add(index)
+        done += 1
+        bytesDone += file.size
+        if (migrateRunRef.current !== runId) return
+        setMigrateProgress({
+          done,
+          total: files.length,
+          bytesDone,
+          bytesTotal,
+          folder: migrateGroupName(file),
+        })
+      }
+    }
+    await Promise.all(
+      Array.from({ length: Math.min(6, files.length) }, () => worker()),
+    )
+    if (migrateRunRef.current !== runId) return
+    files.forEach((file, index) => {
+      if (!processed.has(index)) failed.push(file)
+    })
+    setMigrateCancelling(false)
+    setMigrateResult({
+      migrated,
+      failed,
+      elapsedMs: base.elapsedMs + Math.max(0, Date.now() - startedAt),
+    })
+    setMigrateStage('done')
+  }
+
+  /** 选择输出目标文件夹 */
+  const pickMigrateTarget = async () => {
     try {
       const selected = await pickDirectory({
         directory: true,
         multiple: false,
-        title: t('ui.pickTargetFolder'),
+        title: '选择输出目标文件夹',
       })
       if (typeof selected !== 'string') return
-      target = selected.replace(/[\\/]+$/, '')
+      setMigrateTarget(selected.replace(/[\\/]+$/, ''))
     } catch (err) {
       onToast(String(err))
-      return
-    }
-    setMigrating(true)
-    try {
-      const files: Array<{ path: string; name: string; relDir: string }> = []
-      const collect = async (dirPath: string, relDir: string) => {
-        for (const entry of await fetchListing(dirPath, true)) {
-          if (entry.isDir) {
-            await collect(entry.path, `${relDir}${safeFileName(entry.name)}/`)
-          } else {
-            files.push({ path: entry.path, name: entry.name, relDir })
-          }
-        }
-      }
-      await collect(currentPath, '')
-      if (files.length === 0) {
-        onToast(t('ui.folderEmpty'))
-        return
-      }
-      const sep = target.includes('\\') && !target.includes('/') ? '\\' : '/'
-      let migrated = 0
-      let failed = 0
-      for (const file of files) {
-        try {
-          const local = await api.downloadRemoteAccessFile(peerId, file.path, file.name)
-          const dir = [target, ...file.relDir.split('/').filter(Boolean)].join(sep)
-          await api.saveFileAs(local, `${dir}${sep}${safeFileName(file.name)}`)
-          migrated += 1
-        } catch {
-          failed += 1
-        }
-      }
-      onToast(
-        t('ui.migratedToast', { count: migrated }) +
-          (failed ? t('ui.migratedFailed', { count: failed }) : ''),
-      )
-    } catch (err) {
-      setError(String(err))
-    } finally {
-      setMigrating(false)
     }
   }
+
+  /** 确定后把勾选的文件另存到已选目标 */
+  const confirmMigrateFolder = async () => {
+    if (migrating || migrateSelected.size === 0 || !migrateTarget) return
+    const selectedGroups = migrateGroups.filter((group) => migrateSelected.has(group.key))
+    let files: MigrateFile[]
+    try {
+      files = await collectMigrateFiles(selectedGroups)
+    } catch (err) {
+      setError(String(err))
+      return
+    }
+    if (files.length === 0) {
+      onToast(t('ui.folderEmpty'))
+      return
+    }
+    void runMigrate(files, migrateTarget, { migrated: 0, elapsedMs: 0 })
+  }
+
+  const retryMigrateFailed = (groupKey?: string) => {
+    if (!migrateResult || migrateStage === 'migrating' || !migrateTarget) return
+    const files = migrateResult.failed.filter(
+      (file) => groupKey === undefined || migrateGroupKey(file) === groupKey,
+    )
+    if (files.length === 0) return
+    void runMigrate(files, migrateTarget, {
+      migrated: migrateResult.migrated,
+      elapsedMs: migrateResult.elapsedMs,
+    })
+  }
+
+  const cancelMigrate = () => {
+    migrateCancelRef.current = true
+    setMigrateCancelling(true)
+  }
+
+  const migrateSelectedSize = migrateGroups.reduce(
+    (sum, group) => sum + (migrateSelected.has(group.key) ? group.size : 0),
+    0,
+  )
+
+  const failedGroups = (() => {
+    const map = new Map<string, { key: string; name: string; size: number }>()
+    for (const file of migrateResult?.failed ?? []) {
+      const key = migrateGroupKey(file)
+      const group = map.get(key)
+      if (group) group.size += file.size
+      else map.set(key, { key, name: migrateGroupName(file), size: file.size })
+    }
+    return [...map.values()]
+  })()
+
+  const migratePercent =
+    migrateProgress.bytesTotal > 0
+      ? Math.min(100, Math.round((migrateProgress.bytesDone / migrateProgress.bytesTotal) * 100))
+      : migrateProgress.total > 0
+        ? Math.round((migrateProgress.done / migrateProgress.total) * 100)
+        : 0
 
   const prefetchOnPointerDown = (entry: RemoteEntry, event: { button: number; detail: number }) => {
     if (event.button !== 0 || event.detail > 1) return
@@ -534,7 +819,7 @@ export default function RemoteExplorer({
         onDownloadSelection={() => void downloadSelection()}
         onCopySelection={copySelection}
         onShareSelectionQr={() => void shareSelectionQr()}
-        onMigrateFolder={() => void migrateFolder()}
+        onMigrateFolder={requestMigrateFolder}
       />
 
       <div className="explorer-body">
@@ -559,6 +844,7 @@ export default function RemoteExplorer({
                 <span className="col-action" />
               </div>
               <div
+                ref={listRef}
                 className="explorer-list"
                 onClick={(event) => {
                   if (event.target === event.currentTarget) setSelectedPaths(new Set())
@@ -571,7 +857,11 @@ export default function RemoteExplorer({
                 {hasSelection && !error && !loading && entries.length === 0 && (
                   <div className="explorer-empty">{t('remote.emptyFolder')}</div>
                 )}
-                {entries.map((entry) => (
+                <div
+                  style={{ height: listRange.start * LIST_ROW_HEIGHT }}
+                  aria-hidden="true"
+                />
+                {entries.slice(listRange.start, listRange.end).map((entry) => (
                   <ExplorerRow
                     key={entry.path}
                     entry={entry}
@@ -590,6 +880,12 @@ export default function RemoteExplorer({
                     onShowQr={() => void showQr(entry)}
                   />
                 ))}
+                <div
+                  style={{
+                    height: Math.max(0, (entries.length - listRange.end) * LIST_ROW_HEIGHT),
+                  }}
+                  aria-hidden="true"
+                />
               </div>
             </>
           ) : (
@@ -603,15 +899,6 @@ export default function RemoteExplorer({
               onPointerMove={moveMarquee}
               onPointerUp={endMarquee}
               onPointerCancel={endMarquee}
-              onScroll={(event) => {
-                const el = event.currentTarget
-                if (el.scrollTop + el.clientHeight < el.scrollHeight - 120) return
-                setVisibleCount((count) =>
-                  count >= entries.length
-                    ? count
-                    : Math.min(count + GRID_PAGE_SIZE, entries.length),
-                )
-              }}
               onClick={(event) => {
                 if (event.target !== event.currentTarget) return
                 if (suppressGridClickRef.current) {
@@ -628,7 +915,16 @@ export default function RemoteExplorer({
               {hasSelection && !error && !loading && entries.length === 0 && (
                 <div className="explorer-empty">{t('remote.emptyFolder')}</div>
               )}
-              {entries.slice(0, visibleCount).map((entry) => (
+              <div
+                style={{
+                  gridColumn: '1 / -1',
+                  height: gridRange.start * gridRowHeight,
+                }}
+                aria-hidden="true"
+              />
+              {entries
+                .slice(gridRange.start * gridColumns, gridRange.end * gridColumns)
+                .map((entry) => (
                 <ExplorerCard
                   key={entry.path}
                   entry={entry}
@@ -643,9 +939,16 @@ export default function RemoteExplorer({
                   onPointerLeave={cancelHoverPrefetch}
                   onPointerDown={(event) => prefetchOnPointerDown(entry, event)}
                   onDragStart={startDrag(entry)}
-                  onMediaError={() => markMediaFailed(entry.path)}
-                />
-              ))}
+                    onMediaError={() => markMediaFailed(entry.path)}
+                  />
+                ))}
+              <div
+                style={{
+                  gridColumn: '1 / -1',
+                  height: Math.max(0, (gridRowCount - gridRange.end) * gridRowHeight),
+                }}
+                aria-hidden="true"
+              />
               {marquee && (
                 <div
                   className="explorer-marquee"
@@ -711,6 +1014,292 @@ export default function RemoteExplorer({
           )}
         </div>
       </div>
+
+      <Dialog open={migrateOpen} onOpenChange={handleMigrateOpenChange}>
+        <DialogContent
+          aria-describedby={undefined}
+          tabIndex={-1}
+          hideClose={migrateStage === 'migrating'}
+          className="migrate-dialog"
+        >
+          {migrateStage === 'confirm' && (
+            <>
+              <header className="migrate-head">
+                <div className="migrate-title">
+                  <span className="migrate-badge blue">
+                    <FolderInput size={20} />
+                  </span>
+                  <DialogTitle className="migrate-title-text">一键迁移</DialogTitle>
+                </div>
+              </header>
+              <div className="migrate-body">
+                <div className="migrate-group">
+                  <div className="migrate-row">
+                    <span className="migrate-label">来源</span>
+                    <div className="migrate-value">
+                      <Monitor size={16} />
+                      <span className="migrate-main">{peerName}</span>
+                      <span className="migrate-slash">/</span>
+                      <span className="migrate-sub">{crumbs[crumbs.length - 1]?.name}</span>
+                    </div>
+                  </div>
+                  <div className="migrate-row">
+                    <span className="migrate-label migrate-label-wide">选择目录</span>
+                    <input
+                      className="migrate-target-input"
+                      value={migrateTarget}
+                      placeholder="未选择"
+                      aria-label="输出目标文件夹"
+                      readOnly
+                    />
+                    <Button
+                      variant="outline"
+                      className="migrate-target-btn"
+                      onClick={() => void pickMigrateTarget()}
+                    >
+                      <FolderOpen size={13} />
+                      选择
+                    </Button>
+                  </div>
+                </div>
+                <div className="migrate-summary">
+                  <span>
+                    已选 {migrateSelected.size} / {migrateGroups.length} 个文件夹
+                  </span>
+                  <i className="migrate-dot" />
+                  <span>{formatSize(migrateSelectedSize)}</span>
+                </div>
+                <div className="migrate-folders">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={
+                      migrateSelected.size === 0
+                        ? false
+                        : migrateSelected.size === migrateGroups.length
+                          ? true
+                          : 'mixed'
+                    }
+                    className="migrate-folders-head"
+                    onClick={toggleAllMigrateGroups}
+                  >
+                    <span
+                      className={`migrate-check${
+                        migrateSelected.size === migrateGroups.length
+                          ? ' is-checked'
+                          : migrateSelected.size > 0
+                            ? ' is-mixed'
+                            : ''
+                      }`}
+                    >
+                      {migrateSelected.size === migrateGroups.length ? (
+                        <Check size={12} strokeWidth={3} />
+                      ) : migrateSelected.size > 0 ? (
+                        <Minus size={12} strokeWidth={3} />
+                      ) : null}
+                    </span>
+                    <span>全选</span>
+                    <span className="migrate-folders-count">已选 {migrateSelected.size} 项</span>
+                  </button>
+                  <ul>
+                    {migrateGroups.map((group) => {
+                      const checked = migrateSelected.has(group.key)
+                      return (
+                        <li key={group.key}>
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={checked}
+                            className="migrate-folder-row"
+                            onClick={() => toggleMigrateGroup(group.key)}
+                          >
+                            <span className={`migrate-check${checked ? ' is-checked' : ''}`}>
+                              {checked && <Check size={12} strokeWidth={3} />}
+                            </span>
+                            <span className="migrate-folder-ic">
+                              <Folder size={13} />
+                            </span>
+                            <span className="migrate-folder-name">{group.name}</span>
+                            <span className="migrate-folder-size">
+                              {group.childCount !== undefined && group.childCount >= 0
+                                ? t('remote.itemCount', { count: group.childCount })
+                                : formatSize(group.size)}
+                            </span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              </div>
+              <footer className="migrate-foot">
+                <Button
+                  variant="outline"
+                  className="migrate-btn"
+                  onClick={() => setMigrateOpen(false)}
+                >
+                  取消
+                </Button>
+                <Button
+                  variant="default"
+                  className="migrate-btn migrate-btn-primary"
+                  disabled={migrateSelected.size === 0 || !migrateTarget}
+                  onClick={() => void confirmMigrateFolder()}
+                >
+                  确定
+                </Button>
+              </footer>
+            </>
+          )}
+
+          {migrateStage === 'migrating' && (
+            <>
+              <header className="migrate-head">
+                <div className="migrate-title">
+                  <span className="migrate-badge blue">
+                    <FolderInput size={20} />
+                  </span>
+                  <DialogTitle className="migrate-title-text">正在迁移</DialogTitle>
+                </div>
+              </header>
+              <div className="migrate-body">
+                <div className="migrate-group">
+                  <div className="migrate-row">
+                    <span className="migrate-label">保存到</span>
+                    <div className="migrate-value">
+                      <Folder size={16} className="migrate-folder-accent" />
+                      <span className="migrate-main">{migrateTarget}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="migrate-progress">
+                  <div className="migrate-progress-top">
+                    <span className="migrate-progress-label">
+                      第{' '}
+                      <b>
+                        {migrateProgress.done} / {migrateProgress.total}
+                      </b>{' '}
+                      个文件
+                    </span>
+                    <span className="migrate-progress-pct">{migratePercent}%</span>
+                  </div>
+                  <div className="migrate-bar">
+                    <span style={{ width: `${migratePercent}%` }} />
+                  </div>
+                  <div className="migrate-progress-bottom">
+                    <span className="migrate-progress-folder">
+                      <span className="migrate-folder-ic">
+                        <Folder size={11} />
+                      </span>
+                      {migrateProgress.folder}
+                    </span>
+                    <span className="migrate-progress-bytes">
+                      {formatSize(migrateProgress.bytesDone)} /{' '}
+                      {formatSize(migrateProgress.bytesTotal)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <footer className="migrate-foot">
+                <Button
+                  variant="outline"
+                  className="migrate-btn"
+                  disabled={migrateCancelling}
+                  onClick={cancelMigrate}
+                >
+                  {migrateCancelling ? '正在取消…' : '取消迁移'}
+                </Button>
+              </footer>
+            </>
+          )}
+
+          {migrateStage === 'done' && migrateResult && (
+            <>
+              <header className="migrate-head">
+                <div className="migrate-title">
+                  <span className={`migrate-badge ${failedGroups.length > 0 ? 'orange' : 'green'}`}>
+                    {failedGroups.length > 0 ? <AlertCircle size={20} /> : <CheckCircle2 size={20} />}
+                  </span>
+                  <DialogTitle className="migrate-title-text">迁移完成</DialogTitle>
+                </div>
+              </header>
+              <div className="migrate-body">
+                <div className="migrate-summary">
+                  <span className="migrate-stat ok">
+                    <CheckCircle2 size={13} />
+                    已迁移 {migrateResult.migrated} 个
+                  </span>
+                  {migrateResult.failed.length > 0 && (
+                    <>
+                      <i className="migrate-dot" />
+                      <span className="migrate-stat bad">
+                        <AlertCircle size={13} />
+                        失败 {migrateResult.failed.length} 个
+                      </span>
+                    </>
+                  )}
+                  <i className="migrate-dot" />
+                  <span>用时 {Math.max(1, Math.round(migrateResult.elapsedMs / 1000))} 秒</span>
+                </div>
+                <div className="migrate-group">
+                  <div className="migrate-row">
+                    <span className="migrate-label">保存到</span>
+                    <div className="migrate-value">
+                      <Folder size={16} className="migrate-folder-accent" />
+                      <span className="migrate-main">{migrateTarget}</span>
+                    </div>
+                  </div>
+                </div>
+                {failedGroups.length > 0 && (
+                  <div className="migrate-failed">
+                    <div className="migrate-failed-head">
+                      <span>未完成</span>
+                      <span>{failedGroups.length}</span>
+                    </div>
+                    {failedGroups.map((group) => (
+                      <div className="migrate-failed-row" key={group.key}>
+                        <span className="migrate-folder-ic">
+                          <Folder size={13} />
+                        </span>
+                        <span className="migrate-folder-name">{group.name}</span>
+                        <span className="migrate-folder-size">{formatSize(group.size)}</span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="migrate-retry-btn"
+                          onClick={() => retryMigrateFailed(group.key)}
+                        >
+                          <RotateCw size={12} />
+                          重试
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <footer className="migrate-foot">
+                <Button
+                  variant="outline"
+                  className="migrate-btn"
+                  onClick={() =>
+                    void api.openPath(migrateTarget).catch((err) => onToast(String(err)))
+                  }
+                >
+                  <FolderOpen size={14} />
+                  打开文件夹
+                </Button>
+                <Button
+                  variant="default"
+                  className="migrate-btn migrate-btn-primary"
+                  onClick={() => setMigrateOpen(false)}
+                >
+                  完成
+                </Button>
+              </footer>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <QrCodeModal
         open={Boolean(qrTarget)}

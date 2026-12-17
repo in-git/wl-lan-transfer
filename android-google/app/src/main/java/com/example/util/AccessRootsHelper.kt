@@ -158,6 +158,7 @@ object AccessRootsHelper {
                 path = MEDIA_IMAGES_ALL,
                 isDir = true,
                 size = 0L,
+                childCount = buckets.sumOf { it.count },
             )
             buckets.forEach { bucket ->
                 val suffix = if (

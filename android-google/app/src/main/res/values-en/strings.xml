@@ -245,6 +245,10 @@
     <string name="status_shared_access_peer_offline">\"%1$s\" went offline; sharing ended</string>
     <string name="status_waiting_authorization">Waiting for authorization</string>
     <string name="status_waiting_authorization_ellipsis">Waiting for authorization…</string>
+    <string name="status_waiting_consent">Waiting for approval</string>
+    <string name="status_access_granted">Access allowed</string>
+    <string name="status_access_rejected">Access declined</string>
+    <string name="status_access_request_cancelled">Access request canceled</string>
     <string name="status_waiting_peer_confirm">Waiting for the other device…</string>
     <string name="status_processing">Processing…</string>
     <string name="status_preparing">Preparing…</string>

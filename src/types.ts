@@ -135,6 +135,8 @@ export interface RemoteEntry {
   isDir: boolean
   size: number
   modified: number
+  /** 目录内项目数，-1 表示未知 */
+  childCount?: number
 }
 
 /** 本机被访问状态 */
@@ -155,6 +157,23 @@ export interface RemoteSelectionItem {
   path: string
   name: string
   isDir: boolean
+}
+
+/** 一键迁移选中的远程目录组 */
+export interface RemoteMigrationGroup {
+  key: string
+  name: string
+  path: string
+}
+
+/** 一键迁移文件清单项 */
+export interface RemoteMigrationFile {
+  path: string
+  name: string
+  relDir: string
+  size: number
+  groupKey: string
+  groupName: string
 }
 
 /** 本机发起的远程访问状态 */

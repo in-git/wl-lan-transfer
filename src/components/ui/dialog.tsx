@@ -41,12 +41,14 @@ interface DialogContentProps
   extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   /** 渲染在右上角关闭按钮左侧的额外操作按钮 */
   closeActions?: React.ReactNode
+  /** 隐藏右上角默认关闭按钮 */
+  hideClose?: boolean
 }
 
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, children, closeActions, ...props }, ref) => {
+>(({ className, children, closeActions, hideClose = false, ...props }, ref) => {
   const t = useT()
   return (
   <DialogPortal>
@@ -60,13 +62,17 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {children}
-      <div className="absolute right-3 top-3 flex items-center gap-1">
-        {closeActions}
-        <DialogPrimitive.Close className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none">
-          <X className="size-4" />
-          <span className="sr-only">{t('common.close')}</span>
-        </DialogPrimitive.Close>
-      </div>
+      {(!hideClose || closeActions) && (
+        <div className="absolute right-3 top-3 flex items-center gap-1">
+          {closeActions}
+          {!hideClose && (
+            <DialogPrimitive.Close className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none">
+              <X className="size-4" />
+              <span className="sr-only">{t('common.close')}</span>
+            </DialogPrimitive.Close>
+          )}
+        </div>
+      )}
     </DialogPrimitive.Content>
   </DialogPortal>
   )
