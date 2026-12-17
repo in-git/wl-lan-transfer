@@ -92,6 +92,7 @@ import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -128,7 +129,6 @@ import com.example.ui.chat.pressPosition
 import com.example.ui.chat.secondaryClick
 import com.example.ui.chat.toMenuOffset
 import com.example.ui.components.FileKind
-import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.HigContextMenu
 import com.example.ui.components.HigContextMenuItem
 import com.example.ui.components.fileKindColor
@@ -156,8 +156,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class RemotePathNode(val name: String, val path: String)
-
-private enum class MigrateKind { ALL, SELECTED }
 
 private data class MigrateItem(val entry: RemoteEntry, val subDir: String)
 
@@ -203,7 +201,6 @@ fun RemoteAccessScreen(
         mutableStateOf<Map<String, Any>>(emptyMap())
     }
     var selectedPaths by remember(peerDeviceCode) { mutableStateOf<Set<String>>(emptySet()) }
-    var migrateKind by remember(peerDeviceCode) { mutableStateOf<MigrateKind?>(null) }
     var migrating by remember(peerDeviceCode) { mutableStateOf(false) }
     var migrateStatus by remember(peerDeviceCode) { mutableStateOf("") }
     var sortField by remember(peerDeviceCode) { mutableStateOf(SortField.SYSTEM) }
@@ -487,8 +484,27 @@ fun RemoteAccessScreen(
         }
     }
 
-    suspend fun performMigration(items: List<MigrateItem>) {
+    suspend fun collectMigrationItems(): List<MigrateItem> {
+        val out = mutableListOf<MigrateItem>()
+        for (entry in entries) {
+            if (entry.path !in selectedPaths) continue
+            if (entry.isDir) {
+                collectMigrateItems(entry.path, entry.name, out)
+            } else {
+                out += MigrateItem(entry, "")
+            }
+        }
+        return out
+    }
+
+    suspend fun performMigration(items: List<MigrateItem>, treeUri: Uri) {
         if (migrating || items.isEmpty()) return
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
         migrating = true
         var migrated = 0
         var failed = 0
@@ -502,22 +518,19 @@ fun RemoteAccessScreen(
             )
             val saved = result.fold(
                 onSuccess = { file ->
+                    val relative = if (item.subDir.isBlank()) {
+                        item.entry.name
+                    } else {
+                        "${item.subDir}/${item.entry.name}"
+                    }
                     val ok = withContext(Dispatchers.IO) {
-                        if (FileHelper.isVideoMimeOrExt("", item.entry.name)) {
-                            FileHelper.saveVideoToGallery(
-                                context,
-                                file.absolutePath,
-                                item.entry.name,
-                                item.subDir,
-                            )
-                        } else {
-                            FileHelper.saveImageToGallery(
-                                context,
-                                file.absolutePath,
-                                item.entry.name,
-                                item.subDir,
-                            )
-                        }
+                        FileHelper.writeFileToTree(
+                            context,
+                            treeUri,
+                            relative,
+                            file,
+                            FileHelper.guessMimeType(item.entry.name),
+                        )
                     }
                     file.delete()
                     ok
@@ -528,7 +541,6 @@ fun RemoteAccessScreen(
         }
         migrating = false
         migrateStatus = ""
-        migrateKind = null
         exitSelection()
         Toast.makeText(
             context,
@@ -537,35 +549,24 @@ fun RemoteAccessScreen(
         ).show()
     }
 
-    fun migrateAll() {
-        if (migrating) return
-        scope.launch {
-            val items = ArrayList<MigrateItem>()
-            collectMigrateItems(currentPath, "", items)
-            if (items.isEmpty()) {
-                Toast.makeText(
-                    context,
-                    AppStrings.get(R.string.status_no_files),
-                    Toast.LENGTH_SHORT,
-                ).show()
-                return@launch
-            }
-            performMigration(items)
-        }
-    }
+    var migrateTargetUri by remember(peerDeviceCode) { mutableStateOf<Uri?>(null) }
+    val migrateDirLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri -> migrateTargetUri = uri }
 
-    fun migrateSelected() {
-        if (migrating) return
-        val items = selectedFiles.map { MigrateItem(it, pathStack.last().name) }
+    LaunchedEffect(migrateTargetUri) {
+        val treeUri = migrateTargetUri ?: return@LaunchedEffect
+        migrateTargetUri = null
+        val items = collectMigrationItems()
         if (items.isEmpty()) {
             Toast.makeText(
                 context,
                 AppStrings.get(R.string.status_no_files),
                 Toast.LENGTH_SHORT,
             ).show()
-            return
+            return@LaunchedEffect
         }
-        scope.launch { performMigration(items) }
+        performMigration(items, treeUri)
     }
 
     val sortItems = listOf(
@@ -780,7 +781,8 @@ fun RemoteAccessScreen(
                             RemoteActionButton(
                                 icon = Icons.Outlined.SaveAlt,
                                 label = AppStrings.get(R.string.action_migrate_short),
-                                onClick = { migrateKind = MigrateKind.ALL },
+                                enabled = selectedPaths.isNotEmpty() && !migrating,
+                                onClick = { migrateDirLauncher.launch(null) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -880,13 +882,6 @@ fun RemoteAccessScreen(
                                             onClick = { downloadSelected() },
                                             modifier = Modifier.weight(1f),
                                         )
-                                        SelectionAction(
-                                            text = AppStrings.get(R.string.action_migrate),
-                                            enabled = selectedFiles.isNotEmpty() && !migrating,
-                                            primary = true,
-                                            onClick = { migrateKind = MigrateKind.SELECTED },
-                                            modifier = Modifier.weight(1f),
-                                        )
                                     }
                                 }
                             }
@@ -898,42 +893,17 @@ fun RemoteAccessScreen(
         }
     }
 
-    val pendingMigrateKind = migrateKind
-    if (pendingMigrateKind != null) {
-        HigAlertDialog(
-            title = AppStrings.get(
-                if (pendingMigrateKind == MigrateKind.ALL) {
-                    R.string.action_migrate
-                } else {
-                    R.string.action_partial_migrate
-                }
-            ),
-            onDismiss = { if (!migrating) migrateKind = null },
-            confirmText = AppStrings.get(R.string.action_migrate),
-            confirmEnabled = !migrating,
-            onConfirm = {
-                if (pendingMigrateKind == MigrateKind.ALL) migrateAll() else migrateSelected()
-            },
+    if (migrating) {
+        OverlayDialog(
+            show = true,
+            title = AppStrings.get(R.string.action_migrate_short),
+            onDismissRequest = {},
         ) {
             Text(
-                text = AppStrings.get(
-                    if (pendingMigrateKind == MigrateKind.ALL) {
-                        R.string.hint_migrate_desc
-                    } else {
-                        R.string.hint_partial_migrate_desc
-                    }
-                ),
+                text = migrateStatus,
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
-            if (migrateStatus.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = migrateStatus,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
         }
     }
 }
@@ -944,26 +914,28 @@ private fun RemoteActionButton(
     label: String,
     onClick: () -> Unit,
     tint: Color = MiuixTheme.colorScheme.onSurface,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val contentColor = if (enabled) tint else HigOfflineGray
     Column(
         modifier = modifier
             .clip(HigShapes.medium)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = tint,
+            tint = contentColor,
             modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.height(3.dp))
         Text(
             text = label,
             fontSize = 15.5.sp,
-            color = tint,
+            color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

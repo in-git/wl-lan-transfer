@@ -11,6 +11,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -462,6 +463,83 @@ object FileHelper {
             resolver.delete(target, null, null)
             false
         }
+    }
+
+    /**
+     * 把本地文件写入用户授权的 SAF 目录树。
+     * [relativePath] 以 '/' 分隔，最后一段为文件名，其余为需创建/复用的子目录。
+     */
+    fun writeFileToTree(
+        context: Context,
+        treeUri: Uri,
+        relativePath: String,
+        source: File,
+        mimeType: String,
+    ): Boolean {
+        val resolver = context.contentResolver
+        val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        var parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
+        val segments = relativePath.split('/', '\\')
+            .map { sanitizeFileName(it) }
+            .filter { it.isNotBlank() }
+        if (segments.isEmpty()) return false
+
+        for (seg in segments.dropLast(1)) {
+            val childId = findTreeChildId(resolver, treeUri, parentDocUri, seg)
+            parentDocUri = if (childId != null) {
+                DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+            } else {
+                DocumentsContract.createDocument(
+                    resolver,
+                    parentDocUri,
+                    DocumentsContract.Document.MIME_TYPE_DIR,
+                    seg,
+                ) ?: return false
+            }
+        }
+
+        val fileName = segments.last()
+        val targetUri = findTreeChildId(resolver, treeUri, parentDocUri, fileName)
+            ?.let { DocumentsContract.buildDocumentUriUsingTree(treeUri, it) }
+            ?: DocumentsContract.createDocument(resolver, parentDocUri, mimeType, fileName)
+            ?: return false
+
+        return try {
+            resolver.openOutputStream(targetUri, "wt")?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: return false
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun findTreeChildId(
+        resolver: ContentResolver,
+        treeUri: Uri,
+        parentDocUri: Uri,
+        displayName: String,
+    ): String? {
+        val parentDocId = DocumentsContract.getDocumentId(parentDocUri)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        resolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            if (idIndex < 0 || nameIndex < 0) return null
+            while (cursor.moveToNext()) {
+                if (cursor.getString(nameIndex) == displayName) return cursor.getString(idIndex)
+            }
+        }
+        return null
     }
 
     private const val APK_MIME_TYPE = "application/vnd.android.package-archive"

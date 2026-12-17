@@ -6,7 +6,12 @@ import com.example.AppStrings
 
 import android.content.Context
 import android.media.RingtoneManager
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.example.data.local.AppDatabase
 import com.example.data.local.MessageEntity
 import com.example.data.local.OrderedMessage
@@ -266,6 +271,14 @@ class LanEngine(context: Context) {
         onLocalIpsUpdated = { ips -> _localIps.value = ips },
     )
 
+    private val connectivityManager by lazy {
+        appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    }
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var networkRebindJob: Job? = null
+    @Volatile
+    private var lastNetwork: Network? = null
+
     val transferClient = LanTransferClient(
         context = appContext,
         peerDao = peerDao,
@@ -357,11 +370,13 @@ class LanEngine(context: Context) {
         discoveryManager.start(engineScope)
         _localIps.value = NetworkUtils.getLocalIpv4Addresses()
         _isRunning.value = true
+        registerNetworkCallback()
     }
 
     @Synchronized
     fun stopNetworking() {
         if (!_isRunning.value) return
+        unregisterNetworkCallback()
         discoveryManager.stop()
         httpServer.stop()
         pendingAccessRequests.clear()
@@ -374,6 +389,61 @@ class LanEngine(context: Context) {
         _isRunning.value = false
         engineScope.launch {
             peerDao.markAllOffline()
+        }
+    }
+
+    private fun registerNetworkCallback() {
+        if (networkCallback != null) return
+        val manager = connectivityManager ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val previous = lastNetwork
+                lastNetwork = network
+                if (previous != null && previous != network) {
+                    scheduleNetworkRebind()
+                }
+            }
+
+            override fun onLost(network: Network) {
+                if (lastNetwork == network) {
+                    lastNetwork = null
+                    scheduleNetworkRebind()
+                }
+            }
+        }
+        networkCallback = callback
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.registerDefaultNetworkCallback(callback, Handler(Looper.getMainLooper()))
+            } else {
+                manager.registerDefaultNetworkCallback(callback)
+            }
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        networkRebindJob?.cancel()
+        networkRebindJob = null
+        networkCallback?.let { callback ->
+            runCatching { connectivityManager?.unregisterNetworkCallback(callback) }
+        }
+        networkCallback = null
+        lastNetwork = null
+    }
+
+    /** 切换 Wi-Fi 或断网重连后重建监听端口与 UDP 发现，避免旧 Socket 失效导致收不到消息 */
+    private fun scheduleNetworkRebind() {
+        networkRebindJob?.cancel()
+        networkRebindJob = engineScope.launch {
+            delay(1200)
+            synchronized(this@LanEngine) {
+                if (!_isRunning.value) return@launch
+                discoveryManager.stop()
+                httpServer.stop()
+                _boundHttpPort.value = httpServer.start(engineScope)
+                discoveryManager.start(engineScope)
+                _localIps.value = NetworkUtils.getLocalIpv4Addresses()
+            }
         }
     }
 

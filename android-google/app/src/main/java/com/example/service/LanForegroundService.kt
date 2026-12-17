@@ -8,13 +8,16 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.example.AppStrings
 import com.example.LanDropApplication
 import com.example.MainActivity
 import com.example.R
@@ -41,13 +44,47 @@ class LanForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // 旧版本的常驻“在线设备”通知不再需要，升级后主动移除。
-        getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID_SERVICE)
-
+        startAsForeground()
         acquireKeepAliveLocks()
         engine.startNetworking()
         startObservingState()
         return START_STICKY
+    }
+
+    /** 以 remoteMessaging 前台服务运行，保证切后台后 HTTP/UDP 接收不被系统回收 */
+    private fun startAsForeground() {
+        val notification = buildPersistentNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID_SERVICE,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID_SERVICE, notification)
+        }
+    }
+
+    private fun buildPersistentNotification(): Notification {
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, LanDropApplication.CHANNEL_SERVICE)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(AppStrings.get(R.string.app_name))
+            .setContentText(AppStrings.get(R.string.service_notification_receiving))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(openAppIntent)
+            .build()
     }
 
     /** 后台常驻期间保持 CPU 与 Wi-Fi 活跃，避免锁屏/切后台后广播与 HTTP 服务被挂起 */
@@ -186,7 +223,7 @@ class LanForegroundService : Service() {
             val intent = Intent(context, LanForegroundService::class.java).apply {
                 action = ACTION_START
             }
-            context.startService(intent)
+            ContextCompat.startForegroundService(context, intent)
         }
 
         fun stop(context: Context) {

@@ -45,12 +45,22 @@ class LanDropApplication : Application() {
                 setSound(null, null)
             }
 
-            // 旧版本的“在线设备/常驻服务”通知已移除，删除历史渠道避免系统设置里残留。
-            manager.deleteNotificationChannel(CHANNEL_SERVICE)
+            val serviceChannel = NotificationChannel(
+                CHANNEL_SERVICE,
+                getString(R.string.notification_channel_service),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = AppStrings.get(R.string.channel_service_desc)
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            }
+
             manager.deleteNotificationChannel(CHANNEL_SERVICE_QUIET)
 
             manager.createNotificationChannel(messageChannel)
             manager.createNotificationChannel(silentMessageChannel)
+            manager.createNotificationChannel(serviceChannel)
         }
     }
 

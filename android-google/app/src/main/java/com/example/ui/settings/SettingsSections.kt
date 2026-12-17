@@ -11,6 +11,10 @@ import com.example.AppStrings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings as AndroidSettings
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +40,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Wifi
@@ -43,6 +48,11 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +65,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.prefs.UserProfile
 import com.example.network.NetworkUtils
 import com.example.ui.components.hig.HigAvatar
@@ -82,6 +95,17 @@ internal fun SettingsContent(
     onResetApp: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var ignoringBatteryOptimization by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                ignoringBatteryOptimization = isIgnoringBatteryOptimizations(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val name = profile.nickname.ifBlank { AppStrings.get(R.string.label_unnamed_device) }
     val serviceStatus = if (isServiceRunning) "" else AppStrings.get(R.string.service_stopped)
@@ -164,6 +188,26 @@ internal fun SettingsContent(
             checked = profile.backgroundServiceEnabled,
             onCheckedChange = onBackgroundServiceChange,
             testTag = "background_service_switch",
+        )
+        SettingsDivider()
+        SettingsRow(
+            title = AppStrings.get(R.string.label_ignore_battery_optimization),
+            icon = Icons.Outlined.PowerSettingsNew,
+            value = AppStrings.get(
+                if (ignoringBatteryOptimization) {
+                    R.string.status_battery_optimization_ignored
+                } else {
+                    R.string.status_battery_optimization_restricted
+                },
+            ),
+            onClick = { requestIgnoreBatteryOptimization(context) },
+        )
+        SettingsDivider()
+        SettingsRow(
+            title = AppStrings.get(R.string.label_app_background_permissions),
+            icon = Icons.Outlined.Settings,
+            showChevron = true,
+            onClick = { openAppDetailsSettings(context) },
         )
     }
 
@@ -407,4 +451,29 @@ private fun copyDeviceCode(context: Context, deviceCode: String) {
         ClipData.newPlainText("device_code", NetworkUtils.formatDeviceCode(deviceCode)),
     )
     Toast.makeText(context, AppStrings.get(R.string.status_device_code_copied), Toast.LENGTH_SHORT).show()
+}
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+    return power.isIgnoringBatteryOptimizations(context.packageName)
+}
+
+private fun requestIgnoreBatteryOptimization(context: Context) {
+    val direct = Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+        data = Uri.parse("package:${context.packageName}")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (runCatching { context.startActivity(direct) }.isSuccess) return
+    val fallback = Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(fallback) }
+}
+
+private fun openAppDetailsSettings(context: Context) {
+    val intent = Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.parse("package:${context.packageName}")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
 }

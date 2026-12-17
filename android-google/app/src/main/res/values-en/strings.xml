@@ -295,6 +295,11 @@
     <string name="preview_file">[File] %1$s</string>
     <string name="notification_title_with_nickname">Wenlong File Transfer · %1$s</string>
     <string name="notification_service_running">Wenlong File Transfer background service running</string>
+    <string name="service_notification_receiving">Receiving messages in the background</string>
+    <string name="label_ignore_battery_optimization">Ignore battery optimization</string>
+    <string name="status_battery_optimization_ignored">On</string>
+    <string name="status_battery_optimization_restricted">Off</string>
+    <string name="label_app_background_permissions">Autostart &amp; background permissions</string>
     <string name="service_notification_text">Device code %1$s · %2$s devices online · Receiving messages and files</string>
     <string name="notification_channel_messages_silent">%1$s · Silent</string>
     <string name="notification_channel_service_quiet">%1$s · Quiet</string>
@@ -418,13 +423,9 @@
     <string name="dialog_delete_device">Delete device</string>
     <string name="dialog_delete_device_desc">“%1$s” will be removed from the device list.</string>
     <string name="label_delete_chat_history_too">Also delete all chat history</string>
-    <string name="action_migrate">Migrate all</string>
     <string name="action_migrate_short">Migrate</string>
-    <string name="hint_migrate_desc">Photos to gallery, videos to video folder</string>
     <string name="status_migrated">Migrated %1$d, failed %2$d</string>
     <string name="status_migrating">Migrating %1$d/%2$d</string>
-    <string name="action_partial_migrate">Migrate selected</string>
-    <string name="hint_partial_migrate_desc">Migrate checked files only</string>
     <string name="action_select">Select</string>
     <string name="action_search">Search</string>
     <string name="status_no_files">No files to migrate</string>
