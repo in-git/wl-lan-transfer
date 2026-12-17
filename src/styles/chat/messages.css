@@ -473,11 +473,11 @@
 }
 
 .msg-body.is-resizable {
-  max-width: 80%;
+  max-width: 70%;
 }
 
 .msg-body.is-file-grid {
-  max-width: 50%;
+  max-width: 70%;
 }
 
 .msg-row.out .msg-body {

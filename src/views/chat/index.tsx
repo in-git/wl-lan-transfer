@@ -54,7 +54,7 @@ interface ChatViewProps {
   dropOverComposer: boolean
   dropRequest?: DropRequest | null
   onBack: () => void
-  onSendText: (text: string, rich?: boolean) => void
+  onSendText: (text: string, rich?: boolean) => Promise<void>
   onPickFiles: () => void
   onSendFiles: (
     peerId: string,
@@ -63,7 +63,7 @@ interface ChatViewProps {
     relPaths?: (string | null)[],
     knownFiles?: { path: string; size?: number }[],
     batchSessionId?: string,
-  ) => void
+  ) => Promise<void>
   batchSessionActions: BatchSessionActions
   onOpen: (path: string) => void
   onFileOpening?: () => void

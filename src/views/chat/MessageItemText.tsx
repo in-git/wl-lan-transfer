@@ -22,7 +22,7 @@ const TEXT_CLAMP_HEIGHT = 200
 /** 富文本卡片拖拽宽度范围 */
 const CARD_MIN_WIDTH = 240
 /** 拖拽宽度上限占消息行宽度的比例 */
-const CARD_MAX_RATIO = 0.8
+const CARD_MAX_RATIO = 0.7
 /** 视频链接预览缓存，避免同一条链接重复请求 */
 const linkPreviewCache = new Map<string, LinkPreview>()
 /** 进行中的预览请求：StrictMode/多条消息命中同一链接时只发一次 */

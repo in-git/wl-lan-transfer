@@ -208,6 +208,19 @@ export function useNotes({
     void api.reorderNotes(ids).catch(() => {})
   }, [])
 
+  /** 便签增删完成后再刷新首页计数，避免读到写入前的旧值 */
+  const syncFavoriteNoteAndSummary = useCallback(
+    async (id: string, favorited: boolean, message?: ChatMessage) => {
+      if (favorited) {
+        if (message) await ensureMessageNote(message)
+      } else {
+        await removeMessageNote(id)
+      }
+      refreshSummary()
+    },
+    [ensureMessageNote, refreshSummary, removeMessageNote],
+  )
+
   const toggleFavorite = useCallback(
     async (id: string) => {
       const current =
@@ -228,9 +241,8 @@ export function useNotes({
         setFavoriteFiles((prev) =>
           next ? mergeMessage(prev, updated) : prev.filter((message) => message.id !== id),
         )
-        if (next) void ensureMessageNote(updated)
-        else void removeMessageNote(id)
         showToast(next ? t('status.favorited') : t('status.unfavorited'))
+        void syncFavoriteNoteAndSummary(id, next, updated)
         return
       }
       try {
@@ -240,11 +252,10 @@ export function useNotes({
           setFavoriteFiles((prev) =>
             next ? mergeMessage(prev, updated) : prev.filter((message) => message.id !== id),
           )
-          if (next) void ensureMessageNote(updated)
-          else void removeMessageNote(id)
         }
-        await loadFavoriteFiles()
         showToast(next ? t('status.favorited') : t('status.unfavorited'))
+        await loadFavoriteFiles()
+        void syncFavoriteNoteAndSummary(id, next, updated ?? undefined)
       } catch (err) {
         showToast(String(err))
       }
@@ -252,11 +263,10 @@ export function useNotes({
     [
       byPeer,
       chatMessages,
-      ensureMessageNote,
       favoriteFiles,
       loadFavoriteFiles,
-      removeMessageNote,
       showToast,
+      syncFavoriteNoteAndSummary,
       upsertMessage,
     ],
   )

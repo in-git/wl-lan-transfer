@@ -75,6 +75,7 @@ object SafAccessHelper {
                     DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                     DocumentsContract.Document.COLUMN_MIME_TYPE,
                     DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
                 ),
                 null,
                 null,
@@ -84,6 +85,7 @@ object SafAccessHelper {
                 val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                 val mimeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
                 val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val modifiedIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
                 if (idIndex < 0 || nameIndex < 0) {
                     throw AccessEntryNotFoundException()
                 }
@@ -97,11 +99,17 @@ object SafAccessHelper {
                     } else {
                         0L
                     }
+                    val modified = if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) {
+                        cursor.getLong(modifiedIndex)
+                    } else {
+                        0L
+                    }
                     entries += RemoteEntry(
                         name = name,
                         path = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId).toString(),
                         isDir = isDir,
                         size = size,
+                        modified = modified,
                     )
                 }
             } ?: throw AccessEntryNotFoundException()

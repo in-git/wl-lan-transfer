@@ -16,44 +16,67 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material.icons.outlined.ViewList
 import coil.compose.AsyncImage
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -68,14 +91,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.RemoteEntry
 import com.example.network.RemoteAccessStatus
@@ -83,28 +109,43 @@ import com.example.ui.LanViewModel
 import com.example.ui.chat.pressPosition
 import com.example.ui.chat.secondaryClick
 import com.example.ui.chat.toMenuOffset
+import com.example.ui.components.FileKind
+import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.HigContextMenu
 import com.example.ui.components.HigContextMenuItem
-import com.example.ui.components.HigAlertDialog
-import com.example.ui.components.isAndroidPlatform
 import com.example.ui.components.fileKindColor
 import com.example.ui.components.fileKindIcon
 import com.example.ui.components.fileKindOf
+import com.example.ui.components.isAndroidPlatform
 import com.example.ui.components.hig.HigButton
 import com.example.ui.components.hig.HigButtonVariant
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigIconButton
-import com.example.ui.components.hig.HigToolbar
+import com.example.ui.components.hig.HigTextField
 import com.example.ui.theme.HigShapes
 import com.example.util.AccessRootsHelper
 import com.example.util.FileHelper
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class RemotePathNode(val name: String, val path: String)
+
+private enum class MigrateKind { ALL, SELECTED }
+
+private data class MigrateItem(val entry: RemoteEntry, val subDir: String)
+
+private enum class SortField { SYSTEM, NAME, DATE, SIZE, TYPE }
+
+private enum class RemoteViewMode { LIST, GRID }
+
+private val FolderYellow = Color(0xFFFFC53D)
+
+private val RemoteTimeFormat = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault())
 
 @Composable
 fun RemoteAccessScreen(
@@ -131,9 +172,20 @@ fun RemoteAccessScreen(
     var thumbnails by remember(peerDeviceCode) {
         mutableStateOf<Map<String, Any>>(emptyMap())
     }
-    var migrateConfirm by remember(peerDeviceCode) { mutableStateOf(false) }
+    var selectedPaths by remember(peerDeviceCode) { mutableStateOf<Set<String>>(emptySet()) }
+    var migrateKind by remember(peerDeviceCode) { mutableStateOf<MigrateKind?>(null) }
     var migrating by remember(peerDeviceCode) { mutableStateOf(false) }
     var migrateStatus by remember(peerDeviceCode) { mutableStateOf("") }
+    var sortField by remember(peerDeviceCode) { mutableStateOf(SortField.SYSTEM) }
+    var sortAsc by remember(peerDeviceCode) { mutableStateOf(true) }
+    var viewMode by remember(peerDeviceCode) { mutableStateOf(RemoteViewMode.LIST) }
+    var query by remember(peerDeviceCode) { mutableStateOf("") }
+    var searchActive by remember(peerDeviceCode) { mutableStateOf(false) }
+    var selectionMode by remember(peerDeviceCode) { mutableStateOf(false) }
+    var reloadTick by remember(peerDeviceCode) { mutableStateOf(0) }
+    var moreMenu by remember { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var orderMenu by remember { mutableStateOf(false) }
     val currentPath = pathStack.last().path
     val galleryStyle = peer?.isAndroidPlatform() == true &&
         (currentPath.startsWith(AccessRootsHelper.MEDIA_IMAGES) ||
@@ -173,19 +225,58 @@ fun RemoteAccessScreen(
         onDispose { viewModel.stopRemoteAccess(peerDeviceCode) }
     }
 
-    LaunchedEffect(status, currentPath) {
+    LaunchedEffect(status, currentPath, reloadTick) {
         if (status != RemoteAccessStatus.GRANTED) return@LaunchedEffect
         loading = true
         error = null
         entries = emptyList()
+        selectedPaths = emptySet()
         viewModel.listRemoteAccess(peerDeviceCode, currentPath)
             .onSuccess { entries = it.entries }
             .onFailure { error = it.message ?: AppStrings.get(R.string.status_read_directory_failed) }
         loading = false
     }
 
+    LaunchedEffect(currentPath) {
+        viewMode = if (galleryStyle) RemoteViewMode.GRID else RemoteViewMode.LIST
+    }
+
+    val visibleEntries = remember(entries, sortField, sortAsc, query) {
+        val filtered = if (query.isBlank()) {
+            entries
+        } else {
+            entries.filter { it.name.contains(query.trim(), ignoreCase = true) }
+        }
+        sortRemoteEntries(filtered, sortField, sortAsc)
+    }
+    val selectedFiles = visibleEntries.filter { !it.isDir && it.path in selectedPaths }
+    val allSelected = visibleEntries.isNotEmpty() && visibleEntries.all { it.path in selectedPaths }
+
     val goUp = { if (pathStack.size > 1) pathStack = pathStack.dropLast(1) }
-    BackHandler { if (pathStack.size > 1) goUp() else onBack() }
+    val exitSelection = {
+        selectionMode = false
+        selectedPaths = emptySet()
+    }
+    val handleBack = {
+        when {
+            selectionMode -> exitSelection()
+            searchActive -> {
+                searchActive = false
+                query = ""
+            }
+            pathStack.size > 1 -> goUp()
+            else -> onBack()
+        }
+    }
+    BackHandler { handleBack() }
+
+    fun toggleSelection(entry: RemoteEntry) {
+        selectedPaths = if (entry.path in selectedPaths) {
+            selectedPaths - entry.path
+        } else {
+            selectedPaths + entry.path
+        }
+    }
 
     fun withRemoteFile(
         entry: RemoteEntry,
@@ -233,10 +324,37 @@ fun RemoteAccessScreen(
     }
 
     fun startDownload(entry: RemoteEntry) {
-        withRemoteFile(entry, preview = false, fallback = AppStrings.get(R.string.status_download_failed)) { file ->
+        withRemoteFile(entry, preview = false, fallback = AppStrings.get(R.string.status_download_failed)) {
             Toast.makeText(
                 context,
                 AppStrings.get(R.string.status_saved),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun downloadSelected() {
+        if (downloads.isNotEmpty() || selectedFiles.isEmpty()) return
+        scope.launch {
+            var done = 0
+            var failed = 0
+            selectedFiles.forEach { entry ->
+                downloads = downloads + (entry.path to (0L to entry.size))
+                val result = viewModel.downloadRemoteAccessFile(
+                    peerDeviceCode = peerDeviceCode,
+                    entry = entry,
+                    onProgress = { current, total ->
+                        downloads = downloads + (entry.path to (current to total))
+                    },
+                    preview = false,
+                )
+                downloads = downloads - entry.path
+                if (result.isSuccess) done++ else failed++
+            }
+            exitSelection()
+            Toast.makeText(
+                context,
+                AppStrings.get(R.string.status_downloaded, done, failed),
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -328,51 +446,160 @@ fun RemoteAccessScreen(
         }
     }
 
-    fun migrateCurrentFolder() {
-        if (migrating) return
-        val targets = entries.filter { !it.isDir }
-        if (targets.isEmpty()) return
-        scope.launch {
-            migrating = true
-            var migrated = 0
-            var failed = 0
-            targets.forEachIndexed { index, entry ->
-                migrateStatus = AppStrings.get(
-                    R.string.status_migrating,
-                    index + 1,
-                    targets.size,
-                )
-                val result = viewModel.downloadRemoteAccessFile(
-                    peerDeviceCode = peerDeviceCode,
-                    entry = entry,
-                    onProgress = { _, _ -> },
-                    preview = false,
-                )
-                val saved = result.fold(
-                    onSuccess = { file ->
-                        val ok = withContext(Dispatchers.IO) {
-                            if (FileHelper.isVideoMimeOrExt("", entry.name)) {
-                                FileHelper.saveVideoToGallery(context, file.absolutePath, entry.name)
-                            } else {
-                                FileHelper.saveImageToGallery(context, file.absolutePath, entry.name)
-                            }
-                        }
-                        file.delete()
-                        ok
-                    },
-                    onFailure = { false },
-                )
-                if (saved) migrated++ else failed++
+    suspend fun collectMigrateItems(
+        path: String,
+        relDir: String,
+        out: MutableList<MigrateItem>,
+    ) {
+        val listing = viewModel.listRemoteAccess(peerDeviceCode, path).getOrNull() ?: return
+        listing.entries.forEach { entry ->
+            if (entry.isDir) {
+                val childDir = if (relDir.isBlank()) entry.name else "$relDir/${entry.name}"
+                collectMigrateItems(entry.path, childDir, out)
+            } else {
+                out += MigrateItem(entry, relDir)
             }
-            migrating = false
-            migrateStatus = ""
-            migrateConfirm = false
+        }
+    }
+
+    suspend fun performMigration(items: List<MigrateItem>) {
+        if (migrating || items.isEmpty()) return
+        migrating = true
+        var migrated = 0
+        var failed = 0
+        items.forEachIndexed { index, item ->
+            migrateStatus = AppStrings.get(R.string.status_migrating, index + 1, items.size)
+            val result = viewModel.downloadRemoteAccessFile(
+                peerDeviceCode = peerDeviceCode,
+                entry = item.entry,
+                onProgress = { _, _ -> },
+                preview = false,
+            )
+            val saved = result.fold(
+                onSuccess = { file ->
+                    val ok = withContext(Dispatchers.IO) {
+                        if (FileHelper.isVideoMimeOrExt("", item.entry.name)) {
+                            FileHelper.saveVideoToGallery(
+                                context,
+                                file.absolutePath,
+                                item.entry.name,
+                                item.subDir,
+                            )
+                        } else {
+                            FileHelper.saveImageToGallery(
+                                context,
+                                file.absolutePath,
+                                item.entry.name,
+                                item.subDir,
+                            )
+                        }
+                    }
+                    file.delete()
+                    ok
+                },
+                onFailure = { false },
+            )
+            if (saved) migrated++ else failed++
+        }
+        migrating = false
+        migrateStatus = ""
+        migrateKind = null
+        exitSelection()
+        Toast.makeText(
+            context,
+            AppStrings.get(R.string.status_migrated, migrated, failed),
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    fun migrateAll() {
+        if (migrating) return
+        scope.launch {
+            val items = ArrayList<MigrateItem>()
+            collectMigrateItems(currentPath, "", items)
+            if (items.isEmpty()) {
+                Toast.makeText(
+                    context,
+                    AppStrings.get(R.string.status_no_files),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                return@launch
+            }
+            performMigration(items)
+        }
+    }
+
+    fun migrateSelected() {
+        if (migrating) return
+        val items = selectedFiles.map { MigrateItem(it, pathStack.last().name) }
+        if (items.isEmpty()) {
             Toast.makeText(
                 context,
-                AppStrings.get(R.string.status_migrated, migrated, failed),
+                AppStrings.get(R.string.status_no_files),
                 Toast.LENGTH_SHORT,
             ).show()
+            return
         }
+        scope.launch { performMigration(items) }
+    }
+
+    val moreItems = buildList {
+        add(
+            HigContextMenuItem(
+                icon = Icons.Outlined.SelectAll,
+                label = AppStrings.get(R.string.action_select_all),
+                onClick = {
+                    selectionMode = true
+                    selectedPaths = visibleEntries.map { it.path }.toSet()
+                },
+            ),
+        )
+        add(
+            HigContextMenuItem(
+                icon = Icons.Outlined.Refresh,
+                label = AppStrings.get(R.string.action_refresh),
+                onClick = { reloadTick++ },
+            ),
+        )
+        add(
+            HigContextMenuItem(
+                icon = Icons.Outlined.SaveAlt,
+                label = AppStrings.get(R.string.action_migrate),
+                onClick = { migrateKind = MigrateKind.ALL },
+                dividerBefore = true,
+            ),
+        )
+        add(
+            HigContextMenuItem(
+                icon = Icons.Outlined.LinkOff,
+                label = AppStrings.get(R.string.action_disconnect),
+                onClick = onBack,
+                destructive = true,
+                dividerBefore = true,
+            ),
+        )
+    }
+    val sortItems = listOf(
+        SortField.SYSTEM,
+        SortField.NAME,
+        SortField.DATE,
+        SortField.SIZE,
+        SortField.TYPE,
+    ).map { field ->
+        HigContextMenuItem(
+            icon = Icons.Outlined.Sort,
+            label = sortFieldLabel(field),
+            onClick = { sortField = field },
+            accentColor = if (field == sortField) MiuixTheme.colorScheme.primary else null,
+        )
+    }
+    val orderItems = listOf(true, false).map { asc ->
+        HigContextMenuItem(
+            icon = if (asc) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward,
+            label = sortOrderLabel(sortField, asc),
+            onClick = { sortAsc = asc },
+            accentColor = if (asc == sortAsc) MiuixTheme.colorScheme.primary else null,
+        )
     }
 
     Scaffold(
@@ -388,30 +615,100 @@ fun RemoteAccessScreen(
                     .widthIn(max = 680.dp)
                     .fillMaxSize(),
             ) {
-                HigToolbar(
-                    title = pathStack.last().name,
-                    onBack = { if (pathStack.size > 1) goUp() else onBack() },
-                    leading = if (pathStack.size > 1) {
-                        {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .height(52.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HigIconButton(
+                        icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = AppStrings.get(R.string.action_back),
+                        onClick = handleBack,
+                        tint = MiuixTheme.colorScheme.onBackground,
+                        iconSize = 22.dp,
+                    )
+                    Text(
+                        text = if (selectionMode) {
+                            AppStrings.get(R.string.label_selected_count, selectedPaths.size)
+                        } else {
+                            pathStack.last().name
+                        },
+                        style = MiuixTheme.textStyles.title4.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 19.sp,
+                        ),
+                        color = MiuixTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 4.dp),
+                    )
+                    if (status == RemoteAccessStatus.GRANTED) {
+                        if (selectionMode) {
                             HigIconButton(
-                                icon = Icons.Outlined.Home,
-                                contentDescription = AppStrings.get(R.string.action_back_to_remote_home),
-                                onClick = { pathStack = pathStack.take(1) },
+                                icon = Icons.Outlined.SelectAll,
+                                contentDescription = AppStrings.get(R.string.action_select_all),
+                                onClick = {
+                                    selectedPaths = if (allSelected) {
+                                        emptySet()
+                                    } else {
+                                        visibleEntries.map { it.path }.toSet()
+                                    }
+                                },
+                                tint = if (allSelected) {
+                                    MiuixTheme.colorScheme.primary
+                                } else {
+                                    MiuixTheme.colorScheme.onSurface
+                                },
                             )
+                            HigIconButton(
+                                icon = Icons.Outlined.Close,
+                                contentDescription = AppStrings.get(R.string.action_exit_selection),
+                                onClick = exitSelection,
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        } else {
+                            HigIconButton(
+                                icon = Icons.Outlined.Search,
+                                contentDescription = AppStrings.get(R.string.hint_search_files),
+                                onClick = {
+                                    searchActive = !searchActive
+                                    if (!searchActive) query = ""
+                                },
+                                tint = if (searchActive) {
+                                    MiuixTheme.colorScheme.primary
+                                } else {
+                                    MiuixTheme.colorScheme.onSurface
+                                },
+                            )
+                            HigIconButton(
+                                icon = Icons.Outlined.CheckBox,
+                                contentDescription = AppStrings.get(R.string.action_select),
+                                onClick = { selectionMode = true },
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Box {
+                                HigIconButton(
+                                    icon = Icons.Outlined.MoreVert,
+                                    contentDescription = AppStrings.get(R.string.action_more),
+                                    onClick = { moreMenu = true },
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                                HigContextMenu(
+                                    expanded = moreMenu,
+                                    onDismiss = { moreMenu = false },
+                                    items = moreItems,
+                                    alignment = PopupPositionProvider.Align.End,
+                                )
+                            }
                         }
-                    } else {
-                        null
-                    },
-                    trailing = {
-                        HigIconButton(
-                            icon = Icons.Outlined.SaveAlt,
-                            contentDescription = AppStrings.get(R.string.action_migrate),
-                            onClick = { migrateConfirm = true },
-                            tint = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("remote_migrate_button"),
-                        )
-                    },
-                )
+                    }
+                }
+
                 when (status) {
                     null, RemoteAccessStatus.REQUESTING -> WaitingContent(
                         onCancel = onBack,
@@ -427,66 +724,208 @@ fun RemoteAccessScreen(
                     )
 
                     RemoteAccessStatus.GRANTED -> Column(modifier = Modifier.fillMaxSize()) {
-                        if (pathStack.size > 1) {
-                            Row(
+                        if (searchActive) {
+                            HigTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                placeholder = AppStrings.get(R.string.hint_search_files),
+                                leadingIcon = Icons.Outlined.Search,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { goUp() }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.KeyboardArrowUp,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                trailing = {
+                                    if (query.isNotEmpty()) {
+                                        HigIconButton(
+                                            icon = Icons.Outlined.Close,
+                                            contentDescription = AppStrings.get(R.string.action_cancel),
+                                            onClick = { query = "" },
+                                            iconSize = 18.dp,
+                                            touchTarget = 32.dp,
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box {
+                                SortChip(
+                                    text = sortFieldLabel(sortField),
+                                    onClick = { sortMenu = true },
                                 )
-                                Spacer(Modifier.width(6.dp))
+                                HigContextMenu(
+                                    expanded = sortMenu,
+                                    onDismiss = { sortMenu = false },
+                                    items = sortItems,
+                                    modifier = Modifier.padding(top = 28.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            Box {
+                                SortChip(
+                                    text = sortOrderLabel(sortField, sortAsc),
+                                    onClick = { orderMenu = true },
+                                )
+                                HigContextMenu(
+                                    expanded = orderMenu,
+                                    onDismiss = { orderMenu = false },
+                                    items = orderItems,
+                                    modifier = Modifier.padding(top = 28.dp),
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            HigIconButton(
+                                icon = if (viewMode == RemoteViewMode.LIST) {
+                                    Icons.Outlined.GridView
+                                } else {
+                                    Icons.Outlined.ViewList
+                                },
+                                contentDescription = AppStrings.get(R.string.action_toggle_view),
+                                onClick = {
+                                    viewMode = if (viewMode == RemoteViewMode.LIST) {
+                                        RemoteViewMode.GRID
+                                    } else {
+                                        RemoteViewMode.LIST
+                                    }
+                                },
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                iconSize = 20.dp,
+                                modifier = Modifier.testTag("remote_view_toggle"),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            pathStack.forEachIndexed { index, node ->
+                                if (index > 0) {
+                                    Text(
+                                        text = " / ",
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                                val isCurrent = index == pathStack.lastIndex
                                 Text(
-                                    text = AppStrings.get(R.string.action_up_one_level),
-                                    style = MiuixTheme.textStyles.body1,
-                                    color = MiuixTheme.colorScheme.primary,
+                                    text = node.name,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = if (isCurrent) {
+                                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    } else {
+                                        MiuixTheme.colorScheme.primary
+                                    },
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(HigShapes.xsmall)
+                                        .clickable(enabled = !isCurrent) {
+                                            pathStack = pathStack.take(index + 1)
+                                        }
+                                        .padding(horizontal = 2.dp, vertical = 2.dp),
                                 )
                             }
                         }
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MiuixTheme.colorScheme.outline,
+                        )
                         ListingContent(
-                            entries = entries,
+                            entries = visibleEntries,
                             loading = loading,
                             error = error,
                             downloads = downloads,
+                            viewMode = viewMode,
+                            searching = query.isNotBlank(),
+                            selectionMode = selectionMode,
+                            selectedPaths = selectedPaths,
+                            thumbnails = thumbnails,
+                            onLoadThumbnail = { entry -> loadThumbnail(entry) },
                             onEntryClick = { entry ->
-                                if (entry.isDir) {
-                                    pathStack = pathStack + RemotePathNode(entry.name, entry.path)
-                                } else {
-                                    openRemoteFile(entry)
+                                when {
+                                    selectionMode -> toggleSelection(entry)
+                                    entry.isDir -> pathStack =
+                                        pathStack + RemotePathNode(entry.name, entry.path)
+                                    else -> openRemoteFile(entry)
                                 }
                             },
+                            onToggleSelect = { entry -> toggleSelection(entry) },
                             onDownload = { entry -> startDownload(entry) },
                             onShare = { entry -> shareRemoteFile(entry) },
                             onSaveAs = { entry ->
                                 saveAsEntry = entry
                                 saveAsLauncher.launch(entry.name)
                             },
-                            galleryStyle = galleryStyle,
-                            thumbnails = thumbnails,
-                            onLoadThumbnail = { entry -> loadThumbnail(entry) },
+                            modifier = Modifier.weight(1f),
                         )
+                        if (selectionMode) {
+                            Surface(color = MiuixTheme.colorScheme.surface) {
+                                Column {
+                                    HorizontalDivider(
+                                        thickness = 0.5.dp,
+                                        color = MiuixTheme.colorScheme.outline,
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .navigationBarsPadding()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        SelectionAction(
+                                            text = AppStrings.get(R.string.action_download),
+                                            enabled = selectedFiles.isNotEmpty() && downloads.isEmpty(),
+                                            primary = false,
+                                            onClick = { downloadSelected() },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        SelectionAction(
+                                            text = AppStrings.get(R.string.action_migrate),
+                                            enabled = selectedFiles.isNotEmpty() && !migrating,
+                                            primary = true,
+                                            onClick = { migrateKind = MigrateKind.SELECTED },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    if (migrateConfirm) {
+    val pendingMigrateKind = migrateKind
+    if (pendingMigrateKind != null) {
         HigAlertDialog(
-            title = AppStrings.get(R.string.action_migrate),
-            onDismiss = { if (!migrating) migrateConfirm = false },
+            title = AppStrings.get(
+                if (pendingMigrateKind == MigrateKind.ALL) {
+                    R.string.action_migrate
+                } else {
+                    R.string.action_partial_migrate
+                }
+            ),
+            onDismiss = { if (!migrating) migrateKind = null },
             confirmText = AppStrings.get(R.string.action_migrate),
             confirmEnabled = !migrating,
-            onConfirm = { migrateCurrentFolder() },
+            onConfirm = {
+                if (pendingMigrateKind == MigrateKind.ALL) migrateAll() else migrateSelected()
+            },
         ) {
             Text(
-                text = AppStrings.get(R.string.hint_migrate_desc),
+                text = AppStrings.get(
+                    if (pendingMigrateKind == MigrateKind.ALL) {
+                        R.string.hint_migrate_desc
+                    } else {
+                        R.string.hint_partial_migrate_desc
+                    }
+                ),
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
@@ -498,6 +937,61 @@ fun RemoteAccessScreen(
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SortChip(
+    text: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(HigShapes.xsmall)
+            .clickable(onClick = onClick)
+            .padding(start = 6.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+        )
+        Icon(
+            imageVector = Icons.Outlined.ArrowDropDown,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun SelectionAction(
+    text: String,
+    enabled: Boolean,
+    primary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiuixTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = HigShapes.small,
+        color = if (primary) colors.primary else colors.surfaceVariant,
+        contentColor = if (primary) colors.onPrimary else colors.onSurface,
+        modifier = modifier.height(38.dp),
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = text,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -563,17 +1057,22 @@ private fun ListingContent(
     loading: Boolean,
     error: String?,
     downloads: Map<String, Pair<Long, Long>>,
+    viewMode: RemoteViewMode,
+    searching: Boolean,
+    selectionMode: Boolean,
+    selectedPaths: Set<String>,
+    thumbnails: Map<String, Any>,
+    onLoadThumbnail: (RemoteEntry) -> Unit,
     onEntryClick: (RemoteEntry) -> Unit,
+    onToggleSelect: (RemoteEntry) -> Unit,
     onDownload: (RemoteEntry) -> Unit,
     onShare: (RemoteEntry) -> Unit,
     onSaveAs: (RemoteEntry) -> Unit,
-    galleryStyle: Boolean = false,
-    thumbnails: Map<String, Any> = emptyMap(),
-    onLoadThumbnail: (RemoteEntry) -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     when {
         loading -> Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator()
@@ -583,18 +1082,20 @@ private fun ListingContent(
             icon = Icons.Outlined.Shield,
             title = AppStrings.get(R.string.status_read_directory_failed),
             description = error,
-            modifier = Modifier.fillMaxSize(),
+            modifier = modifier.fillMaxSize(),
         )
 
         entries.isEmpty() -> HigEmptyState(
             icon = Icons.Outlined.Folder,
-            title = AppStrings.get(R.string.empty_folder),
+            title = AppStrings.get(
+                if (searching) R.string.empty_no_match else R.string.empty_folder,
+            ),
             description = AppStrings.get(R.string.empty_no_content),
-            modifier = Modifier.fillMaxSize(),
+            modifier = modifier.fillMaxSize(),
         )
 
-        galleryStyle -> LazyVerticalGrid(
-            modifier = Modifier.fillMaxSize(),
+        viewMode == RemoteViewMode.GRID -> LazyVerticalGrid(
+            modifier = modifier.fillMaxSize(),
             columns = GridCells.Adaptive(minSize = 104.dp),
             contentPadding = PaddingValues(8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -605,6 +1106,9 @@ private fun ListingContent(
                     entry = entry,
                     progress = downloads[entry.path],
                     thumbnail = thumbnails[entry.path],
+                    selectionMode = selectionMode,
+                    selected = entry.path in selectedPaths,
+                    onToggleSelect = { onToggleSelect(entry) },
                     onLoadThumbnail = { onLoadThumbnail(entry) },
                     onClick = { onEntryClick(entry) },
                     onDownload = { onDownload(entry) },
@@ -614,20 +1118,26 @@ private fun ListingContent(
             }
         }
 
-        else -> LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            items(entries, key = { it.path }) { entry ->
+        else -> LazyColumn(modifier = modifier.fillMaxSize()) {
+            itemsIndexed(entries, key = { _, entry -> entry.path }) { index, entry ->
                 RemoteEntryRow(
                     entry = entry,
                     progress = downloads[entry.path],
+                    selectionMode = selectionMode,
+                    selected = entry.path in selectedPaths,
                     onClick = { onEntryClick(entry) },
+                    onToggleSelect = { onToggleSelect(entry) },
                     onDownload = { onDownload(entry) },
                     onShare = { onShare(entry) },
                     onSaveAs = { onSaveAs(entry) },
                 )
+                if (index < entries.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MiuixTheme.colorScheme.outline.copy(alpha = 0.5f),
+                    )
+                }
             }
         }
     }
@@ -639,6 +1149,9 @@ private fun GalleryEntryCell(
     entry: RemoteEntry,
     progress: Pair<Long, Long>?,
     thumbnail: Any?,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onToggleSelect: () -> Unit,
     onLoadThumbnail: () -> Unit,
     onClick: () -> Unit,
     onDownload: () -> Unit,
@@ -649,8 +1162,13 @@ private fun GalleryEntryCell(
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     val density = LocalDensity.current
-    val isVideo = FileHelper.isVideoMimeOrExt("", entry.name)
+    val isVideo = kind == FileKind.Video
     val menuItems = listOf(
+        HigContextMenuItem(
+            icon = Icons.Outlined.Download,
+            label = AppStrings.get(R.string.action_download),
+            onClick = onDownload,
+        ),
         HigContextMenuItem(
             icon = Icons.Outlined.IosShare,
             label = AppStrings.get(R.string.action_share),
@@ -663,24 +1181,32 @@ private fun GalleryEntryCell(
         ),
     )
     LaunchedEffect(entry.path) {
-        if (!entry.isDir && thumbnail == null) onLoadThumbnail()
+        val printable = kind == FileKind.Image || kind == FileKind.Video
+        if (!entry.isDir && printable && thumbnail == null) onLoadThumbnail()
     }
     Box {
         Surface(
             shape = HigShapes.small,
             color = MiuixTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
+            border = BorderStroke(
+                if (selected) 2.dp else 1.dp,
+                if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.outline,
+            ),
             modifier = Modifier
                 .clip(HigShapes.small)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .secondaryClick {
                     menuOffset = with(density) { toMenuOffset(it) }
-                    if (!entry.isDir) menuExpanded = true
+                    if (!entry.isDir && !selectionMode) menuExpanded = true
                 }
                 .combinedClickable(
                     enabled = progress == null,
                     onClick = onClick,
-                    onLongClick = if (entry.isDir) null else { { menuExpanded = true } },
+                    onLongClick = when {
+                        selectionMode -> { { onToggleSelect() } }
+                        entry.isDir -> null
+                        else -> { { menuExpanded = true } }
+                    },
                 ),
         ) {
             Column {
@@ -707,13 +1233,9 @@ private fun GalleryEntryCell(
                         )
 
                         else -> Icon(
-                            imageVector = if (entry.isDir) Icons.Outlined.Folder else fileKindIcon(kind),
+                            imageVector = if (entry.isDir) Icons.Filled.Folder else fileKindIcon(kind),
                             contentDescription = null,
-                            tint = if (entry.isDir) {
-                                MiuixTheme.colorScheme.primary
-                            } else {
-                                fileKindColor(kind)
-                            },
+                            tint = if (entry.isDir) FolderYellow else fileKindColor(kind),
                             modifier = Modifier.size(40.dp),
                         )
                     }
@@ -721,7 +1243,7 @@ private fun GalleryEntryCell(
                         Icon(
                             imageVector = Icons.Filled.PlayArrow,
                             contentDescription = null,
-                            tint = androidx.compose.ui.graphics.Color.White,
+                            tint = Color.White,
                             modifier = Modifier.size(28.dp),
                         )
                     }
@@ -748,6 +1270,40 @@ private fun GalleryEntryCell(
                 )
             }
         }
+        if (selectionMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(5.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) {
+                            MiuixTheme.colorScheme.primary
+                        } else {
+                            MiuixTheme.colorScheme.surface.copy(alpha = 0.85f)
+                        }
+                    )
+                    .clickable { onToggleSelect() }
+                    .testTag("remote_entry_select"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (selected) {
+                        Icons.Filled.CheckCircle
+                    } else {
+                        Icons.Outlined.RadioButtonUnchecked
+                    },
+                    contentDescription = AppStrings.get(R.string.action_select),
+                    tint = if (selected) {
+                        MiuixTheme.colorScheme.onPrimary
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
         HigContextMenu(
             expanded = menuExpanded,
             onDismiss = { menuExpanded = false },
@@ -762,7 +1318,10 @@ private fun GalleryEntryCell(
 private fun RemoteEntryRow(
     entry: RemoteEntry,
     progress: Pair<Long, Long>?,
+    selectionMode: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
+    onToggleSelect: () -> Unit,
     onDownload: () -> Unit,
     onShare: () -> Unit,
     onSaveAs: () -> Unit,
@@ -771,12 +1330,12 @@ private fun RemoteEntryRow(
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     val density = LocalDensity.current
-    val onLongClick: (() -> Unit)? = if (entry.isDir) {
-        null
-    } else {
-        { menuExpanded = true }
-    }
     val menuItems = listOf(
+        HigContextMenuItem(
+            icon = Icons.Outlined.Download,
+            label = AppStrings.get(R.string.action_download),
+            onClick = onDownload,
+        ),
         HigContextMenuItem(
             icon = Icons.Outlined.IosShare,
             label = AppStrings.get(R.string.action_share),
@@ -788,104 +1347,110 @@ private fun RemoteEntryRow(
             onClick = onSaveAs,
         ),
     )
+    val subtitle = when {
+        progress != null -> progressText(progress)
+        entry.modified > 0L -> RemoteTimeFormat.format(Date(entry.modified))
+        entry.isDir -> AppStrings.get(R.string.label_folder)
+        else -> FileHelper.formatFileSize(entry.size)
+    }
+    val trailing = when {
+        entry.isDir && entry.childCount >= 0 ->
+            AppStrings.get(R.string.label_item_count, entry.childCount)
+        entry.isDir -> ""
+        else -> FileHelper.formatFileSize(entry.size)
+    }
     Box {
-        Surface(
-            shape = HigShapes.small,
-            color = MiuixTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MiuixTheme.colorScheme.outline),
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(HigShapes.small)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .secondaryClick {
                     menuOffset = with(density) { toMenuOffset(it) }
-                    if (!entry.isDir) menuExpanded = true
+                    if (!entry.isDir && !selectionMode) menuExpanded = true
                 }
                 .combinedClickable(
                     enabled = progress == null,
                     onClick = onClick,
-                    onLongClick = onLongClick,
-                ),
-        ) {
-            Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    onLongClick = when {
+                        selectionMode -> { { onToggleSelect() } }
+                        entry.isDir -> null
+                        else -> { { menuExpanded = true } }
+                    },
+                )
+                .background(
+                    if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent,
+                )
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = if (entry.isDir) Icons.Outlined.Folder else fileKindIcon(kind),
+                imageVector = if (entry.isDir) Icons.Filled.Folder else fileKindIcon(kind),
                 contentDescription = null,
-                tint = if (entry.isDir) {
-                    MiuixTheme.colorScheme.primary
-                } else {
-                    fileKindColor(kind)
-                },
-                modifier = Modifier.size(22.dp),
+                tint = if (entry.isDir) FolderYellow else fileKindColor(kind),
+                modifier = Modifier.size(if (entry.isDir) 38.dp else 28.dp),
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.name,
-                    style = MiuixTheme.textStyles.body2,
+                    fontSize = 16.sp,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
-                    text = when {
-                        entry.isDir -> AppStrings.get(R.string.label_folder)
-                        progress != null -> progressText(progress)
-                        else -> AppStrings.get(R.string.hint_tap_preview_size, FileHelper.formatFileSize(entry.size))
-                    },
+                    text = subtitle,
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (!entry.isDir && progress != null) {
+                if (progress != null) {
                     Spacer(Modifier.height(4.dp))
                     val total = progress.second
-                    val ratio = if (total > 0L) {
-                        (progress.first.toFloat() / total).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
                     LinearProgressIndicator(
-                        progress = ratio,
+                        progress = if (total > 0L) {
+                            (progress.first.toFloat() / total).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
             Spacer(Modifier.width(8.dp))
-            if (entry.isDir) {
+            if (selectionMode) {
                 Icon(
-                    imageVector = Icons.Outlined.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.size(18.dp),
+                    imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                    contentDescription = AppStrings.get(R.string.action_select),
+                    tint = if (selected) {
+                        MiuixTheme.colorScheme.primary
+                    } else {
+                        MiuixTheme.colorScheme.outline
+                    },
+                    modifier = Modifier.size(22.dp),
                 )
-            } else if (progress == null) {
-                Row(
-                    modifier = Modifier
-                        .clip(HigShapes.small)
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.10f))
-                        .clickable(onClick = onDownload)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Download,
-                        contentDescription = AppStrings.get(R.string.action_download),
-                        tint = MiuixTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
+            } else {
+                if (trailing.isNotBlank()) {
                     Text(
-                        text = AppStrings.get(R.string.action_download),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.primary,
+                        text = trailing,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                    )
+                }
+                if (entry.isDir) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Outlined.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
-        }
         }
         HigContextMenu(
             expanded = menuExpanded,
@@ -895,6 +1460,53 @@ private fun RemoteEntryRow(
         )
     }
 }
+
+private fun sortRemoteEntries(
+    entries: List<RemoteEntry>,
+    field: SortField,
+    asc: Boolean,
+): List<RemoteEntry> {
+    if (field == SortField.SYSTEM) return entries
+    val base: Comparator<RemoteEntry> = when (field) {
+        SortField.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+        SortField.DATE -> compareBy { it.modified }
+        SortField.SIZE -> compareBy { it.size }
+        SortField.TYPE -> compareBy(String.CASE_INSENSITIVE_ORDER) {
+            it.name.substringAfterLast('.', "")
+        }
+        SortField.SYSTEM -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+    }
+    return entries.sortedWith(
+        compareByDescending<RemoteEntry> { it.isDir }.then(if (asc) base else base.reversed()),
+    )
+}
+
+private fun sortFieldLabel(field: SortField): String = AppStrings.get(
+    when (field) {
+        SortField.SYSTEM -> R.string.sort_system
+        SortField.NAME -> R.string.sort_name
+        SortField.DATE -> R.string.sort_date
+        SortField.SIZE -> R.string.sort_size
+        SortField.TYPE -> R.string.sort_type
+    }
+)
+
+private fun sortOrderLabel(field: SortField, asc: Boolean): String = AppStrings.get(
+    when (field) {
+        SortField.SYSTEM, SortField.NAME -> {
+            if (asc) R.string.sort_name_asc else R.string.sort_name_desc
+        }
+        SortField.DATE -> {
+            if (asc) R.string.sort_date_asc else R.string.sort_date_desc
+        }
+        SortField.SIZE -> {
+            if (asc) R.string.sort_size_asc else R.string.sort_size_desc
+        }
+        SortField.TYPE -> {
+            if (asc) R.string.sort_type_asc else R.string.sort_type_desc
+        }
+    }
+)
 
 private fun progressText(progress: Pair<Long, Long>): String {
     val done = progress.first

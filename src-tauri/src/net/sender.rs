@@ -70,7 +70,10 @@ pub async fn send_text(
         retry_count: 0,
     };
 
-    deliver_text(app, state, peer, message, text, false).await
+    // 入口即写入 history 分配 seq，与文件发送保持一致；seq 不再依赖网络返回时序。
+    // 此处不 emit：成功/失败由 deliver_text 用同一 id 回写状态并推送（upsert 保留 seq）。
+    let stored = state.history.upsert(message);
+    deliver_text(app, state, peer, stored, text, false).await
 }
 
 /// 对方离线时把文本消息写入待发队列，等其上线后自动补发

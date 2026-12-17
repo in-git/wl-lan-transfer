@@ -259,8 +259,12 @@ export default function SidebarView({
   const trustLevelOf = (peerId: string) =>
     trustedPeers.find((peer) => peer.id === peerId)?.level ?? 0
 
+  /**
+   * 与删除确认框同理：等右键 / 更多菜单完全关闭后再打开弹窗。
+   * 菜单与模态框同时挂载时，Radix 菜单可能把 body 的 pointer-events 留在 none，导致界面点不动。
+   */
   const openAliasEditor = (peerId: string, name: string) => {
-    setAliasTarget({ id: peerId, name })
+    window.setTimeout(() => setAliasTarget({ id: peerId, name }), 0)
   }
 
   const filteredOnlineDevices = useMemo(() => {

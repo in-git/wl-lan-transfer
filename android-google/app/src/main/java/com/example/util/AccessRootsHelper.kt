@@ -124,6 +124,7 @@ object AccessRootsHelper {
                         path = "${media.path}/${item.uri.lastPathSegment}",
                         isDir = false,
                         size = item.sizeBytes,
+                        modified = item.dateModified * 1000L,
                     )
                 },
             )
@@ -169,6 +170,7 @@ object AccessRootsHelper {
                     path = "$MEDIA_IMAGES_ALBUM/${bucket.id}",
                     isDir = true,
                     size = 0L,
+                    childCount = bucket.count,
                 )
             }
             return RemoteListing(path = path, entries = entries)
@@ -193,6 +195,7 @@ object AccessRootsHelper {
                 path = "$MEDIA_IMAGES_FILE/${item.id}",
                 isDir = false,
                 size = item.sizeBytes,
+                modified = item.dateModified * 1000L,
             )
         }
 
@@ -270,6 +273,12 @@ object AccessRootsHelper {
                 path = "$ALL_FILES/${relative.replace(File.separatorChar, '/')}",
                 isDir = child.isDirectory,
                 size = if (child.isFile) child.length() else 0L,
+                modified = child.lastModified(),
+                childCount = if (child.isDirectory) {
+                    runCatching { child.list()?.size }.getOrNull() ?: 0
+                } else {
+                    -1
+                },
             )
         }.sortedWith(
             compareByDescending<RemoteEntry> { it.isDir }
@@ -316,11 +325,13 @@ object AccessRootsHelper {
         installedApps(context)
             .map { info ->
                 val label = appLabel(context, info)
+                val apk = runCatching { File(info.sourceDir) }.getOrNull()
                 RemoteEntry(
                     name = label,
                     path = "$APPS/${info.packageName}",
                     isDir = false,
-                    size = runCatching { File(info.sourceDir).length() }.getOrDefault(0L),
+                    size = apk?.length() ?: 0L,
+                    modified = apk?.lastModified() ?: 0L,
                 )
             }
             .sortedBy { it.name.lowercase() }

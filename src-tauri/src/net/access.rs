@@ -17,6 +17,13 @@ pub struct RemoteEntry {
     /// 修改时间（毫秒时间戳），旧版本可能缺失
     #[serde(default)]
     pub modified: i64,
+    /// 目录内项目数，-1 表示未知
+    #[serde(default = "unknown_child_count")]
+    pub child_count: i64,
+}
+
+fn unknown_child_count() -> i64 {
+    -1
 }
 
 /// 一次目录浏览结果；path 为空时 entries 为已授权的根目录
@@ -265,6 +272,16 @@ fn modified_ms(meta: &std::fs::Metadata) -> i64 {
         .unwrap_or(0)
 }
 
+/// 目录直接子项数量，文件返回 -1
+fn child_count(path: &Path, meta: &std::fs::Metadata) -> i64 {
+    if !meta.is_dir() {
+        return -1;
+    }
+    std::fs::read_dir(path)
+        .map(|read| read.count() as i64)
+        .unwrap_or(-1)
+}
+
 fn entry_of(path: &Path) -> Option<RemoteEntry> {
     let meta = std::fs::metadata(path).ok()?;
     let name = path
@@ -277,6 +294,7 @@ fn entry_of(path: &Path) -> Option<RemoteEntry> {
         is_dir: meta.is_dir(),
         size: if meta.is_dir() { 0 } else { meta.len() },
         modified: modified_ms(&meta),
+        child_count: child_count(path, &meta),
     })
 }
 
@@ -299,6 +317,7 @@ pub fn root_entry(path: &Path) -> Option<RemoteEntry> {
         is_dir: true,
         size: 0,
         modified: modified_ms(&meta),
+        child_count: child_count(path, &meta),
     })
 }
 

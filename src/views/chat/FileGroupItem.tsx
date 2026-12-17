@@ -118,7 +118,7 @@ interface FileGroupItemProps {
 /** 宫格默认宽度，作为拖拽最小宽度 */
 const GRID_MIN_WIDTH = 384
 /** 宫格拖拽最大宽度占消息行宽度的比例 */
-const GRID_MAX_RATIO = 0.5
+const GRID_MAX_RATIO = 0.7
 
 export default function FileGroupItem({
   batch,

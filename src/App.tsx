@@ -349,14 +349,14 @@ export default function App() {
           }}
           onSendText={lan.sendText}
           onPickFiles={lan.pickFiles}
-          onSendFiles={(peerId, paths, viaDrop, relPaths, knownFiles, batchSessionId) =>
-            void lan.sendFilesTo(peerId, paths, {
+          onSendFiles={async (peerId, paths, viaDrop, relPaths, knownFiles, batchSessionId) => {
+            await lan.sendFilesTo(peerId, paths, {
               viaDrop,
               relPaths: relPaths ?? undefined,
               knownFiles,
               existingSessionId: batchSessionId,
             })
-          }
+          }}
           onOpen={(path) => {
             markFileOpening()
             lan.openFile(path)

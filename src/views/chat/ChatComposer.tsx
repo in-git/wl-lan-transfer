@@ -64,7 +64,8 @@ interface ChatComposerProps {
   favoriteFiles: ChatMessage[]
   /** 收藏消息（便签，可复制） */
   favoriteNotes: Note[]
-  onSendText: (text: string, rich?: boolean) => void
+  /** 返回 Promise，供输入区串行等待，保证文本先于附件落库 */
+  onSendText: (text: string, rich?: boolean) => Promise<void>
   onSendFiles: (
     peerId: string,
     paths: string[],
@@ -72,7 +73,7 @@ interface ChatComposerProps {
     relPaths?: (string | null)[],
     knownFiles?: { path: string; size?: number }[],
     batchSessionId?: string,
-  ) => void
+  ) => Promise<void>
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onShowToast?: (msg: string) => void
   batchSessionActions: BatchSessionActions
@@ -575,22 +576,22 @@ export default function ChatComposer({
   }
 
   /** 发送输入区内容：富文本按 HTML 发送，纯文本按普通消息发送 */
-  const sendComposerText = () => {
+  const sendComposerText = async () => {
     if (richMode) {
       const html = richHtmlRef.current || richInputRef.current?.innerHTML || ''
       if (!richNonEmpty || !html.trim()) return
       clearRichComposer()
-      onSendText(serializeRichHtml(html), true)
+      await onSendText(serializeRichHtml(html), true)
       return
     }
     const value = text.trim()
     if (!value) return
     setText('')
-    onSendText(value, false)
+    await onSendText(value, false)
   }
 
   /** 清空待发送附件并批量发出 */
-  const sendPendingFiles = () => {
+  const sendPendingFiles = async () => {
     const files = pendingFilesRef.current
     if (files.length === 0) return
     const paths = files.map((f) => f.path)
@@ -604,7 +605,7 @@ export default function ChatComposer({
     const batchSessionId = preBatchSessionRef.current ?? undefined
     preBatchSessionRef.current = null
     // 把待发送区已扫描的元信息一并传出，避免发送前再次全量 inspect
-    onSendFiles(
+    await onSendFiles(
       peer.id,
       paths,
       viaDrop,
@@ -614,11 +615,11 @@ export default function ChatComposer({
     )
   }
 
-  /** 统一发送：输入内容与待发送附件一次性发出，附件为空时只发文本 */
-  const submit = () => {
+  /** 统一发送：先文本后附件串行落库，保证聊天顺序与提交顺序一致 */
+  const submit = async () => {
     if (pastePreparing) return
-    sendComposerText()
-    sendPendingFiles()
+    await sendComposerText()
+    await sendPendingFiles()
   }
 
   // 富文本与普通文本互相独立：切回富文本时只恢复富文本自身内容
@@ -657,13 +658,19 @@ export default function ChatComposer({
   }
 
   const handleRichKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+    // 富文本模式下 Enter 用于换行，只有 Ctrl+Enter（Mac 上 ⌘+Enter）才发送
+    if (
+      event.key === 'Enter' &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
       event.preventDefault()
       if (pastePreparing) {
         onShowToast?.(t('chat.imagePreparing'))
         return
       }
-      submit()
+      void submit()
     }
   }
 
@@ -674,7 +681,7 @@ export default function ChatComposer({
         onShowToast?.(t('chat.imagePreparing'))
         return
       }
-      submit()
+      void submit()
     }
   }
 

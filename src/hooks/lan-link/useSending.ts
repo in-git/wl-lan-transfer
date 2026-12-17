@@ -468,16 +468,24 @@ export function useSending({
       }
       try {
         let didSend = false
-        const texts = messages.filter((message) => message.kind === 'text')
-        for (const message of texts) {
-          const sent = await api.sendText(peerId, message.text ?? '', Boolean(message.rich))
-          upsertMessage(sent)
-          didSend = true
+        // 按原始顺序发送：文本逐条落库，连续文件聚成一批（保留宫格与批次语义）。
+        // 每段都 await 完成后再处理下一段，保证后段 seq 一定大于前段，顺序与选中顺序一致。
+        let pendingPaths: string[] = []
+        const flushFiles = async () => {
+          if (pendingPaths.length && (await sendFilesTo(peerId, pendingPaths))) didSend = true
+          pendingPaths = []
         }
-        const paths = messages
-          .filter((message) => message.kind !== 'text' && message.filePath)
-          .map((message) => message.filePath as string)
-        if (paths.length && (await sendFilesTo(peerId, paths))) didSend = true
+        for (const message of messages) {
+          if (message.kind === 'text') {
+            await flushFiles()
+            const sent = await api.sendText(peerId, message.text ?? '', Boolean(message.rich))
+            upsertMessage(sent)
+            didSend = true
+          } else if (message.filePath) {
+            pendingPaths.push(message.filePath)
+          }
+        }
+        await flushFiles()
         if (didSend) showToast(t('status.sent'))
       } catch (err) {
         showToast(String(err))

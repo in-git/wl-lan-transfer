@@ -331,7 +331,21 @@ object FileHelper {
         }
     }
 
-    fun saveImageToGallery(context: Context, filePath: String, displayName: String): Boolean {
+    private fun galleryRelativePath(context: Context, root: String, subDir: String?): String {
+        val app = sanitizeFileName(context.getString(R.string.app_name))
+        val folders = subDir.orEmpty()
+            .split('/', '\\')
+            .map { sanitizeFileName(it) }
+            .filter { it.isNotBlank() }
+        return listOf(root, app, *folders.toTypedArray()).joinToString("/")
+    }
+
+    fun saveImageToGallery(
+        context: Context,
+        filePath: String,
+        displayName: String,
+        subDir: String? = null,
+    ): Boolean {
         val source = localFileUri(context, filePath) ?: return false
         val mime = context.contentResolver.getType(source)
             ?.takeIf { it.startsWith("image/", ignoreCase = true) }
@@ -345,7 +359,7 @@ object FileHelper {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(
                     MediaStore.Images.Media.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_PICTURES}/${context.getString(R.string.app_name)}",
+                    galleryRelativePath(context, Environment.DIRECTORY_PICTURES, subDir),
                 )
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
@@ -370,7 +384,12 @@ object FileHelper {
         }
     }
 
-    fun saveVideoToGallery(context: Context, filePath: String, displayName: String): Boolean {
+    fun saveVideoToGallery(
+        context: Context,
+        filePath: String,
+        displayName: String,
+        subDir: String? = null,
+    ): Boolean {
         val source = localFileUri(context, filePath) ?: return false
         val mime = context.contentResolver.getType(source)
             ?.takeIf { it.startsWith("video/", ignoreCase = true) }
@@ -384,7 +403,7 @@ object FileHelper {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(
                     MediaStore.Video.Media.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_MOVIES}/${context.getString(R.string.app_name)}",
+                    galleryRelativePath(context, Environment.DIRECTORY_MOVIES, subDir),
                 )
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }

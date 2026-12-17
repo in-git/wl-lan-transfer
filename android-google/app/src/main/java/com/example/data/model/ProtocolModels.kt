@@ -192,6 +192,10 @@ data class RemoteEntry(
     val path: String = "",
     val isDir: Boolean = false,
     val size: Long = 0L,
+    /** 修改时间（毫秒时间戳），旧版本对端可能不返回 */
+    val modified: Long = 0L,
+    /** 目录内项目数，-1 表示未知 */
+    val childCount: Int = -1,
 )
 
 /** 远程目录浏览结果 */
