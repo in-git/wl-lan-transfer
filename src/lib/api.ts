@@ -168,8 +168,20 @@ export const api = {
       name: name ?? null,
       open: open ?? false,
     }),
-  downloadRemoteAccessFileTo: (peerId: string, path: string, target: string) =>
-    invoke<string>('download_remote_access_file_to', { peerId, path, target }),
+  downloadRemoteAccessFileTo: (
+    peerId: string,
+    path: string,
+    target: string,
+    name?: string,
+    size?: number,
+  ) =>
+    invoke<string>('download_remote_access_file_to', {
+      peerId,
+      path,
+      target,
+      name: name ?? null,
+      size: size ?? null,
+    }),
   openRemoteAccessFile: (
     peerId: string,
     path: string,

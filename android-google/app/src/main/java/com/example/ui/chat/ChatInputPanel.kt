@@ -222,7 +222,7 @@ internal fun ChatInputBar(
                 tint = if (showEmojiPanel) {
                     MiuixTheme.colorScheme.primary
                 } else {
-                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    MiuixTheme.colorScheme.onSurface
                 },
                 containerSize = 36.dp,
                 iconSize = 22.dp,

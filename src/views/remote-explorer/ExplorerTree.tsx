@@ -71,6 +71,8 @@ export default function ExplorerTree({
     const expanded = treeExpanded.has(node.path)
     const nodeLoading = treeLoading.has(node.path)
     const children = treeChildren[node.path]
+    const noSubDirs =
+      node.subDirCount === 0 || (children !== undefined && children.length === 0)
     return (
       <div
         key={node.path}
@@ -78,9 +80,11 @@ export default function ExplorerTree({
         style={{ paddingLeft: 8 + depth * 14 }}
         onClick={() => onSelect(node)}
       >
-        {nodeLoading ? (
+        {noSubDirs ? (
+          <span className="explorer-tree-arrow-placeholder" aria-hidden="true" />
+        ) : nodeLoading ? (
           <span className="explorer-tree-loading" aria-hidden="true" />
-        ) : children === undefined || children.length > 0 ? (
+        ) : (
           <button
             type="button"
             className={`explorer-tree-arrow${expanded ? ' open' : ''}`}
@@ -93,8 +97,6 @@ export default function ExplorerTree({
           >
             <ChevronRight size={12} />
           </button>
-        ) : (
-          <span className="explorer-tree-arrow-placeholder" aria-hidden="true" />
         )}
         <MacFolderIcon size={15} />
         <span className="explorer-tree-name">{node.name}</span>

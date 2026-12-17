@@ -91,6 +91,12 @@ interface MigrateGroup {
 const migrateGroupKey = (file: MigrateFile) => file.groupKey
 const migrateGroupName = (file: MigrateFile) => file.groupName || '根目录文件'
 
+export interface MigrateControl {
+  trigger: () => void
+  disabled: boolean
+  migrating: boolean
+}
+
 interface RemoteExplorerProps {
   peerId: string
   peerName: string
@@ -112,6 +118,7 @@ interface RemoteExplorerProps {
   onResumeDownload: (id: string) => void
   onCancelDownload: (id: string) => void
   onDismissDownload: (id: string) => void
+  onMigrateControl?: (control: MigrateControl | null) => void
 }
 
 /** 资源管理器结构的远程文件浏览模块 */
@@ -136,6 +143,7 @@ export default function RemoteExplorer({
   onResumeDownload,
   onCancelDownload,
   onDismissDownload,
+  onMigrateControl,
 }: RemoteExplorerProps) {
   const t = useT()
   const [currentPath, setCurrentPath] = useState('')
@@ -168,6 +176,7 @@ export default function RemoteExplorer({
   const [migrateCancelling, setMigrateCancelling] = useState(false)
   const migrateCancelRef = useRef(false)
   const migrateRunRef = useRef(0)
+  const migrateTriggerRef = useRef<() => void>(() => {})
   const migrating = migrateOpen && migrateStage === 'migrating'
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
   const [qrTarget, setQrTarget] = useState<{ path: string; title: string } | null>(null)
@@ -193,14 +202,14 @@ export default function RemoteExplorer({
     suppressGridClickRef,
   } = useMarqueeSelection({ selectedPaths, setSelectedPaths })
 
-  const listRange = useVirtualRange(listRef, entries.length, LIST_ROW_HEIGHT)
+  const listRange = useVirtualRange(listRef, entries.length, LIST_ROW_HEIGHT, 6, viewMode)
   const gridRowCount = Math.ceil(entries.length / gridColumns)
   const gridCellWidth =
     gridWidth > 0
       ? Math.max(72, (gridWidth - 40 - (gridColumns - 1) * 18) / gridColumns)
       : 148
   const gridRowHeight = gridCellWidth + 68
-  const gridRange = useVirtualRange(gridRef, gridRowCount, gridRowHeight, 3)
+  const gridRange = useVirtualRange(gridRef, gridRowCount, gridRowHeight, 3, viewMode)
 
   useEffect(() => {
     const el = gridRef.current
@@ -572,7 +581,7 @@ export default function RemoteExplorer({
 
   /** 一键迁移：展示分组清单供勾选确认 */
   const requestMigrateFolder = () => {
-    if (!hasSelection || migrating) return
+    if (migrating) return
     const groups = collectMigrateGroups()
     if (groups.length === 0) {
       onToast(t('ui.folderEmpty'))
@@ -585,6 +594,17 @@ export default function RemoteExplorer({
     setMigrateStage('confirm')
     setMigrateOpen(true)
   }
+
+  migrateTriggerRef.current = requestMigrateFolder
+
+  useEffect(() => {
+    onMigrateControl?.({
+      trigger: () => migrateTriggerRef.current(),
+      disabled: loading || entries.length === 0,
+      migrating,
+    })
+    return () => onMigrateControl?.(null)
+  }, [onMigrateControl, loading, entries.length, migrating])
 
   const toggleMigrateGroup = (key: string) => {
     setMigrateSelected((prev) => {
@@ -648,6 +668,8 @@ export default function RemoteExplorer({
             peerId,
             file.path,
             `${dir}${sep}${safeFileName(file.name)}`,
+            file.name,
+            file.size,
           )
           migrated += 1
         } catch {
@@ -809,8 +831,6 @@ export default function RemoteExplorer({
         singleFileSelected={
           selectedEntries.length === 1 && !selectedEntries[0].isDir
         }
-        migrating={migrating}
-        canMigrate={hasSelection && !loading}
         onBack={goBack}
         onForward={goForward}
         onRefresh={refresh}
@@ -819,7 +839,6 @@ export default function RemoteExplorer({
         onDownloadSelection={() => void downloadSelection()}
         onCopySelection={copySelection}
         onShareSelectionQr={() => void shareSelectionQr()}
-        onMigrateFolder={requestMigrateFolder}
       />
 
       <div className="explorer-body">

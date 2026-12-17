@@ -971,7 +971,8 @@
   top: 0;
   z-index: 1;
   height: 28px;
-  padding: 0 10px;
+  /* 与行内容对齐：左 = 列表 6 + 行 6，右再多留 6px 滚动条 */
+  padding: 0 18px 0 12px;
   border-bottom: 1px solid var(--separator);
   background: color-mix(in srgb, var(--panel) 95%, transparent);
   backdrop-filter: blur(10px);
@@ -982,6 +983,8 @@
 
 .remote-module .explorer-list {
   padding: 4px 6px 8px;
+  /* 始终预留滚动条宽度，避免有无滚动条时行宽跳动、与表头错位 */
+  scrollbar-gutter: stable;
 }
 
 .remote-module .explorer-row {

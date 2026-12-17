@@ -137,6 +137,8 @@ export interface RemoteEntry {
   modified: number
   /** 目录内项目数，-1 表示未知 */
   childCount?: number
+  /** 直接子文件夹数，-1 表示未知 */
+  subDirCount?: number
 }
 
 /** 本机被访问状态 */

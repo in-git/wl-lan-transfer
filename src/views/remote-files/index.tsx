@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { ArrowLeft, CircleStop, FolderSync } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { ArrowLeft, CircleStop, FolderInput, FolderSync, Loader2 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { ShareFilesAnimation } from '../../components/animations'
 import { api } from '../../lib/api'
@@ -9,7 +9,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '../../components/ui/tooltip'
-import RemoteExplorer from '../remote-explorer'
+import RemoteExplorer, { type MigrateControl } from '../remote-explorer'
 import type {
   Peer,
   RemoteAccessSessionState,
@@ -95,6 +95,10 @@ export default function RemoteFilesView({
   const session = selected ? remoteAccess[selected.id] ?? null : null
   const pendingDeadline = session?.status === 'pending' ? session.deadline ?? 0 : 0
   const [countdown, setCountdown] = useState(0)
+  const [migrateControl, setMigrateControl] = useState<MigrateControl | null>(null)
+  const handleMigrateControl = useCallback((control: MigrateControl | null) => {
+    setMigrateControl(control)
+  }, [])
 
   useEffect(() => {
     if (!pendingDeadline) {
@@ -132,6 +136,27 @@ export default function RemoteFilesView({
           </Tooltip>
         </div>
         <div className="remote-module-head-actions">
+          {selected && session?.status === 'granted' && migrateControl && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="remote-module-action"
+                  aria-label={t('ui.migrateAll')}
+                  title={t('ui.migrateAll')}
+                  disabled={migrateControl.disabled || migrateControl.migrating}
+                  onClick={migrateControl.trigger}
+                >
+                  {migrateControl.migrating ? (
+                    <Loader2 size={16} className="spin" />
+                  ) : (
+                    <FolderInput size={16} />
+                  )}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{t('ui.migrateAll')}</TooltipContent>
+            </Tooltip>
+          )}
           {selected && session?.status === 'granted' && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -199,6 +224,7 @@ export default function RemoteFilesView({
             onResumeDownload={onResumeDownload}
             onCancelDownload={onCancelDownload}
             onDismissDownload={onDismissDownload}
+            onMigrateControl={handleMigrateControl}
           />
         )}
 

@@ -196,6 +196,8 @@ data class RemoteEntry(
     val modified: Long = 0L,
     /** 目录内项目数，-1 表示未知 */
     val childCount: Int = -1,
+    /** 直接子文件夹数，-1 表示未知 */
+    val subDirCount: Int = -1,
 )
 
 /** 远程目录浏览结果 */

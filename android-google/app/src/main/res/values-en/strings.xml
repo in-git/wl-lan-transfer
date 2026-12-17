@@ -85,6 +85,7 @@
     <string name="label_audio">Audio</string>
     <string name="label_other">Other</string>
     <string name="label_all">All</string>
+    <string name="label_all_devices">All Devices</string>
     <string name="label_messages">Messages</string>
     <string name="label_file">File</string>
     <string name="label_apps">Apps</string>

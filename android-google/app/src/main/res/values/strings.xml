@@ -85,6 +85,7 @@
     <string name="label_audio">音频</string>
     <string name="label_other">其他</string>
     <string name="label_all">全部</string>
+    <string name="label_all_devices">全部设备</string>
     <string name="label_messages">消息</string>
     <string name="label_file">文件</string>
     <string name="label_apps">应用</string>

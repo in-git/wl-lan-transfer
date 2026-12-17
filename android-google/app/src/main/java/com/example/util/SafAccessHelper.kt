@@ -46,6 +46,19 @@ object SafAccessHelper {
         return name?.takeIf { it.isNotBlank() } ?: (treeUri.lastPathSegment ?: AppStrings.get(R.string.label_folder))
     }
 
+    private fun countSubDirs(context: Context, treeUri: Uri, documentId: String): Int {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
+        return runCatching {
+            context.contentResolver.query(
+                childrenUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID),
+                "${DocumentsContract.Document.COLUMN_MIME_TYPE}=?",
+                arrayOf(DocumentsContract.Document.MIME_TYPE_DIR),
+                null,
+            )?.use { cursor -> cursor.count } ?: -1
+        }.getOrDefault(-1)
+    }
+
     fun list(context: Context, roots: List<Uri>, path: String): RemoteListing {
         if (path.isBlank()) {
             val entries = roots.mapNotNull { root ->
@@ -110,6 +123,7 @@ object SafAccessHelper {
                         isDir = isDir,
                         size = size,
                         modified = modified,
+                        subDirCount = if (isDir) countSubDirs(context, treeUri, documentId) else -1,
                     )
                 }
             } ?: throw AccessEntryNotFoundException()
@@ -126,16 +140,31 @@ object SafAccessHelper {
         return RemoteListing(path = path, entries = entries)
     }
 
-    fun openFile(context: Context, roots: List<Uri>, path: String): SafFile {
+    fun openFile(
+        context: Context,
+        roots: List<Uri>,
+        path: String,
+        knownName: String? = null,
+        knownSize: Long? = null,
+    ): SafFile {
         val (_, documentUri) = resolveRoot(context, roots, path) ?: throw AccessPathDeniedException()
-        val meta = queryFileMeta(context, documentUri) ?: throw AccessEntryNotFoundException()
-        if (meta.isDir) throw AccessEntryNotFoundException()
+        val useKnownMeta = !knownName.isNullOrEmpty() && knownSize != null
+        val meta = if (useKnownMeta) {
+            null
+        } else {
+            queryFileMeta(context, documentUri) ?: throw AccessEntryNotFoundException()
+        }
+        if (meta?.isDir == true) throw AccessEntryNotFoundException()
         val stream = try {
             context.contentResolver.openInputStream(documentUri)
         } catch (e: SecurityException) {
             throw AccessPathDeniedException()
         } ?: throw AccessEntryNotFoundException()
-        return SafFile(meta.name, meta.size, stream)
+        return SafFile(
+            name = if (useKnownMeta) knownName else meta!!.name,
+            length = if (useKnownMeta) knownSize else meta!!.size,
+            stream = stream,
+        )
     }
 
     private data class FileMeta(val name: String, val isDir: Boolean, val size: Long?)

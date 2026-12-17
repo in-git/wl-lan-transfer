@@ -20,6 +20,9 @@ pub struct RemoteEntry {
     /// 目录内项目数，-1 表示未知
     #[serde(default = "unknown_child_count")]
     pub child_count: i64,
+    /// 直接子文件夹数，-1 表示未知
+    #[serde(default = "unknown_child_count")]
+    pub sub_dir_count: i64,
 }
 
 fn unknown_child_count() -> i64 {
@@ -272,14 +275,24 @@ fn modified_ms(meta: &std::fs::Metadata) -> i64 {
         .unwrap_or(0)
 }
 
-/// 目录直接子项数量，文件返回 -1
-fn child_count(path: &Path, meta: &std::fs::Metadata) -> i64 {
+/// 目录直接子项数量与子文件夹数量，文件返回 (-1, -1)
+fn child_counts(path: &Path, meta: &std::fs::Metadata) -> (i64, i64) {
     if !meta.is_dir() {
-        return -1;
+        return (-1, -1);
     }
-    std::fs::read_dir(path)
-        .map(|read| read.count() as i64)
-        .unwrap_or(-1)
+    let read = match std::fs::read_dir(path) {
+        Ok(read) => read,
+        Err(_) => return (-1, -1),
+    };
+    let mut total = 0i64;
+    let mut dirs = 0i64;
+    for entry in read.flatten() {
+        total += 1;
+        if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+            dirs += 1;
+        }
+    }
+    (total, dirs)
 }
 
 fn entry_of(path: &Path) -> Option<RemoteEntry> {
@@ -288,13 +301,15 @@ fn entry_of(path: &Path) -> Option<RemoteEntry> {
         .file_name()
         .map(|value| value.to_string_lossy().to_string())
         .unwrap_or_else(|| display_path(path));
+    let counts = child_counts(path, &meta);
     Some(RemoteEntry {
         name,
         path: display_path(path),
         is_dir: meta.is_dir(),
         size: if meta.is_dir() { 0 } else { meta.len() },
         modified: modified_ms(&meta),
-        child_count: child_count(path, &meta),
+        child_count: counts.0,
+        sub_dir_count: counts.1,
     })
 }
 
@@ -311,13 +326,15 @@ pub fn root_entry(path: &Path) -> Option<RemoteEntry> {
     if name.is_empty() {
         return None;
     }
+    let counts = child_counts(path, &meta);
     Some(RemoteEntry {
         name,
         path: display,
         is_dir: true,
         size: 0,
         modified: modified_ms(&meta),
-        child_count: child_count(path, &meta),
+        child_count: counts.0,
+        sub_dir_count: counts.1,
     })
 }
 

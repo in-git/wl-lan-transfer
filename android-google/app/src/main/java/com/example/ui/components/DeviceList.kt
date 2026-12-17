@@ -263,7 +263,7 @@ private fun TrustTabBar(
     onSelect: (Int) -> Unit,
 ) {
     val tabs = listOf(
-        -1 to R.string.label_all,
+        -1 to R.string.label_all_devices,
         2 to R.string.label_full_trust,
         1 to R.string.label_trusted_devices,
         0 to R.string.label_stranger_devices,

@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useLayoutEffect, useState, type RefObject } from 'react'
 
 export interface VirtualRange {
   start: number
@@ -11,13 +11,15 @@ export function useVirtualRange(
   itemCount: number,
   rowHeight: number,
   overscan = 6,
+  /** 容器挂载状态变化（如列表/网格切换）时重新测量 */
+  revision?: unknown,
 ): VirtualRange {
   const [range, setRange] = useState<VirtualRange>(() => ({
     start: 0,
     end: Math.min(itemCount, 40),
   }))
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = containerRef.current
     if (!el) return
     const update = () => {
@@ -38,7 +40,7 @@ export function useVirtualRange(
       el.removeEventListener('scroll', update)
       observer?.disconnect()
     }
-  }, [containerRef, itemCount, rowHeight, overscan])
+  }, [containerRef, itemCount, rowHeight, overscan, revision])
 
   return range
 }

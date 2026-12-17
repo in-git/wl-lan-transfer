@@ -32,16 +32,28 @@ async fn fetch_remote_file_content(
     path: &str,
     target: &Path,
     open: bool,
+    name: Option<&str>,
+    size: Option<u64>,
 ) -> Result<(), String> {
     let url = format!(
         "http://{}:{}/api/access/download",
         session.peer_ip, session.peer_port
     );
+    let mut query: Vec<(&str, String)> = vec![
+        ("token", session.token.clone()),
+        ("path", path.to_string()),
+        ("open", if open { "1" } else { "0" }.to_string()),
+    ];
+    if let Some(name) = name {
+        query.push(("name", name.to_string()));
+    }
+    if let Some(size) = size {
+        query.push(("size", size.to_string()));
+    }
     let response = inner
         .client
         .get(url)
-        .query(&[("token", session.token.as_str()), ("path", path)])
-        .query(&[("open", if open { "1" } else { "0" })])
+        .query(&query)
         .send()
         .await
         .map_err(|_| t!("common.peerUnreachable"))?;
@@ -90,7 +102,7 @@ pub async fn download_remote_access_file(
         .cloned()
         .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
 
-    let file_name = remote_file_name(&path, name);
+    let file_name = remote_file_name(&path, name.clone());
     let download_dir = inner.download_dir.read().unwrap().clone();
     let target = util::unique_path(download_dir.as_path(), &file_name);
     fetch_remote_file_content(
@@ -101,6 +113,8 @@ pub async fn download_remote_access_file(
         &path,
         &target,
         open.unwrap_or(false),
+        name.as_deref(),
+        None,
     )
     .await?;
     Ok(target.to_string_lossy().to_string())
@@ -114,6 +128,8 @@ pub async fn download_remote_access_file_to(
     peer_id: String,
     path: String,
     target: String,
+    name: Option<String>,
+    size: Option<u64>,
 ) -> Result<String, String> {
     let inner = state.inner().clone();
     let session = inner
@@ -130,7 +146,18 @@ pub async fn download_remote_access_file_to(
             .await
             .map_err(|err| t!("backend.commands.createDirFailed", err = err))?;
     }
-    fetch_remote_file_content(&app, &inner, &session, &peer_id, &path, &target, false).await?;
+    fetch_remote_file_content(
+        &app,
+        &inner,
+        &session,
+        &peer_id,
+        &path,
+        &target,
+        false,
+        name.as_deref(),
+        size,
+    )
+    .await?;
     Ok(target.to_string_lossy().to_string())
 }
 
@@ -156,7 +183,7 @@ pub async fn open_remote_access_file(
         .cloned()
         .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
 
-    let file_name = remote_file_name(&path, name);
+    let file_name = remote_file_name(&path, name.clone());
     let root = inner.download_dir.read().unwrap().clone();
     let cache_dir = root.join("SharedFolder");
     tokio::fs::create_dir_all(&cache_dir)
@@ -198,6 +225,8 @@ pub async fn open_remote_access_file(
         &path,
         &target,
         open.unwrap_or(false),
+        name.as_deref(),
+        size,
     )
     .await?;
     if let Some(old) = index.insert(

@@ -1425,7 +1425,13 @@ class LanHttpServer(
             return
         }
         val file = try {
-            AccessRootsHelper.openFile(context, roots, query["path"].orEmpty())
+            AccessRootsHelper.openFile(
+                context,
+                roots,
+                query["path"].orEmpty(),
+                query["name"]?.takeIf { it.isNotEmpty() },
+                query["size"]?.toLongOrNull()?.takeIf { it >= 0L },
+            )
         } catch (_: AccessPathDeniedException) {
             sendJson(output, 403, ApiAckResponse(false, AppStrings.get(R.string.error_path_not_authorized)))
             return

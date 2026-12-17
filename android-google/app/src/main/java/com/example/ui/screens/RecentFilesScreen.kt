@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,14 +43,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
@@ -57,7 +57,6 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.SaveAlt
@@ -113,7 +112,6 @@ import com.example.ui.components.fileKindIcon
 import com.example.ui.components.fileKindOf
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigIconButton
-import com.example.ui.settings.SettingsCard
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.HigShapes
@@ -783,8 +781,6 @@ private class BatchTreeNode(
     val children = mutableListOf<BatchTreeNode>()
 }
 
-private data class BatchTreeRow(val node: BatchTreeNode, val depth: Int)
-
 private fun buildBatchTree(files: List<MessageEntity>): List<BatchTreeNode> {
     val root = BatchTreeNode(name = "", path = "")
     files.forEach { message ->
@@ -862,35 +858,10 @@ private fun naturalCompare(a: String, b: String): Int {
     return (a.length - i) - (b.length - j)
 }
 
-/** 收集所有文件夹节点路径，用于默认折叠。 */
-private fun collectFolderPaths(nodes: List<BatchTreeNode>, out: MutableSet<String> = mutableSetOf()): Set<String> {
-    nodes.forEach { node ->
-        if (node.message == null) {
-            out.add(node.path)
-            collectFolderPaths(node.children, out)
-        }
-    }
-    return out
-}
-
-private fun flattenBatchTree(
-    nodes: List<BatchTreeNode>,
-    depth: Int,
-    collapsedPaths: Set<String>,
-    out: MutableList<BatchTreeRow>,
-) {
-    nodes.forEach { node ->
-        out.add(BatchTreeRow(node, depth))
-        if (node.message == null && node.path !in collapsedPaths) {
-            flattenBatchTree(node.children, depth + 1, collapsedPaths, out)
-        }
-    }
-}
-
 private fun countTreeFiles(node: BatchTreeNode): Int =
     if (node.message != null) 1 else node.children.sumOf { countTreeFiles(it) }
 
-/** 批量文件模态框：按相对路径组织为可折叠的树形结构。 */
+/** 批量文件夹页面：按相对路径逐级浏览，样式与共享文件页面保持一致。 */
 @Composable
 private fun RecentBatchDialog(
     batch: RecentEntry.Batch,
@@ -898,16 +869,20 @@ private fun RecentBatchDialog(
     onFileClick: (MessageEntity) -> Unit,
 ) {
     val files = batch.files
-    val totalSize = remember(files) { files.sumOf { it.fileSizeBytes } }
     val tree = remember(files) { buildBatchTree(files) }
-    // 默认全部折叠，由用户手动展开
-    var collapsedPaths by remember(tree) { mutableStateOf(collectFolderPaths(tree)) }
-    val rows = remember(tree, collapsedPaths) {
-        buildList { flattenBatchTree(tree, 0, collapsedPaths, this) }
+    val rootName = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) }
+    var folderStack by remember(tree) { mutableStateOf(listOf<BatchTreeNode>()) }
+    val currentNodes = folderStack.lastOrNull()?.children ?: tree
+    val goBack = {
+        if (folderStack.isNotEmpty()) {
+            folderStack = folderStack.dropLast(1)
+        } else {
+            onDismiss()
+        }
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = goBack,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(
@@ -920,76 +895,93 @@ private fun RecentBatchDialog(
                 modifier = Modifier
                     .widthIn(max = 680.dp)
                     .fillMaxSize()
-                    .background(MiuixTheme.colorScheme.background)
-                    .statusBarsPadding(),
+                    .background(MiuixTheme.colorScheme.background),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 24.dp, end = 12.dp, top = 14.dp, bottom = 8.dp),
+                        .statusBarsPadding()
+                        .height(52.dp)
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) },
-                            style = MiuixTheme.textStyles.title3.copy(
-                                fontSize = 30.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = MiuixTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = AppStrings.get(
-                                R.string.label_file_count_total,
-                                files.size,
-                                FileHelper.formatFileSize(totalSize),
-                            ),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
                     HigIconButton(
-                        icon = Icons.Outlined.Close,
-                        contentDescription = AppStrings.get(R.string.action_close),
-                        onClick = onDismiss,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = AppStrings.get(R.string.action_back),
+                        onClick = goBack,
+                        tint = MiuixTheme.colorScheme.onBackground,
                         iconSize = 22.dp,
                     )
+                    Text(
+                        text = folderStack.lastOrNull()?.name ?: rootName,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 4.dp),
+                    )
                 }
-                Column(
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val crumbs = listOf(rootName) + folderStack.map { it.name }
+                    crumbs.forEachIndexed { index, name ->
+                        if (index > 0) {
+                            Text(
+                                text = " / ",
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        val isCurrent = index == crumbs.lastIndex
+                        Text(
+                            text = name,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = if (isCurrent) {
+                                MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            } else {
+                                MiuixTheme.colorScheme.primary
+                            },
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(HigShapes.xsmall)
+                                .clickable(enabled = !isCurrent) {
+                                    folderStack = folderStack.take(index)
+                                }
+                                .padding(horizontal = 2.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = BorderColor,
+                )
+                LazyColumn(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp),
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 28.dp),
                 ) {
-                    SettingsCard {
-                        rows.forEachIndexed { index, row ->
-                            BatchTreeRowItem(
-                                row = row,
-                                collapsed = row.node.path in collapsedPaths,
-                                onToggle = {
-                                    collapsedPaths = if (row.node.path in collapsedPaths) {
-                                        collapsedPaths - row.node.path
-                                    } else {
-                                        collapsedPaths + row.node.path
-                                    }
-                                },
-                                onFileClick = onFileClick,
+                    itemsIndexed(currentNodes, key = { _, node -> node.path }) { index, node ->
+                        BatchFolderRow(
+                            node = node,
+                            onFolderClick = { folderStack = folderStack + node },
+                            onFileClick = onFileClick,
+                        )
+                        if (index != currentNodes.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 16.dp),
+                                thickness = 0.5.dp,
+                                color = BorderColor,
                             )
-                            if (index != rows.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 52.dp),
-                                    thickness = 0.5.dp,
-                                    color = BorderColor,
-                                )
-                            }
                         }
                     }
-                    Spacer(Modifier.height(28.dp))
                 }
             }
         }
@@ -997,71 +989,33 @@ private fun RecentBatchDialog(
 }
 
 @Composable
-private fun BatchTreeRowItem(
-    row: BatchTreeRow,
-    collapsed: Boolean,
-    onToggle: () -> Unit,
+private fun BatchFolderRow(
+    node: BatchTreeNode,
+    onFolderClick: () -> Unit,
     onFileClick: (MessageEntity) -> Unit,
 ) {
-    val node = row.node
     val message = node.message
-    val indent = 16.dp + 18.dp * row.depth
-
     if (message == null) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggle)
-                .heightIn(min = 58.dp)
-                .padding(start = indent, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                .clickable(onClick = onFolderClick)
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = if (collapsed) Icons.Outlined.KeyboardArrowRight else Icons.Outlined.KeyboardArrowDown,
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.Outlined.FolderOpen,
-                contentDescription = null,
-                tint = RecentFolderYellow,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = node.name,
-                fontSize = 15.5.sp,
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = countTreeFiles(node).toString(),
-                fontSize = 15.5.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
-    } else {
-        val kind = fileKindOf(message.mimeType, message.fileName)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onFileClick(message) }
-                .heightIn(min = 58.dp)
-                .padding(start = indent + 24.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = fileKindIcon(kind),
-                contentDescription = null,
-                tint = fileKindColor(kind),
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(12.dp))
+            Box(
+                modifier = Modifier.size(38.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Folder,
+                    contentDescription = null,
+                    tint = RecentFolderYellow,
+                    modifier = Modifier.size(38.dp),
+                )
+            }
+            Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = node.name,
@@ -1070,10 +1024,63 @@ private fun BatchTreeRowItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = AppStrings.get(R.string.label_folder),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = AppStrings.get(R.string.label_item_count, countTreeFiles(node)),
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    } else {
+        val kind = fileKindOf(message.mimeType, message.fileName)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onFileClick(message) }
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.size(38.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = fileKindIcon(kind),
+                    contentDescription = null,
+                    tint = fileKindColor(kind),
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = node.name,
+                    fontSize = 15.5.sp,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = "${FileHelper.formatFileSize(message.fileSizeBytes)} · ${recentStatusText(message)}",
-                    fontSize = 15.5.sp,
+                    style = MiuixTheme.textStyles.footnote2,
                     color = if (message.transferStatus == TransferStatus.FAILED.name) {
                         DangerRed
                     } else {

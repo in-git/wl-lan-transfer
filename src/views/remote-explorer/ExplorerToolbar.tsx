@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Copy,
   Download,
-  FolderInput,
   LayoutGrid,
   List,
   Loader2,
@@ -28,8 +27,6 @@ interface ExplorerToolbarProps {
   zipping: boolean
   selectedCount: number
   singleFileSelected: boolean
-  migrating: boolean
-  canMigrate: boolean
   onBack: () => void
   onForward: () => void
   onRefresh: () => void
@@ -38,7 +35,6 @@ interface ExplorerToolbarProps {
   onDownloadSelection: () => void
   onCopySelection: () => void
   onShareSelectionQr: () => void
-  onMigrateFolder: () => void
 }
 
 export default function ExplorerToolbar({
@@ -51,8 +47,6 @@ export default function ExplorerToolbar({
   zipping,
   selectedCount,
   singleFileSelected,
-  migrating,
-  canMigrate,
   onBack,
   onForward,
   onRefresh,
@@ -61,7 +55,6 @@ export default function ExplorerToolbar({
   onDownloadSelection,
   onCopySelection,
   onShareSelectionQr,
-  onMigrateFolder,
 }: ExplorerToolbarProps) {
   const t = useT()
 
@@ -168,21 +161,6 @@ export default function ExplorerToolbar({
           <TooltipContent>{t('remote.refresh')}</TooltipContent>
         </Tooltip>
       </div>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className="explorer-tool explorer-migrate-tool"
-            aria-label={t('ui.migrateAll')}
-            title={t('ui.migrateAll')}
-            disabled={!canMigrate || migrating}
-            onClick={onMigrateFolder}
-          >
-            {migrating ? <Loader2 size={14} className="spin" /> : <FolderInput size={14} />}
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>{t('ui.migrateAll')}</TooltipContent>
-      </Tooltip>
       {loading && <Loader2 size={15} className="spin" />}
       <div className="explorer-view-toggle">
         <button

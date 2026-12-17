@@ -159,6 +159,7 @@ object AccessRootsHelper {
                 isDir = true,
                 size = 0L,
                 childCount = buckets.sumOf { it.count },
+                subDirCount = 0,
             )
             buckets.forEach { bucket ->
                 val suffix = if (
@@ -174,6 +175,7 @@ object AccessRootsHelper {
                     isDir = true,
                     size = 0L,
                     childCount = bucket.count,
+                    subDirCount = 0,
                 )
             }
             return RemoteListing(path = path, entries = entries)
@@ -210,11 +212,17 @@ object AccessRootsHelper {
         return value
     }
 
-    fun openFile(context: Context, roots: List<String>, path: String): AccessFile {
+    fun openFile(
+        context: Context,
+        roots: List<String>,
+        path: String,
+        knownName: String? = null,
+        knownSize: Long? = null,
+    ): AccessFile {
         if (path == MEDIA_IMAGES || path.startsWith("$MEDIA_IMAGES/")) {
             if (MEDIA_IMAGES !in roots) throw AccessPathDeniedException()
             val id = parseImageFileId(path) ?: throw AccessEntryNotFoundException()
-            return openMediaStoreImage(context, id)
+            return openMediaStoreImage(context, id, knownName, knownSize)
         }
 
         val media = mediaRoots.firstOrNull { path.startsWith("${it.path}/") }
@@ -229,8 +237,11 @@ object AccessRootsHelper {
                 else -> MediaStore.Files.getContentUri("external")
             }
             val uri = ContentUris.withAppendedId(collection, id)
-            val (name, size) = queryMeta(context, uri)
-                ?: throw AccessEntryNotFoundException()
+            val (name, size) = if (!knownName.isNullOrEmpty() && knownSize != null) {
+                Pair<String, Long?>(knownName, knownSize)
+            } else {
+                queryMeta(context, uri) ?: throw AccessEntryNotFoundException()
+            }
             val stream = try {
                 context.contentResolver.openInputStream(uri)
             } catch (_: SecurityException) {
@@ -252,7 +263,7 @@ object AccessRootsHelper {
         if (path.startsWith(MEDIA_SCHEME) || path.startsWith(APPS_SCHEME) || path.startsWith(ALL_FILES_SCHEME)) {
             throw AccessEntryNotFoundException()
         }
-        val file = SafAccessHelper.openFile(context, safRoots(roots), path)
+        val file = SafAccessHelper.openFile(context, safRoots(roots), path, knownName, knownSize)
         return AccessFile(file.name, file.length, file.stream)
     }
 
@@ -272,14 +283,20 @@ object AccessRootsHelper {
             val relative = runCatching { child.relativeTo(base).path }.getOrNull()
                 ?: return@mapNotNull null
             if (relative.isBlank()) return@mapNotNull null
+            val childFiles = if (child.isDirectory) {
+                runCatching { child.listFiles() }.getOrNull()
+            } else {
+                null
+            }
             RemoteEntry(
                 name = name,
                 path = "$ALL_FILES/${relative.replace(File.separatorChar, '/')}",
                 isDir = child.isDirectory,
                 size = if (child.isFile) child.length() else 0L,
                 modified = child.lastModified(),
-                childCount = if (child.isDirectory) {
-                    runCatching { child.list()?.size }.getOrNull() ?: 0
+                childCount = if (child.isDirectory) childFiles?.size ?: 0 else -1,
+                subDirCount = if (child.isDirectory) {
+                    childFiles?.count { item -> item.isDirectory } ?: 0
                 } else {
                     -1
                 },
@@ -386,9 +403,18 @@ object AccessRootsHelper {
             info.versionCode.toLong()
         }
 
-    private fun openMediaStoreImage(context: Context, id: Long): AccessFile {
+    private fun openMediaStoreImage(
+        context: Context,
+        id: Long,
+        knownName: String? = null,
+        knownSize: Long? = null,
+    ): AccessFile {
         val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
-        val (name, size) = queryMeta(context, uri) ?: throw AccessEntryNotFoundException()
+        val (name, size) = if (!knownName.isNullOrEmpty() && knownSize != null) {
+            Pair<String, Long?>(knownName, knownSize)
+        } else {
+            queryMeta(context, uri) ?: throw AccessEntryNotFoundException()
+        }
         val stream = try {
             context.contentResolver.openInputStream(uri)
         } catch (_: SecurityException) {

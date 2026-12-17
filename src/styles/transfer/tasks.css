@@ -336,7 +336,7 @@
   font-size: 11px;
 }
 
-.explorer-columns {
+.explorer-footer .explorer-columns {
   display: inline-flex;
   align-items: center;
   gap: 8px;
