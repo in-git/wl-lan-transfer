@@ -577,7 +577,11 @@ export default function App() {
               void lan.ensureFavoritesLoaded()
               setPanel({ type: 'favorites', mode: 'messages' })
             }}
-            onDropFiles={(peerId, paths) => void lan.sendFilesTo(peerId, paths, { viaDrop: true })}
+            onDropFiles={(peerId, paths) => {
+              closeFavorites()
+              lan.openChat(peerId)
+              void lan.sendFilesTo(peerId, paths, { viaDrop: true })
+            }}
             onSetTrust={(peerId, nickname, level) => void lan.setTrustLevel(peerId, nickname, level)}
             aliases={lan.aliases}
             onSetAlias={lan.setDeviceAlias}

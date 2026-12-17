@@ -18,13 +18,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
@@ -63,6 +61,7 @@ import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Videocam
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
@@ -88,6 +87,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
@@ -104,8 +104,10 @@ import com.example.ui.chat.toMenuOffset
 import com.example.ui.components.HigContextMenu
 import com.example.ui.components.HigContextMenuItem
 import com.example.ui.components.ImageGalleryPreviewDialog
+import com.example.ui.components.fileKindColor
+import com.example.ui.components.fileKindIcon
+import com.example.ui.components.fileKindOf
 import com.example.ui.components.hig.HigEmptyState
-import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.HigShapes
@@ -125,7 +127,7 @@ fun RecentFilesScreen(
 ) {
     val context = LocalContext.current
     val recentFiles by viewModel.recentFiles.collectAsStateWithLifecycle()
-    val timeFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
+    val timeFormat = remember { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()) }
     var selectedCategory by rememberSaveable { mutableStateOf(FileCategory.ALL) }
     var previewImageIndex by remember { mutableStateOf(-1) }
     var previewVideo by remember { mutableStateOf<Uri?>(null) }
@@ -269,12 +271,34 @@ fun RecentFilesScreen(
                 .background(MiuixTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
-            HigLargeTitle(title = AppStrings.get(R.string.label_recent))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = AppStrings.get(R.string.label_recent),
+                    style = MiuixTheme.textStyles.title4.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 19.sp,
+                    ),
+                    color = MiuixTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f),
+                )
+                if (recentFiles.isNotEmpty()) {
+                    Text(
+                        text = AppStrings.get(R.string.label_item_count, recentFiles.size),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
             ) {
                 items(FileCategory.values().toList(), key = { it.name }) { category ->
                     val count = if (category == FileCategory.ALL) {
@@ -283,32 +307,32 @@ fun RecentFilesScreen(
                         categoryCounts[category] ?: 0
                     }
                     val selected = selectedCategory == category
-                    Surface(
-                        onClick = {
-                            selectedCategory = category
-                            visibleCount = RecentPageSize
-                        },
-                        shape = HigShapes.xsmall,
+                    Text(
+                        text = "${category.label} $count",
+                        style = MiuixTheme.textStyles.footnote1.copy(
+                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                        ),
                         color = if (selected) {
-                            MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            MiuixTheme.colorScheme.primary
                         } else {
-                            MiuixTheme.colorScheme.surfaceVariant
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
                         },
-                        modifier = Modifier.testTag("recent_filter_${category.name}"),
-                    ) {
-                        Text(
-                            text = "${category.label} $count",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = if (selected) {
-                                MiuixTheme.colorScheme.primary
-                            } else {
-                                MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            },
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(HigShapes.xsmall)
+                            .clickable {
+                                selectedCategory = category
+                                visibleCount = RecentPageSize
+                            }
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                            .testTag("recent_filter_${category.name}"),
+                    )
                 }
             }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MiuixTheme.colorScheme.outline,
+            )
 
             if (visibleFiles.isEmpty()) {
                 Box(
@@ -329,8 +353,6 @@ fun RecentFilesScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(pagedEntries, key = { it.key }) { entry ->
                         when (entry) {
@@ -361,6 +383,13 @@ fun RecentFilesScreen(
                                 batch = entry,
                                 timeText = timeFormat.format(Date(entry.latestTimestamp)),
                                 onClick = { openedBatchKey = entry.key },
+                            )
+                        }
+                        if (entry.key != pagedEntries.lastOrNull()?.key) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 16.dp),
+                                thickness = 0.5.dp,
+                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.5f),
                             )
                         }
                     }
@@ -406,7 +435,6 @@ private fun RecentFileRow(
     val context = LocalContext.current
     val isIncoming = message.direction == "INCOMING"
     val category = FileHelper.fileCategory(message.messageType, message.mimeType, message.fileName)
-    val accent = category == FileCategory.IMAGE || category == FileCategory.VIDEO
     val completed = message.transferStatus == "COMPLETED"
     val statusText = recentStatusText(message)
     var menuExpanded by remember { mutableStateOf(false) }
@@ -452,9 +480,6 @@ private fun RecentFileRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(HigShapes.large)
-                .background(MiuixTheme.colorScheme.surface)
-                .border(0.5.dp, BorderColor, HigShapes.large)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = onClick,
@@ -464,85 +489,66 @@ private fun RecentFileRow(
                     menuOffset = with(density) { toMenuOffset(it) }
                     menuExpanded = true
                 }
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                color = if (accent) {
-                    MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
-                } else {
-                    MiuixTheme.colorScheme.surfaceVariant
-                },
-                shape = HigShapes.medium,
+            Box(
                 modifier = Modifier.size(40.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    val imageUri = if (category == FileCategory.IMAGE) {
-                        FileHelper.localFileUri(context, message.localPath)
-                    } else {
-                        null
-                    }
-                    if (imageUri != null) {
-                        AsyncImage(
-                            model = imageUri,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(HigShapes.medium),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = categoryIcon(category),
-                            contentDescription = null,
-                            tint = if (accent) {
-                                MiuixTheme.colorScheme.primary
-                            } else {
-                                MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            },
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                val imageUri = if (category == FileCategory.IMAGE) {
+                    FileHelper.localFileUri(context, message.localPath)
+                } else {
+                    null
+                }
+                if (imageUri != null) {
+                    AsyncImage(
+                        model = imageUri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(HigShapes.xsmall),
+                    )
+                } else {
+                    val kind = fileKindOf(message.mimeType, message.fileName)
+                    Icon(
+                        imageVector = fileKindIcon(kind),
+                        contentDescription = null,
+                        tint = fileKindColor(kind),
+                        modifier = Modifier.size(28.dp),
+                    )
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) },
-                    style = MiuixTheme.textStyles.headline2,
+                    fontSize = 16.sp,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
-                    text = "${category.label} · ${FileHelper.formatFileSize(message.fileSizeBytes)} · $statusText",
-                    style = MiuixTheme.textStyles.footnote1,
+                    text = "$timeText · ${FileHelper.formatFileSize(message.fileSizeBytes)} · $statusText",
+                    style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = timeText,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                Spacer(Modifier.height(4.dp))
-                Surface(
-                    color = MiuixTheme.colorScheme.surfaceVariant,
-                    shape = HigShapes.xsmall,
-                ) {
-                    Text(
-                        text = if (isIncoming) AppStrings.get(R.string.action_receive) else AppStrings.get(R.string.action_send),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
+            Text(
+                text = if (isIncoming) {
+                    AppStrings.get(R.string.action_receive)
+                } else {
+                    AppStrings.get(R.string.action_send)
+                },
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
         }
         HigContextMenu(
             expanded = menuExpanded,
@@ -621,6 +627,8 @@ private fun RecentPreviewCloseButton(
 }
 
 private const val RecentPageSize = 20
+
+private val RecentFolderYellow = Color(0xFFFFC53D)
 
 /** 「最近」列表中的一条记录：单个文件，或同一批次的多个文件。 */
 private sealed interface RecentEntry {
@@ -708,65 +716,57 @@ private fun RecentBatchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(HigShapes.large)
-            .background(MiuixTheme.colorScheme.surface)
-            .border(0.5.dp, BorderColor, HigShapes.large)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            color = MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
-            shape = HigShapes.medium,
+        Box(
             modifier = Modifier.size(40.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Outlined.FolderOpen,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            Icon(
+                imageVector = Icons.Filled.Folder,
+                contentDescription = null,
+                tint = RecentFolderYellow,
+                modifier = Modifier.size(38.dp),
+            )
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) },
-                style = MiuixTheme.textStyles.headline2,
+                fontSize = 16.sp,
                 color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(3.dp))
             Text(
-                text = "${AppStrings.get(R.string.label_file_count_total, files.size, FileHelper.formatFileSize(totalSize))} · ${batchStatusText(files)}",
-                style = MiuixTheme.textStyles.footnote1,
+                text = "$timeText · ${AppStrings.get(R.string.label_file_count_total, files.size, FileHelper.formatFileSize(totalSize))} · ${batchStatusText(files)}",
+                style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = timeText,
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            Spacer(Modifier.height(4.dp))
-            Surface(
-                color = MiuixTheme.colorScheme.surfaceVariant,
-                shape = HigShapes.xsmall,
-            ) {
-                Text(
-                    text = if (isIncoming) AppStrings.get(R.string.action_receive) else AppStrings.get(R.string.action_send),
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-        }
+        Text(
+            text = if (isIncoming) {
+                AppStrings.get(R.string.action_receive)
+            } else {
+                AppStrings.get(R.string.action_send)
+            },
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

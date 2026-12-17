@@ -13,6 +13,7 @@ interface DropZoneDeps {
     paths: string[],
     options?: { viaDrop?: boolean; relPaths?: string[] },
   ) => Promise<boolean>
+  openChat: (peerId: string) => void
   setDropRequest: (request: DropRequest | null) => void
   /** 拖入瞬间预建批量会话，让进度模态框在文件展开期间就显示 */
   beginBatch: (peerId: string, count: number) => string | null
@@ -24,6 +25,7 @@ export function useDropZone({
   showToast,
   activeRef,
   sendFilesTo,
+  openChat,
   setDropRequest,
   beginBatch,
   dropBatch,
@@ -64,6 +66,8 @@ export function useDropZone({
         dragOverPeerRef.current ?? dropPeerAt(elementAt(screenX, screenY))
       if (dropPeerId) {
         dropPendingSession()
+        // 拖到设备上：打开与该设备的聊天框，再发送文件
+        openChat(dropPeerId)
         void sendFilesTo(dropPeerId, paths, { viaDrop: true, relPaths })
         return
       }
@@ -103,7 +107,7 @@ export function useDropZone({
         void sendFilesTo(peerId, paths, { viaDrop: true, relPaths })
       }
     },
-    [sendFilesTo, showToast, activeRef, setDropRequest, dropBatch, dropPendingSession],
+    [sendFilesTo, openChat, showToast, activeRef, setDropRequest, dropBatch, dropPendingSession],
   )
 
   /**

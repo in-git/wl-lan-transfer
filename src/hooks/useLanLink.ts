@@ -128,6 +128,7 @@ export function useLanLink() {
     showToast,
     activeRef: messages.activeRef,
     sendFilesTo: sending.sendFilesTo,
+    openChat: messages.openChat,
     setDropRequest,
     beginBatch: sending.beginBatchSession,
     dropBatch: sending.dropBatchSession,
