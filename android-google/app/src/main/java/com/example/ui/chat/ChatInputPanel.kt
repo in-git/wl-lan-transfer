@@ -96,7 +96,7 @@ internal fun ChatTimeHeader(timestamp: Long) {
     }
     Text(
         text = text,
-        style = MiuixTheme.textStyles.footnote2,
+        style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 16.sp),
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         modifier = Modifier
             .fillMaxWidth()
@@ -117,7 +117,7 @@ internal fun ChatRecallNotice(text: String) {
     ) {
         Text(
             text = text,
-            style = MiuixTheme.textStyles.footnote2,
+            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         Spacer(Modifier.width(4.dp))

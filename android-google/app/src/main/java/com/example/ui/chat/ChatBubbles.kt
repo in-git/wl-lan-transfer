@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.testTag
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -190,8 +191,8 @@ internal fun MessageRow(
             if (!isOutgoing) {
                 Text(
                     text = peerNickname,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
@@ -267,7 +268,7 @@ internal fun MessageRow(
             ) {
                 Text(
                     text = if (message.transferStatus == TransferStatus.FAILED.name) AppStrings.get(R.string.status_send_failed) else AppStrings.get(R.string.status_sending),
-                    style = MiuixTheme.textStyles.footnote2,
+                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 16.sp),
                     color = if (message.transferStatus == TransferStatus.FAILED.name) {
                         DangerRed
                     } else {
@@ -562,7 +563,7 @@ private fun LinkPreviewCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MiuixTheme.textStyles.footnote1,
+                style = MiuixTheme.textStyles.footnote1.copy(fontSize = 14.sp, lineHeight = 19.sp),
                 color = titleColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -571,7 +572,7 @@ private fun LinkPreviewCard(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = siteName,
-                    style = MiuixTheme.textStyles.footnote2,
+                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 16.sp),
                     color = subColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -754,8 +755,8 @@ internal fun ImageGroupRow(
                 if (!isOutgoing) {
                     Text(
                         text = peerNickname,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                        color = MiuixTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
@@ -898,7 +899,7 @@ private fun ImageGridCell(
                 Text(
                     text = AppStrings.get(R.string.label_overflow_photos, overflowCount),
                     color = Color.White,
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.body2.copy(fontSize = 18.sp, lineHeight = 22.sp),
                 )
             }
         }
@@ -1009,7 +1010,7 @@ internal fun VideoBubble(
                     ) {
                         Text(
                             text = formatVideoDuration(durationMs),
-                            style = MiuixTheme.textStyles.footnote2,
+                            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
                             color = Color.White,
                         )
                     }
@@ -1136,7 +1137,7 @@ internal fun FileBubble(
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = metaText,
-                            style = MiuixTheme.textStyles.footnote2,
+                            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 16.sp),
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }

@@ -128,8 +128,8 @@ internal fun FileGroupRow(
         Column(horizontalAlignment = Alignment.Start) {
             Text(
                 text = peerNickname,
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
@@ -140,7 +140,7 @@ internal fun FileGroupRow(
             if (batch != null && batch.batchName.isNotBlank()) {
                 Text(
                     text = "${batch.batchName} · ${messages.size}/${batch.batchTotal}",
-                    style = MiuixTheme.textStyles.footnote2,
+                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
                     color = MiuixTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -191,7 +191,7 @@ internal fun FileGroupRow(
             }
             Text(
                 text = AppStrings.get(R.string.label_file_count_total, messages.size, FileHelper.formatFileSize(totalSize)),
-                style = MiuixTheme.textStyles.footnote2,
+                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 16.sp),
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 2.dp, top = 6.dp),
             )

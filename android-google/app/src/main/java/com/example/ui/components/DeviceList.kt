@@ -467,7 +467,7 @@ private fun ConversationRow(
                     Text(
                         text = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
                         fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Normal,
                         color = nameColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

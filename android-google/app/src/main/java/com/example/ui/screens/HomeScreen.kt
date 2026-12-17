@@ -113,14 +113,14 @@ fun HomeScreen(
                             text = profile.nickname.ifBlank {
                                 AppStrings.get(R.string.label_unnamed_device)
                             },
-                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Bold),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
                             color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = Modifier.weight(1f),
                         )
                         Spacer(Modifier.width(8.dp))
-                        Spacer(Modifier.weight(1f))
                         HigIconButton(
                             icon = Icons.Outlined.Search,
                             contentDescription = AppStrings.get(R.string.hint_search_devices),

@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.MessageEntity
 import com.example.data.model.TransferStatus
 import com.example.ui.theme.DangerRed
@@ -124,7 +125,7 @@ internal fun TransferStatusRow(
             }
             Text(
                 text = statusText,
-                style = MiuixTheme.textStyles.footnote2,
+                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 16.sp),
                 color = statusColor,
                 fontWeight = FontWeight.Normal,
                 maxLines = 1,
@@ -139,7 +140,7 @@ internal fun TransferStatusRow(
             Text(
                 text = trailingStatus?.takeIf { it.isNotBlank() }
                     ?: "${FileHelper.formatFileSize(message.bytesTransferred)}/${FileHelper.formatFileSize(message.fileSizeBytes)}",
-                style = MiuixTheme.textStyles.footnote2,
+                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 16.sp),
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
