@@ -54,6 +54,7 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
     val incomingAccessRequest: StateFlow<IncomingAccessRequest?> = engine.incomingAccessRequest
     val sharedAccessPeers: StateFlow<Set<String>> = engine.sharedAccessPeers
     val sharedAccessAlerts: SharedFlow<String> = engine.sharedAccessAlerts
+    val recallNotices: StateFlow<Map<String, List<com.example.network.RecallNotice>>> = engine.recallNotices
 
     private val _peerFilter = MutableStateFlow(PeerFilter.ALL)
     val peerFilter: StateFlow<PeerFilter> = _peerFilter.asStateFlow()

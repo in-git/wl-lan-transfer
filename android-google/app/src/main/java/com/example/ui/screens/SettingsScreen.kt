@@ -12,30 +12,16 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.app.Activity
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
@@ -46,11 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,7 +59,6 @@ fun SettingsScreen(
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
     var showResetConfirm by rememberSaveable { mutableStateOf(false) }
     var language by remember { mutableStateOf(AppLocale.current(context)) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     Scaffold(
         containerColor = MiuixTheme.colorScheme.background,
@@ -110,16 +92,11 @@ fun SettingsScreen(
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 28.dp),
                 ) {
-                    SettingsSearchField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                    )
                     SettingsContent(
                         profile = profile,
                         isServiceRunning = isServiceRunning,
                         localIps = localIps,
                         language = language,
-                        query = searchQuery,
                         onEditNickname = { showEditNicknameDialog = true },
                         onNotificationsChange = viewModel::setNotificationsEnabled,
                         onMessageSoundChange = viewModel::setMessageSoundEnabled,
@@ -197,65 +174,6 @@ private fun SettingsTitle() {
             .fillMaxWidth()
             .padding(start = 24.dp, end = 20.dp, top = 14.dp, bottom = 12.dp),
     )
-}
-
-@Composable
-private fun SettingsSearchField(
-    value: String,
-    onValueChange: (String) -> Unit,
-) {
-    val colors = MiuixTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(40.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.surfaceVariant)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Search,
-            contentDescription = null,
-            tint = colors.onSurfaceVariantSummary,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Box(modifier = Modifier.weight(1f)) {
-            if (value.isEmpty()) {
-                Text(
-                    text = AppStrings.get(R.string.hint_search_settings),
-                    fontSize = 14.sp,
-                    color = colors.onSurfaceVariantSummary,
-                )
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(fontSize = 14.sp, color = colors.onSurface),
-                cursorBrush = SolidColor(colors.primary),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (value.isNotEmpty()) {
-            Spacer(Modifier.width(6.dp))
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .clickable { onValueChange("") },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = null,
-                    tint = colors.onSurfaceVariantSummary,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
-    }
 }
 
 private fun Context.findActivity(): Activity? {

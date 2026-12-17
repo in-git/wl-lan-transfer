@@ -2,6 +2,7 @@ package com.example.ui.chat
 
 import com.example.data.local.MessageEntity
 import com.example.data.model.MessageType
+import com.example.network.RecallNotice
 import com.example.util.FileHelper
 
 internal sealed interface ChatDisplayItem {
@@ -26,6 +27,12 @@ internal sealed interface ChatDisplayItem {
         override val timestamp: Long get() = messages.first().timestamp
         override val lastTimestamp: Long get() = messages.last().timestamp
     }
+
+    data class Notice(val notice: RecallNotice) : ChatDisplayItem {
+        override val key: String get() = notice.id
+        override val timestamp: Long get() = notice.timestamp
+        override val lastTimestamp: Long get() = notice.timestamp
+    }
 }
 
 private fun isImageItem(message: MessageEntity): Boolean =
@@ -48,7 +55,10 @@ private fun canGroupTogether(current: MessageEntity, next: MessageEntity): Boole
     return next.direction == current.direction && isGridItem(next)
 }
 
-internal fun buildChatDisplayItems(messages: List<MessageEntity>): List<ChatDisplayItem> {
+internal fun buildChatDisplayItems(
+    messages: List<MessageEntity>,
+    notices: List<RecallNotice> = emptyList(),
+): List<ChatDisplayItem> {
     val items = ArrayList<ChatDisplayItem>()
     var index = 0
     while (index < messages.size) {
@@ -73,6 +83,10 @@ internal fun buildChatDisplayItems(messages: List<MessageEntity>): List<ChatDisp
         }
         items.add(ChatDisplayItem.Single(message))
         index++
+    }
+    if (notices.isNotEmpty()) {
+        items.addAll(notices.map { ChatDisplayItem.Notice(it) })
+        items.sortBy { it.timestamp }
     }
     return items
 }

@@ -71,6 +71,7 @@ import com.example.network.NetworkUtils
 import com.example.ui.LanViewModel
 import com.example.ui.chat.ChatDisplayItem
 import com.example.ui.chat.ChatInputBar
+import com.example.ui.chat.ChatRecallNotice
 import com.example.ui.chat.ChatTimeHeader
 import com.example.ui.chat.DeleteMessageDialog
 import com.example.ui.chat.DeleteMessagesDialog
@@ -118,6 +119,7 @@ fun ChatScreen(
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
     val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
     val sharedAccessPeers by viewModel.sharedAccessPeers.collectAsStateWithLifecycle()
+    val recallNotices by viewModel.recallNotices.collectAsStateWithLifecycle()
     val trustLevel = trustedPeers.firstOrNull { it.deviceCode == peerDeviceCode }?.level ?: 0
     val canRemoteAccess = trustLevel >= 2 && peer?.isOnline == true
     val peerTitle = peer?.resolvedDisplayName(
@@ -203,7 +205,12 @@ fun ChatScreen(
         }
     }
 
-    val displayItems = remember(messages) { buildChatDisplayItems(messages).asReversed() }
+    val peerRecallNotices = remember(recallNotices, peerDeviceCode) {
+        recallNotices[peerDeviceCode].orEmpty()
+    }
+    val displayItems = remember(messages, peerRecallNotices) {
+        buildChatDisplayItems(messages, peerRecallNotices).asReversed()
+    }
 
     // 当前聊天窗口内所有可预览图片，用于左右滑动预览。
     val chatImagePreviews = remember(messages) {
@@ -517,6 +524,8 @@ fun ChatScreen(
                                 ChatTimeHeader(timestamp = item.timestamp)
                             }
                             when (item) {
+                                is ChatDisplayItem.Notice -> ChatRecallNotice(text = item.notice.text)
+
                                 is ChatDisplayItem.Single -> MessageRow(
                                     message = item.message,
                                     peer = peer,

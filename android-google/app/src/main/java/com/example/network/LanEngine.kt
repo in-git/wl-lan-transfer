@@ -58,6 +58,13 @@ data class IncomingNotificationEvent(
     val preview: String,
 )
 
+/** 对方撤回消息时在聊天流中居中展示的提示 */
+data class RecallNotice(
+    val id: String,
+    val text: String,
+    val timestamp: Long,
+)
+
 /** 收到的绝对信任配对请求 */
 data class IncomingTrustRequest(
     val requestId: String,
@@ -163,6 +170,25 @@ class LanEngine(context: Context) {
     private val _incomingAlerts = MutableSharedFlow<IncomingNotificationEvent>(extraBufferCapacity = 16)
     val incomingAlerts: SharedFlow<IncomingNotificationEvent> = _incomingAlerts.asSharedFlow()
 
+    private val _recallNotices = MutableStateFlow<Map<String, List<RecallNotice>>>(emptyMap())
+    val recallNotices: StateFlow<Map<String, List<RecallNotice>>> = _recallNotices.asStateFlow()
+
+    /** 聊天流中追加一条对方撤回提示，按设备归集并限量保留 */
+    fun pushRecallNotice(peerDeviceCode: String, text: String) {
+        val notice = RecallNotice(
+            id = "notice-${UUID.randomUUID()}",
+            text = text,
+            timestamp = System.currentTimeMillis(),
+        )
+        _recallNotices.value = _recallNotices.value.toMutableMap().apply {
+            this[peerDeviceCode] = (this[peerDeviceCode].orEmpty() + notice).takeLast(50)
+        }
+    }
+
+    fun clearRecallNotices(peerDeviceCode: String) {
+        _recallNotices.value = _recallNotices.value.toMutableMap().apply { remove(peerDeviceCode) }
+    }
+
     private val _trustedPeers = MutableStateFlow<List<TrustedPeerRecord>>(emptyList())
     val trustedPeers: StateFlow<List<TrustedPeerRecord>> = _trustedPeers.asStateFlow()
 
@@ -206,6 +232,7 @@ class LanEngine(context: Context) {
         onIncomingAlert = { peer, preview ->
             _incomingAlerts.tryEmit(IncomingNotificationEvent(peer, preview))
         },
+        onPeerRecall = { peerDeviceCode, text -> pushRecallNotice(peerDeviceCode, text) },
         onOutgoingTransferControl = { messageId, action, paused ->
             when (action) {
                 "pause" -> if (paused) {
@@ -561,6 +588,7 @@ class LanEngine(context: Context) {
             val files = if (deleteFiles) messageDao.getAllFileMessages() else emptyList()
             messageDao.clearAllMessages()
             peerDao.resetAllPeersLastMessage()
+            _recallNotices.value = emptyMap()
             files.forEach { message ->
                 FileHelper.deleteManagedLocalFile(appContext, message.localPath)
             }
@@ -609,6 +637,7 @@ class LanEngine(context: Context) {
         engineScope.launch {
             if (deleteFiles) deleteFilesForPeer(peerDeviceCode)
             messageDao.clearChat(peerDeviceCode)
+            clearRecallNotices(peerDeviceCode)
             refreshPeerLastMessage(peerDeviceCode)
         }
     }
@@ -619,6 +648,7 @@ class LanEngine(context: Context) {
             if (deleteMessages) {
                 if (deleteFiles) deleteFilesForPeer(deviceCode)
                 messageDao.clearChat(deviceCode)
+                clearRecallNotices(deviceCode)
             }
             peerDao.deletePeer(deviceCode)
             // 设备删除后清除别名，避免重新发现时旧别名静默恢复

@@ -7,7 +7,6 @@
     <string name="onboarding_start_button">开始使用</string>
     <string name="status_online">在线</string>
     <string name="status_offline">离线</string>
-    <string name="service_running">后台常驻发现中</string>
     <string name="service_stopped">后台服务已暂停</string>
     <string name="notification_channel_service">局域网常驻服务</string>
     <string name="notification_channel_messages">新消息与文件接收</string>
@@ -132,7 +131,7 @@
     <string name="label_file_path">文件路径</string>
     <string name="label_selected">已选中</string>
     <string name="label_original">原图</string>
-    <string name="label_trusted_devices">信任设备</string>
+    <string name="label_trusted_devices">普通信任</string>
     <string name="label_full_trust">绝对信任</string>
     <string name="label_normal_trust">普通信任</string>
     <string name="label_forward_to">转发给</string>
@@ -402,6 +401,7 @@
     <string name="label_item_count">%1$d 项</string>
     <string name="status_downloaded">已完成 %1$d 个，失败 %2$d 个</string>
     <string name="hint_search_files">搜索文件</string>
+    <string name="hint_search_devices">搜索设备</string>
     <string name="empty_no_match">没有匹配的文件</string>
     <string name="sort_system">系统模式</string>
     <string name="sort_name">名称</string>
@@ -416,4 +416,6 @@
     <string name="sort_size_desc">按大小：大到小</string>
     <string name="sort_type_asc">按类型：A 到 Z</string>
     <string name="sort_type_desc">按类型：Z 到 A</string>
+    <string name="status_peer_recall_notice">对方撤回了一条消息</string>
+    <string name="status_peer_recall_batch_notice">对方撤回了一批文件</string>
 </resources>

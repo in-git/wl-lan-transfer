@@ -6,7 +6,6 @@ import com.example.R
 
 import com.example.AppStrings
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +39,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GppGood
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.VerifiedUser
@@ -56,15 +54,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,11 +80,6 @@ import com.example.ui.components.hig.HigInsetDivider
 import com.example.ui.components.hig.HigUnreadBadge
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigMono
-import com.example.ui.theme.HigShapes
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 enum class DeviceListStyle {
     Conversation,
@@ -107,6 +100,7 @@ fun DeviceList(
     style: DeviceListStyle,
     onPeerClick: (PeerEntity) -> Unit,
     modifier: Modifier = Modifier,
+    query: String = "",
     emptyText: String = AppStrings.get(R.string.empty_no_devices),
     trustedPeers: List<TrustedPeerRecord> = emptyList(),
     onSetTrust: ((PeerEntity, Int) -> Unit)? = null,
@@ -118,8 +112,7 @@ fun DeviceList(
     onSetAlias: ((PeerEntity, String) -> Unit)? = null,
     onDeletePeer: ((PeerEntity, Boolean, Boolean) -> Unit)? = null,
 ) {
-    // 注意：会话列表（Conversation）不能在 peers 为空时提前返回空状态，
-    // 信任设备 / 陌生设备两个分组必须始终显示，此逻辑禁止改动。
+    // 设备页的三类信任 tab 始终展示，peers 为空时也要保留 tab 结构
     if (peers.isEmpty() && style != DeviceListStyle.Conversation) {
         Box(
             modifier = modifier.fillMaxSize(),
@@ -138,6 +131,7 @@ fun DeviceList(
         DeviceListStyle.Conversation -> ConversationSections(
             peers = peers,
             trustedPeers = trustedPeers,
+            query = query,
             onPeerClick = onPeerClick,
             onSetTrust = onSetTrust,
             onStartAbsoluteTrust = onStartAbsoluteTrust,
@@ -170,6 +164,7 @@ fun DeviceList(
 private fun ConversationSections(
     peers: List<PeerEntity>,
     trustedPeers: List<TrustedPeerRecord>,
+    query: String,
     onPeerClick: (PeerEntity) -> Unit,
     onSetTrust: ((PeerEntity, Int) -> Unit)?,
     onStartAbsoluteTrust: ((PeerEntity) -> Unit)?,
@@ -184,66 +179,66 @@ private fun ConversationSections(
     val trustLevels = remember(trustedPeers) {
         trustedPeers.associate { it.deviceCode to it.level }
     }
-    val sections = remember(peers, trustLevels) {
-        fun levelOf(peer: PeerEntity) = trustLevels[peer.deviceCode] ?: 0
-        // 注意：信任设备 / 陌生设备两个分组必须始终存在并显示，
-        // 即使分组内设备数量为 0 也不能过滤或隐藏，此逻辑禁止改动。
-        listOf(
-            // 绝对信任设备单独成组，置于信任设备之上；信任设备只保留普通信任，避免重复显示
-            AppStrings.get(R.string.label_full_trust) to peers.filter { levelOf(it) >= 2 },
-            AppStrings.get(R.string.label_trusted_devices) to peers.filter { levelOf(it) == 1 },
-            AppStrings.get(R.string.label_stranger_devices) to peers.filter { levelOf(it) == 0 },
-        ).map { (title, list) -> title to list.sortedByDescending { it.isOnline } }
-    }
-    var collapsed by remember { mutableStateOf(emptySet<String>()) }
-
-    LazyColumn(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-    ) {
-        sections.forEach { (title, list) ->
-            val expanded = title !in collapsed
-            item(key = "section_$title") {
-                SectionHeader(
-                    title = title,
-                    count = list.size,
-                    expanded = expanded,
-                    onToggle = {
-                        collapsed = if (expanded) collapsed + title else collapsed - title
-                    },
-                )
+    var selectedLevel by rememberSaveable { mutableStateOf(2) }
+    val keyword = query.trim()
+    val visiblePeers = remember(peers, trustLevels, peerAliases, keyword, selectedLevel) {
+        peers
+            .filter { peer ->
+                val level = trustLevels[peer.deviceCode] ?: 0
+                if (selectedLevel == 2) level >= 2 else level == selectedLevel
             }
-            if (expanded) {
-                if (list.isEmpty()) {
-                    item(key = "empty_$title") {
-                        Text(
-                            text = AppStrings.get(R.string.empty_no_devices),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 8.dp),
-                        )
-                    }
-                } else {
-                    items(list, key = { it.deviceCode }) { peer ->
-                        ConversationRow(
-                            peer = peer,
-                            trustLevel = trustLevels[peer.deviceCode] ?: 0,
-                            isControlled = peer.deviceCode in controlledPeerCodes,
-                            onClick = { onPeerClick(peer) },
-                            onSetTrust = onSetTrust,
-                            onStartAbsoluteTrust = onStartAbsoluteTrust,
-                            onOpenRemoteAccess = onOpenRemoteAccess,
-                            onEndSharedAccess = onEndSharedAccess?.let { callback ->
-                                { callback(peer) }
-                            },
-                            alias = peerAliases[peer.deviceCode],
-                            onSetAlias = onSetAlias,
-                            onDeletePeer = onDeletePeer,
-                        )
-                    }
+            .filter { peer ->
+                keyword.isEmpty() ||
+                    peer.nickname.contains(keyword, ignoreCase = true) ||
+                    peer.ipAddress.contains(keyword, ignoreCase = true) ||
+                    peerAliases[peer.deviceCode].orEmpty().contains(keyword, ignoreCase = true)
+            }
+            .sortedWith(
+                compareByDescending<PeerEntity> { it.isOnline }
+                    .thenBy { (peerAliases[it.deviceCode] ?: it.nickname).lowercase() },
+            )
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        TrustTabBar(
+            selectedLevel = selectedLevel,
+            onSelect = { selectedLevel = it },
+        )
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+        ) {
+            if (visiblePeers.isEmpty()) {
+                item(key = "empty_devices") {
+                    Text(
+                        text = AppStrings.get(R.string.empty_no_devices),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 56.dp),
+                    )
+                }
+            } else {
+                items(visiblePeers, key = { it.deviceCode }) { peer ->
+                    ConversationRow(
+                        peer = peer,
+                        trustLevel = trustLevels[peer.deviceCode] ?: 0,
+                        isControlled = peer.deviceCode in controlledPeerCodes,
+                        onClick = { onPeerClick(peer) },
+                        onSetTrust = onSetTrust,
+                        onStartAbsoluteTrust = onStartAbsoluteTrust,
+                        onOpenRemoteAccess = onOpenRemoteAccess,
+                        onEndSharedAccess = onEndSharedAccess?.let { callback ->
+                            { callback(peer) }
+                        },
+                        alias = peerAliases[peer.deviceCode],
+                        onSetAlias = onSetAlias,
+                        onDeletePeer = onDeletePeer,
+                    )
                 }
             }
         }
@@ -251,45 +246,56 @@ private fun ConversationSections(
 }
 
 @Composable
-private fun SectionHeader(
-    title: String,
-    count: Int,
-    expanded: Boolean,
-    onToggle: () -> Unit,
+private fun TrustTabBar(
+    selectedLevel: Int,
+    onSelect: (Int) -> Unit,
 ) {
-    val rotation by animateFloatAsState(
-        targetValue = if (expanded) 0f else -90f,
-        label = "sectionChevron",
+    val tabs = listOf(
+        2 to R.string.label_full_trust,
+        1 to R.string.label_trusted_devices,
+        0 to R.string.label_stranger_devices,
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(HigShapes.small)
-            .clickable(onClick = onToggle)
-            .padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.KeyboardArrowDown,
-            contentDescription = null,
-            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
-                .size(18.dp)
-                .rotate(rotation),
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = title,
-            style = MiuixTheme.textStyles.body1,
-            fontWeight = FontWeight.SemiBold,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = count.toString(),
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
-        )
+                .fillMaxWidth()
+                .height(46.dp)
+                .padding(horizontal = 8.dp),
+        ) {
+            tabs.forEach { (level, labelRes) ->
+                val active = selectedLevel == level
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clickable { onSelect(level) },
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = AppStrings.get(labelRes),
+                        fontSize = 15.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) {
+                            MiuixTheme.colorScheme.primary
+                        } else {
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        },
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(22.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(
+                                if (active) MiuixTheme.colorScheme.primary else Color.Transparent,
+                            ),
+                    )
+                }
+            }
+        }
+        HigInsetDivider(insetStart = 0.dp)
     }
 }
 
@@ -350,9 +356,6 @@ private fun ConversationRow(
         peer.platform.contains("android", true) -> "Android"
         else -> peer.platform.ifBlank { AppStrings.get(R.string.label_device) }
     }
-    val preview = peer.lastMessagePreview.takeIf { it.isNotBlank() }
-        ?.replace("\n", " ")
-    val timestamp = if (peer.lastMessageTime > 0L) peer.lastMessageTime else peer.lastSeenAt
     val nameColor = if (peer.isOnline) {
         MiuixTheme.colorScheme.onSurface
     } else {
@@ -452,8 +455,9 @@ private fun ConversationRow(
         Box {
             Row(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .heightIn(min = 46.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 11.dp)
+                    .heightIn(min = 62.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -465,7 +469,7 @@ private fun ConversationRow(
                         nickname = displayName,
                         platform = peer.platform,
                         isOnline = peer.isOnline,
-                        size = 44.dp,
+                        size = 42.dp,
                         muted = !peer.isOnline,
                     )
                     if (peer.unreadCount > 0) {
@@ -478,77 +482,74 @@ private fun ConversationRow(
                         )
                     }
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Spacer(Modifier.width(13.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = nameColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
-                            style = MiuixTheme.textStyles.headline2,
-                            fontWeight = FontWeight.Medium,
-                            color = nameColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (peer.isOnline) {
+                                        Color(0xFF34C759)
+                                    } else {
+                                        secondaryColor.copy(alpha = 0.4f)
+                                    },
+                                ),
                         )
-                    }
-                    if (preview != null) {
-                        Spacer(Modifier.height(3.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            text = preview,
-                            style = MiuixTheme.textStyles.body2.copy(fontSize = 13.sp),
+                            text = buildString {
+                                append(
+                                    AppStrings.get(
+                                        if (peer.isOnline) R.string.status_online else R.string.status_offline,
+                                    ),
+                                )
+                                if (peer.ipAddress.isNotBlank()) {
+                                    append(" · ")
+                                    append(peer.ipAddress)
+                                }
+                            },
+                            fontSize = 12.5.sp,
                             color = secondaryColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = if (trustLevel > 0) Modifier.padding(top = 18.dp) else Modifier,
-                ) {
-                    // 正在被控制时右侧以终止按钮替代时间；未读数显示在头像上
-                    val showStopControl = isControlled && onEndSharedAccess != null
-                    if (!showStopControl && preview != null && timestamp > 0L) {
-                        Text(
-                            text = formatConversationTime(timestamp),
-                            style = MiuixTheme.textStyles.footnote2.copy(fontFamily = HigMono),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(
-                                alpha = if (peer.isOnline) 0.8f else 0.6f,
-                            ),
-                        )
-                    }
-                    if (showStopControl) {
-                        Surface(
-                            onClick = onEndSharedAccess,
-                            shape = CircleShape,
-                            color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
-                            contentColor = MiuixTheme.colorScheme.error,
-                            modifier = Modifier.size(20.dp),
+                if (isControlled && onEndSharedAccess != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        onClick = onEndSharedAccess,
+                        shape = CircleShape,
+                        color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
+                        contentColor = MiuixTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Stop,
-                                    contentDescription = AppStrings.get(R.string.action_stop_control),
-                                    modifier = Modifier.size(12.dp),
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Filled.Stop,
+                                contentDescription = AppStrings.get(R.string.action_stop_control),
+                                modifier = Modifier.size(12.dp),
+                            )
                         }
                     }
                 }
             }
-            // 信任徽标置于卡片右上角；普通信任 1 个盾，完全信任 2 个盾
-            TrustBadge(
-                level = trustLevel,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 10.dp),
-            )
             if (menuItems.isNotEmpty()) {
                 HigContextMenu(
                     expanded = menuExpanded,
@@ -778,31 +779,6 @@ Checkbox(
 }
 
 @Composable
-private fun TrustBadge(level: Int, modifier: Modifier = Modifier) {
-    if (level <= 0) return
-    Row(
-        modifier = modifier.testTag(if (level >= 2) "trust_badge_absolute" else "trust_badge_normal"),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_shield_filled),
-            contentDescription = if (level >= 2) AppStrings.get(R.string.label_full_trust) else AppStrings.get(R.string.label_normal_trust),
-            tint = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.size(14.dp),
-        )
-        if (level >= 2) {
-            Icon(
-                painter = painterResource(R.drawable.ic_shield_filled),
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.size(14.dp),
-            )
-        }
-    }
-}
-
-@Composable
 private fun ContactRow(
     peer: PeerEntity,
     alias: String?,
@@ -869,24 +845,5 @@ private fun ContactRow(
                 )
             }
         }
-    }
-}
-
-private fun formatConversationTime(timestamp: Long): String {
-    val now = Calendar.getInstance()
-    val value = Calendar.getInstance().apply { timeInMillis = timestamp }
-    return when {
-        now.get(Calendar.YEAR) == value.get(Calendar.YEAR) &&
-            now.get(Calendar.DAY_OF_YEAR) == value.get(Calendar.DAY_OF_YEAR) -> {
-            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
-        }
-        (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }.let { yesterday ->
-            yesterday.get(Calendar.YEAR) == value.get(Calendar.YEAR) &&
-                yesterday.get(Calendar.DAY_OF_YEAR) == value.get(Calendar.DAY_OF_YEAR)
-        } -> AppStrings.get(R.string.label_yesterday)
-        now.get(Calendar.YEAR) == value.get(Calendar.YEAR) -> {
-            SimpleDateFormat(AppStrings.get(R.string.date_pattern), Locale.getDefault()).format(Date(timestamp))
-        }
-        else -> SimpleDateFormat("yyyy/M/d", Locale.getDefault()).format(Date(timestamp))
     }
 }

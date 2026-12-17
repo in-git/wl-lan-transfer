@@ -69,6 +69,7 @@ class LanHttpServer(
     private val profileProvider: () -> UserProfile,
     private val activeChatPeerProvider: () -> String?,
     private val onIncomingAlert: (peer: PeerEntity, preview: String) -> Unit,
+    private val onPeerRecall: (peerDeviceCode: String, text: String) -> Unit = { _, _ -> },
     private val onOutgoingTransferControl: (String, String, Boolean) -> Unit = { _, _, _ -> },
     private val onTrustRequest: suspend (TrustRequestPayload, String) -> Unit = { _, _ -> },
     private val onTrustRespond: suspend (TrustRespondPayload) -> Unit = {},
@@ -537,7 +538,10 @@ class LanHttpServer(
             remoteIp = remoteIp,
         )
         if (action.id.isNotBlank()) {
+            val removed = messageDao.getMessage(action.id)
+            val noticePeer = removed?.peerDeviceCode?.takeIf { it.isNotBlank() } ?: peer.deviceCode
             messageDao.deleteMessage(action.id)
+            onPeerRecall(noticePeer, AppStrings.get(R.string.status_peer_recall_notice))
             val last = messageDao.getLastMessageForPeer(peer.deviceCode)
             if (last != null) {
                 peerDao.updateLastMessage(peer.deviceCode, messagePreviewText(last), last.timestamp, false)
@@ -560,7 +564,14 @@ class LanHttpServer(
             sendJson(output, 400, ApiAckResponse(false, "Invalid batch id"))
             return
         }
+        val first = messageDao.getMessagesByBatch(batchId).firstOrNull()
         messageDao.deleteMessagesByBatch(batchId)
+        if (first != null) {
+            onPeerRecall(
+                first.peerDeviceCode,
+                AppStrings.get(R.string.status_peer_recall_batch_notice),
+            )
+        }
         sendJson(output, 200, ApiAckResponse(true, "ok"))
     }
 

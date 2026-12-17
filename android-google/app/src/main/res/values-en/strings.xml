@@ -7,7 +7,6 @@
     <string name="onboarding_start_button">Get Started</string>
     <string name="status_online">Online</string>
     <string name="status_offline">Offline</string>
-    <string name="service_running">Discovering in background</string>
     <string name="service_stopped">Background service paused</string>
     <string name="notification_channel_service">LAN service</string>
     <string name="notification_channel_messages">Messages &amp; files</string>
@@ -132,7 +131,7 @@
     <string name="label_file_path">File path</string>
     <string name="label_selected">Selected</string>
     <string name="label_original">Original</string>
-    <string name="label_trusted_devices">Trusted devices</string>
+    <string name="label_trusted_devices">Normal trust</string>
     <string name="label_full_trust">Full trust</string>
     <string name="label_normal_trust">Normal trust</string>
     <string name="label_forward_to">Forward to</string>
@@ -402,6 +401,7 @@
     <string name="label_item_count">%1$d items</string>
     <string name="status_downloaded">Completed %1$d, failed %2$d</string>
     <string name="hint_search_files">Search files</string>
+    <string name="hint_search_devices">Search devices</string>
     <string name="empty_no_match">No matching files</string>
     <string name="sort_system">System order</string>
     <string name="sort_name">Name</string>
@@ -416,4 +416,6 @@
     <string name="sort_size_desc">Size: large to small</string>
     <string name="sort_type_asc">Type: A to Z</string>
     <string name="sort_type_desc">Type: Z to A</string>
+    <string name="status_peer_recall_notice">Peer recalled a message</string>
+    <string name="status_peer_recall_batch_notice">Peer recalled a batch of files</string>
 </resources>

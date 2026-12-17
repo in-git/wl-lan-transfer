@@ -102,6 +102,20 @@ internal fun ChatTimeHeader(timestamp: Long) {
     )
 }
 
+/** 对方撤回消息后在聊天流中居中显示的轻提示 */
+@Composable
+internal fun ChatRecallNotice(text: String) {
+    Text(
+        text = text,
+        style = MiuixTheme.textStyles.footnote2,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        textAlign = TextAlign.Center,
+    )
+}
+
 @Composable
 internal fun EmojiPanel(
     onEmoji: (String) -> Unit,

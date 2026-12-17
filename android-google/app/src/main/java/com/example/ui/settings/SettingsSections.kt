@@ -51,7 +51,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,7 +64,6 @@ private val SettingsIconTint = Color(0xFFE8A33D)
 
 /**
  * 设置页正文：分组卡片 + 图标行，参照系统设置排版。
- * query 非空时按行标题过滤，全部未命中时展示空结果提示。
  */
 @Composable
 internal fun SettingsContent(
@@ -73,7 +71,6 @@ internal fun SettingsContent(
     isServiceRunning: Boolean,
     localIps: List<String>,
     language: String,
-    query: String,
     onEditNickname: () -> Unit,
     onNotificationsChange: (Boolean) -> Unit,
     onMessageSoundChange: (Boolean) -> Unit,
@@ -83,178 +80,105 @@ internal fun SettingsContent(
     onResetApp: () -> Unit,
 ) {
     val context = LocalContext.current
-    val keyword = query.trim()
-    fun match(vararg values: String) =
-        keyword.isEmpty() || values.any { it.contains(keyword, ignoreCase = true) }
 
     val name = profile.nickname.ifBlank { AppStrings.get(R.string.label_unnamed_device) }
-    val serviceStatus = AppStrings.get(
-        if (isServiceRunning) R.string.service_running else R.string.service_stopped,
-    )
+    val serviceStatus = if (isServiceRunning) "" else AppStrings.get(R.string.service_stopped)
     val deviceCodeLabel = AppStrings.get(R.string.label_device_code)
     val formattedCode = NetworkUtils.formatDeviceCode(profile.deviceCode)
     val lanIpLabel = AppStrings.get(R.string.label_lan_ip)
     val lanIp = localIps.firstOrNull() ?: AppStrings.get(R.string.label_no_lan_ip)
 
-    val showProfile = match(name, AppStrings.get(R.string.label_my_device), serviceStatus)
-    val showDeviceCode = match(
-        deviceCodeLabel,
-        formattedCode,
-        profile.deviceCode,
-        AppStrings.get(R.string.action_copy_device_code),
-    )
-    val showLanIp = match(lanIpLabel, lanIp)
-    val showNotifications = match(AppStrings.get(R.string.label_allow_notifications))
-    val showSound = match(AppStrings.get(R.string.label_message_sound))
-    val showClear = match(
-        AppStrings.get(R.string.label_clear_all_messages),
-        AppStrings.get(R.string.dialog_delete_irreversible),
-    )
-    val showEnglish = match(
-        AppStrings.get(R.string.label_language),
-        AppStrings.get(R.string.language_english),
-    )
-    val showChinese = match(
-        AppStrings.get(R.string.label_language),
-        AppStrings.get(R.string.language_chinese),
-    )
-    val showBackground = match(AppStrings.get(R.string.label_background_running))
-    val showReset = match(AppStrings.get(R.string.label_reset_app))
-
-    val hasResult = showProfile || showDeviceCode || showLanIp || showNotifications ||
-        showSound || showClear || showEnglish || showChinese || showBackground || showReset
-    if (!hasResult) {
-        Text(
-            text = AppStrings.get(R.string.empty_no_matching_settings),
-            fontSize = 13.5.sp,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 48.dp),
+    SettingsCard {
+        ProfileRow(
+            name = name,
+            subtitle = serviceStatus,
+            isOnline = isServiceRunning,
+            onClick = onEditNickname,
+            modifier = Modifier.testTag("edit_profile_button"),
         )
-        return
     }
 
-    if (showProfile) {
-        SettingsCard {
-            ProfileRow(
-                name = name,
-                subtitle = serviceStatus,
-                isOnline = isServiceRunning,
-                onClick = onEditNickname,
-                modifier = Modifier.testTag("edit_profile_button"),
-            )
-        }
+    SettingsCard {
+        SettingsRow(
+            title = deviceCodeLabel,
+            icon = Icons.Outlined.Fingerprint,
+            value = formattedCode,
+            onClick = { copyDeviceCode(context, profile.deviceCode) },
+            trailing = {
+                Icon(
+                    imageVector = Icons.Outlined.ContentCopy,
+                    contentDescription = AppStrings.get(R.string.action_copy_device_code),
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+        )
+        SettingsDivider()
+        SettingsRow(
+            title = lanIpLabel,
+            icon = Icons.Outlined.Wifi,
+            value = lanIp,
+        )
     }
 
-    if (showDeviceCode || showLanIp) {
-        SettingsCard {
-            if (showDeviceCode) {
-                SettingsRow(
-                    title = deviceCodeLabel,
-                    icon = Icons.Outlined.Fingerprint,
-                    value = formattedCode,
-                    onClick = { copyDeviceCode(context, profile.deviceCode) },
-                    trailing = {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = AppStrings.get(R.string.action_copy_device_code),
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                )
-            }
-            if (showDeviceCode && showLanIp) SettingsDivider()
-            if (showLanIp) {
-                SettingsRow(
-                    title = lanIpLabel,
-                    icon = Icons.Outlined.Wifi,
-                    value = lanIp,
-                )
-            }
-        }
+    SettingsCard {
+        SettingsSwitchRow(
+            title = AppStrings.get(R.string.label_allow_notifications),
+            icon = Icons.Outlined.Notifications,
+            checked = profile.notificationsEnabled,
+            onCheckedChange = onNotificationsChange,
+            testTag = "notifications_switch",
+        )
+        SettingsDivider()
+        SettingsSwitchRow(
+            title = AppStrings.get(R.string.label_message_sound),
+            icon = Icons.Outlined.VolumeUp,
+            checked = profile.messageSoundEnabled,
+            onCheckedChange = onMessageSoundChange,
+            testTag = "message_sound_switch",
+        )
+        SettingsDivider()
+        SettingsRow(
+            title = AppStrings.get(R.string.label_clear_all_messages),
+            icon = Icons.Outlined.DeleteSweep,
+            destructive = true,
+            onClick = onClearMessages,
+            showChevron = true,
+        )
     }
 
-    if (showNotifications || showSound || showClear) {
-        SettingsCard {
-            if (showNotifications) {
-                SettingsSwitchRow(
-                    title = AppStrings.get(R.string.label_allow_notifications),
-                    icon = Icons.Outlined.Notifications,
-                    checked = profile.notificationsEnabled,
-                    onCheckedChange = onNotificationsChange,
-                    testTag = "notifications_switch",
-                )
-            }
-            if (showNotifications && showSound) SettingsDivider()
-            if (showSound) {
-                SettingsSwitchRow(
-                    title = AppStrings.get(R.string.label_message_sound),
-                    icon = Icons.Outlined.VolumeUp,
-                    checked = profile.messageSoundEnabled,
-                    onCheckedChange = onMessageSoundChange,
-                    testTag = "message_sound_switch",
-                )
-            }
-            if ((showNotifications || showSound) && showClear) SettingsDivider()
-            if (showClear) {
-                SettingsRow(
-                    title = AppStrings.get(R.string.label_clear_all_messages),
-                    icon = Icons.Outlined.DeleteSweep,
-                    destructive = true,
-                    onClick = onClearMessages,
-                    showChevron = true,
-                )
-            }
-        }
+    SettingsCard {
+        LanguageRow(
+            title = AppStrings.get(R.string.language_english),
+            icon = Icons.Outlined.Translate,
+            selected = language == AppLocale.ENGLISH,
+            onClick = { onLanguageChange(AppLocale.ENGLISH) },
+        )
+        SettingsDivider()
+        LanguageRow(
+            title = AppStrings.get(R.string.language_chinese),
+            icon = Icons.Outlined.Language,
+            selected = language == AppLocale.CHINESE,
+            onClick = { onLanguageChange(AppLocale.CHINESE) },
+        )
     }
 
-    if (showEnglish || showChinese) {
-        SettingsCard {
-            if (showEnglish) {
-                LanguageRow(
-                    title = AppStrings.get(R.string.language_english),
-                    icon = Icons.Outlined.Translate,
-                    selected = language == AppLocale.ENGLISH,
-                    onClick = { onLanguageChange(AppLocale.ENGLISH) },
-                )
-            }
-            if (showEnglish && showChinese) SettingsDivider()
-            if (showChinese) {
-                LanguageRow(
-                    title = AppStrings.get(R.string.language_chinese),
-                    icon = Icons.Outlined.Language,
-                    selected = language == AppLocale.CHINESE,
-                    onClick = { onLanguageChange(AppLocale.CHINESE) },
-                )
-            }
-        }
-    }
-
-    if (showBackground || showReset) {
-        SettingsCard {
-            if (showBackground) {
-                SettingsSwitchRow(
-                    title = AppStrings.get(R.string.label_background_running),
-                    icon = Icons.Outlined.PowerSettingsNew,
-                    checked = profile.backgroundServiceEnabled,
-                    onCheckedChange = onBackgroundServiceChange,
-                    testTag = "background_service_switch",
-                )
-            }
-            if (showBackground && showReset) SettingsDivider()
-            if (showReset) {
-                SettingsRow(
-                    title = AppStrings.get(R.string.label_reset_app),
-                    icon = Icons.Outlined.RestartAlt,
-                    destructive = true,
-                    onClick = onResetApp,
-                    showChevron = true,
-                )
-            }
-        }
+    SettingsCard {
+        SettingsSwitchRow(
+            title = AppStrings.get(R.string.label_background_running),
+            icon = Icons.Outlined.PowerSettingsNew,
+            checked = profile.backgroundServiceEnabled,
+            onCheckedChange = onBackgroundServiceChange,
+            testTag = "background_service_switch",
+        )
+        SettingsDivider()
+        SettingsRow(
+            title = AppStrings.get(R.string.label_reset_app),
+            icon = Icons.Outlined.RestartAlt,
+            destructive = true,
+            onClick = onResetApp,
+            showChevron = true,
+        )
     }
 }
 
@@ -307,13 +231,15 @@ private fun ProfileRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.size(2.dp))
-            Text(
-                text = subtitle,
-                fontSize = 12.5.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    fontSize = 12.5.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Icon(
             imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
