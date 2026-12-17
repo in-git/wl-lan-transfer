@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, State};
 
-use crate::core::state::AppState;
+use crate::core::state::{AppState, DropBatchSlice};
 use crate::common::util;
 use crate::t;
 
@@ -272,6 +272,23 @@ pub async fn expand_drop_paths(paths: Vec<String>) -> ExpandedDropPaths {
         paths: Vec::new(),
         rel_paths: Vec::new(),
     })
+}
+
+/// 分片拉取外部拖入展开后的路径：避免几十万路径一次性塞进事件/IPC 载荷。
+/// 拉到末片时顺手释放暂存，前端按 done 结束循环。
+#[tauri::command]
+pub fn take_drop_batch(
+    token: String,
+    offset: usize,
+    limit: usize,
+    state: State<'_, Arc<AppState>>,
+) -> Option<DropBatchSlice> {
+    let limit = limit.clamp(1, 2000);
+    let slice = state.take_drop_slice(&token, offset, limit);
+    if slice.as_ref().map(|item| item.done).unwrap_or(false) {
+        state.finish_drop_batch(&token);
+    }
+    slice
 }
 
 /// 把本地文件/文件夹写入系统剪贴板（FileDropList），供在资源管理器中粘贴

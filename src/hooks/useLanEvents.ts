@@ -19,6 +19,7 @@ import type {
   TrustRevokedEvent,
   TrustResultEvent,
 } from '../types'
+import { collectDropBatch } from '../lib/api'
 import { playIncomingSound } from '../lib/sound'
 
 /** 同一批次提醒记录的保留时间 */
@@ -63,8 +64,8 @@ interface LanEventsOptions {
   onSharedDownload: (event: SharedDownloadEvent) => void
   onSharedActivity: (entry: SharedActivityEntry) => void
   onDrop: (paths: string[], screenX: number, screenY: number, relPaths?: string[]) => void
-  /** 拖入瞬间上报顶层项数，用于在后端展开海量文件期间提前弹出进度模态框 */
-  onDropStarted?: (count: number, screenX: number, screenY: number) => void
+  /** 拖入瞬间上报顶层项数与是否含文件夹，用于在后端展开海量文件期间提前弹出进度模态框 */
+  onDropStarted?: (count: number, hasDir: boolean, screenX: number, screenY: number) => void
   /** 外部文件拖拽移动时上报屏幕坐标（来自主窗口自定义 drop target） */
   onDragOver?: (screenX: number, screenY: number) => void
   /** 原生拖拽结束（放下或取消） */
@@ -344,21 +345,40 @@ export function useLanEvents({
           break
         }
         case 'external-drop-started': {
-          const payload = value as { count?: number; x?: number; y?: number } | null
+          const payload = value as { count?: number; hasDir?: boolean; x?: number; y?: number } | null
           // 此时后端仍在展开海量文件，不清除 dragging，保持拖拽反馈
           handlers.current.onDropStarted?.(
             payload?.count ?? 0,
+            payload?.hasDir ?? false,
             payload?.x ?? 0,
             payload?.y ?? 0,
           )
           break;
         }
         case 'external-drop': {
-          const payload = value as { paths?: string[]; relPaths?: string[]; x?: number; y?: number } | null
+          const payload = value as {
+            token?: string
+            paths?: string[]
+            relPaths?: string[]
+            x?: number
+            y?: number
+          } | null
           setDragging(false)
+          const x = payload?.x ?? 0
+          const y = payload?.y ?? 0
+          if (payload?.token) {
+            // 后端只发 token，真实路径分片拉取；拉取期间界面已恢复响应和绘制
+            void collectDropBatch(payload.token)
+              .then(({ paths, relPaths }) => {
+                if (paths.length > 0) handlers.current.onDrop(paths, x, y, relPaths)
+              })
+              .catch(() => {})
+            break
+          }
+          // 兼容旧载荷（直接携带 paths）
           const paths = payload?.paths ?? []
           if (paths.length > 0) {
-            handlers.current.onDrop(paths, payload?.x ?? 0, payload?.y ?? 0, payload?.relPaths)
+            handlers.current.onDrop(paths, x, y, payload?.relPaths)
           }
           break
         }

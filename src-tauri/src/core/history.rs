@@ -16,10 +16,23 @@ struct TransferClock {
 /// 批次自动重传标记的兜底有效期：对端异常退出时避免接收端永久停在传输态
 const BATCH_RETRY_TTL_SECS: u64 = 300;
 
+/// 构建 id → 数组下标索引；数组结构变化（push / retain / sort）后必须同步重建
+fn build_id_index(messages: &[ChatMessage]) -> HashMap<String, usize> {
+    messages
+        .iter()
+        .enumerate()
+        .map(|(position, message)| (message.id.clone(), position))
+        .collect()
+}
+
 /// 聊天记录，持久化到 app_data/history.json
 pub struct History {
     path: PathBuf,
     messages: Arc<Mutex<Vec<ChatMessage>>>,
+    /// id → messages 下标：几十万文件的批量传输里，逐条 upsert / 进度回写
+    /// 若每次线性扫描会退化成 O(n²)，这里把按 id 查找降到 O(1)。
+    /// 与 messages 用同一把外层锁保护：先锁 messages、再锁本索引，顺序固定避免死锁。
+    id_index: Mutex<HashMap<String, usize>>,
     /// 本机下一条消息的单调序号，仅存在于内存中
     next_seq: AtomicI64,
     /// 各文件消息的传输计时器，仅在传输期间存在
@@ -83,9 +96,11 @@ impl History {
             }
             next_seq = next_seq.max(message.seq + 1);
         }
+        let id_index = build_id_index(&messages);
         let history = Self {
             path,
             messages: Arc::new(Mutex::new(messages)),
+            id_index: Mutex::new(id_index),
             next_seq: AtomicI64::new(next_seq),
             clocks: Mutex::new(HashMap::new()),
             retrying_batches: Mutex::new(HashMap::new()),
@@ -141,6 +156,19 @@ impl History {
 
     fn mark_dirty(&self) {
         self.dirty.store(true, Ordering::SeqCst);
+    }
+
+    /// 按 id 定位下标。正常走索引 O(1)；索引与数组不同步时退回线性查找，
+    /// 宁可偶发慢一次也不能让越界下标导致 panic 或写错消息。
+    /// 调用方须已持有 messages 锁，锁顺序固定为 messages → id_index。
+    fn find_position_locked(&self, messages: &[ChatMessage], id: &str) -> Option<usize> {
+        let indexed = self.id_index.lock().unwrap().get(id).copied();
+        if let Some(position) = indexed {
+            if messages.get(position).map(|message| message.id.as_str()) == Some(id) {
+                return Some(position);
+            }
+        }
+        messages.iter().position(|message| message.id == id)
     }
 
     /// 立即把内存中的历史落盘（退出前或加载修正时使用）
@@ -325,6 +353,7 @@ impl History {
             let last = (messages[n - 1].seq, messages[n - 1].ts);
             if last < prev {
                 messages.sort_by_key(|m| (m.seq, m.ts));
+                *self.id_index.lock().unwrap() = build_id_index(&messages);
             }
         }
         self.mark_dirty();
@@ -338,11 +367,8 @@ impl History {
             return Vec::new();
         }
         let mut messages = self.messages.lock().unwrap();
-        let mut index: HashMap<String, usize> = messages
-            .iter()
-            .enumerate()
-            .map(|(position, message)| (message.id.clone(), position))
-            .collect();
+        // 复用常驻索引，不再每次 upsert_many 都重建整份 HashMap
+        let mut index = self.id_index.lock().unwrap();
         // 只有新增消息才可能打乱顺序：纯状态更新不排序，避免整批暂停 / 继续时重排全部历史
         let mut appended = false;
         let mut unordered = false;
@@ -385,7 +411,9 @@ impl History {
             .collect();
         if appended && unordered {
             messages.sort_by_key(|m| (m.seq, m.ts));
+            *index = build_id_index(&messages);
         }
+        drop(index);
         self.mark_dirty();
         stored
     }
@@ -407,7 +435,9 @@ impl History {
 
     fn upsert_locked(&self, messages: &mut Vec<ChatMessage>, message: ChatMessage) -> ChatMessage {
         let mut stored = message.clone();
-        if let Some(existing) = messages.iter_mut().find(|m| m.id == message.id) {
+        let position = self.find_position_locked(messages, &message.id);
+        if let Some(position) = position {
+            let existing = &mut messages[position];
             // 已取消是终态：迟到的回写不得改变状态与进度（与 update_transfer / upsert_many 一致）
             if existing.status == "canceled" {
                 stored.status = "canceled".to_string();
@@ -424,6 +454,10 @@ impl History {
             self.assign_seq(&mut stored);
             self.apply_transfer_clock(&mut stored);
             messages.push(stored.clone());
+            self.id_index
+                .lock()
+                .unwrap()
+                .insert(stored.id.clone(), messages.len() - 1);
         }
         stored
     }
@@ -433,7 +467,8 @@ impl History {
     /// 否则刷新后卡片会以“传输中”复活，而取消标记已被 worker 清理，表现为取消不掉。
     pub fn update_transfer(&self, id: &str, transferred: u64, status: &str) -> Option<ChatMessage> {
         let mut messages = self.messages.lock().unwrap();
-        let message = messages.iter_mut().find(|message| message.id == id)?;
+        let position = self.find_position_locked(&messages, id)?;
+        let message = &mut messages[position];
         if message.status == "canceled" {
             return Some(message.clone());
         }
@@ -449,7 +484,8 @@ impl History {
     /// 已取消是终态：迟到回写不能把 canceled 改成 failed / paused 等状态
     pub fn set_status(&self, id: &str, status: &str) -> Option<ChatMessage> {
         let mut messages = self.messages.lock().unwrap();
-        let message = messages.iter_mut().find(|message| message.id == id)?;
+        let position = self.find_position_locked(&messages, id)?;
+        let message = &mut messages[position];
         if message.status == "canceled" {
             return Some(message.clone());
         }
@@ -573,12 +609,9 @@ impl History {
 
     /// 按 id 取单条消息的轻量快照
     pub fn get(&self, id: &str) -> Option<ChatMessage> {
-        self.messages
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|message| message.id == id)
-            .cloned()
+        let messages = self.messages.lock().unwrap();
+        let position = self.find_position_locked(&messages, id)?;
+        messages.get(position).cloned()
     }
 
     /// 设备是否有因断线自动暂停的发送文件
@@ -627,9 +660,10 @@ impl History {
     /// 设置消息的收藏状态，只修改目标字段，避免整条覆盖丢失其他状态
     pub fn set_favorited(&self, id: &str, favorited: bool) -> bool {
         let mut messages = self.messages.lock().unwrap();
-        let Some(message) = messages.iter_mut().find(|item| item.id == id) else {
+        let Some(position) = self.find_position_locked(&messages, id) else {
             return false;
         };
+        let message = &mut messages[position];
         if message.favorited == favorited {
             return false;
         }
@@ -684,6 +718,7 @@ impl History {
             .map(|message| self.upsert_locked(&mut messages, message))
             .collect();
         messages.sort_by_key(|message| (message.seq, message.ts));
+        *self.id_index.lock().unwrap() = build_id_index(&messages);
         self.mark_dirty();
         restored
     }
@@ -693,6 +728,7 @@ impl History {
         let before = messages.len();
         messages.retain(|message| message.id != id);
         if messages.len() != before {
+            *self.id_index.lock().unwrap() = build_id_index(&messages);
             self.mark_dirty();
         }
     }
@@ -704,6 +740,7 @@ impl History {
         let before = messages.len();
         messages.retain(|message| !removed.contains(message.id.as_str()));
         if messages.len() != before {
+            *self.id_index.lock().unwrap() = build_id_index(&messages);
             self.mark_dirty();
         }
     }
@@ -723,6 +760,7 @@ impl History {
                             .unwrap_or(false)))
         });
         if messages.len() != before {
+            *self.id_index.lock().unwrap() = build_id_index(&messages);
             self.mark_dirty();
         }
     }

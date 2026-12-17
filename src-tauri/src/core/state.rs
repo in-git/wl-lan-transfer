@@ -20,6 +20,24 @@ use crate::core::trash_cleanup::TrashCleaner;
 use crate::net::uploader::scheduler::UploadScheduler;
 use crate::common::util::Config;
 
+/// 一次外部拖入展开后的路径集合：暂存供前端按 token 分片拉取，
+/// 避免几十万路径一次性塞进 Tauri 事件载荷
+pub struct DroppedBatch {
+    pub paths: Vec<String>,
+    pub rel_paths: Vec<String>,
+    saved_at: Instant,
+}
+
+/// 分片拉取结果，字段供前端直接消费
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DropBatchSlice {
+    pub paths: Vec<String>,
+    pub rel_paths: Vec<String>,
+    pub total: usize,
+    pub done: bool,
+}
+
 struct SendControlState {
     paused: bool,
     finished: bool,
@@ -226,6 +244,9 @@ pub struct AppState {
     /// 是否启用全局截图快捷键
     pub screenshot_enabled: AtomicBool,
     pub pending_share: Mutex<Option<PendingShare>>,
+    /// 外部拖入展开结果：按 token 暂存，前端分片拉取后再走原有发送流程
+    pub pending_drops: Mutex<HashMap<String, DroppedBatch>>,
+    drop_seq: AtomicU64,
     pub history: History,
     pub notes: Notes,
     /// 批次级收藏：一批文件只存一条记录
@@ -325,6 +346,8 @@ impl AppState {
             screenshot_hotkey: RwLock::new(config.screenshot_hotkey),
             screenshot_enabled: AtomicBool::new(config.screenshot_enabled),
             pending_share: Mutex::new(None),
+            pending_drops: Mutex::new(HashMap::new()),
+            drop_seq: AtomicU64::new(0),
             history,
             notes,
             batch_favorites,
@@ -356,6 +379,58 @@ impl AppState {
             peer_unreachable: Mutex::new(HashMap::new()),
             resumed_wakeups: Mutex::new(HashSet::new()),
         }
+    }
+
+    /// 暂存一次拖入的展开结果，返回供前端分片拉取的 token
+    pub fn save_dropped_batch(&self, paths: Vec<String>, rel_paths: Vec<String>) -> String {
+        let seq = self.drop_seq.fetch_add(1, Ordering::SeqCst);
+        let token = format!("drop-{}-{}", crate::common::util::now_ms(), seq);
+        let mut drops = self.pending_drops.lock().unwrap();
+        // 前端中途放弃拉取的批次不应长期占内存，新拖入时顺手清理超时项
+        drops.retain(|_, batch| batch.saved_at.elapsed() < Duration::from_secs(600));
+        drops.insert(
+            token.clone(),
+            DroppedBatch {
+                paths,
+                rel_paths,
+                saved_at: Instant::now(),
+            },
+        );
+        token
+    }
+
+    /// 按 offset/limit 取一批路径；token 不存在时返回 None
+    pub fn take_drop_slice(
+        &self,
+        token: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Option<DropBatchSlice> {
+        let drops = self.pending_drops.lock().unwrap();
+        let batch = drops.get(token)?;
+        let total = batch.paths.len();
+        let end = offset.saturating_add(limit).min(total);
+        let slice = if offset >= end {
+            DropBatchSlice {
+                paths: Vec::new(),
+                rel_paths: Vec::new(),
+                total,
+                done: true,
+            }
+        } else {
+            DropBatchSlice {
+                paths: batch.paths[offset..end].to_vec(),
+                rel_paths: batch.rel_paths.get(offset..end).unwrap_or(&[]).to_vec(),
+                total,
+                done: end >= total,
+            }
+        };
+        Some(slice)
+    }
+
+    /// 拉完后释放暂存，避免大批量长期占用内存
+    pub fn finish_drop_batch(&self, token: &str) {
+        self.pending_drops.lock().unwrap().remove(token);
     }
 
     /// 批次提醒去重：同一批次只提醒一次，超过 10 分钟的记录自动清理

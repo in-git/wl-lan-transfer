@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { open } from '@tauri-apps/plugin-dialog'
 
 import { t } from '../../i18n'
-import { api } from '../../lib/api'
+import { api, inspectFilesChunked } from '../../lib/api'
 import { listenShared } from '../../lib/tauriEvents'
 import { isShadowPeer, shadowMessage } from '../../lib/shadowPeers'
 import type {
@@ -230,7 +230,8 @@ export function useSending({
             .filter((path) => sizeByPath.has(path))
             .map((path) => ({ path, size: sizeByPath.get(path) as number }))
         } else {
-          const metas = await api.inspectFiles(paths)
+          // 直接发送路径同样分片 inspect，避免几十万路径一次 IPC 阻塞界面
+          const metas = await inspectFilesChunked(paths)
           validMetas = metas
             .filter((item) => item.exists)
             .map((item) => ({ path: item.path, size: item.size }))

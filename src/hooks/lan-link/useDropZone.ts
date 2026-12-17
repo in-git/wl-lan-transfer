@@ -1,9 +1,15 @@
 import { useCallback, useRef, useState, type MutableRefObject } from 'react'
 
-import { t } from '../../i18n'
+import { getLang, t } from '../../i18n'
 import type { DropRequest } from '../../types'
 import { COMPOSER_DROP_ZONE, DROP_BATCH_PREVIEW_THRESHOLD } from './constants'
 import { dropPeerAt, elementAt } from './dragUtils'
+
+/** 词条存在用户本地库，新增 key 无法即时生效，这里内联保证大批量拖入一定有即时反馈 */
+const dropReceivedText = (count: number) =>
+  getLang() === 'zh-CN'
+    ? `已接收 ${count} 个拖入项，打开聊天后即可发送`
+    : `Received ${count} dropped item(s), open a chat to send`
 
 interface DropZoneDeps {
   showToast: (text: string) => void
@@ -11,7 +17,7 @@ interface DropZoneDeps {
   sendFilesTo: (
     peerId: string,
     paths: string[],
-    options?: { viaDrop?: boolean; relPaths?: string[] },
+    options?: { viaDrop?: boolean; relPaths?: string[]; existingSessionId?: string },
   ) => Promise<boolean>
   openChat: (peerId: string) => void
   setDropRequest: (request: DropRequest | null) => void
@@ -43,8 +49,12 @@ export function useDropZone({
   const selfDragRef = useRef(false)
   /** 拖拽悬停的可接收设备，供松手时确定发送目标 */
   const dragOverPeerRef = useRef<string | null>(null)
+  /** 松手瞬间锁定的落点设备：token 分片拉取是异步的，期间拖拽高亮会被复位，落点不能跟着丢 */
+  const dropTargetPeerRef = useRef<string | null>(null)
   /** started 事件预建的会话，等 external-drop 到达后挂到 dropRequest 上复用 */
   const pendingSessionRef = useRef<{ sessionId: string; peerId: string } | null>(null)
+  /** started 阶段已提示过无目标会话，drop 到达时不再重复提示 */
+  const notifiedNoPeerRef = useRef(false)
 
   /** 放弃尚未被 dropRequest 接管的预建会话，避免模态框泄漏 */
   const dropPendingSession = useCallback(() => {
@@ -54,6 +64,22 @@ export function useDropZone({
     dropBatch(pending.sessionId)
   }, [dropBatch])
 
+  /** 直接发送落点复用 started 阶段预建的会话，避免展开完成后重复弹窗 */
+  const sendDirect = useCallback(
+    (peerId: string, paths: string[], relPaths?: string[]) => {
+      const pending = pendingSessionRef.current
+      pendingSessionRef.current = null
+      const sessionId = pending?.peerId === peerId ? pending.sessionId : undefined
+      if (pending && !sessionId) dropBatch(pending.sessionId)
+      void sendFilesTo(peerId, paths, {
+        viaDrop: true,
+        relPaths,
+        existingSessionId: sessionId,
+      })
+    },
+    [sendFilesTo, dropBatch],
+  )
+
   const handleDrop = useCallback(
     (paths: string[], screenX: number, screenY: number, relPaths?: string[]) => {
       // 计算 drop 点相对于窗口底部的距离
@@ -61,14 +87,19 @@ export function useDropZone({
       const distanceToBottom = windowBottom - screenY
       const inComposer = distanceToBottom <= COMPOSER_DROP_ZONE
 
+      // 应用内拖拽不经过外部 drag-over，缓存里若有上次外部拖入的残留应当忽略
+      if (selfDragRef.current) dropTargetPeerRef.current = null
+
       // 落在设备列表的设备上 → 直接发送给该设备（外部文件与应用内文件均支持）
       const dropPeerId =
-        dragOverPeerRef.current ?? dropPeerAt(elementAt(screenX, screenY))
+        dropTargetPeerRef.current ??
+        dragOverPeerRef.current ??
+        dropPeerAt(elementAt(screenX, screenY))
+      dropTargetPeerRef.current = null
       if (dropPeerId) {
-        dropPendingSession()
         // 拖到设备上：打开与该设备的聊天框，再发送文件
         openChat(dropPeerId)
-        void sendFilesTo(dropPeerId, paths, { viaDrop: true, relPaths })
+        sendDirect(dropPeerId, paths, relPaths)
         return
       }
 
@@ -88,7 +119,8 @@ export function useDropZone({
       const peerId = activeRef.current
       if (!peerId) {
         dropPendingSession()
-        showToast(t('status.openChatFirst'))
+        if (!notifiedNoPeerRef.current) showToast(t('status.openChatFirst'))
+        notifiedNoPeerRef.current = false
         return
       }
 
@@ -103,31 +135,36 @@ export function useDropZone({
         setDropRequest({ id: dropRequestIdRef.current, peerId, paths, relPaths, preSessionId })
       } else {
         // 外部文件落在消息窗口区域 → 直接发送
-        dropPendingSession()
-        void sendFilesTo(peerId, paths, { viaDrop: true, relPaths })
+        sendDirect(peerId, paths, relPaths)
       }
     },
-    [sendFilesTo, openChat, showToast, activeRef, setDropRequest, dropBatch, dropPendingSession],
+    [openChat, showToast, activeRef, setDropRequest, dropBatch, dropPendingSession, sendDirect],
   )
 
   /**
    * 拖入瞬间（后端仍在展开海量文件）预建批量会话，让进度模态框立刻出现。
-   * 只处理落在输入框、且顶层项数已超过阈值的外部拖入；其余落点走原有逻辑。
+   * 顶层项少但含文件夹时展开后仍可能几十万个文件，同样预建；
+   * 所有落点都预建，直接发送的落点由 sendDirect 复用同一会话。
    */
   const handleDropStarted = useCallback(
-    (count: number, screenX: number, screenY: number) => {
-      if (count <= DROP_BATCH_PREVIEW_THRESHOLD) return
-      const windowBottom = window.screenY + window.innerHeight
-      const inComposer = windowBottom - screenY <= COMPOSER_DROP_ZONE
-      if (!inComposer) return
-      if (dragOverPeerRef.current ?? dropPeerAt(elementAt(screenX, screenY))) return
-      const peerId = activeRef.current
-      if (!peerId) return
+    (count: number, hasDir: boolean, screenX: number, screenY: number) => {
+      if (count <= DROP_BATCH_PREVIEW_THRESHOLD && !hasDir) return
+      const dropPeerId =
+        dropTargetPeerRef.current ??
+        dragOverPeerRef.current ??
+        dropPeerAt(elementAt(screenX, screenY))
+      const peerId = dropPeerId ?? activeRef.current
+      if (!peerId) {
+        // 没有目标会话也要立刻反馈，否则用户不知道拖入是否被接收
+        notifiedNoPeerRef.current = true
+        showToast(dropReceivedText(count))
+        return
+      }
       dropPendingSession()
       const sessionId = beginBatch(peerId, count)
       if (sessionId) pendingSessionRef.current = { sessionId, peerId }
     },
-    [activeRef, beginBatch, dropPendingSession],
+    [activeRef, beginBatch, dropPendingSession, showToast],
   )
 
   const handleDragOver = useCallback((screenX: number, screenY: number) => {
@@ -136,6 +173,7 @@ export function useDropZone({
     const element = elementAt(screenX, screenY)
     const peerId = dropPeerAt(element)
     dragOverPeerRef.current = peerId
+    dropTargetPeerRef.current = peerId
     setDragOverPeerId(peerId)
     setDragOverSection(
       element?.closest<HTMLElement>('[data-drag-section]')?.dataset.dragSection ?? null,
@@ -145,6 +183,7 @@ export function useDropZone({
 
   const handleNativeDragEnd = useCallback(() => {
     selfDragRef.current = false
+    dropTargetPeerRef.current = null
   }, [])
 
   /** 拖拽结束后复位所有拖拽高亮状态 */

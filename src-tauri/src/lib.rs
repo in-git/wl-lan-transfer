@@ -267,6 +267,7 @@ pub fn run() {
             commands::files::start_native_drag,
             commands::files::clipboard_files,
             commands::files::expand_drop_paths,
+            commands::files::take_drop_batch,
             commands::files::copy_files_to_clipboard,
             commands::files::save_clipboard_image,
             commands::files::save_rich_html_file,

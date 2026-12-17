@@ -259,6 +259,8 @@ export const api = {
   inspectFiles: (paths: string[]) => invoke<FileMeta[]>('inspect_files', { paths }),
   expandDropPaths: (paths: string[]) =>
     invoke<{ paths: string[]; relPaths: string[] }>('expand_drop_paths', { paths }),
+  takeDropBatch: (token: string, offset: number, limit: number) =>
+    invoke<DropBatchSlice | null>('take_drop_batch', { token, offset, limit }),
   prepareFileShare: (path: string) => invoke<string>('prepare_file_share', { path }),
   openUrl: (url: string) =>
     isAndroid
@@ -356,4 +358,33 @@ export async function inspectFilesChunked(
   }
   await Promise.all(Array.from({ length: workers }, () => worker()))
   return results.flatMap((batch) => batch ?? [])
+}
+
+interface DropBatchSlice {
+  paths: string[]
+  relPaths: string[]
+  total: number
+  done: boolean
+}
+
+/** 单片 IPC 携带的路径数：足够大以减少往返，又不让单次载荷撑爆序列化 */
+const DROP_SLICE_SIZE = 1000
+
+/** 按 token 分片拉取外部拖入的路径，每片之间让出事件循环，保证界面持续可绘制 */
+export async function collectDropBatch(
+  token: string,
+): Promise<{ paths: string[]; relPaths: string[] }> {
+  const paths: string[] = []
+  const relPaths: string[] = []
+  let offset = 0
+  for (;;) {
+    const slice = await api.takeDropBatch(token, offset, DROP_SLICE_SIZE)
+    if (!slice) break
+    paths.push(...slice.paths)
+    relPaths.push(...slice.relPaths)
+    offset += slice.paths.length
+    if (slice.done || slice.paths.length === 0) break
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  }
+  return { paths, relPaths }
 }

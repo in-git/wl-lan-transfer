@@ -39,21 +39,25 @@ const CF_HDROP_FORMAT: u16 = 15;
 const CF_DIB_FORMAT: u16 = 8;
 const CF_DIBV5_FORMAT: u16 = 17;
 
+/// 展开完成后的轻量通知：真实路径按 token 存在 AppState 里，前端分片拉取
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-struct DropPayload {
-    paths: Vec<String>,
-    /// 与 paths 一一对应的相对路径（相对拖入项父目录），用于接收端镜像目录结构
-    rel_paths: Vec<String>,
+struct DropReadyPayload {
+    token: String,
+    /// 展开后的真实文件数；顶层可能只是一个文件夹，前端据此补建批量会话
+    count: usize,
     x: i32,
     y: i32,
 }
 
 /// 拖入瞬间上报的轻量事件：在后台展开海量文件之前发出，让前端可以立刻预建会话、弹出进度模态框
 #[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct DropStartedPayload {
     /// 顶层拖入项数量（文件夹尚未展开），前端据此判断是否进入批量预览
     count: usize,
+    /// 顶层项里是否含文件夹：单个文件夹可能展开成几十万个文件，不能只看顶层数量
+    has_dir: bool,
     x: i32,
     y: i32,
 }
@@ -143,21 +147,23 @@ impl IDropTarget_Impl for DropTarget_Impl {
             return Ok(());
         }
 
-        let paths = match pdataobj.as_ref() {
-            Some(data) => extract_files(data, &inbox_dir(&self.app)),
-            None => Vec::new(),
-        };
-
-        // 立刻通知前端"已收到拖入"，先于耗时的文件夹展开与超大 IPC 载荷。
-        // 前端据此预建 preparing 会话弹出进度模态框，缓冲展开期间的等待。
+        // 必须早于 extract_files / 文件夹展开上报：几十万文件时这些操作会把 COM 回调线程
+        // 阻塞很久，等展开完再报"已收到"就失去了意义。这里只做一次计数和少量路径探测。
+        let (count, has_dir) = pdataobj.as_ref().map(drop_hint).unwrap_or((0, false));
         let _ = self.app.emit(
             "external-drop-started",
             DropStartedPayload {
-                count: paths.len(),
+                count,
+                has_dir,
                 x: pt.x,
                 y: pt.y,
             },
         );
+
+        let paths = match pdataobj.as_ref() {
+            Some(data) => extract_files(data, &inbox_dir(&self.app)),
+            None => Vec::new(),
+        };
 
         // 文件夹展开可能遍历大量条目，放到后台线程避免阻塞拖放回调
         let app = self.app.clone();
@@ -170,16 +176,14 @@ impl IDropTarget_Impl for DropTarget_Impl {
             } else {
                 let (files, rels): (Vec<PathBuf>, Vec<String>) =
                     expanded.into_iter().unzip();
-                let payload = DropPayload {
-                    paths: files
-                        .iter()
-                        .map(|path| path.to_string_lossy().to_string())
-                        .collect(),
-                    rel_paths: rels,
-                    x,
-                    y,
-                };
-                let _ = app.emit("external-drop", payload);
+                let paths: Vec<String> = files
+                    .iter()
+                    .map(|path| path.to_string_lossy().to_string())
+                    .collect();
+                let count = paths.len();
+                // 只把 token 放进事件；前端按 token 分片拉取，避免几十万路径的一次性 IPC
+                let token = app.state::<Arc<AppState>>().save_dropped_batch(paths, rels);
+                let _ = app.emit("external-drop", DropReadyPayload { token, count, x, y });
             }
             let _ = app.emit("external-drag", "leave");
         });
@@ -358,6 +362,60 @@ fn extract_files(data: &IDataObject, dir: &Path) -> Vec<PathBuf> {
     }
 
     Vec::new()
+}
+
+/// 拖入瞬间的轻量探测：返回顶层项数，以及顶层项里是否包含文件夹。
+/// 只探测前 8 个路径，避免慢盘 / UNC 路径把拖放回调拖住。
+fn drop_hint(data: &IDataObject) -> (usize, bool) {
+    let hglobal = TYMED_HGLOBAL.0 as u32;
+
+    let hdrop_etc = format_etc(CF_HDROP_FORMAT, hglobal, -1);
+    if let Ok(medium) = unsafe { data.GetData(&hdrop_etc) } {
+        let hdrop = HDROP(unsafe { medium.u.hGlobal }.0 as *mut c_void);
+        let count = unsafe { DragQueryFileW(hdrop, u32::MAX, None) } as usize;
+        let mut has_dir = false;
+        for index in 0..count.min(8) {
+            let index = index as u32;
+            let length = unsafe { DragQueryFileW(hdrop, index, None) } as usize;
+            if length == 0 {
+                continue;
+            }
+            let mut buffer = vec![0u16; length + 1];
+            if unsafe { DragQueryFileW(hdrop, index, Some(&mut buffer)) } > 0 {
+                if PathBuf::from(String::from_utf16_lossy(&buffer[..length])).is_dir() {
+                    has_dir = true;
+                    break;
+                }
+            }
+        }
+        // CF_HDROP 必须通过 DragFinish 释放
+        unsafe { DragFinish(hdrop) };
+        if count > 0 {
+            return (count, has_dir);
+        }
+    }
+
+    // 虚拟文件的 descriptor 头 4 字节就是文件数
+    let desc_etc = format_etc(clipboard_format("FileGroupDescriptorW"), hglobal, -1);
+    if let Ok(mut medium) = unsafe { data.GetData(&desc_etc) } {
+        let handle = unsafe { medium.u.hGlobal };
+        let size = unsafe { GlobalSize(handle) };
+        let pointer = unsafe { GlobalLock(handle) } as *const u8;
+        if !pointer.is_null() && size >= 4 {
+            let count = unsafe { std::ptr::read_unaligned(pointer as *const u32) } as usize;
+            unsafe {
+                let _ = GlobalUnlock(handle);
+                ReleaseStgMedium(&mut medium);
+            }
+            return (count.min(100), false);
+        }
+        unsafe {
+            let _ = GlobalUnlock(handle);
+            ReleaseStgMedium(&mut medium);
+        }
+    }
+
+    (1, false)
 }
 
 fn read_hdrop(data: &IDataObject) -> Vec<PathBuf> {
