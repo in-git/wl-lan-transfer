@@ -70,6 +70,7 @@ import com.example.ui.components.fileKindIcon
 import com.example.ui.components.fileKindOf
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.theme.BorderColor
+import com.example.ui.theme.ChatFileCardColor
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.WarningAmber
@@ -151,7 +152,7 @@ internal fun FileGroupRow(
                 color = if (anyImportant) {
                     WarningAmber.copy(alpha = 0.16f)
                 } else {
-                    MiuixTheme.colorScheme.surface
+                    ChatFileCardColor
                 },
                 shadowElevation = 0.dp,
                 border = androidx.compose.foundation.BorderStroke(

@@ -58,7 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
@@ -81,7 +80,6 @@ import com.example.ui.components.hig.HigUnreadBadge
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigMono
 import com.example.ui.theme.QqOnlineDot
-import com.example.ui.theme.QqTabIndicator
 
 enum class DeviceListStyle {
     Conversation,
@@ -181,13 +179,17 @@ private fun ConversationSections(
     val trustLevels = remember(trustedPeers) {
         trustedPeers.associate { it.deviceCode to it.level }
     }
-    var selectedLevel by rememberSaveable { mutableStateOf(2) }
+    var selectedLevel by rememberSaveable { mutableStateOf(-1) }
     val keyword = query.trim()
     val visiblePeers = remember(peers, trustLevels, peerAliases, keyword, selectedLevel) {
         peers
             .filter { peer ->
                 val level = trustLevels[peer.deviceCode] ?: 0
-                if (selectedLevel == 2) level >= 2 else level == selectedLevel
+                when (selectedLevel) {
+                    -1 -> true
+                    2 -> level >= 2
+                    else -> level == selectedLevel
+                }
             }
             .filter { peer ->
                 keyword.isEmpty() ||
@@ -256,51 +258,17 @@ private fun TrustTabBar(
     onSelect: (Int) -> Unit,
 ) {
     val tabs = listOf(
+        -1 to R.string.label_all,
         2 to R.string.label_full_trust,
         1 to R.string.label_trusted_devices,
         0 to R.string.label_stranger_devices,
     )
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .padding(horizontal = 8.dp),
-        ) {
-            tabs.forEach { (level, labelRes) ->
-                val active = selectedLevel == level
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .clickable { onSelect(level) },
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = AppStrings.get(labelRes),
-                        fontSize = 16.sp,
-                        fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                        color = if (active) {
-                            MiuixTheme.colorScheme.onSurface
-                        } else {
-                            MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        },
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(24.dp)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(
-                                if (active) QqTabIndicator else Color.Transparent,
-                            ),
-                    )
-                }
-            }
-        }
-    }
+    HigTabBar(
+        tabs = tabs.map { AppStrings.get(it.second) },
+        selectedIndex = tabs.indexOfFirst { it.first == selectedLevel },
+        onSelect = { index -> onSelect(tabs[index].first) },
+        evenlyDistributed = true,
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -50,8 +51,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.PeerEntity
 import com.example.ui.components.resolvedDisplayName
 import com.example.ui.components.hig.HigAvatar
-import com.example.ui.components.hig.HigButton
-import com.example.ui.components.hig.HigButtonSize
 import com.example.ui.components.hig.HigSearchField
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
@@ -175,22 +174,45 @@ internal fun ForwardTargetDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(MiuixTheme.colorScheme.surface)
                         .navigationBarsPadding(),
                 ) {
                     HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
-                    HigButton(
-                        text = AppStrings.get(R.string.action_confirm),
+                    val confirmEnabled = selectedCodes.isNotEmpty()
+                    Surface(
                         onClick = {
                             val selected = peers.filter { it.deviceCode in selectedCodes }
                             onDismiss()
                             onConfirm(selected)
                         },
-                        enabled = selectedCodes.isNotEmpty(),
-                        size = HigButtonSize.Lg,
+                        enabled = confirmEnabled,
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (confirmEnabled) {
+                            MiuixTheme.colorScheme.primary
+                        } else {
+                            MiuixTheme.colorScheme.surfaceVariant
+                        },
+                        contentColor = if (confirmEnabled) {
+                            MiuixTheme.colorScheme.onPrimary
+                        } else {
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .height(48.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = AppStrings.get(R.string.action_confirm),
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
                 }
             }
         }

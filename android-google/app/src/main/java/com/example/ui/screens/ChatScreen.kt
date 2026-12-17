@@ -718,11 +718,6 @@ fun ChatScreen(
                         } else {
                             viewModel.startRemoteAccess(target)
                             onOpenRemoteAccess()
-                            Toast.makeText(
-                                context,
-                                AppStrings.get(R.string.status_waiting_peer_confirm),
-                                Toast.LENGTH_SHORT,
-                            ).show()
                         }
                     },
                     remoteEnabled = true,

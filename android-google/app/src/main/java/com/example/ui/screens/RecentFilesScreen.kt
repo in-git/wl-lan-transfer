@@ -37,8 +37,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -108,6 +106,7 @@ import com.example.ui.chat.shareMessage
 import com.example.ui.chat.toMenuOffset
 import com.example.ui.components.HigContextMenu
 import com.example.ui.components.HigContextMenuItem
+import com.example.ui.components.HigTabBar
 import com.example.ui.components.ImageGalleryPreviewDialog
 import com.example.ui.components.fileKindColor
 import com.example.ui.components.fileKindIcon
@@ -305,50 +304,27 @@ fun RecentFilesScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
             ) {
-                SettingsCard {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        items(FileCategory.values().toList(), key = { it.name }) { category ->
-                            val count = if (category == FileCategory.ALL) {
-                                recentFiles.size
-                            } else {
-                                categoryCounts[category] ?: 0
-                            }
-                            val selected = selectedCategory == category
-                            Text(
-                                text = "${category.label} $count",
-                                fontSize = 13.5.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) {
-                                    MiuixTheme.colorScheme.onPrimary
-                                } else {
-                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                },
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        if (selected) {
-                                            MiuixTheme.colorScheme.primary
-                                        } else {
-                                            MiuixTheme.colorScheme.surfaceVariant
-                                        },
-                                    )
-                                    .clickable {
-                                        selectedCategory = category
-                                        visibleCount = RecentPageSize
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp)
-                                    .testTag("recent_filter_${category.name}"),
-                            )
+                val categories = remember { FileCategory.values().toList() }
+                HigTabBar(
+                    tabs = categories.map { category ->
+                        val count = if (category == FileCategory.ALL) {
+                            recentFiles.size
+                        } else {
+                            categoryCounts[category] ?: 0
                         }
-                    }
-                }
+                        "${category.label} $count"
+                    },
+                    selectedIndex = categories.indexOf(selectedCategory),
+                    onSelect = { index ->
+                        selectedCategory = categories[index]
+                        visibleCount = RecentPageSize
+                    },
+                    evenlyDistributed = false,
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    tabTestTag = { index -> "recent_filter_${categories[index].name}" },
+                )
                 Spacer(Modifier.height(12.dp))
 
                 if (visibleFiles.isEmpty()) {

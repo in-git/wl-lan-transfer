@@ -18,7 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +72,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -94,6 +92,7 @@ import com.example.ui.chat.ForwardTargetDialog
 import com.example.ui.chat.shareMessage
 import com.example.ui.components.HigContextMenu
 import com.example.ui.components.HigContextMenuItem
+import com.example.ui.components.HigTabBar
 import com.example.ui.components.RichHtmlMessageView
 import com.example.ui.components.resolvedDisplayName
 import com.example.ui.components.hig.HigEmptyState
@@ -226,10 +225,21 @@ fun ImportantScreen(
                     .padding(horizontal = 20.dp),
             )
 
-            FavoriteFilterRow(
-                selected = selectedFilter,
-                onSelect = { selectedFilter = it },
+            HigTabBar(
+                tabs = FavoriteFilter.values().map { filter ->
+                    when (filter) {
+                        FavoriteFilter.ALL -> AppStrings.get(R.string.label_all)
+                        FavoriteFilter.IMAGE -> AppStrings.get(R.string.label_photos)
+                        FavoriteFilter.VIDEO -> AppStrings.get(R.string.label_videos)
+                        FavoriteFilter.FILE -> AppStrings.get(R.string.label_file)
+                        FavoriteFilter.TEXT -> AppStrings.get(R.string.label_favorites_text)
+                    }
+                },
+                selectedIndex = selectedFilter.ordinal,
+                onSelect = { selectedFilter = FavoriteFilter.values()[it] },
+                evenlyDistributed = true,
             )
+            Spacer(Modifier.height(6.dp))
 
             when {
                 importantMessages.isEmpty() -> Box(
@@ -282,63 +292,6 @@ fun ImportantScreen(
             }
         }
     }
-}
-
-@Composable
-private fun FavoriteFilterRow(
-    selected: FavoriteFilter,
-    onSelect: (FavoriteFilter) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        FavoriteFilter.values().forEach { filter ->
-            val isSelected = filter == selected
-            Column(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onSelect(filter) }
-                    .padding(top = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = when (filter) {
-                        FavoriteFilter.ALL -> AppStrings.get(R.string.label_all)
-                        FavoriteFilter.IMAGE -> AppStrings.get(R.string.label_photos)
-                        FavoriteFilter.VIDEO -> AppStrings.get(R.string.label_videos)
-                        FavoriteFilter.FILE -> AppStrings.get(R.string.label_file)
-                        FavoriteFilter.TEXT -> AppStrings.get(R.string.label_favorites_text)
-                    },
-                    fontSize = 15.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) {
-                        MiuixTheme.colorScheme.onSurface
-                    } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    },
-                )
-                Spacer(Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .width(20.dp)
-                        .height(2.5.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(
-                            if (isSelected) {
-                                MiuixTheme.colorScheme.primary
-                            } else {
-                                Color.Transparent
-                            },
-                        ),
-                )
-            }
-        }
-    }
-    Spacer(Modifier.height(6.dp))
 }
 
 @Composable

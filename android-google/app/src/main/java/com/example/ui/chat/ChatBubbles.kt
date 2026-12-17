@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -85,6 +86,7 @@ import com.example.ui.components.fileKindColor
 import com.example.ui.components.fileKindIcon
 import com.example.ui.components.fileKindOf
 import com.example.ui.theme.BorderColor
+import com.example.ui.theme.ChatFileCardColor
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
@@ -655,6 +657,14 @@ internal fun ImageBubble(
                         modifier = Modifier.size(36.dp),
                     )
                 }
+                if (message.isImportant) {
+                    ImportantStarBadge(
+                        onClick = onToggleImportant,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp),
+                    )
+                }
             }
             if (inProgress || failed) {
                 Column(
@@ -782,6 +792,7 @@ internal fun ImageGroupRow(
                                         menuOffset = with(density) { toMenuOffset(pos) }
                                         menuExpanded = true
                                     },
+                                    onToggleImportant = { onToggleImportant(item) },
                                 )
                             }
                         }
@@ -847,6 +858,7 @@ private fun ImageGridCell(
     onPressPosition: (Offset) -> Unit,
     onLongClick: () -> Unit,
     onSecondaryClick: (Offset) -> Unit,
+    onToggleImportant: () -> Unit,
 ) {
     val model: Any? = remember(message.localPath) { messageLocalModel(message) }
     val canPreview = canPreviewMedia(message, isOutgoing, model)
@@ -889,6 +901,14 @@ private fun ImageGridCell(
                     style = MiuixTheme.textStyles.title4,
                 )
             }
+        }
+        if (message.isImportant) {
+            ImportantStarBadge(
+                onClick = onToggleImportant,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp),
+            )
         }
     }
 }
@@ -994,6 +1014,14 @@ internal fun VideoBubble(
                         )
                     }
                 }
+                if (message.isImportant) {
+                    ImportantStarBadge(
+                        onClick = onToggleImportant,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp),
+                    )
+                }
             }
             if (inProgress || failed) {
                 Column(
@@ -1062,7 +1090,7 @@ internal fun FileBubble(
             color = if (message.isImportant) {
                 messageBubbleColor(isOutgoing, message.isImportant)
             } else {
-                MiuixTheme.colorScheme.surface
+                ChatFileCardColor
             },
             shadowElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderColor),
@@ -1204,6 +1232,28 @@ internal fun FileBubble(
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
             onForward = onForward,
+        )
+    }
+}
+
+@Composable
+private fun ImportantStarBadge(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.35f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Star,
+            contentDescription = AppStrings.get(R.string.action_unmark_important),
+            tint = Color(0xFFFFCC00),
+            modifier = Modifier.size(16.dp),
         )
     }
 }

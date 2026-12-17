@@ -1052,6 +1052,8 @@ class LanEngine(context: Context) {
 
     fun stopRemoteAccess(peerDeviceCode: String) {
         val session = transferClient.remoteSession(peerDeviceCode)
+        val cancelledRequests = pendingAccessRequests.values
+            .filter { it.peerDeviceCode == peerDeviceCode }
         pendingAccessRequests.keys.toList().forEach { key ->
             if (pendingAccessRequests[key]?.peerDeviceCode == peerDeviceCode) {
                 pendingAccessRequests.remove(key)
@@ -1062,6 +1064,16 @@ class LanEngine(context: Context) {
         if (session != null) {
             engineScope.launch {
                 transferClient.revokeRemoteAccess(session, currentProfile.deviceCode)
+            }
+        }
+        cancelledRequests.forEach { pending ->
+            engineScope.launch {
+                transferClient.cancelRemoteAccessRequest(
+                    peerIp = pending.peerIp,
+                    peerPort = pending.peerPort,
+                    requestId = pending.requestId,
+                    from = currentProfile.deviceCode,
+                )
             }
         }
     }

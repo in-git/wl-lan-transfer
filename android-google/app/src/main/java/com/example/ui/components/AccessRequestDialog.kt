@@ -13,8 +13,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.app.usage.StorageStatsManager
 import android.os.storage.StorageManager
-import android.os.storage.StorageStatsManager
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,7 +47,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -74,10 +73,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import com.example.network.IncomingAccessRequest
 import com.example.ui.components.hig.HigAvatar
-import com.example.ui.components.hig.HigIconButton
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.util.AccessRootsHelper
@@ -111,6 +110,7 @@ fun AccessRequestDialog(
     var pendingMediaRoot by remember(request.requestId) { mutableStateOf<String?>(null) }
     var error by remember(request.requestId) { mutableStateOf<String?>(null) }
     var submitting by remember(request.requestId) { mutableStateOf(false) }
+    var allowed by remember(request.requestId) { mutableStateOf(false) }
     var remaining by remember(request.requestId) { mutableStateOf(REQUEST_TIMEOUT_SECONDS) }
     var summary by remember(request.requestId) {
         mutableStateOf<Map<MediaCategory, MediaCategorySummary>>(emptyMap())
@@ -267,17 +267,18 @@ fun AccessRequestDialog(
         }
     }
 
-    BackHandler(enabled = !submitting) { submit(false) }
+    BackHandler(enabled = allowed && !submitting) { allowed = false }
 
-    // 未处理的请求 30 秒后自动拒绝
-    LaunchedEffect(request.requestId) {
+    // 未处理的请求 30 秒后自动拒绝；点击允许后停止倒计时
+    LaunchedEffect(request.requestId, allowed) {
+        if (allowed) return@LaunchedEffect
         remaining = REQUEST_TIMEOUT_SECONDS
         while (remaining > 0 && !submitting) {
             delay(1_000L)
             if (submitting) break
             remaining -= 1
         }
-        if (!submitting) submit(false)
+        if (!allowed && !submitting) submit(false)
     }
 
     val hasSelection = roots.isNotEmpty() || selectedMedia.isNotEmpty()
@@ -292,6 +293,24 @@ fun AccessRequestDialog(
         if (isNotEmpty()) insert(0, AppStrings.get(R.string.label_selected_prefix))
     }
 
+    if (!allowed) {
+        AccessRequestPromptDialog(
+            name = name,
+            fromIp = request.fromIp,
+            remaining = remaining,
+            submitting = submitting,
+            error = error,
+            onAllow = {
+                if (!submitting) {
+                    allowed = true
+                    error = null
+                }
+            },
+            onDecline = { submit(false) },
+        )
+        return
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -304,67 +323,27 @@ fun AccessRequestDialog(
                 .widthIn(max = 680.dp)
                 .fillMaxSize(),
         ) {
-            // 顶部胶囊：请求方信息 + 拒绝按钮
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(23.dp))
-                        .background(MiuixTheme.colorScheme.surface)
-                        .padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    HigAvatar(
-                        nickname = name,
-                        platform = "desktop",
-                        isOnline = true,
-                        size = 30.dp,
-                        showStatusDot = false,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = name,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (request.fromIp.isNotBlank()) {
-                            Spacer(Modifier.height(1.dp))
-                            Text(
-                                text = request.fromIp,
-                                fontSize = 11.5.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(Modifier.height(1.dp))
-                        Text(
-                            text = AppStrings.get(R.string.hint_read_only),
-                            fontSize = 11.5.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(6.dp))
-                HigIconButton(
-                    icon = Icons.Outlined.Close,
-                    contentDescription = AppStrings.get(R.string.action_decline),
-                    onClick = { submit(false) },
-                    enabled = !submitting,
-                    tint = MiuixTheme.colorScheme.onSurface,
-                    containerSize = 40.dp,
-                    iconSize = 22.dp,
+                HigAvatar(
+                    nickname = name,
+                    platform = "desktop",
+                    isOnline = true,
+                    size = 30.dp,
+                    showStatusDot = false,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = AppStrings.get(R.string.label_shared_content),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -374,6 +353,65 @@ fun AccessRequestDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
             ) {
+                // 对方设备信息卡片
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MiuixTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            text = AppStrings.get(R.string.label_other_device),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            HigAvatar(
+                                nickname = name,
+                                platform = "desktop",
+                                isOnline = true,
+                                size = 40.dp,
+                                showStatusDot = false,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = name,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (request.fromIp.isNotBlank()) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = request.fromIp,
+                                        fontSize = 12.5.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = AppStrings.get(R.string.hint_read_only),
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
                 // 文件分类卡片
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -488,16 +526,118 @@ fun AccessRequestDialog(
                     )
                     Spacer(Modifier.height(8.dp))
                 }
+                val confirmEnabled = hasSelection && !submitting
+                Surface(
+                    onClick = { submit(true) },
+                    enabled = confirmEnabled,
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (confirmEnabled) {
+                        MiuixTheme.colorScheme.primary
+                    } else {
+                        MiuixTheme.colorScheme.surfaceVariant
+                    },
+                    contentColor = if (confirmEnabled) {
+                        MiuixTheme.colorScheme.onPrimary
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (submitting) {
+                                AppStrings.get(R.string.status_processing)
+                            } else {
+                                AppStrings.get(R.string.action_allow)
+                            },
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccessRequestPromptDialog(
+    name: String,
+    fromIp: String,
+    remaining: Int,
+    submitting: Boolean,
+    error: String?,
+    onAllow: () -> Unit,
+    onDecline: () -> Unit,
+) {
+    Dialog(onDismissRequest = { if (!submitting) onDecline() }) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MiuixTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                HigAvatar(
+                    nickname = name,
+                    platform = "desktop",
+                    isOnline = true,
+                    size = 56.dp,
+                    showStatusDot = false,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = AppStrings.get(R.string.hint_access_request_title),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (fromIp.isBlank()) name else "$name · $fromIp",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = AppStrings.get(R.string.hint_read_only),
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    textAlign = TextAlign.Center,
+                )
+                if (error != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = error,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(
-                        onClick = { submit(false) },
+                        onClick = onDecline,
                         enabled = !submitting,
                         shape = RoundedCornerShape(14.dp),
                         color = MiuixTheme.colorScheme.surfaceVariant,
                         contentColor = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp),
+                            .height(46.dp),
                     ) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -509,34 +649,26 @@ fun AccessRequestDialog(
                                     remaining,
                                 ),
                                 style = MiuixTheme.textStyles.body2,
+                                maxLines = 1,
                             )
                         }
                     }
-                    val confirmEnabled = hasSelection && !submitting
                     Surface(
-                        onClick = { submit(true) },
-                        enabled = confirmEnabled,
+                        onClick = onAllow,
+                        enabled = !submitting,
                         shape = RoundedCornerShape(14.dp),
-                        color = if (confirmEnabled) {
-                            MiuixTheme.colorScheme.primary
-                        } else {
-                            MiuixTheme.colorScheme.surfaceVariant
-                        },
-                        contentColor = if (confirmEnabled) {
-                            MiuixTheme.colorScheme.onPrimary
-                        } else {
-                            MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        },
+                        color = MiuixTheme.colorScheme.primary,
+                        contentColor = MiuixTheme.colorScheme.onPrimary,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp),
+                            .height(46.dp),
                     ) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = if (submitting) AppStrings.get(R.string.status_processing) else AppStrings.get(R.string.action_allow_access),
+                                text = AppStrings.get(R.string.action_allow),
                                 style = MiuixTheme.textStyles.body2,
                                 fontWeight = FontWeight.Medium,
                             )

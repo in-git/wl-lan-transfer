@@ -44,6 +44,7 @@
     <string name="action_decline">Decline</string>
     <string name="action_decline_with_countdown">Decline (%1$d s)</string>
     <string name="action_allow_access">Allow access</string>
+    <string name="action_allow">Allow</string>
     <string name="action_grant_permission">Grant permission</string>
     <string name="action_view_all">View all</string>
     <string name="action_show_more">Show more</string>
@@ -143,6 +144,7 @@
     <string name="label_storage_locations">Storage</string>
     <string name="label_phone_storage">Phone storage</string>
     <string name="hint_access_request_from">%1$s wants to access your files</string>
+    <string name="hint_access_request_title">Other device requests file access</string>
     <string name="hint_storage_available_total">%1$s free / %2$s</string>
     <string name="hint_storage_used">%1$s used</string>
     <string name="hint_storage_available">%1$s free</string>

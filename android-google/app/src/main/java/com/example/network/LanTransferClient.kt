@@ -12,6 +12,7 @@ import com.example.data.local.MessageEntity
 import com.example.data.local.PeerDao
 import com.example.data.local.PeerEntity
 import com.example.data.model.AccessEndedPayload
+import com.example.data.model.AccessRequestCancelPayload
 import com.example.data.model.AccessRequestPayload
 import com.example.data.model.AccessRespondPayload
 import com.example.data.model.AccessRevokePayload
@@ -407,6 +408,20 @@ class LanTransferClient(
                 json.encodeToString(AccessRequestPayload.serializer(), payload),
             )
         }
+
+    /** 发起方取消尚未处理的访问申请 */
+    suspend fun cancelRemoteAccessRequest(
+        peerIp: String,
+        peerPort: Int,
+        requestId: String,
+        from: String,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val payload = AccessRequestCancelPayload(requestId = requestId, from = from)
+        postTrustJson(
+            "http://$peerIp:$peerPort/api/access/request-cancel",
+            json.encodeToString(AccessRequestCancelPayload.serializer(), payload),
+        )
+    }
 
     /** 共享方返回授权结果 */
     suspend fun sendAccessRespond(

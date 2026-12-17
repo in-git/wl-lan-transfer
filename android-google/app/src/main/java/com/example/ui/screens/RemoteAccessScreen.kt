@@ -17,7 +17,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -34,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -56,6 +64,7 @@ import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
@@ -68,6 +77,7 @@ import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material.icons.rounded.Folder
@@ -999,8 +1009,8 @@ private fun WaitingContent(onCancel: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CircularProgressIndicator()
-        Spacer(Modifier.height(16.dp))
+        WaitingTransferAnimation()
+        Spacer(Modifier.height(20.dp))
         Text(
             text = AppStrings.get(R.string.status_waiting_authorization_ellipsis),
             style = MiuixTheme.textStyles.title4,
@@ -1012,12 +1022,92 @@ private fun WaitingContent(onCancel: () -> Unit) {
             style = MiuixTheme.textStyles.body2,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
         HigButton(
             text = AppStrings.get(R.string.action_cancel),
             onClick = onCancel,
             variant = HigButtonVariant.Secondary,
+            modifier = Modifier.width(140.dp),
         )
+    }
+}
+
+@Composable
+private fun WaitingTransferAnimation(modifier: Modifier = Modifier) {
+    val colors = MiuixTheme.colorScheme
+    val transition = rememberInfiniteTransition(label = "waiting_transfer")
+    val pulse by transition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "device_pulse",
+    )
+    Box(
+        modifier = modifier.size(168.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(136.dp)
+                .clip(CircleShape)
+                .background(colors.primary.copy(alpha = 0.08f)),
+        )
+        repeat(3) { index ->
+            val progress by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(
+                        durationMillis = 1500,
+                        delayMillis = index * 500,
+                        easing = FastOutSlowInEasing,
+                    ),
+                    repeatMode = RepeatMode.Restart,
+                ),
+                label = "file_flow_$index",
+            )
+            val alpha = if (progress < 0.15f) {
+                progress / 0.15f
+            } else {
+                (1f - progress).coerceAtLeast(0f)
+            }
+            Box(
+                modifier = Modifier
+                    .offset(
+                        x = (-34 + index * 34).dp,
+                        y = (-80 + 80 * progress).dp,
+                    )
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.surface)
+                    .border(0.5.dp, BorderColor, RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Description,
+                    contentDescription = null,
+                    tint = colors.primary.copy(alpha = alpha),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size((64 * pulse).dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Smartphone,
+                contentDescription = null,
+                tint = colors.onPrimary,
+                modifier = Modifier.size(30.dp),
+            )
+        }
     }
 }
 
