@@ -120,6 +120,7 @@ fun HigToolbar(
 fun HigLargeTitle(
     title: String,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -138,6 +139,15 @@ fun HigLargeTitle(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MiuixTheme.textStyles.body2.copy(fontFamily = HigMono),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,

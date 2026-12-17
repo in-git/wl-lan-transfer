@@ -38,4 +38,18 @@ pub(crate) struct UploadSession {
     /// 发送方暂停的生效时间，用于判定后续分片是“在途分片”还是“已恢复但通知丢失”
     #[serde(default)]
     pub(crate) sender_paused_at: i64,
+    /// 本次会话实际使用的分片大小；旧 sidecar 默认 8MiB
+    #[serde(default = "default_chunk_size")]
+    pub(crate) chunk_size: u64,
+    /// true 表示协商过多路并行分片，按偏移写入并用 received_chunks 跟踪。
+    /// 旧 sidecar 默认 false，继续走原来的顺序 append 逻辑。
+    #[serde(default)]
+    pub(crate) parallel: bool,
+    /// 并行模式下已确认落盘的分片序号；顺序模式不用
+    #[serde(default)]
+    pub(crate) received_chunks: Vec<u32>,
+}
+
+fn default_chunk_size() -> u64 {
+    8 * 1024 * 1024
 }

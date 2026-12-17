@@ -35,6 +35,7 @@ fun HomeScreen(
     val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
     val peerAliases by viewModel.peerAliases.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
+    val localIps by viewModel.localIps.collectAsStateWithLifecycle()
     val sharedAccessPeers by viewModel.sharedAccessPeers.collectAsStateWithLifecycle()
 
     Box(
@@ -51,6 +52,7 @@ fun HomeScreen(
         ) {
             HigLargeTitle(
                 title = AppStrings.get(R.string.label_devices),
+                subtitle = localIps.firstOrNull() ?: AppStrings.get(R.string.label_no_lan_ip),
                 trailing = {
                     if (profile.deviceCode.isNotBlank()) {
                         HigCodeChip(text = profile.deviceCode)

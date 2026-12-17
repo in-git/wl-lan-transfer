@@ -14,6 +14,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use axum::extract::DefaultBodyLimit;
+use axum::serve::ListenerExt;
 use axum::routing::{get, post};
 use axum::Router;
 use tauri::AppHandle;
@@ -68,6 +69,12 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) -> Result<u16, String> 
     spawn_upload_watchdog(ctx.clone());
     spawn_grant_watchdog(ctx.clone());
     let router = build_router(ctx);
+    // axum::serve 默认不设置 TCP_NODELAY；流式小包（分片 ACK / 进度）会被 Nagle 拖慢。
+    let listener = listener.tap_io(|stream| {
+        if let Err(err) = stream.set_nodelay(true) {
+            eprintln!("[lanlink] 设置 TCP_NODELAY 失败: {err}");
+        }
+    });
     tokio::spawn(async move {
         if let Err(err) = axum::serve(
             listener,

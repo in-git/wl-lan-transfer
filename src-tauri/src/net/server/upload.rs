@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
@@ -12,7 +12,7 @@ use base64::Engine;
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 use tauri::Emitter;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 
 use crate::common::util::{
@@ -45,6 +45,41 @@ fn sanitize_file_id(id: &str) -> String {
             }
         })
         .collect()
+}
+
+/// 分片协商：PC→PC 通过 /init 请求头声明能力，响应头/JSON 回显；
+/// 安卓和旧版本不发这些头，自动回退到 8MiB + 单路顺序分片。
+const DEFAULT_CHUNK_SIZE: u64 = 8 * 1024 * 1024;
+const MIN_CHUNK_SIZE: u64 = 1024 * 1024;
+const MAX_CHUNK_SIZE: u64 = 32 * 1024 * 1024; // 低于 axum 的 64MiB body 上限
+const MAX_CHUNK_WINDOW: u32 = 4;
+
+fn negotiated_chunk_size(headers: &HeaderMap) -> u64 {
+    header_str(headers, "x-lan-chunk-size")
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(DEFAULT_CHUNK_SIZE)
+        .clamp(MIN_CHUNK_SIZE, MAX_CHUNK_SIZE)
+}
+
+fn negotiated_window(headers: &HeaderMap) -> u32 {
+    header_str(headers, "x-lan-window")
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(1)
+        .clamp(1, MAX_CHUNK_WINDOW)
+}
+
+fn chunk_count(size: u64, chunk_size: u64) -> u32 {
+    size.div_ceil(chunk_size) as u32
+}
+
+/// 并行模式下 expectedIndex 是第一片还没落盘的分片，而不是已收字节数换算出的序号
+fn contiguous_expected_index(received_chunks: &[u32], total: u32) -> u32 {
+    let received: HashSet<u32> = received_chunks.iter().copied().collect();
+    let mut expected = 0;
+    while expected < total && received.contains(&expected) {
+        expected += 1;
+    }
+    expected
 }
 
 /// 断点元数据节流：每 8MB 分片都重写一份 JSON 在大批量传输时是纯 I/O 浪费。
@@ -290,6 +325,13 @@ pub(super) async fn restore_uploads(ctx: &Ctx) {
         if !session.temp_path.exists() || session.received >= session.size {
             let _ = tokio::fs::remove_file(&path).await;
             continue;
+        }
+        if session.parallel {
+            session.expected_index = contiguous_expected_index(
+                &session.received_chunks,
+                chunk_count(session.size, session.chunk_size),
+            );
+            truncate_temp(&session.temp_path, session.size).await;
         }
         session.interrupted = true;
         session.message.status = "paused".to_string();
@@ -658,9 +700,21 @@ async fn begin_upload(
         if let Some(existing) = uploads.get_mut(&id) {
             if existing.temp_path.exists() && existing.received < existing.size {
                 existing.sender_paused = false;
+                if existing.parallel {
+                    // 并行模式文件按最终大小预分配，不能截断到已收字节数
+                    existing.expected_index = contiguous_expected_index(
+                        &existing.received_chunks,
+                        chunk_count(existing.size, existing.chunk_size),
+                    );
+                }
                 let snapshot = existing.clone();
                 drop(uploads);
-                truncate_temp(&snapshot.temp_path, snapshot.received).await;
+                let keep_len = if snapshot.parallel {
+                    snapshot.size
+                } else {
+                    snapshot.received
+                };
+                truncate_temp(&snapshot.temp_path, keep_len).await;
                 return Ok(id);
             }
         }
@@ -669,7 +723,18 @@ async fn begin_upload(
         if let Ok(session) = serde_json::from_str::<UploadSession>(&raw) {
             if session.temp_path.exists() && session.received < session.size {
                 let mut session = session;
-                truncate_temp(&session.temp_path, session.received).await;
+                if session.parallel {
+                    session.expected_index = contiguous_expected_index(
+                        &session.received_chunks,
+                        chunk_count(session.size, session.chunk_size),
+                    );
+                }
+                let keep_len = if session.parallel {
+                    session.size
+                } else {
+                    session.received
+                };
+                truncate_temp(&session.temp_path, keep_len).await;
                 session.message.status = "paused".to_string();
                 session.message.error_message = Some(t!("common.transferInterrupted"));
                 session.interrupted = true;
@@ -776,6 +841,9 @@ async fn begin_upload(
         interrupted: false,
         sender_paused: false,
         sender_paused_at: 0,
+        chunk_size: DEFAULT_CHUNK_SIZE,
+        parallel: false,
+        received_chunks: Vec::new(),
     };
     {
         let mut uploads = ctx.uploads.lock().await;
@@ -807,8 +875,11 @@ pub(super) async fn upload_check(
 /// 大文件分片上传：初始化会话（PC 端协议）
 pub(super) async fn upload_init(
     State(ctx): State<Ctx>,
+    headers: HeaderMap,
     Json(meta): Json<UploadMeta>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
+    let chunk_size = negotiated_chunk_size(&headers);
+    let mut window = negotiated_window(&headers);
     // 接收端已完成但确认包丢失：直接返回完成，发送端不再整文件重传
     if !meta.id.is_empty() {
         if let Some(existing) = ctx.state.history.get(&meta.id) {
@@ -819,6 +890,8 @@ pub(super) async fn upload_init(
                     "received": meta.size,
                     "expectedIndex": 0,
                     "complete": true,
+                    "chunkSize": chunk_size,
+                    "window": window,
                 })));
             }
         }
@@ -829,18 +902,49 @@ pub(super) async fn upload_init(
     }
     let id = begin_upload(&ctx, &meta, false).await?;
     clear_upload_meta_throttle(&id);
-    let (received, expected_index) = {
-        let uploads = ctx.uploads.lock().await;
-        match uploads.get(&id) {
-            Some(session) => (session.received, session.expected_index),
-            None => (0, 0),
+    let (received, expected_index, negotiated_snapshot) = {
+        let mut uploads = ctx.uploads.lock().await;
+        match uploads.get_mut(&id) {
+            Some(session) => {
+                // 顺序会话已有断点但缺少分片位图，不能中途切成并行，否则会从 0 重传
+                let can_parallel = session.received == 0 || session.parallel;
+                let enabled = window > 1 && can_parallel;
+                if enabled {
+                    session.parallel = true;
+                    session.chunk_size = chunk_size;
+                    session.expected_index = contiguous_expected_index(
+                        &session.received_chunks,
+                        chunk_count(session.size, session.chunk_size),
+                    );
+                    if let Ok(file) = tokio::fs::OpenOptions::new()
+                        .write(true)
+                        .open(&session.temp_path)
+                        .await
+                    {
+                        let _ = file.set_len(session.size).await;
+                    }
+                } else if window > 1 {
+                    window = 1;
+                }
+                (
+                    session.received,
+                    session.expected_index,
+                    if enabled { Some(session.clone()) } else { None },
+                )
+            }
+            None => (0, 0, None),
         }
     };
+    if let Some(snapshot) = negotiated_snapshot {
+        save_upload_meta_now(&ctx, &id, &snapshot).await;
+    }
     Ok(Json(json!({
         "ok": true,
         "uploadId": id,
         "received": received,
         "expectedIndex": expected_index,
+        "chunkSize": chunk_size,
+        "window": window,
     })))
 }
 
@@ -880,43 +984,83 @@ pub(super) async fn upload_chunk(
     let session = uploads
         .get(&id)
         .ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
-
-    if index < session.expected_index {
-        let transferred = session.received;
-        let size = session.size;
-        return Ok(Json(json!({
-            "ok": true,
-            "duplicate": true,
-            "received": transferred,
-            "size": size,
-        })));
-    }
-    if index > session.expected_index {
-        return Err((
-            StatusCode::CONFLICT,
-            t!(
-                "backend.server.chunkOrderError",
-                expected = session.expected_index,
-                actual = index
-            ),
-        ));
-    }
-    if session.received + body.len() as u64 > session.size {
-        return Err((StatusCode::BAD_REQUEST, t!("backend.server.chunkExceedsFile")));
-    }
+    let parallel = session.parallel;
+    let chunk_size = session.chunk_size;
+    let size = session.size;
     let temp_path = session.temp_path.clone();
+    let window = if parallel { MAX_CHUNK_WINDOW } else { 1 };
+
+    if parallel {
+        let total = chunk_count(size, chunk_size);
+        if index >= total {
+            return Err((StatusCode::BAD_REQUEST, t!("backend.server.chunkExceedsFile")));
+        }
+        let offset = index as u64 * chunk_size;
+        let expected_len = std::cmp::min(chunk_size, size.saturating_sub(offset));
+        if body.len() as u64 != expected_len {
+            return Err((StatusCode::BAD_REQUEST, t!("backend.server.chunkExceedsFile")));
+        }
+        if session.received_chunks.contains(&index) {
+            return Ok(Json(json!({
+                "ok": true,
+                "duplicate": true,
+                "received": session.received,
+                "size": size,
+                "expectedIndex": session.expected_index,
+                "chunkSize": chunk_size,
+                "window": window,
+            })));
+        }
+    } else {
+        if index < session.expected_index {
+            return Ok(Json(json!({
+                "ok": true,
+                "duplicate": true,
+                "received": session.received,
+                "size": size,
+                "expectedIndex": session.expected_index,
+                "chunkSize": chunk_size,
+                "window": window,
+            })));
+        }
+        if index > session.expected_index {
+            return Err((
+                StatusCode::CONFLICT,
+                t!(
+                    "backend.server.chunkOrderError",
+                    expected = session.expected_index,
+                    actual = index
+                ),
+            ));
+        }
+        if session.received + body.len() as u64 > size {
+            return Err((StatusCode::BAD_REQUEST, t!("backend.server.chunkExceedsFile")));
+        }
+    }
     drop(uploads);
 
-    let mut file = tokio::fs::OpenOptions::new()
-        .append(true)
-        .open(&temp_path)
-        .await
-        .map_err(|err| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                t!("backend.server.writeTempFileFailed", err = err),
-            )
-        })?;
+    // 顺序模式继续 append；并行模式按分片序号 seek 到固定偏移写入预分配文件。
+    let mut options = tokio::fs::OpenOptions::new();
+    options.write(true);
+    if !parallel {
+        options.append(true);
+    }
+    let mut file = options.open(&temp_path).await.map_err(|err| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            t!("backend.server.writeTempFileFailed", err = err),
+        )
+    })?;
+    if parallel {
+        file.seek(std::io::SeekFrom::Start(index as u64 * chunk_size))
+            .await
+            .map_err(|err| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    t!("backend.server.writeTempFileFailed", err = err),
+                )
+            })?;
+    }
     file.write_all(&body).await.map_err(|err| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -938,8 +1082,8 @@ pub(super) async fn upload_chunk(
         .get_mut(&id)
         .ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
     if session.temp_path != temp_path
-        || session.expected_index != index
-        || session.received + body.len() as u64 > session.size
+        || session.parallel != parallel
+        || session.chunk_size != chunk_size
     {
         return Err((
             StatusCode::CONFLICT,
@@ -950,8 +1094,29 @@ pub(super) async fn upload_chunk(
             ),
         ));
     }
-    session.received += body.len() as u64;
-    session.expected_index += 1;
+    if parallel {
+        if !session.received_chunks.contains(&index) {
+            session.received_chunks.push(index);
+            session.received += body.len() as u64;
+            session.expected_index = contiguous_expected_index(
+                &session.received_chunks,
+                chunk_count(size, chunk_size),
+            );
+        }
+    } else {
+        if session.expected_index != index || session.received + body.len() as u64 > size {
+            return Err((
+                StatusCode::CONFLICT,
+                t!(
+                    "backend.server.chunkOrderError",
+                    expected = session.expected_index,
+                    actual = index
+                ),
+            ));
+        }
+        session.received += body.len() as u64;
+        session.expected_index += 1;
+    }
     session.last_chunk_ts = now_ms();
     ctx.state.mark_receive_activity(&id);
     if session.sender_paused && now_ms() - session.sender_paused_at > 5_000 {
@@ -1004,7 +1169,14 @@ pub(super) async fn upload_chunk(
         finalize_upload(&ctx, &id).await?;
     }
 
-    Ok(Json(json!({ "ok": true, "received": transferred, "size": size })))
+    Ok(Json(json!({
+        "ok": true,
+        "received": transferred,
+        "size": size,
+        "expectedIndex": session_for_meta.expected_index,
+        "chunkSize": session_for_meta.chunk_size,
+        "window": window,
+    })))
 }
 
 /// 分片会话落盘为正式文件并完成历史记录
@@ -1020,7 +1192,12 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
         .cloned()
         .ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
     // 未收满的会话不允许落盘，避免把截断文件标记为完成
-    if session.received < session.size {
+    if session.received < session.size
+        || (session.parallel
+            && (session.received != session.size
+                || session.received_chunks.len() as u32
+                    != chunk_count(session.size, session.chunk_size)))
+    {
         return Err((StatusCode::CONFLICT, t!("common.transferInterrupted")));
     }
     ctx.uploads.lock().await.remove(id);
@@ -1760,5 +1937,23 @@ mod tests {
         }
         assert_eq!(peak.load(Ordering::SeqCst), 1);
         assert_eq!(active.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn parallel_expected_index_is_first_missing_chunk() {
+        assert_eq!(super::contiguous_expected_index(&[0, 1, 3], 4), 2);
+        assert_eq!(super::contiguous_expected_index(&[0, 1, 2, 3], 4), 4);
+        assert_eq!(super::contiguous_expected_index(&[2, 3], 4), 0);
+    }
+
+    #[test]
+    fn negotiation_values_are_clamped_and_default_to_sequential() {
+        let mut headers = axum::http::HeaderMap::new();
+        assert_eq!(super::negotiated_chunk_size(&headers), super::DEFAULT_CHUNK_SIZE);
+        assert_eq!(super::negotiated_window(&headers), 1);
+        headers.insert("x-lan-chunk-size", "999999999".parse().unwrap());
+        headers.insert("x-lan-window", "99".parse().unwrap());
+        assert_eq!(super::negotiated_chunk_size(&headers), super::MAX_CHUNK_SIZE);
+        assert_eq!(super::negotiated_window(&headers), super::MAX_CHUNK_WINDOW);
     }
 }

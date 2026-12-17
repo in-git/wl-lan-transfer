@@ -61,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
@@ -457,7 +456,11 @@ private fun ConversationRow(
                     .heightIn(min = 46.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box {
+                Box(
+                    modifier = Modifier
+                        .clickable(onClick = { infoDialogVisible = true })
+                        .testTag("peer_device_info_${peer.deviceCode}"),
+                ) {
                     HigAvatar(
                         nickname = displayName,
                         platform = peer.platform,
@@ -478,12 +481,6 @@ private fun ConversationRow(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        DeviceInfoIcon(
-                            tint = secondaryColor,
-                            onClick = { infoDialogVisible = true },
-                            modifier = Modifier.testTag("peer_device_info_${peer.deviceCode}"),
-                        )
-                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
                             style = MiuixTheme.textStyles.headline2,
@@ -514,7 +511,7 @@ private fun ConversationRow(
                 ) {
                     // 正在被控制时右侧以终止按钮替代时间；未读数显示在头像上
                     val showStopControl = isControlled && onEndSharedAccess != null
-                    if (!showStopControl && timestamp > 0L) {
+                    if (!showStopControl && preview != null && timestamp > 0L) {
                         Text(
                             text = formatConversationTime(timestamp),
                             style = MiuixTheme.textStyles.footnote2.copy(fontFamily = HigMono),
@@ -590,28 +587,6 @@ private fun ConversationRow(
                 if (trustLevel > 0) onSetTrust?.invoke(peer, 0)
                 onDeletePeer(peer, deleteMessages, deleteFiles)
             },
-        )
-    }
-}
-
-@Composable
-private fun DeviceInfoIcon(
-    tint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .size(20.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Info,
-            contentDescription = AppStrings.get(R.string.action_device_info),
-            tint = tint,
-            modifier = Modifier.size(16.dp),
         )
     }
 }
