@@ -74,7 +74,7 @@ export default function MessageItem({
       onCopy={() => void copy()}
       onOpen={onOpen}
       onReveal={onReveal}
-      onDownload={onDownload}
+      onSaveAs={onSaveAs}
       onShowQr={() => setQrOpen(true)}
       onSend={onSend}
       onToggleFavorite={onToggleFavorite}

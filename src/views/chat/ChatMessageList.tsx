@@ -214,6 +214,7 @@ export default function ChatMessageList({
                 onOpen={onOpen}
                 onOpenImage={onOpenImage}
                 onDownload={onDownload}
+                onSaveAs={onSaveAs}
                 onShareFile={(file) => onSendToDevice([file])}
                 onDelete={onDelete}
                 onDeleteMany={onDeleteMany}

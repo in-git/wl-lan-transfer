@@ -439,9 +439,11 @@ export default function MessageItemFile({
                   message={message}
                   missing={missing}
                   isOut={isOut}
-                  onOpen={onOpen}
+                  onSaveAs={onSaveAs}
                   onReveal={onReveal}
+                  onShowQr={onShowQr}
                   onToggleFavorite={onToggleFavorite}
+                  onDelete={onDelete}
                   onCancelReceive={onCancelReceive}
                   onSetReceivePaused={onSetReceivePaused}
                   onNativeDrag={onNativeDrag}

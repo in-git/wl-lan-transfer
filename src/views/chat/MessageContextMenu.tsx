@@ -1,10 +1,10 @@
 import {
   CircleStop,
   Copy,
-  Download,
   ExternalLink,
   FolderOpen,
   QrCode,
+  Save,
   Send,
   Star,
   Trash2,
@@ -29,7 +29,7 @@ interface MessageContextMenuProps {
   onCopy: () => void
   onOpen: (path: string) => void
   onReveal: (path: string) => void
-  onDownload: (path: string) => void
+  onSaveAs: (path: string, fileName?: string) => void
   onShowQr: () => void
   onSend: (message: ChatMessage) => void
   onToggleFavorite: (id: string) => void
@@ -48,7 +48,7 @@ export default function MessageContextMenu({
   onCopy,
   onOpen,
   onReveal,
-  onDownload,
+  onSaveAs,
   onShowQr,
   onSend,
   onToggleFavorite,
@@ -68,7 +68,7 @@ export default function MessageContextMenu({
       message.status === 'receiving' ||
       message.status === 'paused')
   const showCancelTransfer = isReceiving || largeTransferActive
-  // 已取消的消息仅保留删除，不提供打开 / 下载 / 分享 / 收藏等操作
+  // 已取消的消息仅保留删除，不提供打开 / 另存为 / 分享 / 收藏等操作
   const canceled = message.status === 'canceled'
 
   return (
@@ -113,11 +113,13 @@ export default function MessageContextMenu({
           <ContextMenuItem
             disabled={!message.filePath || missing}
             onSelect={() => {
-              if (message.filePath && !missing) onDownload(message.filePath)
+              if (message.filePath && !missing) {
+                onSaveAs(message.filePath, message.fileName ?? undefined)
+              }
             }}
           >
-            <Download size={14} />
-            {t('chat.download')}
+            <Save size={14} />
+            {t('chat.saveAs')}
           </ContextMenuItem>
           <ContextMenuItem
             disabled={!message.filePath || missing}

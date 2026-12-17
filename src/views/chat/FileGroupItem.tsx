@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { AlertCircle, Check, Download, ExternalLink, FolderOpen, Loader2, Pause, Play, QrCode, RotateCcw, Send, Share2, Star, Trash2, Undo2, X } from 'lucide-react'
+import { AlertCircle, Check, Download, ExternalLink, FolderOpen, Loader2, Pause, Play, QrCode, RotateCcw, Save, Send, Share2, Star, Trash2, Undo2, X } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { FilePreviewTile } from '../../components/file/FilePreview'
 import FileTile from '../../components/file/FileTile'
@@ -84,6 +84,7 @@ interface FileGroupItemProps {
   onOpen: (path: string) => void
   onOpenImage: (path: string) => void
   onDownload: (path: string) => void
+  onSaveAs: (path: string, fileName?: string) => void
   onShareFile: (file: ChatMessage) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onDeleteMany: (ids: string[], peerId: string, recall: boolean) => void
@@ -126,6 +127,7 @@ export default function FileGroupItem({
   onOpen,
   onOpenImage,
   onDownload,
+  onSaveAs,
   onShareFile,
   onDelete,
   onDeleteMany,
@@ -803,7 +805,7 @@ export default function FileGroupItem({
                     ? `${percent}%`
                     : ''
             const canUse = Boolean(file.filePath && !missing)
-            // 已取消的文件仅保留删除，不提供打开 / 下载 / 分享等操作
+            // 已取消的文件仅保留删除，不提供打开 / 另存为 / 分享等操作
             const fileCanceled = file.status === 'canceled'
             const tileUsable = canUse && !fileCanceled
             return (
@@ -826,11 +828,13 @@ export default function FileGroupItem({
                     <ContextMenuItem
                       disabled={!tileUsable}
                       onSelect={() => {
-                        if (tileUsable) onDownload(file.filePath as string)
+                        if (tileUsable) {
+                          onSaveAs(file.filePath as string, file.fileName ?? undefined)
+                        }
                       }}
                     >
-                      <Download size={14} />
-                      {t('chat.download')}
+                      <Save size={14} />
+                      {t('chat.saveAs')}
                     </ContextMenuItem>
                     <ContextMenuItem
                       disabled={!tileUsable}

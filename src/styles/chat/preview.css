@@ -309,12 +309,16 @@
   border-radius: 0;
 }
 
-.video-card .video-card-actions {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  z-index: 5;
-  pointer-events: auto;
+.video-card-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: min(360px, 100%);
+}
+
+.video-card-stack .icon-action-bar {
+  align-self: center;
 }
 
 /* image 特化：图片填满容器 + cover 裁切 */

@@ -239,8 +239,8 @@ export default function TrashView({
               </TooltipTrigger>
               <TooltipContent side="bottom">
                 {sortBy === 'time'
-                  ? '当前按删除时间，点击切换为大小'
-                  : '当前按文件大小，点击切换为时间'}
+                  ? '按时间'
+                  : '按大小'}
               </TooltipContent>
             </Tooltip>
             <span aria-hidden="true" className="my-1 w-px bg-border" />
@@ -248,8 +248,8 @@ export default function TrashView({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  aria-label="选择排序方式"
-                  title="选择排序方式"
+                  aria-label="排序方式"
+                  title="排序方式"
                   className="flex w-5 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                   <ChevronDown size={12} />
