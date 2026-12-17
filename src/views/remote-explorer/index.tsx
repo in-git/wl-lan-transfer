@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from 'react'
+import { open as pickDirectory } from '@tauri-apps/plugin-dialog'
 import { Download, ExternalLink, LayoutGrid, Loader2, Package, QrCode, Save } from 'lucide-react'
 import {
   ContextMenuContent,
@@ -41,6 +42,9 @@ import {
   useMediaPreviews,
 } from './useExplorerData'
 import { useMarqueeSelection } from './useMarqueeSelection'
+
+const safeFileName = (name: string) =>
+  name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'file'
 
 interface RemoteExplorerProps {
   peerId: string
@@ -97,6 +101,7 @@ export default function RemoteExplorer({
   const [zipping, setZipping] = useState(false)
   const [queueing, setQueueing] = useState(false)
   const [savingAs, setSavingAs] = useState(false)
+  const [migrating, setMigrating] = useState(false)
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
   const [qrTarget, setQrTarget] = useState<{ path: string; title: string } | null>(null)
   /** 通过根目录列表获取真实显示名（安卓为 content URI，需用对方返回的名称） */
@@ -203,6 +208,9 @@ export default function RemoteExplorer({
 
   const selectedEntries = entries.filter((entry) => selectedPaths.has(entry.path))
   const totalSize = entries.reduce((sum, entry) => sum + (entry.isDir ? 0 : entry.size), 0)
+  const waterfall =
+    viewMode === 'grid' &&
+    (currentPath.startsWith('media://images') || currentPath.startsWith('media://videos'))
 
   const navigateTo = (nextCrumbs: Crumb[], enter = false) => {
     const path = nextCrumbs[nextCrumbs.length - 1]?.path ?? ''
@@ -408,6 +416,60 @@ export default function RemoteExplorer({
     }
   }
 
+  /** 一键迁移：选择目标文件夹，把当前文件夹内所有文件另存过去 */
+  const migrateFolder = async () => {
+    if (!hasSelection || migrating) return
+    let target: string
+    try {
+      const selected = await pickDirectory({
+        directory: true,
+        multiple: false,
+        title: '选择目标文件夹',
+      })
+      if (typeof selected !== 'string') return
+      target = selected.replace(/[\\/]+$/, '')
+    } catch (err) {
+      onToast(String(err))
+      return
+    }
+    setMigrating(true)
+    try {
+      const files: Array<{ path: string; name: string; relDir: string }> = []
+      const collect = async (dirPath: string, relDir: string) => {
+        for (const entry of await fetchListing(dirPath, true)) {
+          if (entry.isDir) {
+            await collect(entry.path, `${relDir}${safeFileName(entry.name)}/`)
+          } else {
+            files.push({ path: entry.path, name: entry.name, relDir })
+          }
+        }
+      }
+      await collect(currentPath, '')
+      if (files.length === 0) {
+        onToast('当前文件夹没有文件')
+        return
+      }
+      const sep = target.includes('\\') && !target.includes('/') ? '\\' : '/'
+      let migrated = 0
+      let failed = 0
+      for (const file of files) {
+        try {
+          const local = await api.downloadRemoteAccessFile(peerId, file.path, file.name)
+          const dir = [target, ...file.relDir.split('/').filter(Boolean)].join(sep)
+          await api.saveFileAs(local, `${dir}${sep}${safeFileName(file.name)}`)
+          migrated += 1
+        } catch {
+          failed += 1
+        }
+      }
+      onToast(`已迁移 ${migrated} 个文件${failed ? `，失败 ${failed} 个` : ''}`)
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setMigrating(false)
+    }
+  }
+
   const prefetchOnPointerDown = (entry: RemoteEntry, event: { button: number; detail: number }) => {
     if (event.button !== 0 || event.detail > 1) return
     prefetchDrag(
@@ -462,6 +524,8 @@ export default function RemoteExplorer({
         singleFileSelected={
           selectedEntries.length === 1 && !selectedEntries[0].isDir
         }
+        migrating={migrating}
+        canMigrate={hasSelection && !loading}
         onBack={goBack}
         onForward={goForward}
         onRefresh={refresh}
@@ -470,6 +534,7 @@ export default function RemoteExplorer({
         onDownloadSelection={() => void downloadSelection()}
         onCopySelection={copySelection}
         onShareSelectionQr={() => void shareSelectionQr()}
+        onMigrateFolder={() => void migrateFolder()}
       />
 
       <div className="explorer-body">
@@ -530,8 +595,12 @@ export default function RemoteExplorer({
           ) : (
             <div
               ref={gridRef}
-              className="explorer-grid"
-              style={{ gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))` }}
+              className={`explorer-grid${waterfall ? ' is-waterfall' : ''}`}
+              style={
+                waterfall
+                  ? { columnCount: gridColumns }
+                  : { gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))` }
+              }
               tabIndex={0}
               onKeyDown={copySelectionToClipboard}
               onPointerDown={startMarquee}
@@ -568,6 +637,7 @@ export default function RemoteExplorer({
                   key={entry.path}
                   entry={entry}
                   selected={cardSelected(entry.path)}
+                  waterfall={waterfall}
                   mediaUrl={mediaUrls[entry.path]}
                   mediaFailed={Boolean(mediaFailed[entry.path])}
                   contextMenu={contextItems(entry)}

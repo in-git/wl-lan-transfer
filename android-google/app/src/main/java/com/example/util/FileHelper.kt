@@ -370,6 +370,45 @@ object FileHelper {
         }
     }
 
+    fun saveVideoToGallery(context: Context, filePath: String, displayName: String): Boolean {
+        val source = localFileUri(context, filePath) ?: return false
+        val mime = context.contentResolver.getType(source)
+            ?.takeIf { it.startsWith("video/", ignoreCase = true) }
+            ?: guessMimeType(displayName).takeIf { it.startsWith("video/", ignoreCase = true) }
+            ?: "video/mp4"
+        val name = sanitizeFileName(displayName).ifBlank { "VID_${System.currentTimeMillis()}.mp4" }
+
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, name)
+            put(MediaStore.Video.Media.MIME_TYPE, mime)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(
+                    MediaStore.Video.Media.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_MOVIES}/${context.getString(R.string.app_name)}",
+                )
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+        }
+        val resolver = context.contentResolver
+        val target = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+        return try {
+            resolver.openInputStream(source)?.use { input ->
+                resolver.openOutputStream(target)?.use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                values.clear()
+                values.put(MediaStore.Video.Media.IS_PENDING, 0)
+                resolver.update(target, values, null, null)
+            }
+            true
+        } catch (_: Exception) {
+            resolver.delete(target, null, null)
+            false
+        }
+    }
+
     /**
      * 复制文件到系统AppStrings.get(R.string.action_download)目录（公开可见）。
      */

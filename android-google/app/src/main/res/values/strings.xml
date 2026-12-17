@@ -385,4 +385,8 @@
     <string name="dialog_delete_device">删除设备</string>
     <string name="dialog_delete_device_desc">「%1$s」将从设备列表中移除。</string>
     <string name="label_delete_chat_history_too">同时删除全部聊天记录</string>
+    <string name="action_migrate">一键迁移</string>
+    <string name="hint_migrate_desc">图片入相册 视频入视频</string>
+    <string name="status_migrated">已迁移 %1$d 个，失败 %2$d 个</string>
+    <string name="status_migrating">迁移中 %1$d/%2$d</string>
 </resources>
