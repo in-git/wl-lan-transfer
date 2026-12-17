@@ -1,5 +1,7 @@
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Request, State};
@@ -11,6 +13,7 @@ use futures_util::StreamExt;
 use serde_json::{json, Value};
 use tauri::Emitter;
 use tokio::io::AsyncWriteExt;
+use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 
 use crate::common::util::{
     date_folder_name, device_download_dir, notify_incoming, now_ms, sanitize_file_name,
@@ -42,6 +45,100 @@ fn sanitize_file_id(id: &str) -> String {
             }
         })
         .collect()
+}
+
+/// 断点元数据节流：每 8MB 分片都重写一份 JSON 在大批量传输时是纯 I/O 浪费。
+/// 完成、中止、中断、取消等终态仍会强制写入或删除，不影响续传正确性。
+const META_SAVE_INTERVAL_MS: i64 = 1_000;
+static META_SAVED_AT: OnceLock<StdMutex<HashMap<String, i64>>> = OnceLock::new();
+
+fn meta_saved_at() -> &'static StdMutex<HashMap<String, i64>> {
+    META_SAVED_AT.get_or_init(|| StdMutex::new(HashMap::new()))
+}
+
+fn should_save_upload_meta(id: &str) -> bool {
+    let mut saved = meta_saved_at()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let now = now_ms();
+    match saved.get(id) {
+        Some(last) if now.saturating_sub(*last) < META_SAVE_INTERVAL_MS => false,
+        _ => {
+            saved.insert(id.to_string(), now);
+            true
+        }
+    }
+}
+
+fn clear_upload_meta_throttle(id: &str) {
+    let mut saved = meta_saved_at()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    saved.remove(id);
+}
+
+async fn maybe_save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSession) {
+    if should_save_upload_meta(id) {
+        save_upload_meta(ctx, id, session).await;
+    }
+}
+
+pub(super) async fn save_upload_meta_now(ctx: &Ctx, id: &str, session: &UploadSession) {
+    save_upload_meta(ctx, id, session).await;
+    clear_upload_meta_throttle(id);
+}
+
+/// 按上传 ID 串行化分片写盘，不同文件仍可并行写入。
+/// 之前全局 uploads 锁覆盖文件写入，两个大文件分片会在写盘阶段互相排队。
+static CHUNK_LOCKS: OnceLock<StdMutex<HashMap<String, Arc<AsyncMutex<()>>>>> = OnceLock::new();
+
+fn chunk_locks() -> &'static StdMutex<HashMap<String, Arc<AsyncMutex<()>>>> {
+    CHUNK_LOCKS.get_or_init(|| StdMutex::new(HashMap::new()))
+}
+
+pub(crate) struct ChunkWriteGuard {
+    id: String,
+    inner: Arc<AsyncMutex<()>>,
+    _guard: OwnedMutexGuard<()>,
+}
+
+pub(crate) async fn lock_chunk_write(id: &str) -> ChunkWriteGuard {
+    let inner = {
+        let mut locks = chunk_locks()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        locks
+            .entry(id.to_string())
+            .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+            .clone()
+    };
+    let guard = Arc::clone(&inner).lock_owned().await;
+    ChunkWriteGuard {
+        id: id.to_string(),
+        inner,
+        _guard: guard,
+    }
+}
+
+impl Drop for ChunkWriteGuard {
+    fn drop(&mut self) {
+        // 正常只有 map、guard 自身、OwnedMutexGuard 三个引用。
+        // 引用计数检查必须在 std map 锁内完成：否则等待者可能刚 clone 旧锁，
+        // 此处却移除了 map 项，后来者会创建新锁并与它并发写同一文件。
+        let mut locks = chunk_locks()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if Arc::strong_count(&self.inner) != 3 {
+            return;
+        }
+        if locks
+            .get(&self.id)
+            .map(|lock| Arc::ptr_eq(lock, &self.inner))
+            .unwrap_or(false)
+        {
+            locks.remove(&self.id);
+        }
+    }
 }
 
 /// 批次归组键：同批发过来的文件必须落到同一个接收目录。
@@ -160,14 +257,17 @@ pub(super) async fn save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSessio
 
 pub(super) async fn remove_upload_meta(ctx: &Ctx, id: &str) {
     let _ = tokio::fs::remove_file(upload_meta_path(&ctx.state.data_dir, id)).await;
+    clear_upload_meta_throttle(id);
 }
 
 /// 丢弃接收会话与断点续传临时文件：接收方取消接收、双方取消发送时立即清理
 pub(crate) async fn discard_upload_session(state: &AppState, id: &str) {
+    let _write_guard = lock_chunk_write(id).await;
     if let Some(session) = state.uploads.lock().await.remove(id) {
         let _ = tokio::fs::remove_file(&session.temp_path).await;
     }
     let _ = tokio::fs::remove_file(upload_meta_path(&state.data_dir, id)).await;
+    clear_upload_meta_throttle(id);
 }
 
 pub(super) async fn restore_uploads(ctx: &Ctx) {
@@ -251,7 +351,8 @@ pub(super) fn spawn_upload_watchdog(ctx: Ctx) {
                 discard_upload_session(&ctx.state, &id).await;
             }
             for (id, _) in interrupted {
-                // 判定中断到写回之间数据可能已经收满并完成 finalize：以最新会话为准，避免把 done 覆盖回 paused
+                // 判定中断到写回之间数据可能仍在落盘：等待该 id 的分片写完，以最新会话为准
+                let _write_guard = lock_chunk_write(&id).await;
                 let latest = ctx.uploads.lock().await.get(&id).cloned();
                 let Some(session) = latest else { continue };
                 if !session.interrupted {
@@ -275,7 +376,7 @@ pub(super) fn spawn_upload_watchdog(ctx: Ctx) {
                 if session.message.batch_id.as_deref().unwrap_or_default().is_empty() {
                     let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
                 }
-                save_upload_meta(&ctx, &id, &session).await;
+                save_upload_meta_now(&ctx, &id, &session).await;
             }
         }
     });
@@ -727,6 +828,7 @@ pub(super) async fn upload_init(
         return Err((StatusCode::CONFLICT, t!("common.receiverCancelled")));
     }
     let id = begin_upload(&ctx, &meta, false).await?;
+    clear_upload_meta_throttle(&id);
     let (received, expected_index) = {
         let uploads = ctx.uploads.lock().await;
         match uploads.get(&id) {
@@ -764,6 +866,9 @@ pub(super) async fn upload_chunk(
         return Err((StatusCode::CONFLICT, t!("common.receiverCancelled")));
     }
 
+    // 同一文件的分片仍严格串行；全局 uploads 锁只保护会话状态，文件写入放在锁外，
+    // 否则多个大文件的分片会在写盘阶段被同一把全局锁串起来。
+    let _write_guard = lock_chunk_write(&id).await;
     let mut uploads = ctx.uploads.lock().await;
     if !uploads.contains_key(&id) {
         // 安卓端直接发送分片，不调用 /init；按明文头补建会话。
@@ -773,7 +878,7 @@ pub(super) async fn upload_chunk(
         uploads = ctx.uploads.lock().await;
     }
     let session = uploads
-        .get_mut(&id)
+        .get(&id)
         .ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
 
     if index < session.expected_index {
@@ -799,10 +904,12 @@ pub(super) async fn upload_chunk(
     if session.received + body.len() as u64 > session.size {
         return Err((StatusCode::BAD_REQUEST, t!("backend.server.chunkExceedsFile")));
     }
+    let temp_path = session.temp_path.clone();
+    drop(uploads);
 
     let mut file = tokio::fs::OpenOptions::new()
         .append(true)
-        .open(&session.temp_path)
+        .open(&temp_path)
         .await
         .map_err(|err| {
             (
@@ -822,9 +929,27 @@ pub(super) async fn upload_chunk(
             t!("backend.server.writeTempFileFailed", err = err),
         )
     })?;
-    // 在释放会话锁前关闭文件句柄，避免取消接收时临时文件因被占用而删不掉
     drop(file);
 
+    // 写盘期间其它终态操作也会先拿同一把按 id 的锁，因此这里理论上不会失配；
+    // 仍然复核一次，避免异常路径把字节写进已被移除/重建的会话。
+    let mut uploads = ctx.uploads.lock().await;
+    let session = uploads
+        .get_mut(&id)
+        .ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
+    if session.temp_path != temp_path
+        || session.expected_index != index
+        || session.received + body.len() as u64 > session.size
+    {
+        return Err((
+            StatusCode::CONFLICT,
+            t!(
+                "backend.server.chunkOrderError",
+                expected = session.expected_index,
+                actual = index
+            ),
+        ));
+    }
     session.received += body.len() as u64;
     session.expected_index += 1;
     session.last_chunk_ts = now_ms();
@@ -853,7 +978,7 @@ pub(super) async fn upload_chunk(
     if ctx.state.is_upload_cancelled(&id) {
         return Err((StatusCode::CONFLICT, t!("common.receiverCancelled")));
     }
-    save_upload_meta(&ctx, &id, &session_for_meta).await;
+    maybe_save_upload_meta(&ctx, &id, &session_for_meta).await;
 
     let _ = ctx.app.emit(
         "transfer",
@@ -873,6 +998,8 @@ pub(super) async fn upload_chunk(
         },
     );
 
+    // finalize 会重新获取按 id 的写锁，先释放本请求的锁避免自锁
+    drop(_write_guard);
     if auto_complete && transferred >= size {
         finalize_upload(&ctx, &id).await?;
     }
@@ -882,6 +1009,7 @@ pub(super) async fn upload_chunk(
 
 /// 分片会话落盘为正式文件并完成历史记录
 async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, String)> {
+    let _write_guard = lock_chunk_write(id).await;
     ctx.state.set_upload_paused(id, false);
     ctx.state.set_sender_paused(id, false);
     let session = ctx
@@ -977,6 +1105,7 @@ pub(super) async fn upload_complete(
 /// 大文件分片上传：中止并清理临时文件
 pub(super) async fn upload_abort(State(ctx): State<Ctx>, headers: HeaderMap) -> Json<Value> {
     if let Some(id) = header_str(&headers, "x-lan-upload-id") {
+        let _write_guard = lock_chunk_write(id).await;
         ctx.state.set_upload_paused(id, false);
         let interrupted = header_str(&headers, "x-lan-reason") == Some("interrupted");
         let session = if interrupted {
@@ -1007,7 +1136,7 @@ pub(super) async fn upload_abort(State(ctx): State<Ctx>, headers: HeaderMap) -> 
                 if message.batch_id.as_deref().unwrap_or_default().is_empty() {
                     let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
                 }
-                save_upload_meta(&ctx, id, &session).await;
+                save_upload_meta_now(&ctx, id, &session).await;
             } else {
                 remove_upload_meta(&ctx, id).await;
                 let _ = tokio::fs::remove_file(&session.temp_path).await;
@@ -1592,5 +1721,44 @@ mod tests {
             batch_receive_key(&first, "Photos", None),
             batch_receive_key(&other_peer, "Photos", None)
         );
+    }
+
+    #[test]
+    fn meta_save_throttle_is_per_upload_and_clearable() {
+        let id = format!("throttle-{}", uuid::Uuid::new_v4());
+        assert!(super::should_save_upload_meta(&id));
+        assert!(!super::should_save_upload_meta(&id));
+        super::clear_upload_meta_throttle(&id);
+        assert!(super::should_save_upload_meta(&id));
+        super::clear_upload_meta_throttle(&id);
+    }
+
+    #[tokio::test]
+    async fn chunk_write_lock_serializes_same_id() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        let active = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let id = format!("lock-{}", uuid::Uuid::new_v4());
+        let mut handles = Vec::new();
+        for _ in 0..3 {
+            let id = id.clone();
+            let active = active.clone();
+            let peak = peak.clone();
+            handles.push(tokio::spawn(async move {
+                let _guard = super::lock_chunk_write(&id).await;
+                let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+                peak.fetch_max(now, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                active.fetch_sub(1, Ordering::SeqCst);
+            }));
+        }
+        for handle in handles {
+            handle.await.expect("分片写锁任务不应 panic");
+        }
+        assert_eq!(peak.load(Ordering::SeqCst), 1);
+        assert_eq!(active.load(Ordering::SeqCst), 0);
     }
 }

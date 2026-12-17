@@ -48,7 +48,9 @@ pub(super) async fn single_upload(
 
     let stream = async_stream::stream! {
         let mut reader = file;
-        let mut buf = vec![0u8; 128 * 1024];
+        // 1MiB 缓冲：tokio::fs::File 单次 read 上限约 2MiB，1MiB 能减少小 medium 文件的
+        // 读取/拷贝次数，又不会让 4 个小文件槽位占用过多内存。
+        let mut buf = vec![0u8; 1024 * 1024];
         let mut sent = 0u64;
         loop {
             control.wait_if_paused().await;

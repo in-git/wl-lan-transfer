@@ -8,7 +8,7 @@ use crate::common::util::now_ms;
 use crate::core::model::TransferEvent;
 
 use super::ctx::Ctx;
-use super::upload::{remove_upload_meta, save_upload_meta};
+use super::upload::{lock_chunk_write, remove_upload_meta, save_upload_meta_now};
 
 /// 传输控制 WebSocket：发送方实时推送暂停 / 继续 / 取消，接收方立即更新状态
 pub(super) async fn transfer_socket(
@@ -56,6 +56,7 @@ async fn handle_control(ctx: &Ctx, value: &Value) {
 /// 发送方暂停：优先更新分片会话；sender_paused 与断线中断(interrupted)分开标记，
 /// 在途分片到达时不会把暂停状态误翻成接收中，看门狗也不会误报中断
 async fn pause_incoming(ctx: &Ctx, id: &str) {
+    let _write_guard = lock_chunk_write(id).await;
     let mut uploads = ctx.uploads.lock().await;
     let Some(session) = uploads.get_mut(id) else {
         drop(uploads);
@@ -87,11 +88,12 @@ async fn pause_incoming(ctx: &Ctx, id: &str) {
             status: "paused".to_string(),
         },
     );
-    save_upload_meta(ctx, id, &snapshot).await;
+    save_upload_meta_now(ctx, id, &snapshot).await;
 }
 
 /// 发送方继续：立即恢复接收状态；后续分片到达时接收循环会自动衔接
 async fn resume_incoming(ctx: &Ctx, id: &str) {
+    let _write_guard = lock_chunk_write(id).await;
     let mut uploads = ctx.uploads.lock().await;
     let Some(session) = uploads.get_mut(id) else {
         drop(uploads);
@@ -127,11 +129,12 @@ async fn resume_incoming(ctx: &Ctx, id: &str) {
             status: "receiving".to_string(),
         },
     );
-    save_upload_meta(ctx, id, &snapshot).await;
+    save_upload_meta_now(ctx, id, &snapshot).await;
 }
 
 /// 发送方取消：清理分片会话与临时文件，移除接收卡片
 async fn cancel_incoming(ctx: &Ctx, id: &str) {
+    let _write_guard = lock_chunk_write(id).await;
     ctx.state.set_upload_paused(id, false);
     ctx.state.set_sender_paused(id, false);
     let session = ctx.uploads.lock().await.remove(id);
