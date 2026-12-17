@@ -13,7 +13,6 @@ import android.view.Gravity
 import android.view.Window
 import android.view.WindowManager
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -24,8 +23,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -104,7 +101,7 @@ fun ImagePreviewDialog(
 /**
  * 图集预览弹层（macOS HIG 风格）。
  *
- * 整屏黑色背景 + 顶部关闭按钮 + 中部可缩放图片 + 底部图标操作条。
+ * 整屏黑色背景 + 全屏可缩放图片 + 右下角操作按钮/页码。
  * 多张图片时支持左右滑动切换，单击图片即可关闭。
  *
  * @param models Coil 支持的图片模型列表。
@@ -142,10 +139,6 @@ fun ImageGalleryPreviewDialog(
 
         val density = LocalDensity.current
         val activityInsets = rememberActivitySystemBarInsets()
-        val topInset = maxOf(
-            with(density) { WindowInsets.safeDrawing.getTop(density).toDp() },
-            activityInsets.first,
-        )
         val bottomInset = maxOf(
             with(density) { WindowInsets.safeDrawing.getBottom(density).toDp() },
             activityInsets.second,
@@ -176,50 +169,37 @@ fun ImageGalleryPreviewDialog(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.94f)),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = topInset)
-                        .height(52.dp)
-                        .padding(horizontal = 12.dp),
-                ) {
-                    if (models.size > 1) {
-                        Text(
-                            text = "${currentIndex + 1}/${models.size}",
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            modifier = Modifier.align(Alignment.Center),
-                        )
-                    }
-                    PreviewCloseButton(
-                        onClick = onDismiss,
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                ZoomableImage(
+                    model = models[page],
+                    onTap = onDismiss,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = bottomInset + 16.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (models.size > 1) {
+                    Text(
+                        text = "${currentIndex + 1}/${models.size}",
+                        color = Color.White,
+                        fontSize = 15.sp,
                         modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .testTag("close_image_preview"),
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.5f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
-
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                ) { page ->
-                    ZoomableImage(
-                        model = models[page],
-                        onTap = onDismiss,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-
                 if (actions.isNotEmpty()) {
-                    PreviewActionBar(
-                        actions = actions,
-                        modifier = Modifier.padding(bottom = bottomInset),
-                    )
+                    PreviewActionBar(actions = actions)
                 }
             }
         }
@@ -234,44 +214,34 @@ private data class PreviewAction(
 )
 
 /**
- * 底部迷你操作条：居中的磨砂胶囊，只使用图标，尽量少占屏幕高度。
+ * 右下角操作按钮组：每个按钮为独立的半透明深色圆形，只使用图标。
  */
 @Composable
 private fun PreviewActionBar(
     actions: List<PreviewAction>,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            actions.forEach { action ->
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = action.onClick)
-                        .testTag(action.testTag),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = action.icon,
-                        contentDescription = action.label,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+        actions.forEach { action ->
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(onClick = action.onClick)
+                    .testTag(action.testTag),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = action.icon,
+                    contentDescription = action.label,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
     }

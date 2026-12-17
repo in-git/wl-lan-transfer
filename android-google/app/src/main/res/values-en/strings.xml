@@ -58,6 +58,7 @@
     <string name="action_remove_trust">Remove trust</string>
     <string name="action_set_normal_trust">Normal trust</string>
     <string name="action_set_alias">Set alias</string>
+    <string name="action_confirm">Confirm</string>
     <string name="action_confirm_trust">Confirm trust</string>
     <string name="action_trust_device">Trust device</string>
     <string name="action_unmark_important">Remove from favorites</string>

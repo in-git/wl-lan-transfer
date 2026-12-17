@@ -172,7 +172,7 @@ export default function ExplorerToolbar({
         <TooltipTrigger asChild>
           <button
             type="button"
-            className="explorer-tool"
+            className="explorer-tool explorer-migrate-tool"
             aria-label={t('ui.migrateAll')}
             title={t('ui.migrateAll')}
             disabled={!canMigrate || migrating}
@@ -183,6 +183,7 @@ export default function ExplorerToolbar({
         </TooltipTrigger>
         <TooltipContent>{t('ui.migrateAll')}</TooltipContent>
       </Tooltip>
+      {loading && <Loader2 size={15} className="spin" />}
       <div className="explorer-view-toggle" role="group" aria-label={t('remote.viewMode')}>
         <button
           type="button"
@@ -203,7 +204,6 @@ export default function ExplorerToolbar({
           <LayoutGrid size={14} />
         </button>
       </div>
-      {loading && <Loader2 size={15} className="spin" />}
     </div>
   )
 }

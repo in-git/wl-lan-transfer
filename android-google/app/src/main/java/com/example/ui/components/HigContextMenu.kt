@@ -6,14 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -21,6 +21,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -29,7 +30,6 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.BorderColor
-import com.example.ui.theme.HigShapes
 
 /** 通用右键 / 长按菜单项。 */
 data class HigContextMenuItem(
@@ -42,8 +42,8 @@ data class HigContextMenuItem(
 )
 
 /**
- * 微信风格的通用右键 / 长按菜单：
- * 圆角浮层 + 细边框 + 18dp 图标 + 14sp 文字，危险项使用红色，可用 [HigContextMenuItem.dividerBefore] 分组。
+ * 全局统一的长按 / 右键菜单：
+ * 18dp 圆角浮层 + 白色卡片 + 细边框。
  */
 @Composable
 fun HigContextMenu(
@@ -54,7 +54,6 @@ fun HigContextMenu(
     modifier: Modifier = Modifier,
     alignment: PopupPositionProvider.Align = PopupPositionProvider.Align.Start,
 ) {
-    // 以触点位置作为菜单锚点，避免菜单从整块内容的底边再叠加触点偏移，导致 Y 轴离触点过远
     Box(
         modifier = modifier
             .absoluteOffset(x = offset.x, y = offset.y)
@@ -65,50 +64,55 @@ fun HigContextMenu(
             alignment = alignment,
             onDismissRequest = onDismiss,
         ) {
-            ListPopupColumn {
-                items.forEach { item ->
-                if (item.dividerBefore) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        thickness = 0.5.dp,
-                        color = BorderColor,
-                    )
-                }
-                val labelColor = when {
-                    item.destructive -> MiuixTheme.colorScheme.error
-                    item.accentColor != null -> item.accentColor
-                    else -> MiuixTheme.colorScheme.onSurface
-                }
-                val iconColor = when {
-                    item.destructive -> MiuixTheme.colorScheme.error
-                    item.accentColor != null -> item.accentColor
-                    else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button) {
-                            onDismiss()
-                            item.onClick()
-                        }
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = null,
-                        tint = iconColor,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = item.label,
-                        fontSize = 14.sp,
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MiuixTheme.colorScheme.surface)
+            ) {
+                items.forEachIndexed { index, item ->
+                    if (item.dividerBefore && index > 0) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = BorderColor,
+                        )
+                    }
+                    val labelColor = when {
+                        item.destructive -> MiuixTheme.colorScheme.error
+                        item.accentColor != null -> item.accentColor
+                        else -> MiuixTheme.colorScheme.onSurface
+                    }
+                    val iconColor = when {
+                        item.destructive -> MiuixTheme.colorScheme.error
+                        item.accentColor != null -> item.accentColor
+                        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(role = Role.Button) {
+                                onDismiss()
+                                item.onClick()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = null,
+                            tint = iconColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = item.label,
+                            fontSize = 14.5.sp,
+                            color = labelColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

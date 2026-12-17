@@ -475,9 +475,8 @@ fun ImportantTextScreen(
             peers = allPeers,
             peerAliases = peerAliases,
             onDismiss = { showForward = false },
-            onSelect = { target ->
-                viewModel.forwardMessage(target, current)
-                showForward = false
+            onConfirm = { targets ->
+                targets.forEach { target -> viewModel.forwardMessage(target, current) }
                 Toast.makeText(
                     context,
                     AppStrings.get(R.string.status_forwarded),

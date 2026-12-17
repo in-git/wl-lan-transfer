@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -363,15 +364,17 @@ fun RecentFilesScreen(
                         )
                     }
                 } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentPadding = PaddingValues(bottom = 28.dp),
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MiuixTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        items(pagedEntries, key = { it.key }) { entry ->
-                            SettingsCard {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(bottom = 28.dp),
+                        ) {
+                            itemsIndexed(pagedEntries, key = { _, entry -> entry.key }) { index, entry ->
                                 when (entry) {
                                     is RecentEntry.Single -> {
                                         val message = entry.message
@@ -400,6 +403,13 @@ fun RecentFilesScreen(
                                         batch = entry,
                                         timeText = timeFormat.format(Date(entry.latestTimestamp)),
                                         onClick = { openedBatchKey = entry.key },
+                                    )
+                                }
+                                if (index != pagedEntries.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 72.dp),
+                                        thickness = 0.5.dp,
+                                        color = BorderColor,
                                     )
                                 }
                             }
@@ -1014,66 +1024,67 @@ private fun BatchTreeRowItem(
 ) {
     val node = row.node
     val message = node.message
-    val indent = 4.dp + 18.dp * row.depth
+    val indent = 16.dp + 18.dp * row.depth
 
     if (message == null) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(HigShapes.small)
                 .clickable(onClick = onToggle)
-                .padding(start = indent, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                .heightIn(min = 58.dp)
+                .padding(start = indent, end = 16.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = if (collapsed) Icons.Outlined.KeyboardArrowRight else Icons.Outlined.KeyboardArrowDown,
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(6.dp))
             Icon(
                 imageVector = Icons.Outlined.FolderOpen,
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
+                tint = RecentFolderYellow,
+                modifier = Modifier.size(20.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
                 text = node.name,
-                style = MiuixTheme.textStyles.body2,
+                fontSize = 15.5.sp,
                 color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = countTreeFiles(node).toString(),
-                style = MiuixTheme.textStyles.footnote2,
+                fontSize = 12.5.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
     } else {
-        val category = FileHelper.fileCategory(message.messageType, message.mimeType, message.fileName)
+        val kind = fileKindOf(message.mimeType, message.fileName)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(HigShapes.small)
                 .clickable { onFileClick(message) }
-                .padding(start = indent + 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                .heightIn(min = 58.dp)
+                .padding(start = indent + 24.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = categoryIcon(category),
+                imageVector = fileKindIcon(kind),
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.size(18.dp),
+                tint = fileKindColor(kind),
+                modifier = Modifier.size(20.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = node.name,
-                    style = MiuixTheme.textStyles.body2,
+                    fontSize = 15.5.sp,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1081,7 +1092,7 @@ private fun BatchTreeRowItem(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "${FileHelper.formatFileSize(message.fileSizeBytes)} · ${recentStatusText(message)}",
-                    style = MiuixTheme.textStyles.footnote2,
+                    fontSize = 12.5.sp,
                     color = if (message.transferStatus == TransferStatus.FAILED.name) {
                         DangerRed
                     } else {

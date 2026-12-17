@@ -31,8 +31,8 @@ import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.DesktopMac
 import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -339,7 +339,7 @@ private fun ChatInputToolbar(
             onClick = onPickApp,
         )
         ChatToolbarIcon(
-            icon = Icons.Outlined.FolderOpen,
+            icon = Icons.Outlined.DesktopMac,
             label = AppStrings.get(R.string.label_remote_files),
             testTag = "pick_remote_button",
             onClick = onPickRemote,

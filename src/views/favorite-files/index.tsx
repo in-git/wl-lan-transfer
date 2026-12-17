@@ -587,6 +587,21 @@ export default function FavoriteFilesView({
             </TooltipTrigger>
             <TooltipContent side="bottom">{t('favorite.newNote')}</TooltipContent>
           </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="important-clear-btn"
+                aria-label={t('favorite.clear')}
+                disabled={clearCount === 0}
+                onClick={() => setClearOpen(true)}
+              >
+                <Trash2 size={17} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t('favorite.clear')}</TooltipContent>
+          </Tooltip>
           {mode === 'files' && (
             <div className="important-view-toggle" role="group" aria-label={t('remote.viewMode')}>
               <Tooltip>
@@ -617,21 +632,6 @@ export default function FavoriteFilesView({
               </Tooltip>
             </div>
           )}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="important-clear-btn"
-                aria-label={t('favorite.clear')}
-                disabled={clearCount === 0}
-                onClick={() => setClearOpen(true)}
-              >
-                <Trash2 size={17} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">{t('favorite.clear')}</TooltipContent>
-          </Tooltip>
         </div>
       </header>
 

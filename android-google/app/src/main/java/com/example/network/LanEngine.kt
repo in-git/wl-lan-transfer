@@ -942,12 +942,14 @@ class LanEngine(context: Context) {
     private suspend fun handleTrustRespondPayload(payload: TrustRespondPayload) {
         val current = _absoluteTrustState.value ?: return
         if (current.requestId != payload.requestId) return
-        if (current.peerDeviceCode != payload.from) return
+        // 发起方始终按本机发起时记录的对端设备码落到绝对信任，避免因响应包设备码不一致而漏设
+        val peerCode = current.peerDeviceCode.ifBlank { payload.from }
+        if (peerCode.isBlank()) return
         absoluteTrustJob?.cancel()
         absoluteTrustJob = null
         if (payload.approved) {
             prefs.setTrustLevel(
-                payload.from,
+                peerCode,
                 payload.fromName.ifBlank { current.peerName },
                 2,
             )

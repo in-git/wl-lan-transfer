@@ -391,8 +391,8 @@ fun ChatScreen(
         }
     }
 
-    val forwardMessage = { message: MessageEntity, target: PeerEntity ->
-        viewModel.forwardMessage(target, message)
+    val forwardMessage = { message: MessageEntity, targets: List<PeerEntity> ->
+        targets.forEach { target -> viewModel.forwardMessage(target, message) }
         Toast.makeText(
             context,
             AppStrings.get(R.string.status_forwarded),
@@ -837,7 +837,7 @@ fun ChatScreen(
             peers = allPeers,
             peerAliases = peerAliases,
             onDismiss = { forwardSource = null },
-            onSelect = { target -> forwardMessage(source, target) },
+            onConfirm = { targets -> forwardMessage(source, targets) },
         )
     }
 }

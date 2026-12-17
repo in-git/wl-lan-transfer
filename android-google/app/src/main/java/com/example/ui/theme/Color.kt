@@ -7,18 +7,18 @@ import androidx.compose.ui.graphics.Color
 // ─── Apple HIG 语义色（与桌面端 styles.css / macos-hig-design 设计令牌对齐） ───
 
 // 浅色主题
-val HigLightBackground = Color(0xFFF5F5F7)      // 内容层背景
+val HigLightBackground = Color(0xFFF8F8F8)      // 内容层背景
 val HigLightCard = Color(0xFFFFFFFF)            // 卡片 / 面板
 val HigLightPopover = Color(0xF0FFFFFF)         // 弹层 rgba(255,255,255,.94)
 val HigLightSecondary = Color(0xFFF2F2F7)       // 次级填充
-val HigLightMuted = Color(0xFFF5F5F7)           // 弱化背景
+val HigLightMuted = Color(0xFFF8F8F8)           // 弱化背景
 val HigLightMutedForeground = Color(0xFF6E6E73) // 弱化文字
 val HigLightForeground = Color(0xFF1D1D1F)      // 主文字
 val HigLightAccent = Color(0xFFE8F1FF)          // 主色浅底
 val HigLightAccentForeground = Color(0xFF0066D6) // 主色文字
 val HigLightBorder = Color(0x0F000000)          // border rgba(0,0,0,.06)
 val HigLightInput = Color(0x1A000000)           // input rgba(0,0,0,.1)
-val HigLightSidebar = Color(0xFFF5F5F7)
+val HigLightSidebar = Color(0xFFF8F8F8)
 val HigLightSidebarAccent = Color(0x0E000000)   // rgba(0,0,0,.055)
 val HigLightSidebarBorder = Color(0x14000000)
 
@@ -68,7 +68,7 @@ val BorderColor: Color
     @Composable get() = if (isSystemInDarkTheme()) HigDarkBorder else HigLightBorder
 
 val ChatBackgroundColor: Color
-    @Composable get() = if (isSystemInDarkTheme()) HigDarkBackground else Color(0xFFF0F0F2)
+    @Composable get() = if (isSystemInDarkTheme()) HigDarkBackground else Color(0xFFF8F8F8)
 
 // 语义色
 val HigOnlineGreen = Color(0xFF34C759)

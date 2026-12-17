@@ -208,9 +208,6 @@ export default function RemoteExplorer({
 
   const selectedEntries = entries.filter((entry) => selectedPaths.has(entry.path))
   const totalSize = entries.reduce((sum, entry) => sum + (entry.isDir ? 0 : entry.size), 0)
-  const waterfall =
-    viewMode === 'grid' &&
-    (currentPath.startsWith('media://images') || currentPath.startsWith('media://videos'))
 
   const navigateTo = (nextCrumbs: Crumb[], enter = false) => {
     const path = nextCrumbs[nextCrumbs.length - 1]?.path ?? ''
@@ -598,12 +595,8 @@ export default function RemoteExplorer({
           ) : (
             <div
               ref={gridRef}
-              className={`explorer-grid${waterfall ? ' is-waterfall' : ''}`}
-              style={
-                waterfall
-                  ? { columnCount: gridColumns }
-                  : { gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))` }
-              }
+              className="explorer-grid"
+              style={{ gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))` }}
               tabIndex={0}
               onKeyDown={copySelectionToClipboard}
               onPointerDown={startMarquee}
@@ -640,7 +633,6 @@ export default function RemoteExplorer({
                   key={entry.path}
                   entry={entry}
                   selected={cardSelected(entry.path)}
-                  waterfall={waterfall}
                   mediaUrl={mediaUrls[entry.path]}
                   mediaFailed={Boolean(mediaFailed[entry.path])}
                   contextMenu={contextItems(entry)}

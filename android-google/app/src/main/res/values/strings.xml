@@ -58,6 +58,7 @@
     <string name="action_remove_trust">取消信任</string>
     <string name="action_set_normal_trust">普通信任</string>
     <string name="action_set_alias">设置别名</string>
+    <string name="action_confirm">确定</string>
     <string name="action_confirm_trust">确认信任</string>
     <string name="action_trust_device">信任设备</string>
     <string name="action_unmark_important">取消收藏</string>

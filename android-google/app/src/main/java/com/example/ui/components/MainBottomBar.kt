@@ -21,10 +21,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Bookmark
-import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Star
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -38,9 +38,9 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.components.hig.HigUnreadBadge
 
 enum class MainTab(val labelRes: Int, val icon: ImageVector) {
-    MESSAGES(R.string.tab_chats, Icons.Outlined.Devices),
-    IMPORTANT(R.string.label_important, Icons.Outlined.Bookmark),
-    RECENT(R.string.label_recent, Icons.Outlined.Schedule),
+    MESSAGES(R.string.tab_chats, Icons.AutoMirrored.Outlined.Chat),
+    IMPORTANT(R.string.label_important, Icons.Outlined.Star),
+    RECENT(R.string.label_recent, Icons.Outlined.History),
     SETTINGS(R.string.label_settings, Icons.Outlined.Settings),
 }
 

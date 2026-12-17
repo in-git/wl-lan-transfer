@@ -33,6 +33,10 @@
   background: var(--fill-strong);
 }
 
+.explorer-migrate-tool {
+  background: var(--fill);
+}
+
 .explorer-tool:disabled {
   opacity: 0.35;
   cursor: default;
@@ -1115,6 +1119,31 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
+.explorer-view-toggle {
+  gap: 4px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.explorer-view-toggle button {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.explorer-view-toggle button:hover:not(.active) {
+  background: color-mix(in srgb, var(--label) 8%, transparent);
+  color: var(--label);
+}
+
+.explorer-view-toggle button.active {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  box-shadow: none;
+}
+
 .explorer-selection-tools {
   display: inline-flex;
   flex: none;
@@ -1140,37 +1169,6 @@
 
 .explorer-grid > .explorer-empty {
   grid-column: 1 / -1;
-}
-
-.explorer-grid.is-waterfall {
-  display: block;
-  column-gap: 6px;
-}
-
-.explorer-grid.is-waterfall > .explorer-empty {
-  column-span: all;
-}
-
-.explorer-grid.is-waterfall > .explorer-card {
-  display: inline-block;
-  width: 100%;
-  margin-bottom: 6px;
-  break-inside: avoid;
-}
-
-.explorer-grid.is-waterfall .explorer-card-preview.is-media {
-  height: auto;
-}
-
-.explorer-grid.is-waterfall .explorer-card-preview.is-media img,
-.explorer-grid.is-waterfall .explorer-card-preview.is-media video {
-  height: auto;
-  max-height: 260px;
-  object-fit: cover;
-}
-
-.explorer-grid.is-waterfall .explorer-card-preview.is-media video {
-  aspect-ratio: 16 / 9;
 }
 
 .explorer-marquee {

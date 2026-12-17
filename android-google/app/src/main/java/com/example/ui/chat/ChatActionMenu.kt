@@ -11,17 +11,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.Undo
@@ -34,11 +26,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.local.MessageEntity
 import com.example.data.model.MessageType
 import com.example.ui.components.HigContextMenu
@@ -46,7 +35,6 @@ import com.example.ui.components.HigContextMenuItem
 import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.theme.DangerRed
-import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
 
 /**
@@ -237,72 +225,5 @@ internal fun shareMessages(context: Context, messages: List<MessageEntity>) {
         )
     }.onFailure {
         Toast.makeText(context, AppStrings.get(R.string.status_file_unavailable_share), Toast.LENGTH_SHORT).show()
-    }
-}
-
-/** 转发弹层里用到的目标设备行（HIG 风格列表行）。 */
-@Composable
-internal fun ForwardTargetRow(
-    nickname: String,
-    platform: String,
-    isOnline: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .background(
-                        color = if (isOnline) {
-                            MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        } else {
-                            MiuixTheme.colorScheme.surfaceVariant
-                        },
-                        shape = HigShapes.medium,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = nickname.trim().firstOrNull()?.uppercaseChar()?.toString()
-                        ?: AppStrings.get(R.string.label_device).firstOrNull()?.uppercaseChar()?.toString()
-                        ?: "?",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isOnline) {
-                        MiuixTheme.colorScheme.primary
-                    } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    },
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = nickname.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                Text(
-                    text = if (isOnline) {
-                        platform.ifBlank { AppStrings.get(R.string.status_online) }
-                    } else {
-                        AppStrings.get(R.string.status_offline)
-                    },
-                    fontSize = 11.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
-                )
-            }
-        }
     }
 }

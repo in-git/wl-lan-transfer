@@ -37,8 +37,10 @@
 /* 视图切换：去掉分段容器，呈现与 chat-actions 相同的独立图标按钮 */
 .important-header-actions .important-view-toggle {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
   padding: 0;
   border: 0;
   border-radius: 0;

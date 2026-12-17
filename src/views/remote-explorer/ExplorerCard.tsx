@@ -13,7 +13,6 @@ import MaterialFileIcon from './MaterialFileIcon'
 interface ExplorerCardProps {
   entry: RemoteEntry
   selected: boolean
-  waterfall?: boolean
   mediaUrl?: string
   mediaFailed: boolean
   contextMenu: ReactNode
@@ -30,7 +29,6 @@ interface ExplorerCardProps {
 export default function ExplorerCard({
   entry,
   selected,
-  waterfall = false,
   mediaUrl,
   mediaFailed,
   contextMenu,
@@ -80,7 +78,7 @@ export default function ExplorerCard({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
-          className={`explorer-card${selected ? ' selected' : ''}${waterfall ? ' is-waterfall' : ''}`}
+          className={`explorer-card${selected ? ' selected' : ''}`}
           data-explorer-path={entry.path}
           onClick={onSelect}
           onDoubleClick={onDoubleClick}
