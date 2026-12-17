@@ -132,6 +132,19 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE messageId = :messageId LIMIT 1")
     suspend fun getMessage(messageId: String): MessageEntity?
 
+    /** 离线期间发送失败、等待对方上线后补发的文本消息 */
+    @Query(
+        """
+        SELECT * FROM messages
+        WHERE peerDeviceCode = :peerDeviceCode
+          AND direction = 'OUTGOING'
+          AND messageType = 'TEXT'
+          AND transferStatus IN ('PENDING', 'PAUSED')
+        ORDER BY timestamp ASC, rowid ASC
+        """
+    )
+    suspend fun getPendingTexts(peerDeviceCode: String): List<MessageEntity>
+
     @Query("SELECT * FROM messages WHERE peerDeviceCode = :peerDeviceCode ORDER BY timestamp DESC LIMIT 1")
     suspend fun getLastMessageForPeer(peerDeviceCode: String): MessageEntity?
 

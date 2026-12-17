@@ -91,6 +91,9 @@ class LanTransferClient(
     /** 正在重试的消息，避免重复点击并发上传同一条消息。 */
     private val resending = ConcurrentHashMap<String, Boolean>()
 
+    /** 正在补发离线消息的设备，避免上线事件重复触发并发补发。 */
+    private val flushingTexts = ConcurrentHashMap.newKeySet<String>()
+
     /** 用户主动暂停 / 取消的消息；上传线程检测到后立即中止当前请求。 */
     private val pausedTransfers = ConcurrentHashMap<String, Boolean>()
     private val cancelledTransfers = ConcurrentHashMap<String, Boolean>()
@@ -157,7 +160,6 @@ class LanTransferClient(
     }
 
     suspend fun sendTextMessage(peer: PeerEntity, content: String): Result<Unit> = withContext(Dispatchers.IO) {
-        val profile = profileProvider()
         val msgId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val message = MessageEntity(
@@ -171,19 +173,22 @@ class LanTransferClient(
         )
         messageDao.upsertMessage(message)
         peerDao.updateLastMessage(peer.deviceCode, content.replace("\n", " ").take(60), now, false)
+        deliverText(peer, message)
+    }
 
-        val senderName = profile.nickname.ifBlank { "Android" }
+    /** 把一条已落库的文本发到对端；失败标记为 PENDING，等对方上线后补发。 */
+    private suspend fun deliverText(peer: PeerEntity, message: MessageEntity): Result<Unit> {
+        val profile = profileProvider()
         val payload = TextMessagePayload(
-            messageId = msgId,
+            messageId = message.messageId,
             senderCode = profile.deviceCode,
-            senderName = senderName,
+            senderName = profile.nickname.ifBlank { "Android" },
             senderPlatform = "android",
-            content = content,
-            timestamp = now,
+            content = message.textContent,
+            timestamp = message.timestamp,
             fromIp = NetworkUtils.getLocalIpv4Addresses().firstOrNull().orEmpty(),
         )
-
-        return@withContext try {
+        return try {
             val body = json.encodeToString(TextMessagePayload.serializer(), payload)
                 .toRequestBody("application/json; charset=utf-8".toMediaType())
             val request = Request.Builder()
@@ -193,7 +198,7 @@ class LanTransferClient(
             client.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
                     messageDao.finishTransfer(
-                        messageId = msgId,
+                        messageId = message.messageId,
                         status = TransferStatus.COMPLETED.name,
                         bytesTransferred = 0L,
                         completedChunks = 1,
@@ -206,13 +211,49 @@ class LanTransferClient(
                     } else {
                         "HTTP ${response.code}: ${detail.take(300)}"
                     }
-                    messageDao.finishTransfer(msgId, TransferStatus.PAUSED.name, 0L, 0, errorMessage = AppStrings.get(R.string.status_transfer_interrupted))
+                    messageDao.finishTransfer(
+                        message.messageId,
+                        TransferStatus.PENDING.name,
+                        0L,
+                        0,
+                        errorMessage = AppStrings.get(R.string.status_transfer_interrupted),
+                    )
                     Result.failure(IllegalStateException(err))
                 }
             }
         } catch (e: Exception) {
-            messageDao.finishTransfer(msgId, TransferStatus.PAUSED.name, 0L, 0, errorMessage = AppStrings.get(R.string.status_transfer_interrupted))
+            messageDao.finishTransfer(
+                message.messageId,
+                TransferStatus.PENDING.name,
+                0L,
+                0,
+                errorMessage = AppStrings.get(R.string.status_transfer_interrupted),
+            )
             Result.failure(e)
+        }
+    }
+
+    /**
+     * 对方上线后按发送顺序补发离线期间未送达的文本。
+     * 复用原 messageId，接收端按 id 去重，补发不会重复显示。
+     */
+    suspend fun flushPendingTexts(peer: PeerEntity) = withContext(Dispatchers.IO) {
+        if (!flushingTexts.add(peer.deviceCode)) return@withContext
+        try {
+            for (message in messageDao.getPendingTexts(peer.deviceCode)) {
+                messageDao.finishTransfer(
+                    message.messageId,
+                    TransferStatus.SENDING.name,
+                    0L,
+                    0,
+                    errorMessage = null,
+                )
+                if (deliverText(peer, message.copy(transferStatus = TransferStatus.SENDING.name)).isFailure) {
+                    break
+                }
+            }
+        } finally {
+            flushingTexts.remove(peer.deviceCode)
         }
     }
 

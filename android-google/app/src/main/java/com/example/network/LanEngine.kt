@@ -302,6 +302,11 @@ class LanEngine(context: Context) {
                     if (deviceCode in pendingRevocations()) {
                         engineScope.launch { runCatching { sendRevocationIfPossible(deviceCode) } }
                     }
+                    // 对方重新上线后补发离线期间未送达的文本
+                    engineScope.launch {
+                        val peer = peerDao.getPeer(deviceCode) ?: return@launch
+                        runCatching { transferClient.flushPendingTexts(peer) }
+                    }
                 }
                 val offlineCodes = peers.asSequence()
                     .filterNot { it.isOnline }
