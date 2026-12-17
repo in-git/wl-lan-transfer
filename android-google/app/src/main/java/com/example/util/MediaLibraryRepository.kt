@@ -100,6 +100,7 @@ object MediaLibraryRepository {
         return when (category) {
             MediaCategory.IMAGE -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
             MediaCategory.VIDEO -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
+            MediaCategory.AUDIO -> arrayOf(Manifest.permission.READ_MEDIA_AUDIO)
             else -> emptyArray()
         }
     }

@@ -12,11 +12,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.StatFs
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,23 +28,30 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.outlined.Storage
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -57,24 +64,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.network.IncomingAccessRequest
 import com.example.ui.components.hig.HigAvatar
+import com.example.ui.components.hig.HigIconButton
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.util.AccessRootsHelper
+import com.example.util.FileHelper
 import com.example.util.MediaCategory
+import com.example.util.MediaCategorySummary
 import com.example.util.MediaLibraryRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** 访问请求未处理时的自动拒绝倒计时（秒） */
 private const val REQUEST_TIMEOUT_SECONDS = 30
+
+private data class StorageInfo(val totalBytes: Long, val freeBytes: Long) {
+    val usedBytes: Long get() = (totalBytes - freeBytes).coerceAtLeast(0L)
+}
 
 /** 共享方处理桌面端的远程文件访问申请 */
 @Composable
@@ -94,7 +112,28 @@ fun AccessRequestDialog(
     var error by remember(request.requestId) { mutableStateOf<String?>(null) }
     var submitting by remember(request.requestId) { mutableStateOf(false) }
     var remaining by remember(request.requestId) { mutableStateOf(REQUEST_TIMEOUT_SECONDS) }
+    var summary by remember(request.requestId) {
+        mutableStateOf<Map<MediaCategory, MediaCategorySummary>>(emptyMap())
+    }
+    var appCount by remember(request.requestId) { mutableStateOf(0) }
+    var storage by remember(request.requestId) { mutableStateOf<StorageInfo?>(null) }
     val name = request.fromName.ifBlank { AppStrings.get(R.string.label_other_device) }
+
+    LaunchedEffect(request.requestId) {
+        summary = MediaLibraryRepository.loadSummary(context)
+        val (apps, info) = withContext(Dispatchers.IO) {
+            val count = runCatching {
+                context.packageManager.getInstalledApplications(PackageManager.GET_META_DATA).size
+            }.getOrDefault(0)
+            val info = runCatching {
+                val stat = StatFs(Environment.getExternalStorageDirectory().path)
+                StorageInfo(totalBytes = stat.totalBytes, freeBytes = stat.availableBytes)
+            }.getOrNull()
+            count to info
+        }
+        appCount = apps
+        storage = info
+    }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -175,12 +214,18 @@ fun AccessRequestDialog(
         }
     }
 
+    fun toggleApps() {
+        if (submitting) return
+        if (AccessRootsHelper.APPS in selectedMedia) {
+            selectedMedia = selectedMedia - AccessRootsHelper.APPS
+        } else {
+            selectedMedia = selectedMedia + AccessRootsHelper.APPS
+            error = null
+        }
+    }
+
     fun toggleMedia(option: MediaShareOption) {
         if (submitting) return
-        if (option.root == AccessRootsHelper.ALL_FILES) {
-            toggleAllFiles()
-            return
-        }
         if (option.root in selectedMedia) {
             selectedMedia = selectedMedia - option.root
             return
@@ -226,15 +271,9 @@ fun AccessRequestDialog(
     }
 
     val hasSelection = roots.isNotEmpty() || selectedMedia.isNotEmpty()
-    // Android 10 的分区存储无法通过「全部文件」访问共享目录，仅保留 SAF 方式
-    val shareOptions = remember {
-        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
-            mediaShareOptions.filter { it.root != AccessRootsHelper.ALL_FILES }
-        } else {
-            mediaShareOptions
-        }
-    }
-    val summary = buildString {
+    // Android 10 的分区存储无法通过「全部文件」访问共享目录，仅保留媒体分类方式
+    val allFilesSupported = Build.VERSION.SDK_INT != Build.VERSION_CODES.Q
+    val summaryText = buildString {
         if (selectedMedia.isNotEmpty()) append(AppStrings.get(R.string.label_count_items, selectedMedia.size))
         if (roots.isNotEmpty()) {
             if (isNotEmpty()) append(" · ")
@@ -255,34 +294,62 @@ fun AccessRequestDialog(
                 .widthIn(max = 680.dp)
                 .fillMaxSize(),
         ) {
+            // 顶部胶囊：请求方信息 + 拒绝按钮
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clickable(enabled = !submitting) { submit(false) },
-                    contentAlignment = Alignment.Center,
+                        .weight(1f)
+                        .clip(RoundedCornerShape(23.dp))
+                        .background(MiuixTheme.colorScheme.surface)
+                        .padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = AppStrings.get(R.string.action_decline),
-                        tint = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(24.dp),
+                    HigAvatar(
+                        nickname = name,
+                        platform = "desktop",
+                        isOnline = true,
+                        size = 30.dp,
+                        showStatusDot = false,
                     )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = AppStrings.get(R.string.hint_access_request_from, name),
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            text = if (request.fromIp.isBlank()) {
+                                AppStrings.get(R.string.hint_read_only)
+                            } else {
+                                "${request.fromIp} · ${AppStrings.get(R.string.hint_read_only)}"
+                            },
+                            fontSize = 11.5.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = AppStrings.get(R.string.label_access_request),
-                    style = MiuixTheme.textStyles.title3,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
+                Spacer(Modifier.width(6.dp))
+                HigIconButton(
+                    icon = Icons.Outlined.Close,
+                    contentDescription = AppStrings.get(R.string.action_decline),
+                    onClick = { submit(false) },
+                    enabled = !submitting,
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    containerSize = 40.dp,
+                    iconSize = 22.dp,
                 )
-                Spacer(Modifier.width(44.dp))
             }
 
             Column(
@@ -291,91 +358,139 @@ fun AccessRequestDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
             ) {
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(HigShapes.small)
-                        .background(MiuixTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                // 文件分类卡片
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MiuixTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    HigAvatar(
-                        nickname = name,
-                        platform = "desktop",
-                        isOnline = true,
-                        size = 32.dp,
-                        showStatusDot = false,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (request.fromIp.isBlank()) {
-                            name
-                        } else {
-                            "$name · ${request.fromIp}"
-                        },
-                        style = MiuixTheme.textStyles.body2,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(
-                            width = 1.dp,
-                            color = MiuixTheme.colorScheme.primary.copy(alpha = 0.55f),
-                            shape = HigShapes.small,
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Warning,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = AppStrings.get(R.string.hint_read_only),
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = AppStrings.get(R.string.label_shared_content),
-                    style = MiuixTheme.textStyles.headline2,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    shareOptions.chunked(3).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { option ->
-                                MediaShareTile(
-                                    option = option,
-                                    selected = option.root in selectedMedia,
-                                    enabled = !submitting,
-                                    onClick = { toggleMedia(option) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            repeat(3 - row.size) {
-                                Spacer(Modifier.weight(1f))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                    ) {
+                        mediaShareOptions.chunked(4).forEach { row ->
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                row.forEach { option ->
+                                    MediaShareTile(
+                                        option = option,
+                                        count = summary[option.category]?.count ?: 0,
+                                        selected = option.root in selectedMedia,
+                                        enabled = !submitting,
+                                        onClick = { toggleMedia(option) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(4 - row.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
                 }
 
+                Spacer(Modifier.height(12.dp))
+
+                // 存储位置卡片
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MiuixTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = AppStrings.get(R.string.label_storage_locations),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+                        )
+                        if (allFilesSupported) {
+                            StorageLocationRow(
+                                icon = Icons.Outlined.Storage,
+                                title = AppStrings.get(R.string.label_phone_storage),
+                                detail = storage?.let {
+                                    AppStrings.get(
+                                        R.string.hint_storage_available_total,
+                                        FileHelper.formatFileSize(it.freeBytes),
+                                        FileHelper.formatFileSize(it.totalBytes),
+                                    )
+                                },
+                                selected = AccessRootsHelper.ALL_FILES in selectedMedia,
+                                enabled = !submitting,
+                                onClick = { toggleAllFiles() },
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 52.dp, end = 16.dp),
+                                thickness = 0.5.dp,
+                                color = BorderColor,
+                            )
+                        }
+                        StorageLocationRow(
+                            icon = Icons.Outlined.Apps,
+                            title = AppStrings.get(R.string.label_app_info),
+                            detail = if (appCount > 0) {
+                                AppStrings.get(R.string.label_count_items, appCount)
+                            } else {
+                                null
+                            },
+                            selected = AccessRootsHelper.APPS in selectedMedia,
+                            enabled = !submitting,
+                            onClick = { toggleApps() },
+                        )
+                    }
+                }
+
+                val info = storage
+                if (info != null && info.totalBytes > 0L && allFilesSupported) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = AppStrings.get(
+                                R.string.hint_storage_used,
+                                FileHelper.formatFileSize(info.usedBytes),
+                            ),
+                            fontSize = 12.5.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(MiuixTheme.colorScheme.surfaceVariant),
+                        ) {
+                            if (info.usedBytes > 0L) {
+                                val fraction = (info.usedBytes.toFloat() / info.totalBytes.toFloat())
+                                    .coerceIn(0.01f, 1f)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fraction)
+                                        .height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(StorageBarColor),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = AppStrings.get(
+                                R.string.hint_storage_available,
+                                FileHelper.formatFileSize(info.freeBytes),
+                            ),
+                            fontSize = 12.5.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+
                 if (error != null) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = error.orEmpty(),
                         style = MiuixTheme.textStyles.footnote1,
@@ -388,20 +503,16 @@ fun AccessRequestDialog(
                 Spacer(Modifier.height(16.dp))
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(MiuixTheme.colorScheme.dividerLine),
-            )
+            HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.dividerLine)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(MiuixTheme.colorScheme.surface)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 if (hasSelection) {
                     Text(
-                        text = summary,
+                        text = summaryText,
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
@@ -413,7 +524,7 @@ fun AccessRequestDialog(
                     Surface(
                         onClick = { submit(false) },
                         enabled = !submitting,
-                        shape = HigShapes.small,
+                        shape = RoundedCornerShape(14.dp),
                         color = MiuixTheme.colorScheme.surfaceVariant,
                         contentColor = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier
@@ -437,7 +548,7 @@ fun AccessRequestDialog(
                     Surface(
                         onClick = { submit(true) },
                         enabled = confirmEnabled,
-                        shape = HigShapes.small,
+                        shape = RoundedCornerShape(14.dp),
                         color = if (confirmEnabled) {
                             MiuixTheme.colorScheme.primary
                         } else {
@@ -469,75 +580,148 @@ fun AccessRequestDialog(
     }
 }
 
+private val StorageBarColor = Color(0xFFFFB02E)
+
 private data class MediaShareOption(
     val label: String,
     val root: String,
     val category: MediaCategory?,
     val icon: ImageVector,
+    val tint: Color,
 )
 
 private val mediaShareOptions = listOf(
-    MediaShareOption(AppStrings.get(R.string.label_all_files), AccessRootsHelper.ALL_FILES, null, Icons.Outlined.FolderOpen),
-    MediaShareOption(AppStrings.get(R.string.label_photos), AccessRootsHelper.MEDIA_IMAGES, MediaCategory.IMAGE, Icons.Outlined.Image),
-    MediaShareOption(AppStrings.get(R.string.label_videos), AccessRootsHelper.MEDIA_VIDEOS, MediaCategory.VIDEO, Icons.Outlined.Videocam),
-    MediaShareOption(AppStrings.get(R.string.label_documents), AccessRootsHelper.MEDIA_DOCUMENTS, MediaCategory.DOCUMENT, Icons.Outlined.Description),
-    MediaShareOption(AppStrings.get(R.string.label_app_info), AccessRootsHelper.APPS, null, Icons.Outlined.Apps),
+    MediaShareOption(AppStrings.get(R.string.label_photos), AccessRootsHelper.MEDIA_IMAGES, MediaCategory.IMAGE, Icons.Outlined.Image, Color(0xFF3EA6FF)),
+    MediaShareOption(AppStrings.get(R.string.label_videos), AccessRootsHelper.MEDIA_VIDEOS, MediaCategory.VIDEO, Icons.Filled.PlayArrow, Color(0xFFFF5B6E)),
+    MediaShareOption(AppStrings.get(R.string.label_audio), AccessRootsHelper.MEDIA_AUDIO, MediaCategory.AUDIO, Icons.Outlined.GraphicEq, Color(0xFF3A3A3C)),
+    MediaShareOption(AppStrings.get(R.string.label_documents), AccessRootsHelper.MEDIA_DOCUMENTS, MediaCategory.DOCUMENT, Icons.Outlined.Description, Color(0xFFFFAD2E)),
+    MediaShareOption(AppStrings.get(R.string.label_apk), AccessRootsHelper.MEDIA_APK, MediaCategory.APK, Icons.Filled.Android, Color(0xFF32C85A)),
+    MediaShareOption(AppStrings.get(R.string.label_archives), AccessRootsHelper.MEDIA_ARCHIVES, MediaCategory.ARCHIVE, Icons.Outlined.FolderZip, Color(0xFFFFC02E)),
 )
 
 @Composable
 private fun MediaShareTile(
     option: MediaShareOption,
+    count: Int,
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = HigShapes.small,
-        color = if (selected) {
-            MiuixTheme.colorScheme.surface
-        } else {
-            MiuixTheme.colorScheme.surfaceVariant
-        },
-        border = BorderStroke(
-            1.dp,
+    Column(
+        modifier = modifier
+            .clip(HigShapes.medium)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(option.tint),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = option.icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
             if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 4.dp, y = (-4).dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(MiuixTheme.colorScheme.primary)
+                        .border(1.5.dp, MiuixTheme.colorScheme.surface, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = option.label,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            color = if (selected) {
                 MiuixTheme.colorScheme.primary
             } else {
-                BorderColor
+                MiuixTheme.colorScheme.onSurface
             },
-        ),
-        modifier = modifier.height(68.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = AppStrings.get(R.string.label_count_items, count),
+            fontSize = 11.5.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun StorageLocationRow(
+    icon: ImageVector,
+    title: String,
+    detail: String?,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                imageVector = option.icon,
-                contentDescription = null,
-                tint = if (selected) {
-                    MiuixTheme.colorScheme.primary
-                } else {
-                    MiuixTheme.colorScheme.onSurfaceVariantSummary
-                },
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.height(6.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = title,
+            fontSize = 15.5.sp,
+            color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (detail != null) {
             Text(
-                text = option.label,
-                style = MiuixTheme.textStyles.body2,
-                color = if (selected) {
-                    MiuixTheme.colorScheme.primary
-                } else {
-                    MiuixTheme.colorScheme.onSurface
-                },
+                text = detail,
+                fontSize = 12.5.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
             )
+            Spacer(Modifier.width(6.dp))
         }
+        Icon(
+            imageVector = if (selected) Icons.Filled.CheckCircle else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = if (selected) {
+                MiuixTheme.colorScheme.primary
+            } else {
+                MiuixTheme.colorScheme.onSurfaceVariantSummary
+            },
+            modifier = Modifier.size(20.dp),
+        )
     }
 }

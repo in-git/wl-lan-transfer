@@ -140,6 +140,12 @@
     <string name="label_important_messages">Favorite messages</string>
     <string name="label_access_request">Access request</string>
     <string name="label_shared_content">Shared content</string>
+    <string name="label_storage_locations">Storage</string>
+    <string name="label_phone_storage">Phone storage</string>
+    <string name="hint_access_request_from">%1$s wants to access your files</string>
+    <string name="hint_storage_available_total">%1$s free / %2$s</string>
+    <string name="hint_storage_used">%1$s used</string>
+    <string name="hint_storage_available">%1$s free</string>
     <string name="label_file_path">File path</string>
     <string name="label_selected">Selected</string>
     <string name="label_original">Original</string>
@@ -403,12 +409,14 @@
     <string name="dialog_delete_device_desc">“%1$s” will be removed from the device list.</string>
     <string name="label_delete_chat_history_too">Also delete all chat history</string>
     <string name="action_migrate">Migrate all</string>
+    <string name="action_migrate_short">Migrate</string>
     <string name="hint_migrate_desc">Photos to gallery, videos to video folder</string>
     <string name="status_migrated">Migrated %1$d, failed %2$d</string>
     <string name="status_migrating">Migrating %1$d/%2$d</string>
     <string name="action_partial_migrate">Migrate selected</string>
     <string name="hint_partial_migrate_desc">Migrate checked files only</string>
     <string name="action_select">Select</string>
+    <string name="action_search">Search</string>
     <string name="status_no_files">No files to migrate</string>
     <string name="action_select_all">Select all</string>
     <string name="action_exit_selection">Exit selection</string>

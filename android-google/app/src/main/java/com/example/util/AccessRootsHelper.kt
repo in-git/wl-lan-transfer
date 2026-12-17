@@ -30,6 +30,7 @@ object AccessRootsHelper {
     const val MEDIA_IMAGES_ALL = "media://images/all"
     const val MEDIA_IMAGES_FILE = "media://images/file"
     const val MEDIA_VIDEOS = "media://videos"
+    const val MEDIA_AUDIO = "media://audio"
     const val MEDIA_DOCUMENTS = "media://documents"
     const val MEDIA_ARCHIVES = "media://archives"
     const val MEDIA_APK = "media://apk"
@@ -45,6 +46,7 @@ object AccessRootsHelper {
     val mediaRoots = listOf(
         MediaRoot(AppStrings.get(R.string.label_photos), MEDIA_IMAGES, MediaCategory.IMAGE),
         MediaRoot(AppStrings.get(R.string.label_videos), MEDIA_VIDEOS, MediaCategory.VIDEO),
+        MediaRoot(AppStrings.get(R.string.label_audio), MEDIA_AUDIO, MediaCategory.AUDIO),
         MediaRoot(AppStrings.get(R.string.label_documents), MEDIA_DOCUMENTS, MediaCategory.DOCUMENT),
         MediaRoot(AppStrings.get(R.string.label_archives), MEDIA_ARCHIVES, MediaCategory.ARCHIVE),
         MediaRoot(AppStrings.get(R.string.label_apk), MEDIA_APK, MediaCategory.APK),
@@ -222,6 +224,7 @@ object AccessRootsHelper {
             val collection = when (media.category) {
                 MediaCategory.IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                 MediaCategory.VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                MediaCategory.AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
                 else -> MediaStore.Files.getContentUri("external")
             }
             val uri = ContentUris.withAppendedId(collection, id)

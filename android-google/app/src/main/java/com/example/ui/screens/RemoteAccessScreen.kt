@@ -46,6 +46,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -62,7 +63,6 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.LinkOff
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SaveAlt
@@ -71,6 +71,7 @@ import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.ViewList
+import androidx.compose.material.icons.rounded.Folder
 import coil.compose.AsyncImage
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -93,11 +94,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -148,6 +151,8 @@ private val FolderYellow = Color(0xFFFFC53D)
 
 private val RemoteTimeFormat = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault())
 
+private val GridDateFormat = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault())
+
 @Composable
 fun RemoteAccessScreen(
     peerDeviceCode: String,
@@ -184,7 +189,6 @@ fun RemoteAccessScreen(
     var searchActive by remember(peerDeviceCode) { mutableStateOf(false) }
     var selectionMode by remember(peerDeviceCode) { mutableStateOf(false) }
     var reloadTick by remember(peerDeviceCode) { mutableStateOf(0) }
-    var moreMenu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     var orderMenu by remember { mutableStateOf(false) }
     val currentPath = pathStack.last().path
@@ -544,42 +548,6 @@ fun RemoteAccessScreen(
         scope.launch { performMigration(items) }
     }
 
-    val moreItems = buildList {
-        add(
-            HigContextMenuItem(
-                icon = Icons.Outlined.SelectAll,
-                label = AppStrings.get(R.string.action_select_all),
-                onClick = {
-                    selectionMode = true
-                    selectedPaths = visibleEntries.map { it.path }.toSet()
-                },
-            ),
-        )
-        add(
-            HigContextMenuItem(
-                icon = Icons.Outlined.Refresh,
-                label = AppStrings.get(R.string.action_refresh),
-                onClick = { reloadTick++ },
-            ),
-        )
-        add(
-            HigContextMenuItem(
-                icon = Icons.Outlined.SaveAlt,
-                label = AppStrings.get(R.string.action_migrate),
-                onClick = { migrateKind = MigrateKind.ALL },
-                dividerBefore = true,
-            ),
-        )
-        add(
-            HigContextMenuItem(
-                icon = Icons.Outlined.LinkOff,
-                label = AppStrings.get(R.string.action_disconnect),
-                onClick = onBack,
-                destructive = true,
-                dividerBefore = true,
-            ),
-        )
-    }
     val sortItems = listOf(
         SortField.SYSTEM,
         SortField.NAME,
@@ -648,65 +616,29 @@ fun RemoteAccessScreen(
                             .weight(1f)
                             .padding(start = 4.dp),
                     )
-                    if (status == RemoteAccessStatus.GRANTED) {
-                        if (selectionMode) {
-                            HigIconButton(
-                                icon = Icons.Outlined.SelectAll,
-                                contentDescription = AppStrings.get(R.string.action_select_all),
-                                onClick = {
-                                    selectedPaths = if (allSelected) {
-                                        emptySet()
-                                    } else {
-                                        visibleEntries.map { it.path }.toSet()
-                                    }
-                                },
-                                tint = if (allSelected) {
-                                    MiuixTheme.colorScheme.primary
+                    if (status == RemoteAccessStatus.GRANTED && selectionMode) {
+                        HigIconButton(
+                            icon = Icons.Outlined.SelectAll,
+                            contentDescription = AppStrings.get(R.string.action_select_all),
+                            onClick = {
+                                selectedPaths = if (allSelected) {
+                                    emptySet()
                                 } else {
-                                    MiuixTheme.colorScheme.onSurface
-                                },
-                            )
-                            HigIconButton(
-                                icon = Icons.Outlined.Close,
-                                contentDescription = AppStrings.get(R.string.action_exit_selection),
-                                onClick = exitSelection,
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                        } else {
-                            HigIconButton(
-                                icon = Icons.Outlined.Search,
-                                contentDescription = AppStrings.get(R.string.hint_search_files),
-                                onClick = {
-                                    searchActive = !searchActive
-                                    if (!searchActive) query = ""
-                                },
-                                tint = if (searchActive) {
-                                    MiuixTheme.colorScheme.primary
-                                } else {
-                                    MiuixTheme.colorScheme.onSurface
-                                },
-                            )
-                            HigIconButton(
-                                icon = Icons.Outlined.CheckBox,
-                                contentDescription = AppStrings.get(R.string.action_select),
-                                onClick = { selectionMode = true },
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                            Box {
-                                HigIconButton(
-                                    icon = Icons.Outlined.MoreVert,
-                                    contentDescription = AppStrings.get(R.string.action_more),
-                                    onClick = { moreMenu = true },
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                                HigContextMenu(
-                                    expanded = moreMenu,
-                                    onDismiss = { moreMenu = false },
-                                    items = moreItems,
-                                    alignment = PopupPositionProvider.Align.End,
-                                )
-                            }
-                        }
+                                    visibleEntries.map { it.path }.toSet()
+                                }
+                            },
+                            tint = if (allSelected) {
+                                MiuixTheme.colorScheme.primary
+                            } else {
+                                MiuixTheme.colorScheme.onSurface
+                            },
+                        )
+                        HigIconButton(
+                            icon = Icons.Outlined.Close,
+                            contentDescription = AppStrings.get(R.string.action_exit_selection),
+                            onClick = exitSelection,
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
                     }
                 }
 
@@ -725,16 +657,6 @@ fun RemoteAccessScreen(
                     )
 
                     RemoteAccessStatus.GRANTED -> Column(modifier = Modifier.fillMaxSize()) {
-                        if (searchActive) {
-                            HigSearchField(
-                                value = query,
-                                onValueChange = { query = it },
-                                placeholder = AppStrings.get(R.string.hint_search_files),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                            )
-                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -784,6 +706,73 @@ fun RemoteAccessScreen(
                                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 iconSize = 20.dp,
                                 modifier = Modifier.testTag("remote_view_toggle"),
+                            )
+                        }
+                        if (!selectionMode) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RemoteActionButton(
+                                    icon = Icons.Outlined.Search,
+                                    label = AppStrings.get(R.string.action_search),
+                                    tint = if (searchActive) {
+                                        MiuixTheme.colorScheme.primary
+                                    } else {
+                                        MiuixTheme.colorScheme.onSurface
+                                    },
+                                    onClick = {
+                                        searchActive = !searchActive
+                                        if (!searchActive) query = ""
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                RemoteActionButton(
+                                    icon = Icons.Outlined.CheckBox,
+                                    label = AppStrings.get(R.string.action_select),
+                                    onClick = { selectionMode = true },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                RemoteActionButton(
+                                    icon = Icons.Outlined.SelectAll,
+                                    label = AppStrings.get(R.string.action_select_all),
+                                    onClick = {
+                                        selectionMode = true
+                                        selectedPaths = visibleEntries.map { it.path }.toSet()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                RemoteActionButton(
+                                    icon = Icons.Outlined.Refresh,
+                                    label = AppStrings.get(R.string.action_refresh),
+                                    onClick = { reloadTick++ },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                RemoteActionButton(
+                                    icon = Icons.Outlined.SaveAlt,
+                                    label = AppStrings.get(R.string.action_migrate_short),
+                                    onClick = { migrateKind = MigrateKind.ALL },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                RemoteActionButton(
+                                    icon = Icons.Outlined.LinkOff,
+                                    label = AppStrings.get(R.string.action_disconnect),
+                                    tint = MiuixTheme.colorScheme.error,
+                                    onClick = onBack,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        if (searchActive) {
+                            HigSearchField(
+                                value = query,
+                                onValueChange = { query = it },
+                                placeholder = AppStrings.get(R.string.hint_search_files),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
                             )
                         }
                         Row(
@@ -927,6 +916,38 @@ fun RemoteAccessScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RemoteActionButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    tint: Color = MiuixTheme.colorScheme.onSurface,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(HigShapes.medium)
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -1085,10 +1106,10 @@ private fun ListingContent(
 
         viewMode == RemoteViewMode.GRID -> LazyVerticalGrid(
             modifier = modifier.fillMaxSize(),
-            columns = GridCells.Adaptive(minSize = 104.dp),
-            contentPadding = PaddingValues(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            columns = GridCells.Fixed(3),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             items(entries, key = { it.path }) { entry ->
                 GalleryEntryCell(
@@ -1173,16 +1194,18 @@ private fun GalleryEntryCell(
         val printable = kind == FileKind.Image || kind == FileKind.Video
         if (!entry.isDir && printable && thumbnail == null) onLoadThumbnail()
     }
+    val dateText = if (entry.modified > 0L) GridDateFormat.format(Date(entry.modified)) else null
+    val metaText = when {
+        progress != null -> progressText(progress)
+        entry.isDir && entry.childCount >= 0 -> AppStrings.get(R.string.label_item_count, entry.childCount)
+        entry.isDir -> null
+        else -> FileHelper.formatFileSize(entry.size)
+    }
     Box {
-        Surface(
-            shape = HigShapes.small,
-            color = MiuixTheme.colorScheme.surface,
-            border = BorderStroke(
-                if (selected) 2.dp else 1.dp,
-                if (selected) MiuixTheme.colorScheme.primary else BorderColor,
-            ),
+        Column(
             modifier = Modifier
-                .clip(HigShapes.small)
+                .fillMaxWidth()
+                .clip(HigShapes.medium)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .secondaryClick {
                     menuOffset = with(density) { toMenuOffset(it) }
@@ -1196,66 +1219,115 @@ private fun GalleryEntryCell(
                         entry.isDir -> null
                         else -> { { menuExpanded = true } }
                     },
-                ),
+                )
+                .padding(vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .background(MiuixTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when (thumbnail) {
-                        is File -> AsyncImage(
-                            model = thumbnail,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
+            Box(
+                modifier = Modifier.size(84.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    entry.isDir -> Icon(
+                        imageVector = Icons.Rounded.Folder,
+                        contentDescription = null,
+                        tint = FolderYellow,
+                        modifier = Modifier.size(78.dp),
+                    )
 
-                        is Bitmap -> Image(
-                            bitmap = thumbnail.asImageBitmap(),
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
+                    thumbnail is File -> AsyncImage(
+                        model = thumbnail,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
 
-                        else -> Icon(
-                            imageVector = if (entry.isDir) Icons.Filled.Folder else fileKindIcon(kind),
+                    thumbnail is Bitmap -> Image(
+                        bitmap = thumbnail.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
+
+                    else -> Box(
+                        modifier = Modifier
+                            .size(68.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MiuixTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = fileKindIcon(kind),
                             contentDescription = null,
-                            tint = if (entry.isDir) FolderYellow else fileKindColor(kind),
-                            modifier = Modifier.size(40.dp),
+                            tint = fileKindColor(kind),
+                            modifier = Modifier.size(34.dp),
                         )
                     }
-                    if (isVideo && thumbnail != null) {
+                }
+                if (isVideo && thumbnail != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.35f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Icon(
                             imageVector = Icons.Filled.PlayArrow,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                    if (progress != null) {
-                        LinearProgressIndicator(
-                            progress = if (progress.second > 0L) {
-                                (progress.first.toFloat() / progress.second).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .align(Alignment.BottomCenter),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
+            }
+            if (progress != null) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = if (progress.second > 0L) {
+                        (progress.first.toFloat() / progress.second).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    },
+                    modifier = Modifier
+                        .width(64.dp)
+                        .height(3.dp),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = entry.name,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            if (dateText != null) {
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = entry.name,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurface,
+                    text = dateText,
+                    fontSize = 11.5.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            if (metaText != null) {
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    text = metaText,
+                    fontSize = 11.5.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                    textAlign = TextAlign.Center,
                 )
             }
         }
@@ -1263,14 +1335,14 @@ private fun GalleryEntryCell(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(5.dp)
+                    .padding(2.dp)
                     .size(22.dp)
                     .clip(CircleShape)
                     .background(
                         if (selected) {
                             MiuixTheme.colorScheme.primary
                         } else {
-                            MiuixTheme.colorScheme.surface.copy(alpha = 0.85f)
+                            MiuixTheme.colorScheme.surface.copy(alpha = 0.9f)
                         }
                     )
                     .clickable { onToggleSelect() }

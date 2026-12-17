@@ -140,6 +140,12 @@
     <string name="label_important_messages">收藏消息</string>
     <string name="label_access_request">访问请求</string>
     <string name="label_shared_content">共享内容</string>
+    <string name="label_storage_locations">存储位置</string>
+    <string name="label_phone_storage">手机存储</string>
+    <string name="hint_access_request_from">%1$s 请求访问你的文件</string>
+    <string name="hint_storage_available_total">可用 %1$s/%2$s</string>
+    <string name="hint_storage_used">已用 %1$s</string>
+    <string name="hint_storage_available">可用 %1$s</string>
     <string name="label_file_path">文件路径</string>
     <string name="label_selected">已选中</string>
     <string name="label_original">原图</string>
@@ -403,12 +409,14 @@
     <string name="dialog_delete_device_desc">「%1$s」将从设备列表中移除。</string>
     <string name="label_delete_chat_history_too">同时删除全部聊天记录</string>
     <string name="action_migrate">一键迁移</string>
+    <string name="action_migrate_short">迁移</string>
     <string name="hint_migrate_desc">图片入相册 视频入视频</string>
     <string name="status_migrated">已迁移 %1$d 个，失败 %2$d 个</string>
     <string name="status_migrating">迁移中 %1$d/%2$d</string>
     <string name="action_partial_migrate">部分迁移</string>
     <string name="hint_partial_migrate_desc">仅迁移勾选文件</string>
     <string name="action_select">选择</string>
+    <string name="action_search">搜索</string>
     <string name="status_no_files">无可迁移文件</string>
     <string name="action_select_all">全选</string>
     <string name="action_exit_selection">退出选择</string>
