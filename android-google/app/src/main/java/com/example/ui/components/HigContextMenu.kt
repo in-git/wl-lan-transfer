@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 
 /** 通用右键 / 长按菜单项。 */
@@ -70,7 +71,7 @@ fun HigContextMenu(
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         thickness = 0.5.dp,
-                        color = MiuixTheme.colorScheme.outline,
+                        color = BorderColor,
                     )
                 }
                 val labelColor = when {

@@ -199,7 +199,7 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
       if (!current || current.requestId !== event.requestId) return
       setAccessIncoming(null)
       clearAccessAlert()
-      showToast('对方已取消了访问申请')
+      showToast(t('ui.peerCanceledAccess'))
     },
     [clearAccessAlert, showToast],
   )
@@ -367,7 +367,7 @@ export function useRemoteAccess({ showToast, pushSystemNotice, peersRef }: Remot
         /* 网络断开时本地会话已结束 */
       }
       if (wasGranted) pushSystemNotice(peerId, t('status.shareSelfEndedNotice'))
-      showToast(wasPending ? '已取消访问申请' : t('status.remoteAccessDisconnected'))
+      showToast(wasPending ? t('ui.canceledAccess') : t('status.remoteAccessDisconnected'))
     },
     [clearAccessTimer, showToast, pushSystemNotice],
   )

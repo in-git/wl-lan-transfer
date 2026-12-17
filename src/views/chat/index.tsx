@@ -576,7 +576,7 @@ export default function ChatView({
               checked={clearFilesChecked}
               onChange={(event) => setClearFilesChecked(event.target.checked)}
             />
-            <span>彻底删除对话和文件，且不放入回收站</span>
+            <span>{t('ui.clearDeleteFiles')}</span>
           </label>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>

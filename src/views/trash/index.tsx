@@ -230,7 +230,7 @@ export default function TrashView({
               <TooltipTrigger asChild>
                 <button
                   type="button"
-                  aria-label="切换排序方式"
+                  aria-label={t('ui.toggleSort')}
                   className="flex w-7 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   onClick={() => setSortBy((prev) => (prev === 'time' ? 'size' : 'time'))}
                 >
@@ -238,9 +238,7 @@ export default function TrashView({
                 </button>
               </TooltipTrigger>
               <TooltipContent side="bottom">
-                {sortBy === 'time'
-                  ? '按时间'
-                  : '按大小'}
+                {t(sortBy === 'time' ? 'ui.sortByTime' : 'ui.sortBySize')}
               </TooltipContent>
             </Tooltip>
             <span aria-hidden="true" className="my-1 w-px bg-border" />
@@ -248,8 +246,8 @@ export default function TrashView({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  aria-label="排序方式"
-                  title="排序方式"
+                  aria-label={t('ui.sortMode')}
+                  title={t('ui.sortMode')}
                   className="flex w-5 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                   <ChevronDown size={12} />
@@ -257,11 +255,11 @@ export default function TrashView({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => setSortBy('time')}>
-                  <span className="flex min-w-0 flex-1">按删除时间</span>
+                  <span className="flex min-w-0 flex-1">{t('ui.sortByDeleteTime')}</span>
                   {sortBy === 'time' ? <Check size={14} /> : null}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setSortBy('size')}>
-                  <span className="flex min-w-0 flex-1">按文件大小</span>
+                  <span className="flex min-w-0 flex-1">{t('ui.sortByFileSize')}</span>
                   {sortBy === 'size' ? <Check size={14} /> : null}
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -314,12 +312,12 @@ export default function TrashView({
                     )}
                     title={
                       iconKind === 'folder'
-                        ? '批量文件'
+                        ? t('ui.iconBatch')
                         : iconKind === 'sent'
-                          ? '自己发送的文件'
+                          ? t('ui.iconSent')
                           : iconKind === 'received'
-                            ? '接收的文件'
-                            : '消息'
+                            ? t('ui.iconReceived')
+                            : t('ui.iconMessage')
                     }
                   >
                     {iconKind === 'folder' ? (
@@ -396,8 +394,8 @@ export default function TrashView({
                   type="button"
                   className="file-group-load-more-btn"
                   disabled={loadingMore}
-                  aria-label={`加载更多（剩余 ${total - items.length} 条）`}
-                  title={`加载更多（剩余 ${total - items.length} 条）`}
+                  aria-label={t('ui.loadMore', { count: total - items.length })}
+                  title={t('ui.loadMore', { count: total - items.length })}
                   onClick={() => void loadMore()}
                 >
                   <ChevronDown size={16} />
@@ -424,7 +422,9 @@ export default function TrashView({
               onChange={(event) => setClearDeleteFiles(event.target.checked)}
             />
             <span className="flex min-w-0 flex-col gap-1">
-              <span className="text-[13px] font-medium text-foreground">同时删除对应的接收文件</span>
+              <span className="text-[13px] font-medium text-foreground">
+                {t('ui.alsoDeleteReceived')}
+              </span>
 
             </span>
           </label>
@@ -458,7 +458,7 @@ export default function TrashView({
             className="m-0 truncate text-[13px] leading-normal text-muted-foreground"
             title={pendingIsFile ? clearTitle : undefined}
           >
-            {pendingIsFile ? clearTitle : '确定删除吗？'}
+            {pendingIsFile ? clearTitle : t('ui.confirmDelete')}
           </p>
           {pendingCanDeleteFile && (
             <label className="flex cursor-pointer items-start gap-2.5">
@@ -470,7 +470,7 @@ export default function TrashView({
               />
               <span className="flex min-w-0 flex-col gap-1">
                 <span className="text-[11px] leading-normal text-muted-foreground">
-                  是否彻底删除文件?
+                  {t('ui.confirmDeleteFile')}
                 </span>
               </span>
             </label>

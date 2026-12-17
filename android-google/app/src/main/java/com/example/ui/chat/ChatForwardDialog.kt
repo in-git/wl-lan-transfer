@@ -41,6 +41,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.PeerEntity
 import com.example.ui.components.resolvedDisplayName
 import com.example.ui.components.hig.HigIconButton
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 
 /**
@@ -106,7 +107,7 @@ internal fun ForwardTargetDialog(
                             modifier = Modifier.padding(end = 8.dp),
                         )
                     }
-                    HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
+                    HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
                     if (targets.isEmpty()) {
                         Box(
                             modifier = Modifier

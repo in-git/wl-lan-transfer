@@ -1,6 +1,7 @@
 import { Ban, Trash2 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
+import { useT } from '../../i18n'
 
 interface CanceledTransferCardProps {
   /** 卡片副标题：批量上传显示批次名，单文件显示文件名 */
@@ -17,6 +18,7 @@ export default function CanceledTransferCard({
   onDelete,
   busy = false,
 }: CanceledTransferCardProps) {
+  const t = useT()
   return (
     <div className="batch-receiving-card">
       <div className="batch-receiving-head">
@@ -24,7 +26,7 @@ export default function CanceledTransferCard({
           <Ban size={18} />
         </span>
         <div className="batch-receiving-text">
-          <div className="batch-receiving-title">已取消</div>
+          <div className="batch-receiving-title">{t('ui.canceled')}</div>
           {subtitle ? (
             <div className="batch-receiving-sub" title={subtitle}>
               {subtitle}
@@ -38,14 +40,14 @@ export default function CanceledTransferCard({
             <Button
               size="icon-sm"
               variant="destructive"
-              aria-label="删除"
+              aria-label={t('common.delete')}
               disabled={busy}
               onClick={onDelete}
             >
               <Trash2 size={14} />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">删除</TooltipContent>
+          <TooltipContent side="bottom">{t('common.delete')}</TooltipContent>
         </Tooltip>
       </div>
     </div>

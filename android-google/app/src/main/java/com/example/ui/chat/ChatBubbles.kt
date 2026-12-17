@@ -338,7 +338,7 @@ internal fun TextBubble(
             border = if ((standaloneMediaCard && !message.isImportant) || isOutgoing || message.isImportant) {
                 null
             } else {
-                androidx.compose.foundation.BorderStroke(1.dp, BorderColor)
+                androidx.compose.foundation.BorderStroke(0.5.dp, BorderColor)
             },
             modifier = Modifier
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
@@ -622,6 +622,7 @@ internal fun ImageBubble(
                             messageBubbleColor(isOutgoing, message.isImportant)
                         },
                     )
+                    .border(0.5.dp, BorderColor, HigShapes.large)
                     .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                     .combinedClickable(
                         onClick = { if (canPreview) model?.let(onClick) },
@@ -854,6 +855,7 @@ private fun ImageGridCell(
             .size(ChatImageGridCellSize)
             .clip(HigShapes.medium)
             .background(messageBubbleColor(isOutgoing, message.isImportant))
+            .border(0.5.dp, BorderColor, HigShapes.medium)
             .pressPosition(onPressPosition)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .secondaryClick(onSecondaryClick),
@@ -1063,7 +1065,7 @@ internal fun FileBubble(
                 MiuixTheme.colorScheme.surface
             },
             shadowElevation = 0.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, BorderColor),
+            border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderColor),
             modifier = Modifier
                 .width(ChatFileCardWidth)
                 .clip(HigShapes.large)
@@ -1115,7 +1117,7 @@ internal fun FileBubble(
                         modifier = Modifier
                             .size(width = 34.dp, height = 42.dp)
                             .clip(HigShapes.small)
-                            .border(1.dp, BorderColor, HigShapes.small),
+                            .border(0.5.dp, BorderColor, HigShapes.small),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(

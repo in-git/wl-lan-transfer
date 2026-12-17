@@ -96,6 +96,7 @@ import com.example.ui.components.hig.HigToolbar
 import com.example.ui.components.isRichTextMessage
 import com.example.ui.components.loadRichHtmlMessage
 import com.example.ui.components.hig.HigLargeTitle
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.WarningAmber
 import com.example.util.ApkInstallResult
@@ -446,7 +447,7 @@ private fun ImportantRow(
             .height(ImportantCardHeight)
             .clip(HigShapes.large)
             .background(MiuixTheme.colorScheme.surface)
-            .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large)
+            .border(0.5.dp, BorderColor, HigShapes.large)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -468,7 +469,8 @@ private fun ImportantRow(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(HigShapes.medium),
+                                    .clip(HigShapes.medium)
+                                    .border(0.5.dp, BorderColor, HigShapes.medium),
                             )
                         } else {
                             CoverPlaceholder(Icons.Outlined.Image)

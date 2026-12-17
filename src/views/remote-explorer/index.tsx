@@ -379,7 +379,7 @@ export default function RemoteExplorer({
       .then((local) => {
         if (!local?.length) return
         api.copyFilesToClipboard(local)
-          .then(() => onToast(`已复制 ${local.length} 个文件，可在系统中粘贴`))
+          .then(() => onToast(t('ui.copiedToast', { count: local.length })))
           .catch((err) => setError(String(err)))
       })
   }
@@ -424,7 +424,7 @@ export default function RemoteExplorer({
       const selected = await pickDirectory({
         directory: true,
         multiple: false,
-        title: '选择目标文件夹',
+        title: t('ui.pickTargetFolder'),
       })
       if (typeof selected !== 'string') return
       target = selected.replace(/[\\/]+$/, '')
@@ -446,7 +446,7 @@ export default function RemoteExplorer({
       }
       await collect(currentPath, '')
       if (files.length === 0) {
-        onToast('当前文件夹没有文件')
+        onToast(t('ui.folderEmpty'))
         return
       }
       const sep = target.includes('\\') && !target.includes('/') ? '\\' : '/'
@@ -462,7 +462,10 @@ export default function RemoteExplorer({
           failed += 1
         }
       }
-      onToast(`已迁移 ${migrated} 个文件${failed ? `，失败 ${failed} 个` : ''}`)
+      onToast(
+        t('ui.migratedToast', { count: migrated }) +
+          (failed ? t('ui.migratedFailed', { count: failed }) : ''),
+      )
     } catch (err) {
       setError(String(err))
     } finally {
@@ -681,8 +684,8 @@ export default function RemoteExplorer({
           <button
             type="button"
             className="explorer-tool"
-            aria-label="另存为"
-            title="另存为"
+            aria-label={t('ui.saveAs')}
+            title={t('ui.saveAs')}
             disabled={selectedPaths.size === 0 || savingAs || zipping}
             onClick={() => void saveSelectionAs()}
           >

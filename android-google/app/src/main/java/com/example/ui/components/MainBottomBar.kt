@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.ui.theme.BorderColor
 
 import com.example.R
 
@@ -56,7 +57,7 @@ fun MainBottomBar(
             .background(colors.surface.copy(alpha = 0.94f))
             .navigationBarsPadding(),
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = colors.outline)
+        HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
         Row(modifier = Modifier.fillMaxWidth().height(56.dp)) {
             MainTab.entries.forEach { tab ->
                 val isSelected = selected == tab

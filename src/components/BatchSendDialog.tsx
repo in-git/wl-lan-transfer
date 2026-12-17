@@ -5,6 +5,7 @@ import { cn } from '../lib/utils'
 import TransferFlow from './file/TransferFlow'
 import { formatSize, formatSpeedFixed } from '../lib/format'
 import { useTransferSpeed } from '../hooks/useTransferSpeed'
+import { useT } from '../i18n'
 import type {
   BatchSendState,
   BatchSummary,
@@ -68,15 +69,22 @@ interface BatchSendDialogProps {
   onClose: (sessionId: string) => void
 }
 
-function queueLabel(group: UploadQueueGroup | undefined, stats: BatchStats): string {
+function queueLabel(
+  group: UploadQueueGroup | undefined,
+  stats: BatchStats,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
   if (stats.finished) {
-    return stats.missing > 0 ? '已完成 · ' + stats.missing + ' 个文件丢失' : '已完成'
+    return stats.missing > 0
+      ? t('ui.batchCompletedMissing', { count: stats.missing })
+      : t('ui.batchCompleted')
   }
-  if (group?.frozen) return '等待对方上线'
-  if (stats.paused > 0) return stats.networkPaused ? '等待对方上线' : '已暂停'
-  if (group && group.queued > 0 && group.running === 0) return '排队中 · 前面还有 ' + group.queued + ' 个文件'
-  if (group && group.running > 0) return '传输中 · ' + group.running + ' 个文件并行'
-  return stats.pending > 0 ? '等待对方上线' : '传输中'
+  if (group?.frozen) return t('ui.batchWaitingPeer')
+  if (stats.paused > 0) return t(stats.networkPaused ? 'ui.batchWaitingPeer' : 'ui.batchPaused')
+  if (group && group.queued > 0 && group.running === 0)
+    return t('ui.batchQueued', { count: group.queued })
+  if (group && group.running > 0) return t('ui.batchTransferringCount', { count: group.running })
+  return t(stats.pending > 0 ? 'ui.batchWaitingPeer' : 'ui.batchTransferring')
 }
 
 function BatchProgressPanel({
@@ -96,6 +104,7 @@ function BatchProgressPanel({
   onSetPaused: (batchId: string, paused: boolean) => void
   onClose: () => void
 }) {
+  const t = useT()
   const panelRef = useRef<HTMLDivElement>(null)
   const [stats, setStats] = useState<BatchStats>(() => computeBatchStats(batch, state))
   const lastStatsAtRef = useRef(0)
@@ -152,7 +161,7 @@ function BatchProgressPanel({
 
   const speedText = active && percent < 100 ? formatSpeedFixed(speed) : ''
   const canPause = Boolean(state.batchId) && !state.preparing && !finished
-  const label = queueLabel(group, stats)
+  const label = queueLabel(group, stats, t)
 
   return (
     <div
@@ -170,14 +179,14 @@ function BatchProgressPanel({
         className="m-0 font-heading text-[19px] leading-[1.2] font-semibold text-foreground"
         id="batch-send-title"
       >
-        批量发送
+        {t('ui.batchTitle')}
       </h2>
       <p className="m-0 text-[13px] leading-[18px] text-label-3">
-        {'发送至 ' + state.peerName}
+        {t('ui.batchSendTo', { name: state.peerName })}
         {' · '}
-        {total + ' 个文件'}
+        {t('ui.batchFileCount', { count: total })}
       </p>
-      <p className="m-0 text-xs text-warning">{state.preparing ? '正在准备文件…' : label}</p>
+      <p className="m-0 text-xs text-warning">{state.preparing ? t('ui.batchPreparing') : label}</p>
       <div
         className="flex items-baseline gap-0.5 font-mono text-[48px] leading-[1.05] font-semibold tabular-nums text-foreground"
         aria-live="polite"
@@ -204,9 +213,15 @@ function BatchProgressPanel({
           </span>
         )}
         {speedText && <span>{speedText}</span>}
-        {failed > 0 && <span className="text-destructive">{failed + ' 个失败'}</span>}
-        {(queued || waiting || frozen) && <span className="font-sans text-warning">等待对方上线</span>}
-        {paused && !frozen && <span className="font-sans text-warning">已暂停</span>}
+        {failed > 0 && (
+          <span className="text-destructive">{t('ui.batchFailedCount', { count: failed })}</span>
+        )}
+        {(queued || waiting || frozen) && (
+          <span className="font-sans text-warning">{t('ui.batchWaitingPeer')}</span>
+        )}
+        {paused && !frozen && (
+          <span className="font-sans text-warning">{t('ui.batchPaused')}</span>
+        )}
       </div>
       <div className="mt-2 flex items-center justify-center gap-2">
         <Button
@@ -218,14 +233,14 @@ function BatchProgressPanel({
           }}
         >
           {paused ? <Play size={14} /> : <Pause size={14} />}
-          {paused ? '继续发送' : '暂停发送'}
+          {t(paused ? 'ui.batchResume' : 'ui.batchPause')}
         </Button>
         <Button
           variant="destructive"
           className="h-8 min-w-24 modal-danger-btn"
           onClick={onCancel}
         >
-          取消
+          {t('common.cancel')}
         </Button>
       </div>
     </div>
@@ -243,6 +258,7 @@ export default function BatchSendDialog({
   onSetPaused,
   onClose,
 }: BatchSendDialogProps) {
+  const t = useT()
   const visible = sessions.filter((session) => !session.dismissed)
   if (visible.length === 0) return null
   const active = visible.find((session) => session.sessionId === activeId) ?? visible[0]
@@ -255,8 +271,8 @@ export default function BatchSendDialog({
       <button
         type="button"
         className="absolute top-3.5 right-3.5 inline-flex size-8 items-center justify-center rounded-full border! border-border! bg-card! text-muted-foreground! transition-colors duration-150 hover:bg-muted! hover:text-foreground!"
-        aria-label="关闭"
-        title="关闭"
+        aria-label={t('common.close')}
+        title={t('common.close')}
         onClick={() => onClose(active.sessionId)}
       >
         <X size={16} />
@@ -275,10 +291,15 @@ export default function BatchSendDialog({
         {visible.length > 1 && (
           <div className="w-full rounded-[12px] border border-border bg-card/80 p-2.5 text-left">
             <div className="mb-2 flex items-center justify-between text-xs text-label-3">
-              <span>{'批量队列 · ' + visible.length + ' 个批次'}</span>
+              <span>{t('ui.batchQueue', { count: visible.length })}</span>
               <span>
                 {queue
-                  ? '小文件 ' + queue.smallUsed + '/' + queue.smallSlots + ' · 大文件 ' + queue.largeUsed + '/' + queue.largeSlots
+                  ? t('ui.batchSlots', {
+                      smallUsed: queue.smallUsed,
+                      smallSlots: queue.smallSlots,
+                      largeUsed: queue.largeUsed,
+                      largeSlots: queue.largeSlots,
+                    })
                   : ''}
               </span>
             </div>
@@ -298,21 +319,23 @@ export default function BatchSendDialog({
                       onClick={() => onSelect(session.sessionId)}
                     >
                       {session.peerName + ' · ' + (summary?.done ?? 0) + '/' + (summary?.total ?? session.total ?? 0)}
-                      <span className="ml-2 text-label-3">{queueLabel(sessionGroup, batchStats)}</span>
+                      <span className="ml-2 text-label-3">
+                        {queueLabel(sessionGroup, batchStats, t)}
+                      </span>
                     </button>
                     <button
                       type="button"
                       className="shrink-0 text-destructive"
                       onClick={() => onCancel(session.sessionId)}
                     >
-                      取消
+                      {t('common.cancel')}
                     </button>
                     <button
                       type="button"
                       className="shrink-0 text-label-3"
                       onClick={() => onClose(session.sessionId)}
                     >
-                      关闭
+                      {t('common.close')}
                     </button>
                   </div>
                 )

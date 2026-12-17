@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.network.IncomingAccessRequest
 import com.example.ui.components.hig.HigAvatar
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.util.AccessRootsHelper
 import com.example.util.MediaCategory
@@ -505,7 +506,7 @@ private fun MediaShareTile(
             if (selected) {
                 MiuixTheme.colorScheme.primary
             } else {
-                MiuixTheme.colorScheme.outline
+                BorderColor
             },
         ),
         modifier = modifier.height(68.dp),

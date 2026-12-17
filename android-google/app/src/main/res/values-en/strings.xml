@@ -5,6 +5,17 @@
     <string name="onboarding_nickname_label">Nickname</string>
     <string name="onboarding_device_code_label">Device code</string>
     <string name="onboarding_start_button">Get Started</string>
+    <string name="onboarding_welcome_eyebrow">Welcome</string>
+    <string name="onboarding_subtitle">Phone and computer on the same Wi-Fi — drag to transfer, fast and private.</string>
+    <string name="onboarding_lan_label">LAN</string>
+    <string name="onboarding_hero_badge">Same Wi-Fi, instant transfer</string>
+    <string name="onboarding_device_code_local">Local device code</string>
+    <string name="onboarding_nickname_field_label">Your nickname</string>
+    <string name="onboarding_nickname_limit">Up to 24 chars</string>
+    <string name="onboarding_trust_line">All transfers stay on your local network</string>
+    <string name="splash_tagline">LAN transfer · No data needed</string>
+    <string name="splash_trust_line">Direct local link · Private &amp; secure</string>
+    <string name="splash_preparing">Preparing device…</string>
     <string name="status_online">Online</string>
     <string name="status_offline">Offline</string>
     <string name="service_stopped">Background service paused</string>

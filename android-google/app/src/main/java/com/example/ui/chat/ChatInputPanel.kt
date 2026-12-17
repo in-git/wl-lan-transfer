@@ -55,7 +55,9 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.hig.HigButton
 import com.example.ui.components.hig.HigButtonSize
 import com.example.ui.components.hig.HigButtonVariant
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
+import com.example.ui.theme.ChatBackgroundColor
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -197,10 +199,10 @@ internal fun ChatInputBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MiuixTheme.colorScheme.background)
+            .background(ChatBackgroundColor)
             .navigationBarsPadding(),
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
+        HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -220,7 +222,7 @@ internal fun ChatInputBar(
                     .height(40.dp)
                     .clip(CircleShape)
                     .background(MiuixTheme.colorScheme.surface)
-                    .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape)
+                    .border(0.5.dp, BorderColor, CircleShape)
                     .padding(horizontal = 16.dp)
                     .testTag("chat_message_input"),
                 decorationBox = { innerTextField ->
@@ -253,7 +255,7 @@ internal fun ChatInputBar(
         }
 
         if (showEmojiPanel) {
-            HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
+            HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
             EmojiPanel(
                 onEmoji = onEmoji,
                 onDelete = onDeleteEmoji,

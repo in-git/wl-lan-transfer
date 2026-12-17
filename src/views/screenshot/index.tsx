@@ -275,7 +275,7 @@ export default function ScreenshotOverlay() {
           y: result.y / dpr - frame,
           width: result.width / dpr + frame * 2,
           height: result.height / dpr + frame * 2,
-          title: '贴图',
+          title: t('ui.pinTitle'),
           decorations: false,
           alwaysOnTop: true,
           skipTaskbar: true,
@@ -492,8 +492,8 @@ export default function ScreenshotOverlay() {
           <button
             type="button"
             className="screenshot-action pin"
-            aria-label="钉在桌面"
-            title="钉在桌面"
+            aria-label={t('ui.pinToDesktop')}
+            title={t('ui.pinToDesktop')}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={pin}
           >

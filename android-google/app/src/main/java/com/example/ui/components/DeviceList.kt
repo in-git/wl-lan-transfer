@@ -332,7 +332,7 @@ private fun PeerCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, BorderColor, RoundedCornerShape(16.dp))
+            .border(0.5.dp, BorderColor, RoundedCornerShape(16.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         content()
@@ -473,6 +473,7 @@ private fun ConversationRow(
                         platform = peer.platform,
                         isOnline = peer.isOnline,
                         size = 40.dp,
+                        showStatusDot = false,
                         muted = !peer.isOnline,
                     )
                     if (peer.unreadCount > 0) {
@@ -815,6 +816,7 @@ private fun ContactRow(
                 platform = peer.platform,
                 isOnline = peer.isOnline,
                 size = 44.dp,
+                showStatusDot = false,
                 muted = !peer.isOnline,
             )
             Spacer(Modifier.width(12.dp))

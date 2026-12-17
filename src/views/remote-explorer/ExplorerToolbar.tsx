@@ -127,14 +127,14 @@ export default function ExplorerToolbar({
                 <button
                   type="button"
                   className="explorer-tool"
-                  aria-label="复制到剪贴板"
-                  title="复制到剪贴板"
+                  aria-label={t('ui.copyClipboard')}
+                  title={t('ui.copyClipboard')}
                   onClick={onCopySelection}
                 >
                   <Copy size={14} />
                 </button>
               </TooltipTrigger>
-              <TooltipContent>复制到剪贴板</TooltipContent>
+              <TooltipContent>{t('ui.copyClipboard')}</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -173,15 +173,15 @@ export default function ExplorerToolbar({
           <button
             type="button"
             className="explorer-tool"
-            aria-label="一键迁移"
-            title="一键迁移"
+            aria-label={t('ui.migrateAll')}
+            title={t('ui.migrateAll')}
             disabled={!canMigrate || migrating}
             onClick={onMigrateFolder}
           >
             {migrating ? <Loader2 size={14} className="spin" /> : <FolderInput size={14} />}
           </button>
         </TooltipTrigger>
-        <TooltipContent>一键迁移</TooltipContent>
+        <TooltipContent>{t('ui.migrateAll')}</TooltipContent>
       </Tooltip>
       <div className="explorer-view-toggle" role="group" aria-label={t('remote.viewMode')}>
         <button

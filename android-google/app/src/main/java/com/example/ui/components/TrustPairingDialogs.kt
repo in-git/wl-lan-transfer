@@ -66,6 +66,7 @@ import com.example.network.AbsoluteTrustState
 import com.example.network.AbsoluteTrustStatus
 import com.example.network.IncomingTrustRequest
 import com.example.ui.components.hig.HigAvatar
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigMono
 import com.example.ui.theme.HigShapes
 import kotlinx.coroutines.delay
@@ -416,7 +417,7 @@ private fun TrustCodeInput(
                         .background(colors.surfaceVariant)
                         .border(
                             width = 1.dp,
-                            color = if (active) colors.primary else colors.outline,
+                            color = if (active) colors.primary else BorderColor,
                             shape = HigShapes.small,
                         ),
                     contentAlignment = Alignment.Center,

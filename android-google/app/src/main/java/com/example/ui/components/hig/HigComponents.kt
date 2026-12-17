@@ -110,7 +110,7 @@ fun HigToolbar(
                 content = trailing,
             )
         }
-        HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
+        HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
     }
 }
 
@@ -226,7 +226,7 @@ fun HigButton(
         HigButtonVariant.Link -> colors.primary
     }
     val border = when (variant) {
-        HigButtonVariant.Outline -> BorderStroke(1.dp, colors.outline)
+        HigButtonVariant.Outline -> BorderStroke(0.5.dp, BorderColor)
         else -> null
     }
 
@@ -489,7 +489,7 @@ fun HigEmptyState(
                 .size(56.dp)
                 .clip(HigShapes.large)
                 .background(MiuixTheme.colorScheme.surfaceVariant)
-                .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large),
+                .border(0.5.dp, BorderColor, HigShapes.large),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

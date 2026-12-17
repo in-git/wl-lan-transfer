@@ -14,15 +14,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.WindowInsets
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
@@ -65,10 +65,12 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ShareTargetDialog
 import com.example.ui.screens.SharedContent
 import com.example.ui.screens.SharedFileItem
+import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.LanDropTheme
 import com.example.util.FileHelper
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -98,6 +100,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_MyApplication)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(
@@ -160,29 +163,48 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                when {
-                    profile.deviceCode.isEmpty() -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .safeDrawingPadding(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator()
+                var splashMinElapsed by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    delay(900)
+                    splashMinElapsed = true
+                }
+                val showSplash = profile.deviceCode.isEmpty() || !splashMinElapsed
+                var splashPreparing by remember { mutableStateOf(false) }
+                LaunchedEffect(showSplash) {
+                    if (!showSplash) {
+                        splashPreparing = false
+                        return@LaunchedEffect
+                    }
+                    delay(1200)
+                    splashPreparing = true
+                }
+                val startupStage = when {
+                    showSplash -> StartupStage.Splash
+                    !profile.isOnboarded -> StartupStage.Onboarding
+                    else -> StartupStage.Home
+                }
+
+                Crossfade(
+                    targetState = startupStage,
+                    animationSpec = tween(durationMillis = 300),
+                    label = "startupStage",
+                ) { stage ->
+                    when (stage) {
+                        StartupStage.Splash -> {
+                            SplashScreen(preparing = splashPreparing)
                         }
-                    }
 
-                    !profile.isOnboarded -> {
-                        OnboardingScreen(
-                            deviceCode = profile.deviceCode,
-                            onComplete = { nickname ->
-                                viewModel.completeOnboarding(nickname)
-                            },
-                        )
-                    }
+                        StartupStage.Onboarding -> {
+                            OnboardingScreen(
+                                deviceCode = profile.deviceCode,
+                                onComplete = { nickname ->
+                                    viewModel.completeOnboarding(nickname)
+                                },
+                            )
+                        }
 
-                    else -> {
-                        val navController = rememberNavController()
+                        StartupStage.Home -> {
+                            val navController = rememberNavController()
 
                         LaunchedEffect(pendingPeerCodeFromIntent) {
                             val peerCode = pendingPeerCodeFromIntent
@@ -269,6 +291,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
                 }
 
                 incomingTrust?.let { request ->
@@ -412,6 +435,8 @@ class MainActivity : ComponentActivity() {
         null
     }
 }
+
+private enum class StartupStage { Splash, Onboarding, Home }
 
 @Composable
 private fun MainShell(

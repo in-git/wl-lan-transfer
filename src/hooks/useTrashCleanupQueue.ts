@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api } from '../lib/api'
 import { listenShared as listen } from '../lib/tauriEvents'
+import { useT } from '../i18n'
 import type { TrashCleanupEvent } from '../types'
 
 /**
@@ -9,9 +10,12 @@ import type { TrashCleanupEvent } from '../types'
  * 事件驱动 queued/running 入队、done/canceled 出队；完成时回报结果文案。
  */
 export function useTrashCleanupQueue(onToast: (text: string) => void) {
+  const t = useT()
   const [tasks, setTasks] = useState<TrashCleanupEvent[]>([])
   const onToastRef = useRef(onToast)
   onToastRef.current = onToast
+  const tRef = useRef(t)
+  tRef.current = t
 
   useEffect(() => {
     let off: (() => void) | null = null
@@ -31,13 +35,16 @@ export function useTrashCleanupQueue(onToast: (text: string) => void) {
       }
       setTasks((prev) => prev.filter((item) => item.taskId !== payload.taskId))
       if (payload.phase === 'canceled') {
-        onToastRef.current(`已取消后台清理，本次已删除 ${payload.deleted} 个文件`)
+        onToastRef.current(tRef.current('ui.cleanupCanceledToast', { count: payload.deleted }))
       } else if (payload.failed > 0) {
         onToastRef.current(
-          `后台清理完成：删除 ${payload.deleted} 个文件，${payload.failed} 个失败（可能被占用或已不存在）`,
+          tRef.current('ui.cleanupFailedToast', {
+            deleted: payload.deleted,
+            failed: payload.failed,
+          }),
         )
       } else {
-        onToastRef.current(`后台清理完成，已删除 ${payload.deleted} 个文件`)
+        onToastRef.current(tRef.current('ui.cleanupDoneToast', { count: payload.deleted }))
       }
     }).then((dispose) => {
       if (alive) off = dispose

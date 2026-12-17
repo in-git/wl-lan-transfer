@@ -155,7 +155,7 @@ internal fun FileGroupRow(
                 },
                 shadowElevation = 0.dp,
                 border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
+                    0.5.dp,
                     BorderColor,
                 ),
                 modifier = Modifier
@@ -332,7 +332,7 @@ private fun FileOverflowCell(
             .clip(HigShapes.medium)
             .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
             .border(
-                width = 1.dp,
+                width = 0.5.dp,
                 color = MiuixTheme.colorScheme.primary.copy(alpha = 0.4f),
                 shape = HigShapes.medium,
             )

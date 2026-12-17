@@ -331,7 +331,7 @@ fun RecentFilesScreen(
             }
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = MiuixTheme.colorScheme.outline,
+                color = BorderColor,
             )
 
             if (visibleFiles.isEmpty()) {
@@ -389,7 +389,7 @@ fun RecentFilesScreen(
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 16.dp),
                                 thickness = 0.5.dp,
-                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                color = BorderColor,
                             )
                         }
                     }
@@ -509,7 +509,8 @@ private fun RecentFileRow(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(HigShapes.xsmall),
+                            .clip(HigShapes.xsmall)
+                            .border(0.5.dp, BorderColor, HigShapes.xsmall),
                     )
                 } else {
                     val kind = fileKindOf(message.mimeType, message.fileName)

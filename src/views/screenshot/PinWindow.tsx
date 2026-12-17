@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { api } from '../../lib/api'
+import { useT } from '../../i18n'
 
 /** 桌面贴图窗口：无边框置顶展示截图，整窗可拖动，Esc 或右上角按钮关闭 */
 export default function PinWindow() {
+  const t = useT()
   const [path, setPath] = useState('')
   const [failed, setFailed] = useState(false)
 
@@ -33,9 +35,9 @@ export default function PinWindow() {
   if (failed) {
     return (
       <div className="pin-window pin-failed">
-        <span>贴图加载失败</span>
+        <span>{t('ui.pinLoadFailed')}</span>
         <button type="button" className="pin-retry-close" onClick={close}>
-          关闭
+          {t('common.close')}
         </button>
       </div>
     )
@@ -62,8 +64,8 @@ export default function PinWindow() {
       <button
         type="button"
         className="pin-close"
-        aria-label="关闭贴图"
-        title="关闭贴图"
+        aria-label={t('ui.closePin')}
+        title={t('ui.closePin')}
         onClick={close}
       >
         ×

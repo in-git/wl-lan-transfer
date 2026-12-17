@@ -49,7 +49,7 @@ internal fun RichHtmlBubble(
             },
             shadowElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(
-                1.dp,
+                0.5.dp,
                 BorderColor,
             ),
             modifier = Modifier

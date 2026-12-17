@@ -439,7 +439,7 @@ export default function MessageItemText({
                   </span>
                   <span className="link-main">
                     <span className="link-site">
-                      {linkPreview.site === 'bilibili' ? 'Bilibili' : '抖音'}
+                      {linkPreview.site === 'bilibili' ? 'Bilibili' : t('ui.douyin')}
                     </span>
                     <span className="link-title">{linkPreview.title}</span>
                     {(linkPreview.author || formatDuration(linkPreview.duration)) && (

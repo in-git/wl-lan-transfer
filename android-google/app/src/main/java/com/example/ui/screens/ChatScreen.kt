@@ -105,7 +105,9 @@ import com.example.ui.components.AppPickerDialog
 import com.example.ui.components.ImageGalleryPreviewDialog
 import com.example.ui.components.resolvedDisplayName
 import com.example.ui.components.hig.HigIconButton
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigOnlineGreen
+import com.example.ui.theme.ChatBackgroundColor
 import com.example.util.ApkInstallResult
 import com.example.util.FileHelper
 import java.io.File
@@ -454,7 +456,7 @@ fun ChatScreen(
     }
 
     Scaffold(
-        containerColor = MiuixTheme.colorScheme.background,
+        containerColor = ChatBackgroundColor,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
         Box(
@@ -661,8 +663,8 @@ fun ChatScreen(
                         shape = CircleShape,
                         color = MiuixTheme.colorScheme.surface,
                         border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MiuixTheme.colorScheme.outline,
+                            0.5.dp,
+                            BorderColor,
                         ),
                         shadowElevation = 2.dp,
                         modifier = Modifier
@@ -849,7 +851,7 @@ private fun ChatTopBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.background),
+            .background(ChatBackgroundColor),
     ) {
         Row(
             modifier = Modifier
@@ -908,7 +910,7 @@ private fun ChatTopBar(
                 content = trailing,
             )
         }
-        HorizontalDivider(thickness = 0.5.dp, color = colors.outline)
+        HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
     }
 }
 

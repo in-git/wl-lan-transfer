@@ -119,7 +119,7 @@ export default function ImportantNoteMedia({
       </span>
       <span className="note-video-title">{preview.title}</span>
       <span className="note-video-meta">
-        {preview.site === 'bilibili' ? 'Bilibili' : '抖音'}
+        {preview.site === 'bilibili' ? 'Bilibili' : t('ui.douyin')}
         {preview.author ? ` · ${preview.author}` : ''}
         {duration ? ` · ${duration}` : ''}
       </span>

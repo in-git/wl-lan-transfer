@@ -122,6 +122,7 @@ import com.example.ui.components.hig.HigButtonVariant
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigTextField
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.util.AccessRootsHelper
 import com.example.util.FileHelper
@@ -833,7 +834,7 @@ fun RemoteAccessScreen(
                         }
                         HorizontalDivider(
                             thickness = 0.5.dp,
-                            color = MiuixTheme.colorScheme.outline,
+                            color = BorderColor,
                         )
                         ListingContent(
                             entries = visibleEntries,
@@ -868,7 +869,7 @@ fun RemoteAccessScreen(
                                 Column {
                                     HorizontalDivider(
                                         thickness = 0.5.dp,
-                                        color = MiuixTheme.colorScheme.outline,
+                                        color = BorderColor,
                                     )
                                     Row(
                                         modifier = Modifier
@@ -1135,7 +1136,7 @@ private fun ListingContent(
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 16.dp),
                         thickness = 0.5.dp,
-                        color = MiuixTheme.colorScheme.outline.copy(alpha = 0.5f),
+                        color = BorderColor,
                     )
                 }
             }
@@ -1190,7 +1191,7 @@ private fun GalleryEntryCell(
             color = MiuixTheme.colorScheme.surface,
             border = BorderStroke(
                 if (selected) 2.dp else 1.dp,
-                if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.outline,
+                if (selected) MiuixTheme.colorScheme.primary else BorderColor,
             ),
             modifier = Modifier
                 .clip(HigShapes.small)

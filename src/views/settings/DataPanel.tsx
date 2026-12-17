@@ -234,7 +234,7 @@ export default function DataPanel({ onReset }: DataPanelProps) {
     setTmpCleaning(true)
     try {
       await api.clearReceiveTmp()
-      setNotice('临时文件已清理')
+      setNotice(t('ui.tmpCleared'))
     } catch (err) {
       setError(String(err))
     } finally {
@@ -374,8 +374,8 @@ export default function DataPanel({ onReset }: DataPanelProps) {
       <div className="settings-card">
         <div className="settings-row">
           <div className="settings-row-copy">
-            <div className="settings-row-title">清除临时文件</div>
-            <div className="settings-row-hint">清理接收目录 tmp 中拖拽/复制暂存的内容</div>
+            <div className="settings-row-title">{t('ui.clearTmp')}</div>
+            <div className="settings-row-hint">{t('ui.clearTmpDesc')}</div>
           </div>
           <div className="settings-row-control">
             <button
@@ -384,7 +384,7 @@ export default function DataPanel({ onReset }: DataPanelProps) {
               disabled={!!busy || tmpCleaning}
               onClick={() => void handleClearTmp()}
             >
-              {tmpCleaning ? '清理中…' : '立即清理'}
+              {t(tmpCleaning ? 'ui.cleaning' : 'ui.clearNow')}
             </button>
           </div>
         </div>

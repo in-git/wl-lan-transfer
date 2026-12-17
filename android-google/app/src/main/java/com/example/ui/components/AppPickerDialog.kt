@@ -67,6 +67,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.example.ui.components.hig.HigButton
 import com.example.ui.components.hig.HigButtonSize
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
 import com.example.util.InstalledApp
@@ -229,7 +230,7 @@ private fun AppPickerScreen(
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = MiuixTheme.colorScheme.outline,
+                color = BorderColor,
             )
 
             when {
@@ -273,7 +274,7 @@ private fun AppPickerScreen(
 
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = MiuixTheme.colorScheme.outline,
+                color = BorderColor,
             )
             Row(
                 modifier = Modifier

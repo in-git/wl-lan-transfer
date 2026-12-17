@@ -90,6 +90,7 @@ import com.example.ui.components.hig.HigButtonSize
 import com.example.ui.components.hig.HigButtonVariant
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigIconButton
+import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -182,7 +183,7 @@ private fun AlbumPickerScreen(
             .background(MiuixTheme.colorScheme.surface),
     ) {
         AlbumHeader(onDismiss = onDismiss, topInset = topInset)
-        HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
+        HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
 
         Box(
             modifier = Modifier
@@ -425,7 +426,7 @@ private fun AlbumBottomBar(
             .background(MiuixTheme.colorScheme.surface)
             .padding(bottom = bottomInset),
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
+        HorizontalDivider(thickness = 0.5.dp, color = BorderColor)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -461,7 +462,7 @@ private fun AlbumBottomBar(
                         .background(if (originalQuality) MiuixTheme.colorScheme.primary else Color.Transparent)
                         .border(
                             width = 1.dp,
-                            color = if (originalQuality) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.outline,
+                            color = if (originalQuality) MiuixTheme.colorScheme.primary else BorderColor,
                             shape = CircleShape,
                         ),
                     contentAlignment = Alignment.Center,

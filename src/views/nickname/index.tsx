@@ -86,7 +86,7 @@ export default function NicknameView({
             aria-pressed={lang === 'zh-CN'}
             onClick={() => setLang('zh-CN')}
           >
-            简体中文
+            {t('ui.simplifiedChinese')}
           </button>
           <button
             type="button"

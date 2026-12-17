@@ -16,7 +16,7 @@ val HigLightMutedForeground = Color(0xFF6E6E73) // 弱化文字
 val HigLightForeground = Color(0xFF1D1D1F)      // 主文字
 val HigLightAccent = Color(0xFFE8F1FF)          // 主色浅底
 val HigLightAccentForeground = Color(0xFF0066D6) // 主色文字
-val HigLightBorder = Color(0x14000000)          // border rgba(0,0,0,.08)
+val HigLightBorder = Color(0x0F000000)          // border rgba(0,0,0,.06)
 val HigLightInput = Color(0x1A000000)           // input rgba(0,0,0,.1)
 val HigLightSidebar = Color(0xFFF5F5F7)
 val HigLightSidebarAccent = Color(0x0E000000)   // rgba(0,0,0,.055)
@@ -67,6 +67,9 @@ val HigAccentDark = Color(0xFF0A84FF)
 val BorderColor: Color
     @Composable get() = if (isSystemInDarkTheme()) HigDarkBorder else HigLightBorder
 
+val ChatBackgroundColor: Color
+    @Composable get() = if (isSystemInDarkTheme()) HigDarkBackground else Color(0xFFF0F0F2)
+
 // 语义色
 val HigOnlineGreen = Color(0xFF34C759)
 val HigOfflineGray = Color(0xFF8E8E93)
@@ -112,3 +115,57 @@ val OnlineGreen = HigOnlineGreen
 val OfflineSlate = HigOfflineGray
 val DangerRed = HigDangerRed
 val WarningAmber = HigWarningOrange
+
+// ─── 开屏 / 首次引导 ─────────────────────────────────────────────
+val BrandGradientStart = Color(0xFF0A84FF)
+val BrandGradientEnd = Color(0xFF0066D6)
+
+val SplashBackgroundTop: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF0F1A2B) else Color(0xFFF8FBFF)
+val SplashBackgroundBottom: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF0B0E13) else Color(0xFFEEF5FF)
+val SplashGlow: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0x380A84FF) else Color(0x290A84FF)
+val SplashRingColor: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0x3364B5FF) else Color(0x290A84FF)
+val SplashTileBorder: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0x24FFFFFF) else Color(0xB3FFFFFF)
+val SplashLoaderTrack: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0x1AFFFFFF) else Color(0x0F000000)
+val SplashLoaderFill: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF64B5FF) else Color(0xFF007AFF)
+
+val OnboardingBackgroundTop: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF0F1A2B) else Color(0xFFEAF3FF)
+val OnboardingBackground: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF0E1116) else Color(0xFFF5F5F7)
+val OnboardingSurface: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF1C1F26) else Color(0xFFFFFFFF)
+val OnboardingInk: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFFF5F5F7) else Color(0xFF1D1D1F)
+val OnboardingInk2: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFFD1D1D6) else Color(0xFF48484A)
+val OnboardingMuted: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF98989D) else Color(0xFF6E6E73)
+val OnboardingMuted2: Color
+    @Composable get() = Color(0xFF8E8E93)
+val OnboardingFill: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF262A33) else Color(0xFFF2F2F7)
+val OnboardingBorder: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0x14FFFFFF) else Color(0x0F000000)
+val OnboardingBlue: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF0A84FF) else Color(0xFF007AFF)
+val OnboardingBlueInk: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF64B5FF) else Color(0xFF007AFF)
+val OnboardingBlueSoft: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0x2E0A84FF) else Color(0xFFE8F1FF)
+val OnboardingBlueBorder: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0x730A84FF) else Color(0x59007AFF)
+val OnboardingGlass: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xD61C1F26) else Color(0xDBFFFFFF)
+val OnboardingGlassBorder: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0x14FFFFFF) else Color(0xB3FFFFFF)
+val OnboardingFocusGlow: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0x2E0A84FF) else Color(0x1F007AFF)
+val OnboardingButtonShadow: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0x570A84FF) else Color(0x47007AFF)

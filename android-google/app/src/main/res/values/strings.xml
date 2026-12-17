@@ -5,6 +5,17 @@
     <string name="onboarding_nickname_label">昵称</string>
     <string name="onboarding_device_code_label">设备码</string>
     <string name="onboarding_start_button">开始使用</string>
+    <string name="onboarding_welcome_eyebrow">欢迎使用</string>
+    <string name="onboarding_subtitle">手机与电脑在同一局域网，拖拽即传，快且私密。</string>
+    <string name="onboarding_lan_label">局域网</string>
+    <string name="onboarding_hero_badge">同一 Wi-Fi，即刻互传</string>
+    <string name="onboarding_device_code_local">本机设备码</string>
+    <string name="onboarding_nickname_field_label">你的昵称</string>
+    <string name="onboarding_nickname_limit">最多 24 字</string>
+    <string name="onboarding_trust_line">所有传输仅在同一局域网内完成</string>
+    <string name="splash_tagline">局域网互传 · 无需流量</string>
+    <string name="splash_trust_line">本地直连 · 隐私安全</string>
+    <string name="splash_preparing">正在准备设备…</string>
     <string name="status_online">在线</string>
     <string name="status_offline">离线</string>
     <string name="service_stopped">后台服务已暂停</string>
