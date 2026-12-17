@@ -25,6 +25,8 @@ import { PAGE_SIZE } from './constants'
 const BATCH_SUMMARY_SYNC_MS = 200
 /** 传输中的批次向后端对账的间隔：事件漏收（中途进入会话）时卡片也能回到真实完成状态 */
 const BATCH_SUMMARY_REFRESH_MS = 1500
+/// 用户手动暂停的批次不会新增进度，低频对账即可
+const PAUSED_BATCH_SUMMARY_REFRESH_MS = 10_000
 
 interface ChatMessagesDeps {
   showToast: (text: string) => void
@@ -312,15 +314,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     })
   }, [])
 
-  /** 传输中的批次向后端对账：本地摘要从分页快照继承完成数时，事件一漏就会一直停在未完成 */
-  const refreshActiveBatchSummaries = useCallback(async () => {
-    const ids = Object.entries(batchFilesRef.current)
-      .filter(([, batch]) =>
-        batch.retrying ||
-        (batch.done ?? 0) + (batch.failed ?? 0) + (batch.missing ?? 0) +
-          (batch.abandoned ?? 0) + (batch.canceled ?? 0) < batch.total,
-      )
-      .map(([batchId]) => batchId)
+  /** 未完成批次向后端对账：本地摘要从分页快照继承完成数时，事件一漏就会一直停在未完成 */
+  const refreshBatchSummaries = useCallback(async (ids: string[]) => {
     if (ids.length === 0) return
     let summaries: BatchSummary[]
     try {
@@ -384,25 +379,40 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     })
   }, [])
 
-  /** 有未完成批次时定时对账；整批结束后键值变化，自动停止 */
-  const unfinishedBatchKey = Object.keys(batchFiles)
-    .filter((batchId) => {
-      const batch = batchFiles[batchId]
-      return (
-        batch.retrying ||
-        (batch.done ?? 0) + (batch.failed ?? 0) + (batch.missing ?? 0) +
-          (batch.abandoned ?? 0) + (batch.canceled ?? 0) < batch.total
-      )
-    })
+  /** 未完成批次按是否有实际进展分档对账；整批结束后键值变化，自动停止 */
+  const unfinishedBatches = Object.entries(batchFiles).filter(([, batch]) =>
+    batch.retrying ||
+    (batch.done ?? 0) + (batch.failed ?? 0) + (batch.missing ?? 0) +
+      (batch.abandoned ?? 0) + (batch.canceled ?? 0) < batch.total,
+  )
+  // 只有整批都停住才降频：单文件暂停不影响同批其他文件继续传输；
+  // 网络暂停随时可能恢复，retrying 批次仍需高频对账
+  const isPausedOnly = ([, batch]: [string, BatchSummary]) => {
+    if (batch.retrying || (batch.networkPaused ?? 0) > 0 || (batch.paused ?? 0) === 0) {
+      return false
+    }
+    const settled = (batch.done ?? 0) + (batch.failed ?? 0) + (batch.missing ?? 0) +
+      (batch.abandoned ?? 0) + (batch.canceled ?? 0)
+    return settled + (batch.paused ?? 0) >= batch.total
+  }
+  const activeBatchKey = unfinishedBatches
+    .filter((entry) => !isPausedOnly(entry))
+    .map(([batchId]) => batchId)
+    .sort()
+    .join('|')
+  const pausedBatchKey = unfinishedBatches
+    .filter(isPausedOnly)
+    .map(([batchId]) => batchId)
     .sort()
     .join('|')
 
   useEffect(() => {
-    if (!activePeerId || !unfinishedBatchKey) return
+    if (!activePeerId || !activeBatchKey) return
+    const ids = activeBatchKey.split('|').filter(Boolean)
     let disposed = false
     let timer = 0
     const tick = () => {
-      void refreshActiveBatchSummaries().finally(() => {
+      void refreshBatchSummaries(ids).finally(() => {
         if (!disposed) timer = window.setTimeout(tick, BATCH_SUMMARY_REFRESH_MS)
       })
     }
@@ -411,7 +421,24 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       disposed = true
       window.clearTimeout(timer)
     }
-  }, [activePeerId, unfinishedBatchKey, refreshActiveBatchSummaries])
+  }, [activePeerId, activeBatchKey, refreshBatchSummaries])
+
+  useEffect(() => {
+    if (!activePeerId || !pausedBatchKey) return
+    const ids = pausedBatchKey.split('|').filter(Boolean)
+    let disposed = false
+    let timer = 0
+    const tick = () => {
+      void refreshBatchSummaries(ids).finally(() => {
+        if (!disposed) timer = window.setTimeout(tick, PAUSED_BATCH_SUMMARY_REFRESH_MS)
+      })
+    }
+    timer = window.setTimeout(tick, PAUSED_BATCH_SUMMARY_REFRESH_MS)
+    return () => {
+      disposed = true
+      window.clearTimeout(timer)
+    }
+  }, [activePeerId, pausedBatchKey, refreshBatchSummaries])
 
   const upsertMessage = useCallback((message: ChatMessage) => {
     // 本地已删除 / 取消的批次：后端随后回传的状态不再把卡片加回来

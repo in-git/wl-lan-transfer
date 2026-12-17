@@ -9,8 +9,8 @@ use tauri::{AppHandle, Emitter};
 use crate::core::model::ChatMessage;
 use crate::core::state::{AppState, SendControl};
 
-/// 小文件通道并发槽：整文件流式上传，单个任务很快结束
-const SMALL_SLOTS: usize = 4;
+/// 小文件通道并发槽：单个文件开销远大于 payload，提高并发才能跑满局域网
+const SMALL_SLOTS: usize = 32;
 /// 大文件通道并发槽：分片上传，按量子让出槽位，避免长期独占
 const LARGE_SLOTS: usize = 2;
 /// 队列快照事件最小间隔，避免上万文件逐个结束时打爆 WebView

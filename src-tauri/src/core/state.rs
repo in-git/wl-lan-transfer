@@ -11,7 +11,7 @@ use crate::net::access::{
 };
 use crate::core::batch_favorites::BatchFavorites;
 use crate::core::history::History;
-use crate::core::model::Peer;
+use crate::core::model::{ChatMessage, Peer};
 use crate::core::notes::Notes;
 use crate::platform::shell_menu::PendingShare;
 use crate::core::trust::{IncomingTrustRequest, OutgoingTrustRequest, TrustStore};
@@ -19,6 +19,15 @@ use crate::core::trash::Trash;
 use crate::core::trash_cleanup::TrashCleaner;
 use crate::net::uploader::scheduler::UploadScheduler;
 use crate::common::util::Config;
+
+/// 随主任务一起打包发送的小文件：主任务只占一个调度槽，
+/// 其余文件不单独入队，避免重复派发。
+pub struct SmallBatchFile {
+    pub message: ChatMessage,
+    pub path: PathBuf,
+    pub size: u64,
+    pub control: Arc<SendControl>,
+}
 
 /// 一次外部拖入展开后的路径集合：暂存供前端按 token 分片拉取，
 /// 避免几十万路径一次性塞进 Tauri 事件载荷
@@ -226,6 +235,17 @@ impl SharedDownloadTask {
     }
 }
 
+impl AppState {
+    /// 取出随主任务一起发送的小文件；取出后由主任务负责收尾，避免重复入队
+    pub fn take_small_batch(&self, primary_id: &str) -> Vec<SmallBatchFile> {
+        self.small_batches
+            .lock()
+            .unwrap()
+            .remove(primary_id)
+            .unwrap_or_default()
+    }
+}
+
 pub struct AppState {
     pub self_id: String,
     pub nickname: RwLock<String>,
@@ -247,6 +267,8 @@ pub struct AppState {
     /// 外部拖入展开结果：按 token 暂存，前端分片拉取后再走原有发送流程
     pub pending_drops: Mutex<HashMap<String, DroppedBatch>>,
     drop_seq: AtomicU64,
+    /// 小文件批量发送：主任务 id → 随行文件，发送时一次请求带完
+    pub small_batches: Mutex<HashMap<String, Vec<SmallBatchFile>>>,
     pub history: History,
     pub notes: Notes,
     /// 批次级收藏：一批文件只存一条记录
@@ -320,6 +342,10 @@ impl AppState {
             .connect_timeout(std::time::Duration::from_secs(8))
             // 单次 socket 读超过 60 秒视为对端失联，避免分片上传无限挂起
             .read_timeout(std::time::Duration::from_secs(60))
+            // 小文件批量发送时复用连接，避免每文件重新握手
+            .pool_max_idle_per_host(64)
+            // 十几 KB 的请求对延迟敏感，关闭 Nagle 合并等待
+            .tcp_nodelay(true)
             .no_proxy()
             .build()
             .expect("build reqwest transfer client");
@@ -348,6 +374,7 @@ impl AppState {
             pending_share: Mutex::new(None),
             pending_drops: Mutex::new(HashMap::new()),
             drop_seq: AtomicU64::new(0),
+            small_batches: Mutex::new(HashMap::new()),
             history,
             notes,
             batch_favorites,

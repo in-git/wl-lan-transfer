@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 
 use axum::body::Bytes;
@@ -11,7 +12,7 @@ use axum::Json;
 use base64::Engine;
 use futures_util::StreamExt;
 use serde_json::{json, Value};
-use tauri::Emitter;
+use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 
@@ -28,6 +29,49 @@ use crate::t;
 
 use super::ctx::{Ctx, UploadSession};
 use super::peer::ensure_peer;
+
+/// 接收完成事件聚合：小文件批次逐条发 chat-message + transfer 会产生数万条 IPC，
+/// 这里攒成 chat-messages / transfers 批量下发，数量达到阈值立即刷新。
+static RECEIVE_COMPLETION_BUF: StdMutex<Vec<(ChatMessage, TransferEvent)>> =
+    StdMutex::new(Vec::new());
+static RECEIVE_COMPLETION_SCHEDULED: AtomicBool = AtomicBool::new(false);
+const RECEIVE_COMPLETION_FLUSH_MS: u64 = 200;
+const RECEIVE_COMPLETION_FLUSH_LIMIT: usize = 1000;
+
+fn queue_receive_completion(app: &AppHandle, stored: ChatMessage, event: TransferEvent) {
+    let flush_now = {
+        let Ok(mut buf) = RECEIVE_COMPLETION_BUF.lock() else {
+            return;
+        };
+        buf.push((stored, event));
+        buf.len() >= RECEIVE_COMPLETION_FLUSH_LIMIT
+    };
+    if flush_now {
+        flush_receive_completions(app);
+        return;
+    }
+    if !RECEIVE_COMPLETION_SCHEDULED.swap(true, Ordering::AcqRel) {
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(RECEIVE_COMPLETION_FLUSH_MS))
+                .await;
+            RECEIVE_COMPLETION_SCHEDULED.store(false, Ordering::Release);
+            flush_receive_completions(&handle);
+        });
+    }
+}
+
+fn flush_receive_completions(app: &AppHandle) {
+    let items = match RECEIVE_COMPLETION_BUF.lock() {
+        Ok(mut buf) if !buf.is_empty() => std::mem::take(&mut *buf),
+        _ => return,
+    };
+    let (messages, events): (Vec<ChatMessage>, Vec<TransferEvent>) = items.into_iter().unzip();
+    crate::net::sender::emit_messages(app, &messages);
+    for chunk in events.chunks(RECEIVE_COMPLETION_FLUSH_LIMIT) {
+        let _ = app.emit("transfers", chunk);
+    }
+}
 
 fn upload_meta_path(data_dir: &Path, id: &str) -> PathBuf {
     data_dir
@@ -639,9 +683,9 @@ pub(super) async fn receive_file(
     ctx.state.clear_receive_activity(&message.id);
     ctx.state.set_sender_paused(&message.id, false);
     let stored = ctx.state.history.upsert(message.clone());
-    let _ = ctx.app.emit("chat-message", &stored);
-    let _ = ctx.app.emit(
-        "transfer",
+    queue_receive_completion(
+        &ctx.app,
+        stored,
         TransferEvent {
             id: message.id.clone(),
             peer_id: message.peer_id.clone(),
@@ -669,6 +713,209 @@ pub(super) async fn receive_file(
         Json(json!({ "ok": true, "path": target.to_string_lossy() })),
     )
         .into_response()
+}
+
+/// PC 小文件批量接收：元数据在 x-lan-batch-meta 里按顺序列出，body 按同样顺序拼接。
+/// 一次请求完成多个小文件的落盘与事件上报，避免两万文件产生两万次 HTTP/IPC 开销。
+pub(super) async fn receive_batch_file(
+    State(ctx): State<Ctx>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    req: Request,
+) -> Response {
+    const MAX_BATCH_FILES: usize = 256;
+    const MAX_BATCH_FILE_SIZE: u64 = 1024 * 1024;
+
+    let metas = parse_batch_metas(req.headers(), &addr.ip().to_string());
+    if metas.is_empty() || metas.len() > MAX_BATCH_FILES {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "invalid batch meta" })),
+        )
+            .into_response();
+    }
+
+    let mut stream = req.into_body().into_data_stream();
+    let mut carry: Option<Bytes> = None;
+    let mut messages = Vec::with_capacity(metas.len());
+    let mut events = Vec::with_capacity(metas.len());
+    let download_root = ctx.state.download_dir.read().unwrap().clone();
+
+    for meta in metas {
+        if meta.id.is_empty() || meta.size == 0 || meta.size > MAX_BATCH_FILE_SIZE {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": "invalid batch file" })),
+            )
+                .into_response();
+        }
+        ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
+        if ctx.state.is_upload_cancelled(&meta.id) {
+            // 已取消的文件仍需按长度消费 body，否则后续文件会错位
+            let mut left = meta.size;
+            if let Some(bytes) = carry.take() {
+                let take = left.min(bytes.len() as u64) as usize;
+                left -= take as u64;
+                if take < bytes.len() {
+                    carry = Some(bytes.slice(take..));
+                }
+            }
+            while left > 0 {
+                let Some(chunk) = stream.next().await else {
+                    return batch_error_response("body ended early");
+                };
+                let bytes = match chunk {
+                    Ok(bytes) => bytes,
+                    Err(err) => return batch_error_response(&err.to_string()),
+                };
+                let take = left.min(bytes.len() as u64) as usize;
+                left -= take as u64;
+                if take < bytes.len() {
+                    carry = Some(bytes.slice(take..));
+                }
+            }
+            continue;
+        }
+
+        let device_dir = device_download_dir(&download_root, &meta.from_name, &meta.from);
+        let dir = match batch_download_dir(&ctx, &device_dir, &meta).await {
+            Ok(dir) => match rel_download_dir(&dir, &meta).await {
+                Ok(dir) => dir,
+                Err(err) => return batch_error_response(&err),
+            },
+            Err(err) => return batch_error_response(&err),
+        };
+        if let Err(err) = tokio::fs::create_dir_all(&dir).await {
+            return batch_error_response(&err.to_string());
+        }
+        let target = unique_path(&dir, &meta.file_name);
+        let temp_path = part_path(&target);
+        let mut file = match tokio::fs::File::create(&temp_path).await {
+            Ok(file) => file,
+            Err(err) => return batch_error_response(&err.to_string()),
+        };
+        let mut left = meta.size;
+        if let Some(bytes) = carry.take() {
+            let take = left.min(bytes.len() as u64) as usize;
+            if let Err(err) = file.write_all(&bytes[..take]).await {
+                let _ = tokio::fs::remove_file(&temp_path).await;
+                return batch_error_response(&err.to_string());
+            }
+            left -= take as u64;
+            if take < bytes.len() {
+                carry = Some(bytes.slice(take..));
+            }
+        }
+        while left > 0 {
+            let Some(chunk) = stream.next().await else {
+                let _ = tokio::fs::remove_file(&temp_path).await;
+                return batch_error_response("body ended early");
+            };
+            let bytes = match chunk {
+                Ok(bytes) => bytes,
+                Err(err) => {
+                    let _ = tokio::fs::remove_file(&temp_path).await;
+                    return batch_error_response(&err.to_string());
+                }
+            };
+            let take = left.min(bytes.len() as u64) as usize;
+            if take == 0 {
+                continue;
+            }
+            if let Err(err) = file.write_all(&bytes[..take]).await {
+                let _ = tokio::fs::remove_file(&temp_path).await;
+                return batch_error_response(&err.to_string());
+            }
+            left -= take as u64;
+            if take < bytes.len() {
+                carry = Some(bytes.slice(take..));
+            }
+        }
+        if let Err(err) = file.flush().await {
+            let _ = tokio::fs::remove_file(&temp_path).await;
+            return batch_error_response(&err.to_string());
+        }
+        drop(file);
+        if let Err(err) = tokio::fs::rename(&temp_path, &target).await {
+            let _ = tokio::fs::remove_file(&temp_path).await;
+            return batch_error_response(&err.to_string());
+        }
+
+        let ts = now_ms();
+        messages.push(ChatMessage {
+            id: meta.id.clone(),
+            peer_id: meta.from.clone(),
+            peer_name: meta.from_name.clone(),
+            direction: "in".to_string(),
+            kind: "file".to_string(),
+            text: None,
+            file_name: Some(meta.file_name.clone()),
+            file_size: Some(meta.size),
+            file_path: Some(target.to_string_lossy().to_string()),
+            status: "done".to_string(),
+            ts,
+            seq: 0,
+            sender_ts: if meta.ts > 0 { meta.ts } else { ts },
+            error_message: None,
+            favorited: false,
+            rich: false,
+            transferred: meta.size,
+            duration_ms: 0,
+            batch_id: meta.batch_id.clone(),
+            batch_name: meta.batch_name.clone(),
+            batch_total: meta.batch_total,
+            rel_path: meta.rel_path.clone(),
+            pause_reason: None,
+            retry_count: 0,
+        });
+        events.push(TransferEvent {
+            id: meta.id.clone(),
+            peer_id: meta.from.clone(),
+            direction: "in".to_string(),
+            file_name: meta.file_name.clone(),
+            size: meta.size,
+            transferred: meta.size,
+            status: "done".to_string(),
+        });
+    }
+
+    let stored = ctx.state.history.upsert_many(messages);
+    let count = stored.len();
+    for (message, event) in stored.into_iter().zip(events) {
+        queue_receive_completion(&ctx.app, message, event);
+    }
+    (StatusCode::OK, Json(json!({ "ok": true, "count": count }))).into_response()
+}
+
+fn batch_error_response(err: &str) -> Response {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(json!({ "ok": false, "error": err })),
+    )
+        .into_response()
+}
+
+fn parse_batch_metas(headers: &HeaderMap, remote_ip: &str) -> Vec<UploadMeta> {
+    let Some(encoded) = headers
+        .get("x-lan-batch-meta")
+        .and_then(|value| value.to_str().ok())
+    else {
+        return Vec::new();
+    };
+    let Some(raw) = base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .ok()
+    else {
+        return Vec::new();
+    };
+    let Ok(mut metas) = serde_json::from_slice::<Vec<UploadMeta>>(&raw) else {
+        return Vec::new();
+    };
+    for meta in &mut metas {
+        if meta.from_ip.trim().is_empty() {
+            meta.from_ip = remote_ip.to_string();
+        }
+    }
+    metas
 }
 
 /// 创建分片上传会话；安卓端不调用 /init，收到首片时按明文头自动创建

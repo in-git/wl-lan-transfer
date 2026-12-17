@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter};
 
 use super::uploader::{emit_transfer, new_group_id, UploadJob, UploadLane};
 use crate::core::model::{ChatMessage, IncomingText, Peer, TransferEvent};
-use crate::core::state::AppState;
+use crate::core::state::{AppState, SmallBatchFile};
 use crate::t;
 use crate::common::util::{
     batch_name_and_rels, now_ms, primary_ip, BATCH_FILE_COUNT_THRESHOLD,
@@ -13,6 +13,16 @@ use crate::common::util::{
 
 /// 大批量消息分片下发：单条事件最多携带 200 条，避免数 MB JSON 一次性序列化并阻塞 WebView
 const MESSAGE_EMIT_CHUNK: usize = 200;
+/// PC→PC 小文件批量请求：每组最多 128 个文件 / 4MB，避免取消粒度太粗
+const SMALL_BATCH_MAX_FILES: usize = 128;
+const SMALL_BATCH_MAX_BYTES: u64 = 4 * 1024 * 1024;
+const SMALL_BATCH_FILE_LIMIT: u64 = 1024 * 1024;
+
+fn supports_small_batch(platform: &str) -> bool {
+    let platform = platform.to_ascii_lowercase();
+    platform.contains("win") || platform.contains("desktop") || platform.contains("pc")
+}
+
 /// 恢复整批上传时进度事件的分片大小，避免单次数万条 IPC 打满 WebView
 /// 注：上线自动续传已改为手动，保留供将来手动整批续传入口复用
 #[allow(dead_code)]
@@ -560,6 +570,37 @@ fn prepare_batch_messages(
 
 /// 批量发送文件：一次性写入历史、只发一条批次事件，避免上万文件逐条事件把界面打爆。
 /// 无效文件会被跳过，全部无效时返回错误。
+fn enqueue_small_batch_group(
+    state: &Arc<AppState>,
+    jobs: &mut Vec<UploadJob>,
+    group: Vec<SmallBatchFile>,
+) {
+    let Some(primary) = group.first() else {
+        return;
+    };
+    let siblings: Vec<SmallBatchFile> = group[1..]
+        .iter()
+        .map(|file| SmallBatchFile {
+            message: file.message.clone(),
+            path: file.path.clone(),
+            size: file.size,
+            control: file.control.clone(),
+        })
+        .collect();
+    state
+        .small_batches
+        .lock()
+        .unwrap()
+        .insert(primary.message.id.clone(), siblings);
+    jobs.push(UploadJob::new(
+        primary.message.clone(),
+        primary.path.clone(),
+        primary.size,
+        primary.control.clone(),
+        UploadLane::Small,
+    ));
+}
+
 pub fn start_send_files(
     app: &AppHandle,
     state: &Arc<AppState>,
@@ -572,6 +613,9 @@ pub fn start_send_files(
     // 分片下发，前端合并后再渲染，避免整批数 MB JSON 一次性打到 WebView
     emit_messages(app, &stored);
     let mut jobs = Vec::with_capacity(stored.len());
+    let mut small_group: Vec<SmallBatchFile> = Vec::new();
+    let mut small_group_bytes = 0u64;
+    let batch_enabled = supports_small_batch(&peer.platform);
     for message in &stored {
         let Some(path) = message.file_path.clone().map(PathBuf::from) else {
             continue;
@@ -579,6 +623,22 @@ pub fn start_send_files(
         state.clear_upload_cancel(&message.id);
         let size = message.file_size.unwrap_or(0);
         let control = state.register_send_control(&message.id);
+        if batch_enabled && size > 0 && size <= SMALL_BATCH_FILE_LIMIT {
+            small_group.push(SmallBatchFile {
+                message: message.clone(),
+                path,
+                size,
+                control,
+            });
+            small_group_bytes += size;
+            if small_group.len() >= SMALL_BATCH_MAX_FILES
+                || small_group_bytes >= SMALL_BATCH_MAX_BYTES
+            {
+                enqueue_small_batch_group(state, &mut jobs, std::mem::take(&mut small_group));
+                small_group_bytes = 0;
+            }
+            continue;
+        }
         jobs.push(UploadJob::new(
             message.clone(),
             path,
@@ -586,6 +646,9 @@ pub fn start_send_files(
             control,
             UploadLane::for_size(size),
         ));
+    }
+    if !small_group.is_empty() {
+        enqueue_small_batch_group(state, &mut jobs, small_group);
     }
     if !jobs.is_empty() {
         let group_id = batch_id.unwrap_or_else(new_group_id);

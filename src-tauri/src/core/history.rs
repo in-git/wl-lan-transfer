@@ -15,6 +15,10 @@ struct TransferClock {
 
 /// 批次自动重传标记的兜底有效期：对端异常退出时避免接收端永久停在传输态
 const BATCH_RETRY_TTL_SECS: u64 = 300;
+/// 历史较小时保持较快落盘，较大时全量序列化成本高，拉长合并窗口
+const FLUSH_INTERVAL_SMALL_MS: u64 = 400;
+const FLUSH_INTERVAL_LARGE_MS: u64 = 1500;
+const FLUSH_LARGE_HISTORY_THRESHOLD: usize = 2000;
 
 /// 构建 id → 数组下标索引；数组结构变化（push / retain / sort）后必须同步重建
 fn build_id_index(messages: &[ChatMessage]) -> HashMap<String, usize> {
@@ -114,14 +118,22 @@ impl History {
         history
     }
 
-    /// 后台合并写：每 400ms 检查脏标记，一次性序列化写入，避免逐条 upsert 重写整份历史
+    /// 后台合并写：历史条目多时全量序列化很贵，按规模拉长合并窗口
     fn spawn_flush_worker(&self) {
         let messages = self.messages.clone();
         let path = self.path.clone();
         let dirty = self.dirty.clone();
         let stopped = self.stopped.clone();
         std::thread::spawn(move || loop {
-            std::thread::sleep(Duration::from_millis(400));
+            let interval = {
+                let count = messages.lock().unwrap().len();
+                if count >= FLUSH_LARGE_HISTORY_THRESHOLD {
+                    FLUSH_INTERVAL_LARGE_MS
+                } else {
+                    FLUSH_INTERVAL_SMALL_MS
+                }
+            };
+            std::thread::sleep(Duration::from_millis(interval));
             if stopped.load(Ordering::SeqCst) {
                 return;
             }

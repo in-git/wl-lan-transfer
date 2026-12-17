@@ -2,10 +2,12 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use base64::Engine;
 use tauri::{AppHandle, Emitter};
+use tokio::io::AsyncReadExt;
 
-use crate::core::model::{ChatMessage, Peer, TransferEvent};
-use crate::core::state::{AppState, SendControl};
+use crate::core::model::{ChatMessage, Peer, TransferEvent, UploadMeta};
+use crate::core::state::{AppState, SendControl, SmallBatchFile};
 use crate::net::sender::emit_messages;
 use crate::t;
 
@@ -221,16 +223,59 @@ async fn run_upload(
     size: u64,
     control: Arc<SendControl>,
 ) -> WorkerOutcomeKind {
-    let result = upload(
-        app.clone(),
-        &state,
-        &peer,
-        &path,
-        &message,
-        size,
-        control.clone(),
-    )
-    .await;
+    let siblings = state.take_small_batch(&message.id);
+    let primary_job = if siblings.is_empty() {
+        None
+    } else {
+        Some(UploadJob::new(
+            message.clone(),
+            path.clone(),
+            size,
+            control.clone(),
+            UploadLane::Small,
+        ))
+    };
+    let mut batch_unsupported = false;
+    let result = if siblings.is_empty() {
+        upload(
+            app.clone(),
+            &state,
+            &peer,
+            &path,
+            &message,
+            size,
+            control.clone(),
+        )
+        .await
+    } else {
+        let primary_job = primary_job.expect("small batch primary job");
+        match upload_small_batch(&app, &state, &peer, &primary_job, &siblings).await {
+            Ok(()) => Ok(UploadOutcome::Done),
+            Err(err) if err == BATCH_UNSUPPORTED => {
+                batch_unsupported = true;
+                upload(
+                    app.clone(),
+                    &state,
+                    &peer,
+                    &path,
+                    &message,
+                    size,
+                    control.clone(),
+                )
+                .await
+            }
+            Err(err) => Err(err),
+        }
+    };
+    if !siblings.is_empty() {
+        if batch_unsupported {
+            requeue_small_batch(&app, &state, siblings);
+        } else if result == Ok(UploadOutcome::Done) {
+            finish_small_batch_success(&app, &state, siblings);
+        } else {
+            finish_small_batch_error(&app, &state, siblings);
+        }
+    }
     // 大文件只推进了一个分片量子：不写终态、不结束控制句柄，让出槽位后由调度器放回队尾
     if result == Ok(UploadOutcome::Requeue) {
         return WorkerOutcomeKind::Requeue;
@@ -497,6 +542,179 @@ async fn upload(
             .await
             .map(|_| UploadOutcome::Done)
     }
+}
+
+const BATCH_UNSUPPORTED: &str = "batch-endpoint-unsupported";
+
+fn build_upload_meta(state: &AppState, message: &ChatMessage, size: u64) -> UploadMeta {
+    UploadMeta {
+        id: message.id.clone(),
+        file_name: message.file_name.clone().unwrap_or_default(),
+        size,
+        from: state.self_id.clone(),
+        from_name: state.nickname(),
+        from_ip: crate::common::util::primary_ip(),
+        ts: message.ts,
+        batch_id: message.batch_id.clone(),
+        batch_name: message.batch_name.clone(),
+        batch_total: message.batch_total,
+        rel_path: message.rel_path.clone(),
+    }
+}
+
+/// PC→PC 小文件批量请求：元数据随请求头发送，body 按顺序拼接各文件内容
+async fn upload_small_batch(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    primary: &UploadJob,
+    siblings: &[SmallBatchFile],
+) -> Result<(), String> {
+    let mut metas = Vec::with_capacity(siblings.len() + 1);
+    metas.push(build_upload_meta(state, &primary.message, primary.size));
+    for file in siblings {
+        metas.push(build_upload_meta(state, &file.message, file.size));
+    }
+    let raw = serde_json::to_vec(&metas).map_err(|err| err.to_string())?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(raw);
+    let total: u64 = metas.iter().map(|meta| meta.size).sum();
+    let files: Vec<PathBuf> = std::iter::once(primary.path.clone())
+        .chain(siblings.iter().map(|file| file.path.clone()))
+        .collect();
+
+    let stream = async_stream::stream! {
+        for path in files {
+            let Ok(mut reader) = tokio::fs::File::open(&path).await else { return };
+            let mut buf = vec![0u8; 64 * 1024];
+            loop {
+                match reader.read(&mut buf).await {
+                    Ok(0) => break,
+                    Ok(n) => yield Ok::<bytes::Bytes, std::io::Error>(
+                        bytes::Bytes::copy_from_slice(&buf[..n]),
+                    ),
+                    Err(err) => {
+                        yield Err(err);
+                        return;
+                    }
+                }
+            }
+        }
+    };
+    let url = format!("http://{}:{}/api/upload/batch", peer.ip, peer.port);
+    let resp = state
+        .transfer_client
+        .post(url)
+        .header("content-length", total.to_string())
+        .header("x-lan-batch-meta", encoded)
+        .header("x-sender-platform", "windows")
+        .body(reqwest::Body::wrap_stream(stream))
+        .send()
+        .await
+        .map_err(|err| transfer_error("backend.sender.uploadInterrupted", err))?;
+    if matches!(
+        resp.status(),
+        reqwest::StatusCode::NOT_FOUND
+            | reqwest::StatusCode::METHOD_NOT_ALLOWED
+            | reqwest::StatusCode::NOT_IMPLEMENTED
+    ) {
+        return Err(BATCH_UNSUPPORTED.to_string());
+    }
+    if !resp.status().is_success() {
+        return Err(t!("backend.sender.receiverFailedStatus", status = resp.status()));
+    }
+    let _ = app;
+    Ok(())
+}
+
+fn finish_small_batch_success(app: &AppHandle, state: &Arc<AppState>, siblings: Vec<SmallBatchFile>) {
+    for file in siblings {
+        let id = file.message.id.clone();
+        if state.is_upload_cancelled(&id) {
+            state.clear_upload_cancel(&id);
+            clear_progress_throttle(&id);
+            continue;
+        }
+        file.control.finish();
+        state.remove_send_control_if(&id, &file.control);
+        state.take_resumed_wakeup(&id);
+        clear_progress_throttle(&id);
+        let mut message = file.message.clone();
+        let stored = state
+            .history
+            .update_transfer(&id, file.size, "done")
+            .unwrap_or_else(|| {
+                message.status = "done".to_string();
+                message.transferred = file.size;
+                state.history.upsert(message)
+            });
+        queue_completion(
+            app,
+            stored.clone(),
+            TransferEvent {
+                id: stored.id.clone(),
+                peer_id: stored.peer_id.clone(),
+                direction: stored.direction.clone(),
+                file_name: stored.file_name.clone().unwrap_or_default(),
+                size: file.size,
+                transferred: file.size,
+                status: "done".to_string(),
+            },
+        );
+        if let Some(batch_id) = stored.batch_id.as_deref() {
+            crate::commands::messages::note_batch_file_settled(app, state, batch_id);
+        }
+    }
+}
+
+fn finish_small_batch_error(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    siblings: Vec<SmallBatchFile>,
+) {
+    for file in siblings {
+        let id = file.message.id.clone();
+        let paused = file.control.is_paused();
+        file.control.finish();
+        state.remove_send_control_if(&id, &file.control);
+        if state.is_upload_cancelled(&id) {
+            state.clear_upload_cancel(&id);
+            clear_progress_throttle(&id);
+            continue;
+        }
+        let status = if paused { "paused" } else { "failed" };
+        let mut message = file.message.clone();
+        let stored = state.history.set_status(&id, status).unwrap_or_else(|| {
+            message.status = status.to_string();
+            state.history.upsert(message)
+        });
+        let _ = app.emit("chat-message", &stored);
+        emit_transfer(app, &stored, file.size, stored.transferred, status);
+        clear_progress_throttle(&id);
+    }
+}
+
+fn requeue_small_batch(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    siblings: Vec<SmallBatchFile>,
+) {
+    let jobs: Vec<UploadJob> = siblings
+        .into_iter()
+        .map(|file| {
+            UploadJob::new(
+                file.message,
+                file.path,
+                file.size,
+                file.control,
+                UploadLane::Small,
+            )
+        })
+        .collect();
+    if jobs.is_empty() {
+        return;
+    }
+    let group_id = jobs[0].group_id.clone();
+    state.upload_scheduler.enqueue(app, state, group_id, jobs, true);
 }
 
 /// 上报发送进度，并按节流把进度写入历史，应用退出后可恢复
