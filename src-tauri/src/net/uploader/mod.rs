@@ -214,6 +214,53 @@ impl Drop for SlotGuard {
     }
 }
 
+/// 兜底结算某个主任务遗留的小批量 siblings。
+/// siblings 没有独立调度任务，只有主任务的 run_upload 会结算它们；
+/// 主任务被取消或 panic 时这条链会断，siblings 带着 sending 状态和
+/// 已注册的 SendControl 永久滞留，既不被看门狗回收，也让整批卡在"传输中"。
+/// 这里主动取出并写入 failed，正常结算路径调用时 map 已空、不会重复处理。
+pub(crate) fn settle_orphan_small_batch(app: &AppHandle, state: &Arc<AppState>, primary_id: &str) {
+    let siblings = state.take_small_batch(primary_id);
+    if siblings.is_empty() {
+        return;
+    }
+    let mut changed = Vec::new();
+    for file in siblings {
+        let id = file.message.id.clone();
+        if state.is_upload_cancelled(&id) {
+            state.clear_upload_cancel(&id);
+            clear_progress_throttle(&id);
+            continue;
+        }
+        file.control.finish();
+        state.remove_send_control_if(&id, &file.control);
+        clear_progress_throttle(&id);
+        let mut message = file.message.clone();
+        let stored = state
+            .history
+            .set_status(&id, "failed")
+            .unwrap_or_else(|| {
+                message.status = "failed".to_string();
+                state.history.upsert(message)
+            });
+        changed.push(stored);
+    }
+    if changed.is_empty() {
+        return;
+    }
+    emit_messages(app, &changed);
+    for message in &changed {
+        emit_transfer(
+            app,
+            message,
+            message.file_size.unwrap_or(0),
+            message.transferred,
+            "failed",
+        );
+        crate::commands::messages::note_batch_file_failed(app, state, message);
+    }
+}
+
 async fn run_upload(
     app: AppHandle,
     state: Arc<AppState>,
@@ -690,6 +737,11 @@ fn finish_small_batch_error(
         let _ = app.emit("chat-message", &stored);
         emit_transfer(app, &stored, file.size, stored.transferred, status);
         clear_progress_throttle(&id);
+        // 与单文件失败路径对齐：失败结算后推进重试轮次的收尾检查，
+        // 否则本批最后一条事件是 sibling 失败时 retrying 会一直挂着，卡片停在"传输中"
+        if stored.batch_id.is_some() {
+            crate::commands::messages::note_batch_file_failed(app, state, &stored);
+        }
     }
 }
 
