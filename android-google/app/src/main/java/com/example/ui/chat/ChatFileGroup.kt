@@ -73,7 +73,6 @@ import com.example.ui.theme.BorderColor
 import com.example.ui.theme.ChatFileCardColor
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.HigShapes
-import com.example.ui.theme.WarningAmber
 import com.example.util.FileHelper
 
 private val FileGridCellSize = 88.dp
@@ -100,7 +99,6 @@ internal fun FileGroupRow(
     onDeleteAll: () -> Unit,
 ) {
     val totalSize = remember(messages) { messages.sumOf { it.fileSizeBytes } }
-    val anyImportant = remember(messages) { messages.any { it.isImportant } }
     val overflow = messages.size > FileGridMaxCells
     val shownCount = if (overflow) FileGridMaxCells - 1 else messages.size
     val slots: List<MessageEntity?> = remember(messages) {
@@ -149,11 +147,7 @@ internal fun FileGroupRow(
             }
             Surface(
                 shape = HigShapes.large,
-                color = if (anyImportant) {
-                    WarningAmber.copy(alpha = 0.16f)
-                } else {
-                    ChatFileCardColor
-                },
+                color = ChatFileCardColor,
                 shadowElevation = 0.dp,
                 border = androidx.compose.foundation.BorderStroke(
                     0.5.dp,

@@ -99,23 +99,11 @@ import java.util.Locale
 
 @Composable
 internal fun messageBubbleColor(isOutgoing: Boolean, isImportant: Boolean): Color =
-    if (isImportant) {
-        com.example.ui.theme.WarningAmber.copy(alpha = 0.16f)
-    } else if (isOutgoing) {
-        MiuixTheme.colorScheme.primary
-    } else {
-        MiuixTheme.colorScheme.surface
-    }
+    ChatFileCardColor
 
 @Composable
 internal fun messageTextColor(isOutgoing: Boolean, isImportant: Boolean): Color =
-    if (isImportant) {
-        MiuixTheme.colorScheme.onSurface
-    } else if (isOutgoing) {
-        MiuixTheme.colorScheme.onPrimary
-    } else {
-        MiuixTheme.colorScheme.onSurface
-    }
+    MiuixTheme.colorScheme.onSurface
 
 /**
  * 传输进度条（macOS HIG 风格）：2~4dp 圆角细条 + 纯色填充。
@@ -302,11 +290,7 @@ internal fun TextBubble(
     onToggleImportant: () -> Unit,
     onForward: () -> Unit,
 ) {
-    val linkColor = if (isOutgoing) {
-        MiuixTheme.colorScheme.onPrimary
-    } else {
-        MiuixTheme.colorScheme.primary
-    }
+    val linkColor = MiuixTheme.colorScheme.primary
     val videoLinks = remember(message.textContent, isOutgoing) {
         if (isOutgoing) {
             emptyList()
@@ -338,7 +322,7 @@ internal fun TextBubble(
                 messageBubbleColor(isOutgoing, message.isImportant)
             },
             shadowElevation = 0.dp,
-            border = if ((standaloneMediaCard && !message.isImportant) || isOutgoing || message.isImportant) {
+            border = if (standaloneMediaCard) {
                 null
             } else {
                 androidx.compose.foundation.BorderStroke(0.5.dp, BorderColor)
@@ -377,11 +361,7 @@ internal fun TextBubble(
                     Text(
                         text = AppStrings.get(R.string.action_show_more),
                         style = MiuixTheme.textStyles.body1,
-                        color = if (isOutgoing) {
-                            MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                        } else {
-                            MiuixTheme.colorScheme.primary
-                        },
+                        color = MiuixTheme.colorScheme.primary,
                         modifier = Modifier
                             .padding(top = 4.dp)
                             .clip(HigShapes.small)
@@ -392,7 +372,6 @@ internal fun TextBubble(
                 videoLinks.forEach { link ->
                     LinkPreviewCard(
                         link = link,
-                        isOutgoing = isOutgoing,
                         media = true,
                         standalone = mediaOnly,
                         onLongPress = { menuExpanded = true },
@@ -406,7 +385,6 @@ internal fun TextBubble(
                 if (previewLink != null) {
                     LinkPreviewCard(
                         link = previewLink,
-                        isOutgoing = isOutgoing,
                         onLongPress = { menuExpanded = true },
                         onPressPosition = { menuOffset = with(density) { toMenuOffset(it) } },
                         onSecondaryClick = { pos ->
@@ -458,7 +436,6 @@ private fun buildLinkedText(text: String, linkColor: Color): AnnotatedString {
 @Composable
 private fun LinkPreviewCard(
     link: String,
-    isOutgoing: Boolean,
     media: Boolean = false,
     standalone: Boolean = false,
     onLongPress: () -> Unit,
@@ -481,21 +458,9 @@ private fun LinkPreviewCard(
     }
     val siteName = data?.siteName.orEmpty()
     val title = data?.title?.takeIf { it.isNotBlank() } ?: siteName.ifBlank { host }
-    val titleColor = if (isOutgoing) {
-        MiuixTheme.colorScheme.onPrimary
-    } else {
-        MiuixTheme.colorScheme.onSurface
-    }
-    val subColor = if (isOutgoing) {
-        MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.75f)
-    } else {
-        MiuixTheme.colorScheme.onSurfaceVariantSummary
-    }
-    val containerColor = if (isOutgoing) {
-        MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
-    } else {
-        MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-    }
+    val titleColor = MiuixTheme.colorScheme.onSurface
+    val subColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val containerColor = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
     Row(
         modifier = Modifier
             .padding(top = if (standalone) 0.dp else 8.dp)
@@ -971,6 +936,7 @@ internal fun VideoBubble(
                     .height(ChatVideoBubbleHeight)
                     .clip(HigShapes.large)
                     .background(messageBubbleColor(isOutgoing, message.isImportant))
+                    .border(0.5.dp, BorderColor, HigShapes.large)
                     .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                     .combinedClickable(
                         onClick = { if (canPreview) model?.let(onClick) },
@@ -1088,11 +1054,7 @@ internal fun FileBubble(
     Box {
         Surface(
             shape = HigShapes.large,
-            color = if (message.isImportant) {
-                messageBubbleColor(isOutgoing, message.isImportant)
-            } else {
-                ChatFileCardColor
-            },
+            color = ChatFileCardColor,
             shadowElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderColor),
             modifier = Modifier

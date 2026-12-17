@@ -1,7 +1,5 @@
 package com.example.ui.chat
 
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -22,6 +20,7 @@ import com.example.data.local.MessageEntity
 import com.example.data.model.TransferStatus
 import com.example.ui.components.RichHtmlMessageView
 import com.example.ui.theme.BorderColor
+import com.example.ui.theme.ChatFileCardColor
 import com.example.ui.theme.HigShapes
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -42,11 +41,7 @@ internal fun RichHtmlBubble(
     Box {
         Surface(
             shape = HigShapes.large,
-            color = if (message.isImportant) {
-                messageBubbleColor(isOutgoing, true)
-            } else {
-                MiuixTheme.colorScheme.surface
-            },
+            color = ChatFileCardColor,
             shadowElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(
                 0.5.dp,
