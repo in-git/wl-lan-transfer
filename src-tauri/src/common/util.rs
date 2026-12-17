@@ -43,6 +43,29 @@ fn default_hotkey() -> String {
     "F3".to_string()
 }
 
+/// 身份锚点放在应用数据目录之外，卸载或重置应用数据后仍可恢复同一个 selfId。
+fn identity_anchor_path() -> Option<PathBuf> {
+    dirs::home_dir().map(|home| home.join(".lanlink").join("device-identity.txt"))
+}
+
+fn read_identity_anchor() -> Option<String> {
+    let path = identity_anchor_path()?;
+    let value = std::fs::read_to_string(path).ok()?.trim().to_string();
+    if value.is_empty() || uuid::Uuid::parse_str(&value).is_err() {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+fn write_identity_anchor(self_id: &str) {
+    let Some(path) = identity_anchor_path() else { return };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, self_id.trim());
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigOut {
@@ -75,13 +98,17 @@ pub fn load_config(data_dir: &Path) -> Config {
     let path = data_dir.join("config.json");
     if let Ok(raw) = std::fs::read_to_string(&path) {
         if let Ok(cfg) = serde_json::from_str::<Config>(&raw) {
-            if !cfg.self_id.is_empty() {
+            if !cfg.self_id.is_empty() && uuid::Uuid::parse_str(&cfg.self_id).is_ok() {
+                // 已有配置是运行时身份的权威来源，顺手修复可能缺失的锚点。
+                write_identity_anchor(&cfg.self_id);
                 return cfg;
             }
         }
     }
+    let self_id = read_identity_anchor().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    write_identity_anchor(&self_id);
     Config {
-        self_id: uuid::Uuid::new_v4().to_string(),
+        self_id,
         nickname: String::new(),
         download_dir: None,
         // 右键分享菜单默认关闭，用户在设置里主动开启后才写入注册表
@@ -107,6 +134,7 @@ pub fn save_config(state: &AppState, nickname: &str) {
     if let Ok(raw) = serde_json::to_string_pretty(&cfg) {
         let _ = std::fs::write(state.data_dir.join("config.json"), raw);
     }
+    write_identity_anchor(&state.self_id);
 }
 
 /// 取本机主网卡 IPv4 地址

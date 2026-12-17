@@ -1,6 +1,7 @@
 package com.example.data.prefs
 
 import android.content.Context
+import android.provider.Settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -16,9 +17,15 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.UUID
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "landrop_prefs")
+
+private const val IDENTITY_PREFS = "device_identity"
+private const val IDENTITY_KEY_DEVICE_CODE = "device_code"
+private const val IDENTITY_SALT = "lanlink-device-code-v1:"
 
 data class UserProfile(
     val deviceCode: String,
@@ -31,6 +38,10 @@ data class UserProfile(
 )
 
 class UserPreferencesRepository(private val context: Context) {
+
+    private val identityPrefs by lazy {
+        context.getSharedPreferences(IDENTITY_PREFS, Context.MODE_PRIVATE)
+    }
 
     private val trustJson = Json {
         ignoreUnknownKeys = true
