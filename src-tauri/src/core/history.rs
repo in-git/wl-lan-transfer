@@ -350,10 +350,16 @@ impl History {
             .into_iter()
             .map(|message| {
                 let mut stored = message.clone();
-                self.apply_transfer_clock(&mut stored);
                 match index.get(&message.id).copied() {
                     Some(position) => {
                         let existing = &mut messages[position];
+                        // 已取消是终态：在途任务迟到的暂停/失败/进度回写不得把它复活。
+                        // 状态与进度都以已落盘的 canceled 为准，其余字段正常更新。
+                        if existing.status == "canceled" {
+                            stored.status = "canceled".to_string();
+                            stored.transferred = existing.transferred;
+                        }
+                        self.apply_transfer_clock(&mut stored);
                         stored.seq = existing.seq;
                         stored.duration_ms = stored.duration_ms.max(existing.duration_ms);
                         if stored.sender_ts == 0 && existing.sender_ts != 0 {
@@ -363,6 +369,7 @@ impl History {
                     }
                     None => {
                         self.assign_seq(&mut stored);
+                        self.apply_transfer_clock(&mut stored);
                         if let Some(last) = messages.last() {
                             if (stored.seq, stored.ts) < (last.seq, last.ts) {
                                 unordered = true;
@@ -400,8 +407,13 @@ impl History {
 
     fn upsert_locked(&self, messages: &mut Vec<ChatMessage>, message: ChatMessage) -> ChatMessage {
         let mut stored = message.clone();
-        self.apply_transfer_clock(&mut stored);
         if let Some(existing) = messages.iter_mut().find(|m| m.id == message.id) {
+            // 已取消是终态：迟到的回写不得改变状态与进度（与 update_transfer / upsert_many 一致）
+            if existing.status == "canceled" {
+                stored.status = "canceled".to_string();
+                stored.transferred = existing.transferred;
+            }
+            self.apply_transfer_clock(&mut stored);
             stored.seq = existing.seq;
             stored.duration_ms = stored.duration_ms.max(existing.duration_ms);
             if stored.sender_ts == 0 && existing.sender_ts != 0 {
@@ -410,15 +422,21 @@ impl History {
             *existing = stored.clone();
         } else {
             self.assign_seq(&mut stored);
+            self.apply_transfer_clock(&mut stored);
             messages.push(stored.clone());
         }
         stored
     }
 
     /// 更新传输进度与状态（发送过程中节流写入）
+    /// 已取消的文件是终态：在途分片的迟到进度回写不能把它覆盖回 sending，
+    /// 否则刷新后卡片会以“传输中”复活，而取消标记已被 worker 清理，表现为取消不掉。
     pub fn update_transfer(&self, id: &str, transferred: u64, status: &str) -> Option<ChatMessage> {
         let mut messages = self.messages.lock().unwrap();
         let message = messages.iter_mut().find(|message| message.id == id)?;
+        if message.status == "canceled" {
+            return Some(message.clone());
+        }
         message.transferred = transferred;
         message.status = status.to_string();
         self.apply_transfer_clock(message);
@@ -428,9 +446,13 @@ impl History {
     }
 
     /// 只更新传输状态，保留已记录的进度
+    /// 已取消是终态：迟到回写不能把 canceled 改成 failed / paused 等状态
     pub fn set_status(&self, id: &str, status: &str) -> Option<ChatMessage> {
         let mut messages = self.messages.lock().unwrap();
         let message = messages.iter_mut().find(|message| message.id == id)?;
+        if message.status == "canceled" {
+            return Some(message.clone());
+        }
         message.status = status.to_string();
         self.apply_transfer_clock(message);
         let stored = message.clone();
@@ -439,7 +461,9 @@ impl History {
     }
 
     /// 批量更新传输状态（发送端整批取消用）：一次扫描完成，返回实际发生变化的消息。
-    /// 只改动仍在传输链路上的文件（pending/sending/receiving/paused），已完成/已失败的不动。
+    /// 改动仍在传输链路上的文件（pending/sending/receiving/paused）以及失败文件（failed）——
+    /// 失败文件必须能被改成 canceled 落盘，否则重启后仍会以 failed 重新出现，且会被自动重传再次拉起。
+    /// 已完成（done）的文件不动。
     pub fn set_transfer_status_many(&self, ids: &[String], status: &str) -> Vec<ChatMessage> {
         if ids.is_empty() {
             return Vec::new();
@@ -453,7 +477,7 @@ impl History {
             }
             if !matches!(
                 message.status.as_str(),
-                "pending" | "sending" | "receiving" | "paused"
+                "pending" | "sending" | "receiving" | "paused" | "failed"
             ) {
                 continue;
             }
@@ -787,4 +811,136 @@ fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: bool) -> Op
         retrying,
         preview_files,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn out_file(id: &str, status: &str) -> ChatMessage {
+        serde_json::from_value(json!({
+            "id": id,
+            "peerId": "peer",
+            "peerName": "设备",
+            "direction": "out",
+            "kind": "file",
+            "text": null,
+            "fileName": id,
+            "fileSize": 100,
+            "filePath": "/tmp/x",
+            "status": status,
+            "ts": 1,
+            "batchId": "batch-1",
+        }))
+        .unwrap()
+    }
+
+    fn history_with(messages: Vec<ChatMessage>) -> History {
+        let path = std::env::temp_dir().join(format!(
+            "lanlink_history_test_{}_{}.json",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::write(&path, serde_json::to_string(&messages).unwrap()).unwrap();
+        History::load(path)
+    }
+
+    #[test]
+    fn cancel_marks_failed_file_canceled_but_leaves_done_untouched() {
+        let history = history_with(vec![
+            out_file("failed-one", "failed"),
+            out_file("sending-one", "sending"),
+            out_file("done-one", "done"),
+        ]);
+        let ids = vec![
+            "failed-one".to_string(),
+            "sending-one".to_string(),
+            "done-one".to_string(),
+        ];
+        let changed = history.set_transfer_status_many(&ids, "canceled");
+
+        let changed_ids: HashSet<_> = changed.iter().map(|m| m.id.as_str()).collect();
+        // failed 必须能被取消，否则重启后仍以 failed 重新出现并被重传拉起
+        assert!(changed_ids.contains("failed-one"));
+        assert!(changed_ids.contains("sending-one"));
+        // 已完成的文件不能被取消状态覆盖
+        assert!(!changed_ids.contains("done-one"));
+
+        assert_eq!(history.get("failed-one").unwrap().status, "canceled");
+        assert_eq!(history.get("sending-one").unwrap().status, "canceled");
+        assert_eq!(history.get("done-one").unwrap().status, "done");
+    }
+
+    #[test]
+    fn canceled_file_is_not_a_retry_target() {
+        let history = history_with(vec![out_file("canceled-one", "canceled")]);
+        history.set_transfer_status_many(&["canceled-one".to_string()], "canceled");
+        // 重传只筛 status == "failed"；canceled 不会被再次入队。
+        let failed: Vec<_> = history
+            .batch_messages("batch-1", "out")
+            .into_iter()
+            .filter(|message| message.status == "failed")
+            .collect();
+        assert!(failed.is_empty());
+    }
+
+    #[test]
+    fn late_progress_does_not_revive_canceled_file() {
+        // 根因回归：取消后在途分片的迟到进度回写曾把 canceled 覆盖回 sending，
+        // 导致刷新后卡片以“传输中”复活，表现为无法取消。
+        let history = history_with(vec![out_file("canceled-one", "canceled")]);
+        let stored = history
+            .update_transfer("canceled-one", 99, "sending")
+            .expect("消息应存在");
+        assert_eq!(stored.status, "canceled");
+
+        let message = history.get("canceled-one").unwrap();
+        assert_eq!(message.status, "canceled", "已取消文件不得被迟到进度改回 sending");
+        assert_eq!(message.transferred, 0, "已取消文件的进度也不得被回写");
+    }
+
+    #[test]
+    fn late_upsert_does_not_revive_canceled_file() {
+        // 根因回归：重启复发的真正原因是 worker 的 Paused/Failed 分支走 upsert 回写，
+        // 而 upsert 此前没有终态保护，把落盘的 canceled 覆盖成 paused/failed。
+        let history = history_with(vec![out_file("canceled-one", "canceled")]);
+        let mut revived = out_file("canceled-one", "paused");
+        revived.transferred = 99;
+        let stored = history.upsert(revived);
+        assert_eq!(stored.status, "canceled");
+        assert_eq!(history.get("canceled-one").unwrap().status, "canceled");
+        assert_eq!(history.get("canceled-one").unwrap().transferred, 0);
+    }
+
+    #[test]
+    fn late_upsert_many_does_not_revive_canceled_file() {
+        let history = history_with(vec![
+            out_file("canceled-one", "canceled"),
+            out_file("active-one", "sending"),
+        ]);
+        let mut revived = out_file("canceled-one", "failed");
+        revived.transferred = 50;
+        let mut normal = out_file("active-one", "paused");
+        normal.transferred = 30;
+        history.upsert_many(vec![revived, normal]);
+
+        let canceled = history.get("canceled-one").unwrap();
+        assert_eq!(canceled.status, "canceled");
+        assert_eq!(canceled.transferred, 0);
+        // 未取消的文件仍正常更新，守卫不误伤合法状态流转
+        let active = history.get("active-one").unwrap();
+        assert_eq!(active.status, "paused");
+        assert_eq!(active.transferred, 30);
+    }
+
+    #[test]
+    fn late_set_status_does_not_revive_canceled_file() {
+        let history = history_with(vec![out_file("canceled-one", "canceled")]);
+        let stored = history
+            .set_status("canceled-one", "failed")
+            .expect("消息应存在");
+        assert_eq!(stored.status, "canceled");
+        assert_eq!(history.get("canceled-one").unwrap().status, "canceled");
+    }
 }

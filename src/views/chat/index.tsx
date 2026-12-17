@@ -186,6 +186,7 @@ export default function ChatView({
   const restoreRef = useRef<{ top: number; height: number } | null>(null)
   const lastTailRef = useRef<{ peerId: string; id: string | undefined } | null>(null)
   const atBottomRef = useRef(true)
+  const prevScrollTopRef = useRef(0)
   const unreadRef = useRef<{ id: string; count: number } | null>(null)
   unreadRef.current = unreadMessage
 
@@ -217,12 +218,18 @@ export default function ChatView({
   useEffect(() => {
     restoreRef.current = null
     atBottomRef.current = true
+    // 进入新设备时重置滚动方向基准，避免上一次会话残留的 scrollTop 被误判为“向上翻页”
+    prevScrollTopRef.current = 0
     unreadRef.current = null
     setUnreadMessage(null)
     const el = scrollRef.current
     if (!el) return
     const scrollToBottom = () => {
-      if (atBottomRef.current) el.scrollTop = el.scrollHeight
+      if (atBottomRef.current) {
+        el.scrollTop = el.scrollHeight
+        // 程序性贴底同样更新基准，避免被后续 scroll 事件当成用户上滑
+        prevScrollTopRef.current = el.scrollTop
+      }
     }
     scrollToBottom()
     const frame = requestAnimationFrame(scrollToBottom)
@@ -257,6 +264,7 @@ export default function ChatView({
       const { top, height } = restoreRef.current
       restoreRef.current = null
       el.scrollTop = top + (el.scrollHeight - height)
+      prevScrollTopRef.current = el.scrollTop
       atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
     } else if (lastTailRef.current?.peerId === peer.id && lastTailRef.current.id !== tailId) {
       const previousTailId = lastTailRef.current.id
@@ -276,6 +284,7 @@ export default function ChatView({
 
       if (atBottomRef.current || outgoing) {
         el.scrollTop = el.scrollHeight
+        prevScrollTopRef.current = el.scrollTop
         atBottomRef.current = true
         clearUnread()
       } else if (incoming.length) {
@@ -300,13 +309,19 @@ export default function ChatView({
   const handleScroll = () => {
     const el = scrollRef.current
     if (!el) return
+    // 只有“向上滚动”（scrollTop 变小）才可能是用户在翻历史。
+    // 进入设备时的程序性贴底 / ResizeObserver 触发的 scrollTop 增大均不算，
+    // 否则内容不足时 scrollTop 停在 0 会被误判为翻页，多打一次 get_history_page。
+    const previousTop = prevScrollTopRef.current
+    prevScrollTopRef.current = el.scrollTop
+    const scrolledUp = el.scrollTop < previousTop
     atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
     const unread = unreadRef.current
     if (unread) {
       const node = findMessageNode(unread.id)
       if ((node && isNodeVisible(node)) || atBottomRef.current) clearUnread()
     }
-    if (!hasMore || loadingMore || el.scrollTop > 60) return
+    if (!hasMore || loadingMore || el.scrollTop > 60 || !scrolledUp) return
     restoreRef.current = { top: el.scrollTop, height: el.scrollHeight }
     onLoadMore()
   }

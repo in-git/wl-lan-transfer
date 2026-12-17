@@ -236,14 +236,13 @@ export function useFileActions({ showToast, handleRemoved, dismissBatch, selfDra
     [showToast],
   )
 
-  /** 发送方取消整批发送：先把卡片从界面移除，再让后端取消未完成的文件 */
+  /** 发送方取消整批发送：等后端确认取消成功后才移除卡片，失败则保留现场 */
   const cancelSendBatch = useCallback(
     async (batchId: string, peerId: string) => {
-      const restore = dismissBatch(batchId, peerId)
       try {
         await api.cancelSendBatch(batchId, peerId)
+        dismissBatch(batchId, peerId)
       } catch (err) {
-        restore()
         showToast(String(err))
       }
     },

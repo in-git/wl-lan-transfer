@@ -16,6 +16,7 @@ use crate::core::notes::Notes;
 use crate::platform::shell_menu::PendingShare;
 use crate::core::trust::{IncomingTrustRequest, OutgoingTrustRequest, TrustStore};
 use crate::core::trash::Trash;
+use crate::core::trash_cleanup::TrashCleaner;
 use crate::net::uploader::scheduler::UploadScheduler;
 use crate::common::util::Config;
 
@@ -231,6 +232,8 @@ pub struct AppState {
     pub batch_favorites: BatchFavorites,
     /// 被本机删除的消息，支持恢复与一键清理
     pub trash: Trash,
+    /// 回收站文件后台清理队列：元数据移除后异步删除磁盘文件
+    pub trash_cleaner: Arc<TrashCleaner>,
     pub trust: TrustStore,
     pub trust_incoming: Mutex<HashMap<String, IncomingTrustRequest>>,
     pub trust_outgoing: Mutex<Option<OutgoingTrustRequest>>,
@@ -326,6 +329,7 @@ impl AppState {
             notes,
             batch_favorites,
             trash,
+            trash_cleaner: Arc::new(TrashCleaner::new()),
             trust,
             trust_incoming: Mutex::new(HashMap::new()),
             trust_outgoing: Mutex::new(None),

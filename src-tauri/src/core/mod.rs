@@ -6,4 +6,5 @@ pub mod notes;
 pub mod state;
 pub mod trust;
 pub mod trash;
+pub mod trash_cleanup;
 pub mod zip_store;

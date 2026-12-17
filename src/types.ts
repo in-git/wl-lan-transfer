@@ -407,6 +407,22 @@ export interface TrashItemsPage {
   hasMore: boolean
 }
 
+/** 后台清理任务启动回执：元数据已移除，磁盘文件删除转入后台队列 */
+export interface TrashCleanupStart {
+  taskId: string
+  /** 本次待删文件数 */
+  total: number
+}
+
+/** 后台清理任务进度/结果事件 */
+export interface TrashCleanupEvent {
+  taskId: string
+  phase: 'queued' | 'running' | 'done' | 'canceled'
+  total: number
+  deleted: number
+  failed: number
+}
+
 export interface TransferEvent {
   id: string
   peerId: string

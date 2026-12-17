@@ -29,6 +29,8 @@ import type {
   SelfInfo,
   SendFilesResult,
   ShareRequest,
+  TrashCleanupEvent,
+  TrashCleanupStart,
   TrashItemsPage,
   TrustPairingInfo,
   TrustedPeer,
@@ -85,13 +87,18 @@ export const api = {
   getBatchFavoriteIds: () => invoke<string[]>('get_batch_favorite_ids'),
   removeBatchFavorites: (batchIds: string[]) =>
     invoke<void>('remove_batch_favorites', { batchIds }),
-  getTrashItems: (offset: number, limit: number) =>
-    invoke<TrashItemsPage>('get_trash_items', { offset, limit }),
+  getTrashItems: (offset: number, limit: number, sortBy?: 'time' | 'size') =>
+    invoke<TrashItemsPage>('get_trash_items', { offset, limit, sortBy }),
   restoreTrashItems: (ids: string[]) =>
     invoke<ChatMessage[]>('restore_trash_items', { ids }),
   deleteTrashItems: (ids: string[], deleteFiles = false) =>
-    invoke<number>('delete_trash_items', { ids, deleteFiles }),
-  clearTrash: (deleteFiles = false) => invoke<number>('clear_trash', { deleteFiles }),
+    invoke<TrashCleanupStart | null>('delete_trash_items', { ids, deleteFiles }),
+  clearTrash: (deleteFiles = false) =>
+    invoke<TrashCleanupStart | null>('clear_trash', { deleteFiles }),
+  cancelTrashCleanup: (taskId: string) =>
+    invoke<void>('cancel_trash_cleanup', { taskId }),
+  getTrashCleanupQueue: () =>
+    invoke<TrashCleanupEvent[]>('get_trash_cleanup_queue'),
   peerFolderInfo: (peerId: string) => invoke<string | null>('peer_folder_info', { peerId }),
   ensurePeerFolder: (peerId: string, name: string) =>
     invoke<string>('ensure_peer_folder', { peerId, name }),

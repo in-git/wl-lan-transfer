@@ -25,6 +25,7 @@ import { useSystemNotices } from './lan-link/useSystemNotices'
 import { useTrust } from './lan-link/useTrust'
 import { useLanEvents } from './useLanEvents'
 import { useToast } from './useToast'
+import { useTrashCleanupQueue } from './useTrashCleanupQueue'
 
 /** 管理 LanLink 的会话状态、后端事件与发送操作（编排层） */
 export function useLanLink() {
@@ -206,6 +207,8 @@ export function useLanLink() {
     },
     [notices.pushSystemNotice],
   )
+
+  const trashCleanup = useTrashCleanupQueue(showToast)
 
   const dragging = useLanEvents({
     onPeers: applyPeers,
@@ -469,6 +472,8 @@ export function useLanLink() {
     dropRequest,
     toast,
     showToast,
+    trashCleanupTasks: trashCleanup.tasks,
+    cancelTrashCleanup: trashCleanup.cancel,
     offline,
     activePeer,
     start: bootstrap.start,

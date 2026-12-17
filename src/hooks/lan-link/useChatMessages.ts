@@ -113,6 +113,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const byPeerRef = useRef<Record<string, ChatMessage[]>>({})
   const pagePeerRef = useRef<string | null>(null)
   const loadingPageRef = useRef(false)
+  /** 已在本次会话加载过初始页的设备：重复进入同一设备时不再重复请求 get_history_page */
+  const initialLoadedPeerRef = useRef<string | null>(null)
   /** 实时上传/接收时按 batchId 累积消息，用于生成 file-grid 摘要 */
   const batchMessagesRef = useRef(new Map<string, Map<string, ChatMessage>>())
   /** 每个批次按 seq/ts 排好序的 id 缓存；仅当消息集合新增/删除时失效，状态更新直接复用 */
@@ -130,9 +132,9 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     batchFilesRef.current = batchFiles
   }, [batchFiles])
 
-  useEffect(() => {
-    activeRef.current = activePeerId
-  }, [activePeerId])
+  // activeRef 由 openChat / closeChat 同步写入，作为进入会话防重入的唯一依据。
+  // 不要再随 activePeerId state 反向覆盖：那会让 ref 在两次 openChat 之间被重置，
+  // 使 openChat 的防重入闸失效，进入同一设备时 loadPage / inspect_files 各发两次。
 
   useEffect(() => {
     byPeerRef.current = byPeer
@@ -782,6 +784,9 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     async (peerId: string, beforeId: string | null, more: boolean) => {
       if (isShadowPeer(peerId)) return
       if (loadingPageRef.current || pagePeerRef.current !== peerId) return
+      // 初始页幂等：同一设备的首页只请求一次；重复触发（重复进入 / 事件竞态）直接忽略。
+      // 翻页（more=true）带不同 beforeId，不受此限制。
+      if (!more && initialLoadedPeerRef.current === peerId) return
       loadingPageRef.current = true
       setLoadingMore(true)
       try {
@@ -837,6 +842,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           return merged
         })
         setHasMore(page.hasMore)
+        if (!more) initialLoadedPeerRef.current = peerId
       } catch (err) {
         showToast(String(err))
       } finally {
@@ -886,6 +892,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const closeChat = useCallback(() => {
     activeRef.current = null
     pagePeerRef.current = null
+    initialLoadedPeerRef.current = null
     setActivePeerId(null)
     setChatMessages([])
     setHasMore(false)

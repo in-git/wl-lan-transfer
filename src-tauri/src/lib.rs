@@ -87,6 +87,8 @@ pub fn run() {
                 trust,
             ));
             app.manage(state.clone());
+            // 回收站文件清理常驻 worker：与前端解耦，删除慢文件时不阻塞命令与 UI
+            state.trash_cleaner.clone().start(handle.clone());
 
             // 右键菜单注册表项持久保存，启动不重写；仅处理由菜单启动时的分享参数
             // MSIX 商店版的注册表写入会被虚拟化，不注册右键菜单。
@@ -181,6 +183,8 @@ pub fn run() {
             commands::trash::restore_trash_items,
             commands::trash::delete_trash_items,
             commands::trash::clear_trash,
+            commands::trash::cancel_trash_cleanup,
+            commands::trash::get_trash_cleanup_queue,
             commands::notes::get_notes,
             commands::notes::create_note,
             commands::notes::delete_note,

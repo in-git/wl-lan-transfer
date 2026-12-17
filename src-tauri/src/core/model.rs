@@ -328,6 +328,27 @@ pub struct TrashItemsPage {
     pub has_more: bool,
 }
 
+/// 后台清理任务启动回执：元数据已从回收站移除，磁盘文件删除转入后台队列
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashCleanupStart {
+    pub task_id: String,
+    /// 本次待删文件数，供前端即时提示
+    pub total: usize,
+}
+
+/// 后台清理任务进度/结果事件；失败数单独统计，便于提示仍被占用的文件
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashCleanupEvent {
+    pub task_id: String,
+    /// queued（排队中）/ running（删除中）/ done / canceled
+    pub phase: String,
+    pub total: usize,
+    pub deleted: usize,
+    pub failed: usize,
+}
+
 /// 聊天页中文件批次的摘要，只带宫格预览所需的少量文件
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

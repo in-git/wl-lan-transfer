@@ -27,14 +27,21 @@ export function useMissingFiles(paths: string[]): Set<string> {
   // effect 只在文件集合真正变化时重跑；用 ref 读取当次渲染的最新路径，避免闭包陈旧
   const pathsRef = useRef(paths)
   pathsRef.current = paths
+  // 同一批文件集合只检测一次：组件重新挂载或 effect 被重复触发时不重复发 inspect_files
+  const checkedRevisionRef = useRef<number | null>(null)
 
   useEffect(() => {
-    let alive = true
+    // 集合为空时复位指纹，等文件填充后再允许检测
     const list = Array.from(new Set(pathsRef.current.filter((path) => path.length > 0)))
     if (!list.length) {
+      checkedRevisionRef.current = null
       setMissing(new Set())
       return
     }
+    if (checkedRevisionRef.current === revision) return
+    checkedRevisionRef.current = revision
+
+    let alive = true
     void inspectFilesChunked(list, () => alive).then((metas) => {
       if (!alive) return
       const missingPaths = new Set<string>()

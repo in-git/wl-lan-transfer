@@ -103,9 +103,9 @@ export default function MessageItemFile({
   const [imageLoadFailed, setImageLoadFailed] = useState(false)
   /** 暂停/继续点击后的本地即时状态，等后端回执前先冻结动画 */
   const [pendingPaused, setPendingPaused] = useState<boolean | null>(null)
-  /** 取消、继续上传与重传需要二次确认 */
+  /** 取消与重传需要二次确认 */
   const [pendingConfirm, setPendingConfirm] = useState<{
-    kind: 'resume' | 'retry' | 'cancel'
+    kind: 'retry' | 'cancel'
     run: () => void
   } | null>(null)
 
@@ -125,7 +125,7 @@ export default function MessageItemFile({
   const inProgress = message.status === 'sending' || message.status === 'receiving' || message.status === 'paused'
   /** 点击暂停后立即生效，不等后端回执，保证传输动画马上停下 */
   const pausedNow = pendingPaused ?? message.status === 'paused'
-  const requestConfirm = (kind: 'resume' | 'retry' | 'cancel', run: () => void) =>
+  const requestConfirm = (kind: 'retry' | 'cancel', run: () => void) =>
     setPendingConfirm({ kind, run })
   // 进度到 100% 后隐藏进度条与进度文本（状态可能尚未切到 done）
   const progressComplete = percent >= 100
@@ -224,7 +224,7 @@ export default function MessageItemFile({
                   label: t('chat.resumeSend'),
                   tooltip: t('chat.resumeSend'),
                   disabled: !peerOnline,
-                  onClick: () => requestConfirm('resume', () => onRetrySend(message.id)),
+                  onClick: () => onRetrySend(message.id),
                 },
               ]
             : []),
@@ -324,7 +324,6 @@ export default function MessageItemFile({
                   icon: RotateCcw,
                   label: t('chat.resend'),
                   tooltip: t('chat.resend'),
-                  disabled: !canRetry,
                   onClick: () => requestConfirm('retry', () => onRetrySend(message.id)),
                   className: 'destructive',
                 } satisfies FileAction,
@@ -547,30 +546,22 @@ export default function MessageItemFile({
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>
-                {pendingConfirm.kind === 'resume'
-                  ? t('chat.resumeConfirmTitle')
-                  : pendingConfirm.kind === 'retry'
-                    ? t('chat.retryConfirmTitle')
-                    : isOut
-                      ? t('chat.cancelSendConfirmTitle')
-                      : t('chat.cancelReceiveConfirmTitle')}
+                {pendingConfirm.kind === 'retry'
+                  ? t('chat.retryConfirmTitle')
+                  : isOut
+                    ? t('chat.cancelSendConfirmTitle')
+                    : t('chat.cancelReceiveConfirmTitle')}
               </AlertDialogTitle>
               <AlertDialogDescription>
-                {pendingConfirm.kind === 'resume'
-                  ? t('chat.resumeConfirmDesc', {
-                      file: message.fileName ?? t('chat.unnamedFile'),
-                    })
-                  : pendingConfirm.kind === 'retry'
-                    ? t('chat.retryConfirmDesc', {
+                {pendingConfirm.kind === 'retry'
+                  ? t('chat.resendProgressWarning')
+                  : isOut
+                    ? t('chat.cancelSendConfirmDesc', {
                         file: message.fileName ?? t('chat.unnamedFile'),
                       })
-                    : isOut
-                      ? t('chat.cancelSendConfirmDesc', {
-                          file: message.fileName ?? t('chat.unnamedFile'),
-                        })
-                      : t('chat.cancelReceiveConfirmDesc', {
-                          file: message.fileName ?? t('chat.unnamedFile'),
-                        })}
+                    : t('chat.cancelReceiveConfirmDesc', {
+                        file: message.fileName ?? t('chat.unnamedFile'),
+                      })}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -582,13 +573,11 @@ export default function MessageItemFile({
                   run()
                 }}
               >
-                {pendingConfirm.kind === 'resume'
-                  ? t('chat.resumeUpload')
-                  : pendingConfirm.kind === 'retry'
-                    ? t('chat.resend')
-                    : isOut
-                      ? t('chat.cancelSend')
-                      : t('chat.cancelReceive')}
+                {pendingConfirm.kind === 'retry'
+                  ? t('chat.resend')
+                  : isOut
+                    ? t('chat.cancelSend')
+                    : t('chat.cancelReceive')}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

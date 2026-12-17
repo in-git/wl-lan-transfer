@@ -146,10 +146,14 @@ impl Trash {
         *items = fresh;
     }
 
-    /// 分页读取列表摘要：只返回首条消息与总数/总大小，批量文件不整批克隆，避免列表页拉取全量消息
-    pub fn page(&self, offset: usize, limit: usize) -> TrashItemsPage {
+    /// 分页读取列表摘要：只返回首条消息与总数/总大小，批量文件不整批克隆，避免列表页拉取全量消息。
+    /// sort_by="size" 按条目内文件字节总和降序（稳定排序，同大小仍按删除先后）；其余按删除倒序。
+    pub fn page(&self, offset: usize, limit: usize, sort_by: Option<&str>) -> TrashItemsPage {
         let items = self.items.lock().unwrap();
-        let valid: Vec<&TrashItem> = items.iter().filter(|item| !item.messages.is_empty()).collect();
+        let mut valid: Vec<&TrashItem> = items.iter().filter(|item| !item.messages.is_empty()).collect();
+        if sort_by == Some("size") {
+            valid.sort_by(|a, b| item_total_size(b).cmp(&item_total_size(a)));
+        }
         let total = valid.len();
         let start = offset.min(total);
         let end = (offset.saturating_add(limit)).min(total);
@@ -260,6 +264,106 @@ impl Trash {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn file_msg(id: &str, size: u64) -> ChatMessage {
+        serde_json::from_value(json!({
+            "id": id,
+            "peerId": "peer",
+            "peerName": "设备",
+            "direction": "in",
+            "kind": "file",
+            "text": null,
+            "fileName": id,
+            "fileSize": size,
+            "filePath": null,
+            "status": "done",
+            "ts": 1,
+        }))
+        .unwrap()
+    }
+
+    fn trash_item(id: &str, deleted_at: i64, sizes: &[u64]) -> TrashItem {
+        TrashItem {
+            id: id.to_string(),
+            messages: sizes
+                .iter()
+                .enumerate()
+                .map(|(i, size)| file_msg(&format!("{id}-{i}"), *size))
+                .collect(),
+            deleted_at,
+            source: "manual".to_string(),
+            legacy_message: None,
+        }
+    }
+
+    fn store(items: Vec<TrashItem>) -> Trash {
+        Trash {
+            path: std::path::PathBuf::from("unused.json"),
+            items: Mutex::new(items),
+        }
+    }
+
+    #[test]
+    fn page_default_keeps_deletion_order() {
+        let trash = store(vec![
+            trash_item("newest", 300, &[10]),
+            trash_item("older", 200, &[999]),
+        ]);
+        let page = trash.page(0, 10, None);
+        let ids: Vec<_> = page.items.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(ids, ["newest", "older"]);
+    }
+
+    #[test]
+    fn page_size_sort_uses_sum_of_batch_and_is_stable() {
+        let trash = store(vec![
+            trash_item("first-small", 300, &[10, 20]),
+            trash_item("second-large", 200, &[400, 600]),
+            trash_item("third-small", 100, &[30]),
+        ]);
+        let page = trash.page(0, 10, Some("size"));
+        let ids: Vec<_> = page.items.iter().map(|item| item.id.as_str()).collect();
+        // second-large 总和 1000 最大；两个小条目按原顺序稳定排列
+        assert_eq!(ids, ["second-large", "first-small", "third-small"]);
+        // 摘要里的 total_size 是整批求和，不是首条消息
+        assert_eq!(page.items[0].total_size, 1000);
+    }
+
+    #[test]
+    fn non_file_messages_do_not_count_toward_size() {
+        let mut item = trash_item("text", 100, &[]);
+        let text: ChatMessage = serde_json::from_value(json!({
+            "id": "t",
+            "peerId": "peer",
+            "peerName": "设备",
+            "direction": "out",
+            "kind": "text",
+            "text": "hi",
+            "fileName": null,
+            "fileSize": null,
+            "filePath": null,
+            "status": "done",
+            "ts": 1,
+        }))
+        .unwrap();
+        item.messages.push(text);
+        assert_eq!(item_total_size(&item), 0);
+    }
+}
+
+/// 条目内文件的字节总和，供列表摘要与按大小排序共用
+fn item_total_size(item: &TrashItem) -> u64 {
+    item.messages
+        .iter()
+        .filter(|message| message.kind == "file")
+        .map(|message| message.file_size.unwrap_or(0))
+        .sum()
+}
+
 /// 单个条目的列表摘要：只克隆首条消息，批量文件不整批返回
 fn summarize(item: &TrashItem) -> TrashItemSummary {
     TrashItemSummary {
@@ -267,12 +371,7 @@ fn summarize(item: &TrashItem) -> TrashItemSummary {
         deleted_at: item.deleted_at,
         source: item.source.clone(),
         total: item.messages.len(),
-        total_size: item
-            .messages
-            .iter()
-            .filter(|message| message.kind == "file")
-            .map(|message| message.file_size.unwrap_or(0))
-            .sum(),
+        total_size: item_total_size(item),
         message: item.messages[0].clone(),
     }
 }

@@ -381,6 +381,9 @@ pub async fn cancel_sends(
     }
     let updated = inner.history.set_transfer_status_many(&ids, "canceled");
     if !updated.is_empty() {
+        // 取消是终态：立即落盘，确保本命令返回成功时状态已持久化。
+        // 否则只标脏等 400ms 合并写，期间强杀进程会残留 sending/pending，重启后复活。
+        inner.history.persist_now();
         let _ = app.emit("chat-messages", &updated);
         let events: Vec<TransferEvent> = updated
             .iter()
@@ -1333,23 +1336,60 @@ pub async fn cancel_send_batch(
     peer_id: String,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
-    let ids: Vec<String> = inner
-        .history
-        .batch_messages(&batch_id, "out")
-        .into_iter()
-        .map(|message| message.id)
-        .collect();
+    let out_msgs = inner.history.batch_messages(&batch_id, "out");
+    let in_count = inner.history.batch_messages(&batch_id, "in").len();
+    let mut status_counts: HashMap<&str, usize> = HashMap::new();
+    for m in &out_msgs {
+        *status_counts.entry(m.status.as_str()).or_insert(0) += 1;
+    }
+    eprintln!(
+        "[cancel_send_batch] enter batch_id={} peer_id={} out_msgs={} in_msgs={} status_counts={:?}",
+        batch_id,
+        peer_id,
+        out_msgs.len(),
+        in_count,
+        status_counts
+    );
+    for m in out_msgs.iter().take(10) {
+        eprintln!(
+            "[cancel_send_batch] sample id={} status={} name={:?}",
+            m.id, m.status, m.file_name
+        );
+    }
+    let ids: Vec<String> = out_msgs.iter().map(|message| message.id.clone()).collect();
     // 排队项一次摘除，避免上万文件逐个抢槽后才检查取消标记
     inner.upload_scheduler.cancel_group(&app, &batch_id);
+    let mut with_control = 0usize;
     for id in &ids {
         inner.mark_upload_cancelled(id);
         // 唤醒可能处于暂停等待的上传任务，让其立即观察到取消标记
         if let Some(control) = inner.send_control(id) {
+            with_control += 1;
             let _ = control.set_paused(false);
         }
     }
+    eprintln!(
+        "[cancel_send_batch] marked ids={} with_send_control={}",
+        ids.len(),
+        with_control
+    );
     let updated = inner.history.set_transfer_status_many(&ids, "canceled");
+    let updated_ids: HashSet<&str> = updated.iter().map(|m| m.id.as_str()).collect();
+    let mut not_updated_status: HashMap<&str, usize> = HashMap::new();
+    for m in &out_msgs {
+        if !updated_ids.contains(m.id.as_str()) {
+            *not_updated_status.entry(m.status.as_str()).or_insert(0) += 1;
+        }
+    }
+    eprintln!(
+        "[cancel_send_batch] status_updated={} not_updated={:?}",
+        updated.len(),
+        not_updated_status
+    );
     if !updated.is_empty() {
+        // 取消是终态：立即落盘，确保本命令返回成功时状态已持久化。
+        // 否则只标脏等 400ms 合并写，期间强杀进程会残留 sending/pending，重启后复活。
+        inner.history.persist_now();
         // 按批分片下发：取消上万文件时单次数 MB 事件会卡住 WebView
         sender::emit_messages(&app, &updated);
         let events: Vec<TransferEvent> = updated
@@ -1384,8 +1424,12 @@ pub async fn cancel_send_batch(
         from: inner.self_id.clone(),
     };
     if let Err(err) = send_batch_control(&inner, &peer_id, "/api/batch/cancel", &payload).await {
+        eprintln!("[cancel_send_batch] notify peer cancel failed: {}", err);
         let _ = app.emit("notice", err);
+    } else {
+        eprintln!("[cancel_send_batch] notify peer cancel ok peer_id={}", peer_id);
     }
+    eprintln!("[cancel_send_batch] done batch_id={}", payload.batch_id);
     Ok(())
 }
 

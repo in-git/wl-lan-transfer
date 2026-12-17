@@ -501,6 +501,11 @@ async fn upload(
 
 /// 上报发送进度，并按节流把进度写入历史，应用退出后可恢复
 pub(crate) fn emit_progress(app: &AppHandle, state: &AppState, event: TransferEvent) {
+    // 已取消的文件不再上报进度：在途分片的迟到回写会把落盘的 canceled 覆盖回去，
+    // 同时给前端发出错误的 sending 事件，导致刷新后卡片又显示为传输中。
+    if state.is_upload_cancelled(&event.id) {
+        return;
+    }
     // 主窗口隐藏到托盘时跳过高频进度事件：WebView 会积压，重新显示时一次性处理会卡顿。
     // 进度仍会落盘，重新显示后由批次摘要轮询与后续事件追平。
     let progress = event.status == "sending" || event.status == "receiving";

@@ -292,9 +292,13 @@ export function useSending({
           // 有批次号时走整批取消：接收端同步移除该批次的接收卡片；
           // 单个批量 invoke 替代逐条 cancel_receive（上万文件时是上万次 IPC）
           if (result.batchId) {
-            // 事件可能已经把卡片带进聊天，取消时一并从界面移除
-            dismissBatch(result.batchId, peerId)
-            await api.cancelSendBatch(result.batchId, peerId).catch(() => {})
+            // 事件可能已经把卡片带进聊天：等后端确认取消成功后再移除，失败则保留卡片
+            try {
+              await api.cancelSendBatch(result.batchId, peerId)
+              dismissBatch(result.batchId, peerId)
+            } catch {
+              // 后端取消失败：保留卡片，让用户重试
+            }
           } else {
             await api
               .cancelSends(
@@ -402,14 +406,17 @@ export function useSending({
       if (current.preparing && current.sessionId) {
         batchAbortRef.current.add(current.sessionId)
       }
-      setBatchSessions((prev) => prev.filter((item) => item.sessionId !== current.sessionId))
       if (current.batchId) {
-        const restore = dismissBatch(current.batchId, current.peerId)
+        // 等后端确认取消成功后再移除会话与卡片；失败则保留现场
         try {
           await api.cancelSendBatch(current.batchId, current.peerId)
+          setBatchSessions((prev) => prev.filter((item) => item.sessionId !== current.sessionId))
+          dismissBatch(current.batchId, current.peerId)
         } catch {
-          restore()
+          // 后端取消失败：传输弹窗与卡片都保留
         }
+      } else {
+        setBatchSessions((prev) => prev.filter((item) => item.sessionId !== current.sessionId))
       }
     },
     [batchSessions, dismissBatch],

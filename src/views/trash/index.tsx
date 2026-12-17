@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronDown, File as FileIcon, MessageSquare, RotateCcw, Trash2 } from 'lucide-react'
+import {
+  ArrowDownWideNarrow,
+  Check,
+  ChevronDown,
+  Download,
+  File as FileIcon,
+  Folder,
+  MessageSquare,
+  RotateCcw,
+  Send,
+  Trash2,
+} from 'lucide-react'
 
 import {
   AlertDialog,
@@ -11,25 +22,60 @@ import {
   AlertDialogTitle,
 } from '../../components/ui/alert-dialog'
 import { Button } from '../../components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { formatSize, formatTime } from '../../lib/format'
 import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
 import { api } from '../../lib/api'
 import { cn } from '../../lib/utils'
 import { useT } from '../../i18n'
-import type { TrashItem } from '../../types'
+import TrashCleanupDock from '../../components/TrashCleanupDock'
+import type { TrashCleanupEvent, TrashItem } from '../../types'
 
 interface TrashViewProps {
   /** 恢复 / 清理后通知外层刷新侧边栏计数 */
   onChanged: () => void
   onToast: (text: string) => void
+  /** 全局后台删除队列：状态常驻于应用外壳，离开回收站也不中断 */
+  cleanupTasks: TrashCleanupEvent[]
+  onCancelCleanup: (taskId: string) => void
 }
 
 /** 每页拉取的条目数 */
 const PAGE_SIZE = 50
 
-export default function TrashView({ onChanged, onToast }: TrashViewProps) {
+/** 列表排序方式：time 按删除时间倒序，size 按条目内文件总大小降序 */
+type SortBy = 'time' | 'size'
+
+/**
+ * 条目的图标类别：
+ * - folder：批量文件（整批删除后作为文件夹展示）
+ * - sent：自己发出去的单文件
+ * - received：别人发来的单文件
+ * - message：文本/富文本消息
+ */
+type TrashIconKind = 'folder' | 'sent' | 'received' | 'message'
+
+function iconKindOf(item: TrashItem): TrashIconKind {
+  const first = item.message
+  if (item.total > 1 && first?.kind === 'file') return 'folder'
+  if (first?.kind === 'file') return first.direction === 'out' ? 'sent' : 'received'
+  return 'message'
+}
+
+export default function TrashView({
+  onChanged,
+  onToast,
+  cleanupTasks,
+  onCancelCleanup,
+}: TrashViewProps) {
   const t = useT()
+  const [sortBy, setSortBy] = useState<SortBy>('time')
   const [items, setItems] = useState<TrashItem[]>([])
   /** 回收站条目总数：分页加载时与已加载条目数不同 */
   const [total, setTotal] = useState(0)
@@ -46,8 +92,9 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
 
   useEffect(() => {
     let alive = true
+    setLoading(true)
     api
-      .getTrashItems(0, PAGE_SIZE)
+      .getTrashItems(0, PAGE_SIZE, sortBy)
       .then((page) => {
         if (!alive) return
         setItems(page.items)
@@ -60,14 +107,14 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
     return () => {
       alive = false
     }
-  }, [])
+  }, [sortBy])
 
   /** 滚动到底部继续拉取下一页；失败保留已加载条目，可再次滚动重试 */
   const loadMore = useCallback(async () => {
     if (loadingMore || items.length >= total) return
     setLoadingMore(true)
     try {
-      const page = await api.getTrashItems(items.length, PAGE_SIZE)
+      const page = await api.getTrashItems(items.length, PAGE_SIZE, sortBy)
       setItems((prev) => {
         const seen = new Set(prev.map((item) => item.id))
         return [...prev, ...page.items.filter((item) => !seen.has(item.id))]
@@ -78,7 +125,7 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
     } finally {
       setLoadingMore(false)
     }
-  }, [items.length, loadingMore, total])
+  }, [items.length, loadingMore, sortBy, total])
 
   const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget
@@ -120,46 +167,53 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
     }
   }
 
-  /** 彻底删除单条：条目直接从回收站移除，不写回聊天记录；勾选时连带删除接收的磁盘文件 */
-  const remove = async () => {
-    if (busy || !pendingDelete) return
-    setBusy(true)
-    try {
-      await api.deleteTrashItems([pendingDelete.id], deleteFiles)
-      setItems((prev) => prev.filter((item) => item.id !== pendingDelete.id))
-      setTotal((prev) => Math.max(0, prev - 1))
-      onChanged()
-      onToast(t('trash.deleted'))
-    } catch (err) {
-      onToast(String(err))
-    } finally {
-      setBusy(false)
-      setPendingDelete(null)
-      setDeleteFiles(false)
-    }
+  /**
+   * 彻底删除单条：交互不等待后端回执。确认后立即乐观移出列表、关闭弹窗，
+   * 用户可马上继续删下一条或离开回收站；磁盘文件由后端队列慢慢删。
+   * 回执只用于刷新侧栏计数；若后端失败则回滚列表。
+   */
+  const remove = () => {
+    if (!pendingDelete) return
+    const target = pendingDelete
+    const withFiles = deleteFiles
+    setItems((prev) => prev.filter((item) => item.id !== target.id))
+    setTotal((prev) => Math.max(0, prev - 1))
+    setPendingDelete(null)
+    setDeleteFiles(false)
+    void api
+      .deleteTrashItems([target.id], withFiles)
+      .then(() => onChanged())
+      .catch((err) => {
+        onToast(String(err))
+        // 后端拒绝时把条目放回列表，保持与回收站一致
+        setItems((prev) => [target, ...prev])
+        setTotal((prev) => prev + 1)
+      })
   }
 
-  const clearAll = async () => {
-    if (busy || total === 0) return
-    setBusy(true)
-    try {
-      await api.clearTrash(clearDeleteFiles)
-      setItems([])
-      setTotal(0)
-      onChanged()
-      onToast(t('trash.cleared'))
-    } catch (err) {
-      onToast(String(err))
-    } finally {
-      setBusy(false)
-      setConfirmOpen(false)
-      setClearDeleteFiles(false)
-    }
+  const clearAll = () => {
+    if (total === 0) return
+    const withFiles = clearDeleteFiles
+    const previous = items
+    const previousTotal = total
+    setItems([])
+    setTotal(0)
+    setConfirmOpen(false)
+    setClearDeleteFiles(false)
+    void api
+      .clearTrash(withFiles)
+      .then(() => onChanged())
+      .catch((err) => {
+        onToast(String(err))
+        setItems(previous)
+        setTotal(previousTotal)
+      })
   }
 
   const clearTitle = pendingDelete ? itemTitle(pendingDelete) : ''
-  /** 非文件类型条目没有对应磁盘文件，删除确认里不显示「是否彻底删除文件」 */
   const pendingIsFile = pendingDelete?.message?.kind === 'file'
+  /** 只有「接收的文件」才有本机磁盘文件可删；自己发出去的文件原文件不在本机，不提供该选项（后端也只删 direction=in） */
+  const pendingCanDeleteFile = pendingIsFile && pendingDelete?.message?.direction === 'in'
 
   return (
     <section className="important-panel">
@@ -169,20 +223,65 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
           <span>{t('trash.title')}</span>
           <em>({total})</em>
         </div>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t('trash.clear')}
-              disabled={busy || total === 0}
-              onClick={() => setConfirmOpen(true)}
-            >
-              <Trash2 size={17} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{t('trash.clear')}</TooltipContent>
-        </Tooltip>
+        <div className="flex items-center gap-1.5">
+          <TrashCleanupDock tasks={cleanupTasks} onCancel={onCancelCleanup} />
+          <div className="inline-flex h-8 items-stretch overflow-hidden rounded-md border border-border">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="切换排序方式"
+                  className="flex w-7 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  onClick={() => setSortBy((prev) => (prev === 'time' ? 'size' : 'time'))}
+                >
+                  <ArrowDownWideNarrow size={15} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {sortBy === 'time'
+                  ? '当前按删除时间，点击切换为大小'
+                  : '当前按文件大小，点击切换为时间'}
+              </TooltipContent>
+            </Tooltip>
+            <span aria-hidden="true" className="my-1 w-px bg-border" />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="选择排序方式"
+                  title="选择排序方式"
+                  className="flex w-5 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <ChevronDown size={12} />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setSortBy('time')}>
+                  <span className="flex min-w-0 flex-1">按删除时间</span>
+                  {sortBy === 'time' ? <Check size={14} /> : null}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setSortBy('size')}>
+                  <span className="flex min-w-0 flex-1">按文件大小</span>
+                  {sortBy === 'size' ? <Check size={14} /> : null}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t('trash.clear')}
+                disabled={busy || total === 0}
+                onClick={() => setConfirmOpen(true)}
+              >
+                <Trash2 size={17} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t('trash.clear')}</TooltipContent>
+          </Tooltip>
+        </div>
       </header>
 
       <div className="important-list" onScroll={handleScroll}>
@@ -199,6 +298,7 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
               const first = item.message
               const isFile = first?.kind === 'file'
               const size = item.totalSize
+              const iconKind = iconKindOf(item)
               return (
                 <div
                   className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 transition-colors duration-[120ms] hover:bg-muted"
@@ -206,11 +306,33 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
                 >
                   <span
                     className={cn(
-                      'inline-flex size-8 flex-none items-center justify-center rounded-md bg-primary/12 text-primary',
-                      isFile && 'bg-muted text-muted-foreground',
+                      'inline-flex size-8 flex-none items-center justify-center rounded-md',
+                      iconKind === 'folder' && 'bg-amber-500/12 text-amber-600',
+                      iconKind === 'sent' && 'bg-primary/12 text-primary',
+                      iconKind === 'received' && 'bg-emerald-500/12 text-emerald-600',
+                      iconKind === 'message' && 'bg-muted text-muted-foreground',
                     )}
+                    title={
+                      iconKind === 'folder'
+                        ? '批量文件'
+                        : iconKind === 'sent'
+                          ? '自己发送的文件'
+                          : iconKind === 'received'
+                            ? '接收的文件'
+                            : '消息'
+                    }
                   >
-                    {isFile ? <FileIcon size={16} /> : <MessageSquare size={16} />}
+                    {iconKind === 'folder' ? (
+                      <Folder size={16} />
+                    ) : iconKind === 'sent' ? (
+                      <Send size={15} />
+                    ) : iconKind === 'received' ? (
+                      <Download size={15} />
+                    ) : iconKind === 'message' ? (
+                      <MessageSquare size={16} />
+                    ) : (
+                      <FileIcon size={16} />
+                    )}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] text-foreground md:max-w-[220px]" title={title}>
@@ -338,7 +460,7 @@ export default function TrashView({ onChanged, onToast }: TrashViewProps) {
           >
             {pendingIsFile ? clearTitle : '确定删除吗？'}
           </p>
-          {pendingIsFile && (
+          {pendingCanDeleteFile && (
             <label className="flex cursor-pointer items-start gap-2.5">
               <input
                 type="checkbox"

@@ -448,7 +448,14 @@ export default function App() {
     }
 
     if (panel?.type === 'trash') {
-      return <TrashView onChanged={() => void lan.refreshSummary()} onToast={lan.showToast} />
+      return (
+        <TrashView
+          onChanged={() => void lan.refreshSummary()}
+          onToast={lan.showToast}
+          cleanupTasks={lan.trashCleanupTasks}
+          onCancelCleanup={lan.cancelTrashCleanup}
+        />
+      )
     }
 
     if (panel?.type === 'remote') {
