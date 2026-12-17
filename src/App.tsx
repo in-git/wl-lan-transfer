@@ -32,6 +32,7 @@ import { isRichTextFileName } from './lib/richHtml'
 import { api } from './lib/api'
 import { useT } from './i18n'
 import { useLanLink } from './hooks/useLanLink'
+import { TransferActionLockProvider } from './hooks/useTransferActionLock'
 import { useWindowSize } from './hooks/useWindowSize'
 import type { ChatMessage, FileSendConfirm, ShareRequest } from './types'
 
@@ -527,6 +528,7 @@ export default function App() {
 
   return (
     <AppFrame>
+      <TransferActionLockProvider>
       <DevicePickerProvider
         peers={lan.peers}
         trustedPeers={lan.trustedPeers}
@@ -623,8 +625,8 @@ export default function App() {
               queue={lan.uploadQueue}
               peers={lan.peers}
               onSelect={setActiveBatchSessionId}
-              onCancel={(sessionId) => void lan.cancelBatchSend(sessionId)}
-              onSetPaused={(batchId, paused) => void lan.setSendBatchPaused(batchId, paused)}
+              onCancel={(sessionId) => lan.cancelBatchSend(sessionId)}
+              onSetPaused={(batchId, paused) => lan.setSendBatchPaused(batchId, paused)}
               onClose={(sessionId) => {
                 setActiveBatchSessionId(null)
                 lan.closeBatchSend(sessionId)
@@ -695,6 +697,7 @@ export default function App() {
           />
         </div>
       </DevicePickerProvider>
+      </TransferActionLockProvider>
     </AppFrame>
   )
 }

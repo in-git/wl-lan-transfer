@@ -9,6 +9,7 @@ interface FileGridMoreProps {
   extraCount: number
   missingFiles: Set<string>
   onOpen: () => void
+  disabled?: boolean
 }
 
 /** 宫格第 9 格的未展示文件汇总块：3 个预览位 + +N */
@@ -17,6 +18,7 @@ export default function FileGridMore({
   extraCount,
   missingFiles,
   onOpen,
+  disabled = false,
 }: FileGridMoreProps) {
   const t = useT()
   return (
@@ -40,6 +42,7 @@ export default function FileGridMore({
             className={`file-grid-more-cell${missing ? ' is-missing' : ''}`}
             title={file.fileName ?? undefined}
             aria-label={file.fileName ?? undefined}
+            disabled={disabled}
             onClick={onOpen}
           >
             {thumbnail ? (
@@ -60,6 +63,7 @@ export default function FileGridMore({
           type="button"
           className="file-grid-more-cell is-more"
           aria-label={t('chat.viewAllFiles', { count: extraCount })}
+          disabled={disabled}
           onClick={onOpen}
         >
           +{extraCount}

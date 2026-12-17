@@ -20,6 +20,7 @@ import {
 } from '../../components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { fileExt, fileKind, formatSize, formatTime } from '../../lib/format'
+import { useTransferActionLock } from '../../hooks/useTransferActionLock'
 import { useT } from '../../i18n'
 import type { BatchUploadMessage, ChatMessage } from '../../types'
 
@@ -86,9 +87,9 @@ interface FileGroupItemProps {
   onDownload: (path: string) => void
   onSaveAs: (path: string, fileName?: string) => void
   onShareFile: (file: ChatMessage) => void
-  onDelete: (id: string, peerId: string, recall: boolean) => void
-  onDeleteMany: (ids: string[], peerId: string, recall: boolean) => void
-  onDeleteBatch: (batchId: string, peerId: string, recall: boolean) => void
+  onDelete: (id: string, peerId: string, recall: boolean) => void | Promise<void>
+  onDeleteMany: (ids: string[], peerId: string, recall: boolean) => void | Promise<void>
+  onDeleteBatch: (batchId: string, peerId: string, recall: boolean) => void | Promise<void>
   onToggleFavorite: (id: string) => void
   /** 该批次是否已整批收藏 */
   batchFavorited: boolean
@@ -99,20 +100,20 @@ interface FileGroupItemProps {
   onNativeDrag: (path: string, shiftKey: boolean) => void
   onOpenFolder: (path: string) => void
   onSend: () => void
-  onRetryFile: (file: ChatMessage) => void
+  onRetryFile: (file: ChatMessage) => void | Promise<void>
   onScanStatuses?: () => void
   /** 整批暂停 / 继续接收（对方正在传输的批量文件） */
-  onSetReceiveBatchPaused: (batchId: string, peerId: string, paused: boolean) => void
+  onSetReceiveBatchPaused: (batchId: string, peerId: string, paused: boolean) => void | Promise<void>
   /** 取消整批接收：卡片消失并让对方停止剩余文件 */
-  onCancelReceiveBatch: (batchId: string, peerId: string) => void
+  onCancelReceiveBatch: (batchId: string, peerId: string) => void | Promise<void>
   /** 整批暂停 / 继续发送（本机正在发送的批量文件） */
-  onSetSendBatchPaused: (batchId: string, paused: boolean) => void
+  onSetSendBatchPaused: (batchId: string, paused: boolean) => void | Promise<void>
   /** 取消整批发送：未完成的文件标记为已取消 */
-  onCancelSendBatch: (batchId: string, peerId: string) => void
+  onCancelSendBatch: (batchId: string, peerId: string) => void | Promise<void>
   /** 发送方点击批次卡片：重新打开批量发送进度弹窗 */
   onOpenBatchProgress: (peerId: string, batchId: string, total: number) => void
   /** 重试整批失败的文件：发送方续传，接收方请求对方重发 */
-  onRetryBatch: (batchId: string, peerId: string, direction: 'in' | 'out') => void
+  onRetryBatch: (batchId: string, peerId: string, direction: 'in' | 'out') => void | Promise<void>
 }
 
 /** 宫格默认宽度，作为拖拽最小宽度 */
@@ -149,13 +150,12 @@ export default function FileGroupItem({
   onRetryBatch,
 }: FileGroupItemProps) {
   const t = useT()
+  const { busy, pending, run } = useTransferActionLock()
   const files = batch.previewFiles
   const [modalOpen, setModalOpen] = useState(false)
   const [qrPath, setQrPath] = useState<string | null>(null)
   const [gridWidth, setGridWidth] = useState<number | null>(null)
   const [resizing, setResizing] = useState(false)
-  /** 正在等待删除/撤回结果的按钮，用于显示转圈并阻止重复触发 */
-  const [pendingAction, setPendingAction] = useState<'recall' | 'delete' | null>(null)
   const resizeState = useRef<{
     startX: number
     startWidth: number
@@ -201,6 +201,8 @@ export default function FileGroupItem({
     }
   }
   const first = files[0] ?? batch
+  /** 本卡片的操作锁 key：同一批内所有按钮共用锁，避免并发触发 */
+  const lockKey = (action: string) => `file-group:${batch.batchId ?? first.id}:${action}`
   const isOut = first.direction === 'out'
   const displayName = isOut ? selfName : first.peerName
   // 超过 9 个时前 8 格展示预览文件，第 9 格换成未展示文件汇总块
@@ -235,26 +237,17 @@ export default function FileGroupItem({
     }
     onToggleBatchFavorite(batch.batchId, !allFavorited)
   }
-  /** 执行删除类操作：等待后端返回期间在按钮上转圈，结束后恢复 */
-  const runDeleteAction = (kind: 'recall' | 'delete', action: () => void | Promise<void>) => {
-    if (pendingAction) return
-    setPendingAction(kind)
-    Promise.resolve()
-      .then(action)
-      .catch(() => {})
-      .finally(() => setPendingAction(null))
-  }
   const recallAll = () => {
     if (!hasOutgoing) return
     // 连续单文件聚合没有真实批次号，按消息 id 批量撤回
-    runDeleteAction('recall', () =>
+    void run(lockKey('recall'), () =>
       batch.cluster
         ? onDeleteMany(files.map((file) => file.id), first.peerId, true)
         : onDeleteBatch(batch.batchId, first.peerId, true),
     )
   }
   const deleteAll = () => {
-    runDeleteAction('delete', () =>
+    void run(lockKey('delete'), () =>
       batch.cluster
         ? onDeleteMany(files.map((file) => file.id), first.peerId, false)
         : onDeleteBatch(batch.batchId, first.peerId, false),
@@ -407,7 +400,11 @@ export default function FileGroupItem({
                                 size="icon-sm"
                                 className="file-group-retry"
                                 aria-label={t('chat.retryTransfer')}
-                                onClick={() => onRetryFile(file)}
+                                disabled={busy}
+                                loading={pending === lockKey(`retry:${file.id}`)}
+                                onClick={() =>
+                                  void run(lockKey(`retry:${file.id}`), () => onRetryFile(file))
+                                }
                               >
                                 <RotateCcw size={14} />
                               </Button>
@@ -423,7 +420,13 @@ export default function FileGroupItem({
                                   variant="ghost"
                                   size="icon-sm"
                                   aria-label={t('chat.openNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
-                                  onClick={() => onOpen(file.filePath as string)}
+                                  disabled={busy}
+                                  loading={pending === lockKey(`open:${file.id}`)}
+                                  onClick={() =>
+                                    void run(lockKey(`open:${file.id}`), () =>
+                                      onOpen(file.filePath as string),
+                                    )
+                                  }
                                 >
                                   <ExternalLink size={14} />
                                 </Button>
@@ -437,7 +440,13 @@ export default function FileGroupItem({
                                     variant="ghost"
                                     size="icon-sm"
                                     aria-label={t('chat.downloadNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
-                                    onClick={() => onDownload(file.filePath as string)}
+                                    disabled={busy}
+                                    loading={pending === lockKey(`download:${file.id}`)}
+                                    onClick={() =>
+                                      void run(lockKey(`download:${file.id}`), () =>
+                                        onDownload(file.filePath as string),
+                                      )
+                                    }
                                   >
                                     <Download size={14} />
                                   </Button>
@@ -451,7 +460,13 @@ export default function FileGroupItem({
                                   variant="ghost"
                                   size="icon-sm"
                                   aria-label={t('chat.qrCodeNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
-                                  onClick={() => setQrPath(file.filePath as string)}
+                                  disabled={busy}
+                                  loading={pending === lockKey(`qr:${file.id}`)}
+                                  onClick={() =>
+                                    void run(lockKey(`qr:${file.id}`), () =>
+                                      setQrPath(file.filePath as string),
+                                    )
+                                  }
                                 >
                                   <QrCode size={14} />
                                 </Button>
@@ -466,7 +481,13 @@ export default function FileGroupItem({
                                     size="icon-sm"
                                     aria-label={`${file.favorited ? t('chat.unfavorite') : t('chat.favorite')} ${file.fileName ?? t('chat.unnamedFile')}`}
                                     className={file.favorited ? 'starred' : undefined}
-                                    onClick={() => onToggleFavorite(file.id)}
+                                    disabled={busy}
+                                    loading={pending === lockKey(`favorite:${file.id}`)}
+                                    onClick={() =>
+                                      void run(lockKey(`favorite:${file.id}`), () =>
+                                        onToggleFavorite(file.id),
+                                      )
+                                    }
                                   >
                                     <Star size={14} fill={file.favorited ? 'currentColor' : 'none'} />
                                   </Button>
@@ -485,7 +506,13 @@ export default function FileGroupItem({
                                     variant="ghost"
                                     size="icon-sm"
                                     aria-label={t('chat.recallNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
-                                    onClick={() => onDelete(file.id, file.peerId, true)}
+                                    disabled={busy}
+                                    loading={pending === lockKey(`recall:${file.id}`)}
+                                    onClick={() =>
+                                      void run(lockKey(`recall:${file.id}`), () =>
+                                        onDelete(file.id, file.peerId, true),
+                                      )
+                                    }
                                   >
                                     <Undo2 size={14} />
                                   </Button>
@@ -499,7 +526,13 @@ export default function FileGroupItem({
                                   variant="ghost"
                                   size="icon-sm"
                                   aria-label={t('chat.deleteNamed', { name: file.fileName ?? t('chat.unnamedFile') })}
-                                  onClick={() => onDelete(file.id, file.peerId, false)}
+                                  disabled={busy}
+                                  loading={pending === lockKey(`delete:${file.id}`)}
+                                  onClick={() =>
+                                    void run(lockKey(`delete:${file.id}`), () =>
+                                      onDelete(file.id, file.peerId, false),
+                                    )
+                                  }
                                 >
                                   <Trash2 size={14} />
                                 </Button>
@@ -525,7 +558,7 @@ export default function FileGroupItem({
           </div>
           <CanceledTransferCard
             subtitle={batch.batchName?.trim() || undefined}
-            busy={pendingAction === 'delete'}
+            busy={busy || pending === lockKey('delete')}
             onDelete={deleteAll}
           />
         </div>
@@ -563,14 +596,19 @@ export default function FileGroupItem({
             role={isOut ? 'button' : undefined}
             tabIndex={isOut ? 0 : undefined}
             title={isOut ? t('chat.batchViewProgress') : undefined}
+            aria-disabled={isOut && busy ? true : undefined}
             onClick={
               isOut
-                ? () => onOpenBatchProgress(first.peerId, batch.batchId, batch.total)
+                ? () => {
+                    if (busy) return
+                    onOpenBatchProgress(first.peerId, batch.batchId, batch.total)
+                  }
                 : undefined
             }
             onKeyDown={
               isOut
                 ? (event) => {
+                    if (busy) return
                     if (event.target !== event.currentTarget) return
                     if (event.key !== 'Enter' && event.key !== ' ') return
                     event.preventDefault()
@@ -624,10 +662,14 @@ export default function FileGroupItem({
                         size="icon-sm"
                         variant="ghost"
                         aria-label={pauseLabel}
+                        disabled={busy}
+                        loading={pending === lockKey('pause')}
                         onClick={() =>
-                          isOut
-                            ? onSetSendBatchPaused(batch.batchId, true)
-                            : onSetReceiveBatchPaused(batch.batchId, first.peerId, true)
+                          void run(lockKey('pause'), () =>
+                            isOut
+                              ? onSetSendBatchPaused(batch.batchId, true)
+                              : onSetReceiveBatchPaused(batch.batchId, first.peerId, true),
+                          )
                         }
                       >
                         <Pause size={14} />
@@ -643,10 +685,14 @@ export default function FileGroupItem({
                         size="icon-sm"
                         variant="ghost"
                         aria-label={resumeLabel}
+                        disabled={busy}
+                        loading={pending === lockKey('pause')}
                         onClick={() =>
-                          isOut
-                            ? onSetSendBatchPaused(batch.batchId, false)
-                            : onSetReceiveBatchPaused(batch.batchId, first.peerId, false)
+                          void run(lockKey('pause'), () =>
+                            isOut
+                              ? onSetSendBatchPaused(batch.batchId, false)
+                              : onSetReceiveBatchPaused(batch.batchId, first.peerId, false),
+                          )
                         }
                       >
                         <Play size={14} />
@@ -662,8 +708,12 @@ export default function FileGroupItem({
                         size="icon-sm"
                         variant="ghost"
                         aria-label={t('chat.batchRetryFailed')}
+                        disabled={busy}
+                        loading={pending === lockKey('retry')}
                         onClick={() =>
-                          onRetryBatch(batch.batchId, first.peerId, isOut ? 'out' : 'in')
+                          void run(lockKey('retry'), () =>
+                            onRetryBatch(batch.batchId, first.peerId, isOut ? 'out' : 'in'),
+                          )
                         }
                       >
                         <RotateCcw size={14} />
@@ -679,10 +729,14 @@ export default function FileGroupItem({
                       variant="destructive"
                       className="batch-receiving-cancel"
                       aria-label={cancelLabel}
+                      disabled={busy}
+                      loading={pending === lockKey('cancel')}
                       onClick={() =>
-                        isOut
-                          ? onCancelSendBatch(batch.batchId, first.peerId)
-                          : onCancelReceiveBatch(batch.batchId, first.peerId)
+                        void run(lockKey('cancel'), () =>
+                          isOut
+                            ? onCancelSendBatch(batch.batchId, first.peerId)
+                            : onCancelReceiveBatch(batch.batchId, first.peerId),
+                        )
                       }
                     >
                       <X size={14} />
@@ -701,20 +755,27 @@ export default function FileGroupItem({
   const menu = (
     <ContextMenuContent>
       <ContextMenuItem
-        disabled={!first.filePath || (Boolean(first.filePath) && missingFiles.has(first.filePath!))}
+        disabled={busy || !first.filePath || (Boolean(first.filePath) && missingFiles.has(first.filePath!))}
         onSelect={() => {
-          if (first.filePath && !missingFiles.has(first.filePath)) setQrPath(first.filePath)
+          if (busy || !first.filePath || missingFiles.has(first.filePath)) return
+          void run(lockKey('qr'), () => setQrPath(first.filePath as string))
         }}
       >
         <QrCode size={14} />
         {t('chat.qrCode')}
       </ContextMenuItem>
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={onSend}>
+      <ContextMenuItem
+        disabled={busy}
+        onSelect={() => void run(lockKey('send'), onSend)}
+      >
         <Send size={14} />
         {t('common.send')}
       </ContextMenuItem>
-      <ContextMenuItem onSelect={openModal}>
+      <ContextMenuItem
+        disabled={busy}
+        onSelect={() => void run(lockKey('view-files'), openModal)}
+      >
         <ExternalLink size={14} />
         {t('chat.viewFiles')}
       </ContextMenuItem>
@@ -814,48 +875,72 @@ export default function FileGroupItem({
                 file={file}
                 missing={missing}
                 variant="grid"
-                onOpen={tileUsable ? onOpen : undefined}
-                onOpenImage={tileUsable ? onOpenImage : undefined}
-                onDownload={tileUsable ? onDownload : undefined}
-                onShare={tileUsable ? () => onShareFile(file) : undefined}
-                onShowQr={
-                  tileUsable ? () => setQrPath(file.filePath as string) : undefined
+                onOpen={
+                  tileUsable
+                    ? (path) => void run(lockKey(`open:${file.id}`), () => onOpen(path))
+                    : undefined
                 }
-                onShowDetails={openModal}
+                onOpenImage={
+                  tileUsable
+                    ? (path) => void run(lockKey(`open-image:${file.id}`), () => onOpenImage(path))
+                    : undefined
+                }
+                onDownload={
+                  tileUsable
+                    ? (path) => void run(lockKey(`download:${file.id}`), () => onDownload(path))
+                    : undefined
+                }
+                onShare={
+                  tileUsable
+                    ? () => void run(lockKey(`share:${file.id}`), () => onShareFile(file))
+                    : undefined
+                }
+                onShowQr={
+                  tileUsable
+                    ? () => void run(lockKey(`qr:${file.id}`), () => setQrPath(file.filePath as string))
+                    : undefined
+                }
+                onShowDetails={() => void run(lockKey('view-files'), openModal)}
                 onNativeDrag={tileUsable ? (path) => onNativeDrag(path, false) : undefined}
+                disabled={busy}
                 contextMenu={
                   <ContextMenuContent>
                     <ContextMenuItem
-                      disabled={!tileUsable}
+                      disabled={busy || !tileUsable}
                       onSelect={() => {
-                        if (tileUsable) {
-                          onSaveAs(file.filePath as string, file.fileName ?? undefined)
-                        }
+                        if (busy || !tileUsable) return
+                        void run(lockKey(`save-as:${file.id}`), () =>
+                          onSaveAs(file.filePath as string, file.fileName ?? undefined),
+                        )
                       }}
                     >
                       <Save size={14} />
                       {t('chat.saveAs')}
                     </ContextMenuItem>
                     <ContextMenuItem
-                      disabled={!tileUsable}
+                      disabled={busy || !tileUsable}
                       onSelect={() => {
-                        if (tileUsable) onShareFile(file)
+                        if (busy || !tileUsable) return
+                        void run(lockKey(`share:${file.id}`), () => onShareFile(file))
                       }}
                     >
                       <Share2 size={14} />
                       {t('chat.share')}
                     </ContextMenuItem>
                     <ContextMenuItem
-                      disabled={fileCanceled}
-                      onSelect={() => onToggleFavorite(file.id)}
+                      disabled={busy || fileCanceled}
+                      onSelect={() =>
+                        void run(lockKey(`favorite:${file.id}`), () => onToggleFavorite(file.id))
+                      }
                     >
                       <Star size={14} fill={file.favorited ? 'currentColor' : 'none'} />
                       {file.favorited ? t('chat.unfavorite') : t('chat.favorite')}
                     </ContextMenuItem>
                     <ContextMenuItem
-                      disabled={!tileUsable}
+                      disabled={busy || !tileUsable}
                       onSelect={() => {
-                        if (tileUsable) setQrPath(file.filePath as string)
+                        if (busy || !tileUsable) return
+                        void run(lockKey(`qr:${file.id}`), () => setQrPath(file.filePath as string))
                       }}
                     >
                       <QrCode size={14} />
@@ -877,19 +962,22 @@ export default function FileGroupItem({
               files={overflowFiles}
               extraCount={extra}
               missingFiles={missingFiles}
-              onOpen={openModal}
+              onOpen={() => void run(lockKey('view-files'), openModal)}
+              disabled={busy}
             />
           )}
         </div>
         <IconActionBar
           className="file-grid-bar"
+          busy={busy}
           actions={[
             {
               icon: Star,
               iconProps: { fill: allFavorited ? 'currentColor' : 'none' },
               label: allFavorited ? t('chat.unfavorite') : t('chat.favorite'),
               tooltip: allFavorited ? t('chat.unfavorite') : t('chat.favorite'),
-              onClick: toggleAllFavorites,
+              onClick: () => void run(lockKey('favorite'), toggleAllFavorites),
+              loading: pending === lockKey('favorite'),
               className: allFavorited ? 'starred' : undefined,
             },
             ...(folderPath
@@ -898,7 +986,8 @@ export default function FileGroupItem({
                     icon: FolderOpen,
                     label: t('chat.openFolder'),
                     tooltip: t('chat.openFolder'),
-                    onClick: () => onOpenFolder(folderPath),
+                    onClick: () => void run(lockKey('open-folder'), () => onOpenFolder(folderPath)),
+                    loading: pending === lockKey('open-folder'),
                   },
                 ]
               : []),
@@ -909,7 +998,7 @@ export default function FileGroupItem({
                     label: t('chat.recall'),
                     tooltip: t('chat.recall'),
                     onClick: recallAll,
-                    loading: pendingAction === 'recall',
+                    loading: pending === lockKey('recall'),
                   },
                 ]
               : []),
@@ -920,7 +1009,10 @@ export default function FileGroupItem({
                     label: t('chat.batchRetryFailed'),
                     tooltip: t('chat.batchRetryFailed'),
                     onClick: () =>
-                      onRetryBatch(batch.batchId, first.peerId, isOut ? 'out' : 'in'),
+                      void run(lockKey('retry'), () =>
+                        onRetryBatch(batch.batchId, first.peerId, isOut ? 'out' : 'in'),
+                      ),
+                    loading: pending === lockKey('retry'),
                   },
                 ]
               : []),
@@ -929,13 +1021,14 @@ export default function FileGroupItem({
               label: t('common.delete'),
               tooltip: t('common.delete'),
               onClick: deleteAll,
-              loading: pendingAction === 'delete',
+              loading: pending === lockKey('delete'),
             },
             {
               icon: Send,
               label: t('common.send'),
               tooltip: t('common.send'),
-              onClick: onSend,
+              onClick: () => void run(lockKey('send'), onSend),
+              loading: pending === lockKey('send'),
             },
           ]}
         />

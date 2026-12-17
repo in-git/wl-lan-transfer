@@ -26,6 +26,8 @@ interface FileTileProps {
   onNativeDrag?: (path: string) => void
   className?: string
   contextMenu?: ReactNode
+  /** 全局传输操作进行中：禁用卡片内所有按钮 */
+  disabled?: boolean
   children?: ReactNode
 }
 
@@ -46,6 +48,7 @@ export default function FileTile({
   onNativeDrag,
   className,
   contextMenu,
+  disabled = false,
   children,
 }: FileTileProps) {
   const t = useT()
@@ -66,6 +69,7 @@ export default function FileTile({
       } as CSSProperties)
     : undefined
   const open = () => {
+    if (disabled) return
     if (!canOpen || !file.filePath) {
       onShowDetails?.()
       return
@@ -111,6 +115,10 @@ export default function FileTile({
     })
   }
 
+  const visibleActions: FileAction[] = disabled
+    ? cardActions.map((action) => ({ ...action, disabled: true }))
+    : cardActions
+
   const rootProps = {
     className: `file-tile file-tile-${variant}${isMedia ? ' is-media' : ''}${className ? ` ${className}` : ''}`,
     // 卡片变体由样式表分配底色（图标区着色 + 底部信息条），只注入类型色变量
@@ -141,6 +149,7 @@ export default function FileTile({
       type="button"
       className={`file-tile-star${favorited ? ' is-on' : ''}`}
       aria-label={favorited ? t('file.unfavorite') : t('file.favorite')}
+      disabled={disabled}
       onClick={(event) => {
         event.stopPropagation()
         onToggleFavorite()
@@ -169,7 +178,7 @@ export default function FileTile({
               </span>
             )}
             <div className="file-tile-card-overlay">
-              <button type="button" className="file-tile-card-info" onClick={open}>
+              <button type="button" className="file-tile-card-info" disabled={disabled} onClick={open}>
                 <span className="file-tile-name">{file.fileName ?? t('file.untitled')}</span>
                 <span className="file-tile-sub">
                   {formatSize(file.fileSize)}
@@ -177,9 +186,9 @@ export default function FileTile({
                 </span>
               </button>
             </div>
-            {cardActions.length > 0 || starNode ? (
+            {visibleActions.length > 0 || starNode ? (
               <div className="file-tile-card-actions is-inline">
-                {cardActions.length > 0 && <FileActions actions={cardActions} />}
+                {visibleActions.length > 0 && <FileActions actions={visibleActions} />}
                 {starNode}
               </div>
             ) : null}
@@ -192,7 +201,7 @@ export default function FileTile({
     return withContextMenu(
       <div {...rootProps}>
         <div className="file-tile-card-media">
-          <button type="button" className="file-tile-card-cover" onClick={open}>
+          <button type="button" className="file-tile-card-cover" disabled={disabled} onClick={open}>
             <span className="file-tile-card-badge">
               <FileTypeIcon fileName={file.fileName} size={44} />
             </span>
@@ -205,9 +214,9 @@ export default function FileTile({
             </span>
           </button>
           {starNode}
-          {cardActions.length > 0 && (
+          {visibleActions.length > 0 && (
             <div className="file-tile-card-actions is-under">
-              <FileActions actions={cardActions} />
+              <FileActions actions={visibleActions} />
             </div>
           )}
           {children}
@@ -219,7 +228,7 @@ export default function FileTile({
   if (variant === 'list') {
     return withContextMenu(
       <div {...rootProps}>
-        <button type="button" className="file-tile-list-main" onClick={open}>
+        <button type="button" className="file-tile-list-main" disabled={disabled} onClick={open}>
           <span className="file-tile-list-icon">
             <FileTypeIcon fileName={file.fileName} size={26} />
           </span>
@@ -231,9 +240,9 @@ export default function FileTile({
             </span>
           </span>
         </button>
-        {(cardActions.length > 0 || starNode) && (
+        {(visibleActions.length > 0 || starNode) && (
           <div className="file-tile-list-tools">
-            {cardActions.length > 0 && <FileActions actions={cardActions} />}
+            {visibleActions.length > 0 && <FileActions actions={visibleActions} />}
             {starNode}
           </div>
         )}
@@ -254,12 +263,12 @@ export default function FileTile({
             compact
           />
         ) : (
-          <button type="button" className="file-tile-fallback" onClick={() => onShowDetails?.()}>
+          <button type="button" className="file-tile-fallback" disabled={disabled} onClick={() => onShowDetails?.()}>
             <FileTypeIcon fileName={file.fileName} size={34} />
           </button>
         )
       ) : (
-        <button type="button" className="file-tile-main" onClick={open}>
+        <button type="button" className="file-tile-main" disabled={disabled} onClick={open}>
           <FileTypeIcon fileName={file.fileName} size={34} />
           <span className="file-tile-name">{file.fileName ?? t('file.untitled')}</span>
           <span className="file-tile-size">{formatSize(file.fileSize)}</span>
@@ -274,6 +283,7 @@ export default function FileTile({
                   type="button"
                   className="file-tile-tool-btn"
                   aria-label={t('file.downloadNamed', { name: file.fileName ?? t('file.untitled') })}
+                  disabled={disabled}
                   onClick={(event) => {
                     event.stopPropagation()
                     onDownload(file.filePath as string)
@@ -292,6 +302,7 @@ export default function FileTile({
                   type="button"
                   className="file-tile-tool-btn"
                   aria-label={t('file.shareNamed', { name: file.fileName ?? t('file.untitled') })}
+                  disabled={disabled}
                   onClick={(event) => {
                     event.stopPropagation()
                     onShare()
@@ -310,6 +321,7 @@ export default function FileTile({
                   type="button"
                   className="file-tile-tool-btn"
                   aria-label={t('file.qrCodeNamed', { name: file.fileName ?? t('file.untitled') })}
+                  disabled={disabled}
                   onClick={(event) => {
                     event.stopPropagation()
                     onShowQr()

@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { Loader2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
 const buttonVariants = cva(
@@ -36,18 +37,30 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean
+  /** 进行中：显示旋转图标、隐藏原有图标并禁用点击 */
+  loading?: boolean
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, type = 'button', ...props }, ref) => {
+  (
+    { className, variant, size, asChild = false, type = 'button', loading = false, disabled, children, ...props },
+    ref,
+  ) => {
     const Comp = asChild ? Slot : 'button'
     return (
       <Comp
         ref={ref}
         type={type}
-        className={cn(buttonVariants({ variant, size, className }))}
+        disabled={disabled || loading}
+        className={cn(
+          buttonVariants({ variant, size, className }),
+          loading && '[&_svg:not(.btn-spinner)]:hidden',
+        )}
         {...props}
-      />
+      >
+        {loading && <Loader2 size={14} className="btn-spinner animate-spin" />}
+        {children}
+      </Comp>
     )
   },
 )

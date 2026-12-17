@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pause, Play, X } from 'lucide-react'
+import { Loader2, Pause, Play, X } from 'lucide-react'
 import { Button } from './ui/button'
 import { cn } from '../lib/utils'
 import TransferFlow from './file/TransferFlow'
 import { formatSize, formatSpeedFixed } from '../lib/format'
 import { useTransferSpeed } from '../hooks/useTransferSpeed'
+import { useTransferActionLock } from '../hooks/useTransferActionLock'
 import { useT } from '../i18n'
 import type {
   BatchSendState,
@@ -64,8 +65,8 @@ interface BatchSendDialogProps {
   queue?: UploadQueueSnapshot
   peers?: Peer[]
   onSelect: (sessionId: string) => void
-  onCancel: (sessionId: string) => void
-  onSetPaused: (batchId: string, paused: boolean) => void
+  onCancel: (sessionId: string) => void | Promise<void>
+  onSetPaused: (batchId: string, paused: boolean) => void | Promise<void>
   onClose: (sessionId: string) => void
 }
 
@@ -100,11 +101,12 @@ function BatchProgressPanel({
   batch?: BatchSummary
   group?: UploadQueueGroup
   peerPlatform?: string
-  onCancel: () => void
-  onSetPaused: (batchId: string, paused: boolean) => void
+  onCancel: () => void | Promise<void>
+  onSetPaused: (batchId: string, paused: boolean) => void | Promise<void>
   onClose: () => void
 }) {
   const t = useT()
+  const { busy, pending, run } = useTransferActionLock()
   const panelRef = useRef<HTMLDivElement>(null)
   const [stats, setStats] = useState<BatchStats>(() => computeBatchStats(batch, state))
   const lastStatsAtRef = useRef(0)
@@ -227,9 +229,12 @@ function BatchProgressPanel({
         <Button
           variant="outline"
           className="h-8 min-w-24"
-          disabled={!canPause}
+          disabled={!canPause || busy}
+          loading={pending === `pause:${state.sessionId}`}
           onClick={() => {
-            if (state.batchId) onSetPaused(state.batchId, !paused)
+            if (state.batchId) {
+              void run(`pause:${state.sessionId}`, () => onSetPaused(state.batchId!, !paused))
+            }
           }}
         >
           {paused ? <Play size={14} /> : <Pause size={14} />}
@@ -238,7 +243,9 @@ function BatchProgressPanel({
         <Button
           variant="destructive"
           className="h-8 min-w-24 modal-danger-btn"
-          onClick={onCancel}
+          disabled={busy}
+          loading={pending === `cancel:${state.sessionId}`}
+          onClick={() => void run(`cancel:${state.sessionId}`, () => onCancel())}
         >
           {t('common.cancel')}
         </Button>
@@ -259,6 +266,7 @@ export default function BatchSendDialog({
   onClose,
 }: BatchSendDialogProps) {
   const t = useT()
+  const { busy, pending, run } = useTransferActionLock()
   const visible = sessions.filter((session) => !session.dismissed)
   if (visible.length === 0) return null
   const active = visible.find((session) => session.sessionId === activeId) ?? visible[0]
@@ -270,12 +278,20 @@ export default function BatchSendDialog({
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[color-mix(in_srgb,var(--system-bg)_78%,transparent)] p-8 backdrop-blur-[20px] backdrop-saturate-[1.2]">
       <button
         type="button"
-        className="absolute top-3.5 right-3.5 inline-flex size-8 items-center justify-center rounded-full border! border-border! bg-card! text-muted-foreground! transition-colors duration-150 hover:bg-muted! hover:text-foreground!"
+        className="absolute top-3.5 right-3.5 inline-flex size-8 items-center justify-center rounded-full border! border-border! bg-card! text-muted-foreground! transition-colors duration-150 hover:bg-muted! hover:text-foreground! disabled:pointer-events-none disabled:opacity-50"
         aria-label={t('common.close')}
         title={t('common.close')}
-        onClick={() => onClose(active.sessionId)}
+        disabled={busy}
+        aria-busy={pending === `close:${active.sessionId}` || undefined}
+        onClick={() =>
+          void run(`close:${active.sessionId}`, () => onClose(active.sessionId))
+        }
       >
-        <X size={16} />
+        {pending === `close:${active.sessionId}` ? (
+          <Loader2 size={16} className="animate-spin" />
+        ) : (
+          <X size={16} />
+        )}
       </button>
       <div className="flex max-h-full w-[min(460px,100%)] flex-col items-center gap-3">
         <BatchProgressPanel
@@ -315,9 +331,16 @@ export default function BatchSendDialog({
                   >
                     <button
                       type="button"
-                      className="min-w-0 flex-1 truncate text-left text-foreground"
-                      onClick={() => onSelect(session.sessionId)}
+                      className="min-w-0 flex-1 truncate text-left text-foreground disabled:pointer-events-none disabled:opacity-50"
+                      disabled={busy}
+                      aria-busy={pending === `select:${session.sessionId}` || undefined}
+                      onClick={() =>
+                        void run(`select:${session.sessionId}`, () => onSelect(session.sessionId))
+                      }
                     >
+                      {pending === `select:${session.sessionId}` && (
+                        <Loader2 size={12} className="animate-spin" />
+                      )}
                       {session.peerName + ' · ' + (summary?.done ?? 0) + '/' + (summary?.total ?? session.total ?? 0)}
                       <span className="ml-2 text-label-3">
                         {queueLabel(sessionGroup, batchStats, t)}
@@ -325,16 +348,26 @@ export default function BatchSendDialog({
                     </button>
                     <button
                       type="button"
-                      className="shrink-0 text-destructive"
-                      onClick={() => onCancel(session.sessionId)}
+                      className="inline-flex shrink-0 items-center gap-1 text-destructive disabled:pointer-events-none disabled:opacity-50"
+                      disabled={busy}
+                      aria-busy={pending === `cancel:${session.sessionId}` || undefined}
+                      onClick={() => void run(`cancel:${session.sessionId}`, () => onCancel(session.sessionId))}
                     >
+                      {pending === `cancel:${session.sessionId}` && <Loader2 size={12} className="animate-spin" />}
                       {t('common.cancel')}
                     </button>
                     <button
                       type="button"
-                      className="shrink-0 text-label-3"
-                      onClick={() => onClose(session.sessionId)}
+                      className="shrink-0 text-label-3 disabled:pointer-events-none disabled:opacity-50"
+                      disabled={busy}
+                      aria-busy={pending === `close:${session.sessionId}` || undefined}
+                      onClick={() =>
+                        void run(`close:${session.sessionId}`, () => onClose(session.sessionId))
+                      }
                     >
+                      {pending === `close:${session.sessionId}` && (
+                        <Loader2 size={12} className="animate-spin" />
+                      )}
                       {t('common.close')}
                     </button>
                   </div>

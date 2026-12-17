@@ -18,9 +18,11 @@ export interface IconAction {
 interface IconActionBarProps {
   actions: IconAction[]
   className?: string
+  /** 全局忙碌：禁用整条操作栏的所有按钮（某个操作进行中时） */
+  busy?: boolean
 }
 
-export default function IconActionBar({ actions, className }: IconActionBarProps) {
+export default function IconActionBar({ actions, className, busy = false }: IconActionBarProps) {
   return (
     <div className={['icon-action-bar', className].filter(Boolean).join(' ')}>
       {actions.map((action, index) => {
@@ -34,7 +36,7 @@ export default function IconActionBar({ actions, className }: IconActionBarProps
                 className={['icon-action', action.className].filter(Boolean).join(' ')}
                 aria-label={action.label}
                 aria-busy={action.loading || undefined}
-                disabled={action.loading || undefined}
+                disabled={busy || action.loading || undefined}
                 onClick={action.onClick}
               >
                 {action.loading ? (

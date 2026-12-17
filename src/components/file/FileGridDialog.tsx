@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode, type UIEvent } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Loader2 } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -10,6 +10,7 @@ import {
 } from '../ui/dialog'
 import { useT } from '../../i18n'
 import { api } from '../../lib/api'
+import { useTransferActionLock } from '../../hooks/useTransferActionLock'
 import type { ChatMessage } from '../../types'
 
 interface FileGridDialogProps {
@@ -38,6 +39,8 @@ export default function FileGridDialog({
   children,
 }: FileGridDialogProps) {
   const t = useT()
+  const { busy, pending, run } = useTransferActionLock()
+  const loadMoreKey = `file-grid:${batchId || 'local'}:load-more`
   const [files, setFiles] = useState(initialFiles)
   const [missingPaths, setMissingPaths] = useState<Set<string>>(
     () => new Set(initialMissing ?? []),
@@ -115,7 +118,7 @@ export default function FileGridDialog({
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget
     if (el.scrollTop + el.clientHeight < el.scrollHeight - 120) return
-    void loadMore()
+    void run(loadMoreKey, () => loadMore())
   }
 
   const hasMore = Boolean(batchId) && files.length < totalCount
@@ -140,12 +143,17 @@ export default function FileGridDialog({
                 <button
                   type="button"
                   className="file-group-load-more-btn"
-                  disabled={loading}
+                  disabled={busy || loading}
+                  aria-busy={pending === loadMoreKey || undefined}
                   aria-label={t('chat.loadMore', { count: remaining })}
                   title={t('chat.loadMore', { count: remaining })}
-                  onClick={() => void loadMore()}
+                  onClick={() => void run(loadMoreKey, () => loadMore())}
                 >
-                  <ChevronDown size={16} />
+                  {pending === loadMoreKey ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <ChevronDown size={16} />
+                  )}
                 </button>
               </div>
             )}
