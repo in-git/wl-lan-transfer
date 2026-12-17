@@ -77,7 +77,7 @@ fun HigTabBar(
                 Text(
                     text = label,
                     fontSize = 15.5.sp,
-                    fontWeight = FontWeight.Normal,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (selected) {
                         MiuixTheme.colorScheme.onSurface
                     } else {

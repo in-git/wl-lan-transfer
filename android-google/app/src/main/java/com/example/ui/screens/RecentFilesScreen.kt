@@ -672,7 +672,11 @@ private fun buildRecentEntries(files: List<MessageEntity>): List<RecentEntry> {
             ),
         )
     }
-    return entries.sortedByDescending { it.latestTimestamp }
+    // 文件夹（批次）排在最前，其余按时间倒序
+    return entries.sortedWith(
+        compareByDescending<RecentEntry> { it is RecentEntry.Batch }
+            .thenByDescending { it.latestTimestamp },
+    )
 }
 
 private fun recentStatusText(message: MessageEntity): String = when (message.transferStatus) {

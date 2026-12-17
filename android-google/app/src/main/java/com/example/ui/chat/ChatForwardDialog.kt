@@ -42,7 +42,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,8 +56,8 @@ import com.example.ui.components.resolvedDisplayName
 import com.example.ui.components.hig.HigAvatar
 import com.example.ui.components.hig.HigSearchField
 import com.example.ui.theme.BorderColor
+import com.example.ui.theme.HigOnlineGreen
 import com.example.ui.theme.HigShapes
-import com.example.ui.theme.QqOnlineDot
 
 /**
  * 转发目标选择弹层：全屏页面，顶部取消/标题、搜索框、设备列表多选、底部确定。
@@ -261,6 +264,7 @@ private fun ForwardDeviceRow(
             Text(
                 text = nickname,
                 fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = nameColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -271,20 +275,35 @@ private fun ForwardDeviceRow(
                         .size(8.dp)
                         .clip(CircleShape)
                         .background(
-                            if (peer.isOnline) QqOnlineDot else secondaryColor.copy(alpha = 0.4f),
+                            if (peer.isOnline) HigOnlineGreen else secondaryColor.copy(alpha = 0.4f),
                         ),
                 )
                 Spacer(Modifier.width(6.dp))
+                val statusColor = if (peer.isOnline) HigOnlineGreen else secondaryColor
                 Text(
-                    text = buildString {
-                        append(
-                            AppStrings.get(
-                                if (peer.isOnline) R.string.status_online else R.string.status_offline,
+                    text = buildAnnotatedString {
+                        withStyle(
+                            SpanStyle(
+                                fontWeight = if (peer.isOnline) FontWeight.SemiBold else FontWeight.Normal,
+                                color = statusColor,
                             ),
-                        )
+                        ) {
+                            append(
+                                AppStrings.get(
+                                    if (peer.isOnline) R.string.status_online else R.string.status_offline,
+                                ),
+                            )
+                        }
                         if (peer.ipAddress.isNotBlank()) {
-                            append(" · ")
-                            append(peer.ipAddress)
+                            withStyle(
+                                SpanStyle(
+                                    fontWeight = FontWeight.Normal,
+                                    color = secondaryColor,
+                                ),
+                            ) {
+                                append(" · ")
+                                append(peer.ipAddress)
+                            }
                         }
                     },
                     fontSize = 15.5.sp,

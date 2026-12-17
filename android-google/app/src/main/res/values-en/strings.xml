@@ -257,6 +257,9 @@
     <string name="status_waiting">Waiting</string>
     <string name="status_sent">Sent</string>
     <string name="status_received">Received</string>
+    <string name="label_step_waiting_auth">Waiting</string>
+    <string name="label_step_start_access">Access</string>
+    <string name="action_cancel_request">Cancel request</string>
     <string name="label_wifi">WiFi</string>
     <string name="status_copied">Copied</string>
     <string name="status_device_code_copied">Device code copied</string>

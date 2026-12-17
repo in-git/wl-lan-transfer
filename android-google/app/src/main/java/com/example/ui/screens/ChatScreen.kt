@@ -873,8 +873,8 @@ private fun ChatTopBar(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = title,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Normal,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = colors.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -900,7 +900,8 @@ private fun ChatTopBar(
                     Text(
                         text = AppStrings.get(if (isOnline) R.string.status_online else R.string.status_offline) +
                             " · " + AppStrings.get(R.string.label_wifi),
-                        fontSize = 15.5.sp,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Normal,
                         color = statusColor,
                     )
                 }

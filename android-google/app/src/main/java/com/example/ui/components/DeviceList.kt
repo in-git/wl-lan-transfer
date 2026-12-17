@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,7 +60,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
@@ -79,7 +81,7 @@ import com.example.ui.components.hig.HigTextField
 import com.example.ui.components.hig.HigUnreadBadge
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigMono
-import com.example.ui.theme.QqOnlineDot
+import com.example.ui.theme.HigOnlineGreen
 
 enum class DeviceListStyle {
     Conversation,
@@ -230,7 +232,7 @@ private fun ConversationSections(
                     )
                 }
             } else {
-                items(visiblePeers, key = { it.deviceCode }) { peer ->
+                itemsIndexed(visiblePeers, key = { _, peer -> peer.deviceCode }) { index, peer ->
                     ConversationRow(
                         peer = peer,
                         trustLevel = trustLevels[peer.deviceCode] ?: 0,
@@ -246,6 +248,9 @@ private fun ConversationSections(
                         onSetAlias = onSetAlias,
                         onDeletePeer = onDeletePeer,
                     )
+                    if (index != visiblePeers.lastIndex) {
+                        HigInsetDivider(insetStart = 68.dp)
+                    }
                 }
             }
         }
@@ -462,7 +467,7 @@ private fun ConversationRow(
                     Text(
                         text = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
                         fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Normal,
+                        fontWeight = FontWeight.SemiBold,
                         color = nameColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -474,26 +479,41 @@ private fun ConversationRow(
                                 .clip(CircleShape)
                                 .background(
                                     if (peer.isOnline) {
-                                        QqOnlineDot
+                                        HigOnlineGreen
                                     } else {
                                         secondaryColor.copy(alpha = 0.4f)
                                     },
                                 ),
                         )
                         Spacer(Modifier.width(6.dp))
+                        val statusColor = if (peer.isOnline) HigOnlineGreen else secondaryColor
                         Text(
-                            text = buildString {
-                                append(
-                                    AppStrings.get(
-                                        if (peer.isOnline) R.string.status_online else R.string.status_offline,
+                            text = buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(
+                                        fontWeight = FontWeight.Normal,
+                                        color = statusColor,
                                     ),
-                                )
+                                ) {
+                                    append(
+                                        AppStrings.get(
+                                            if (peer.isOnline) R.string.status_online else R.string.status_offline,
+                                        ),
+                                    )
+                                }
                                 if (peer.ipAddress.isNotBlank()) {
-                                    append(" · ")
-                                    append(peer.ipAddress)
+                                    withStyle(
+                                        SpanStyle(
+                                            fontWeight = FontWeight.Normal,
+                                            color = secondaryColor,
+                                        ),
+                                    ) {
+                                        append(" · ")
+                                        append(peer.ipAddress)
+                                    }
                                 }
                             },
-                            fontSize = 15.5.sp,
+                            fontSize = 13.sp,
                             color = secondaryColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

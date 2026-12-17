@@ -25,37 +25,36 @@
     }
 
     :root {
-      --page-bg: #edf2f9;
-      --page-ink: #141821;
-      --page-muted: #5d6a7c;
-      --page-rule: rgba(20, 32, 54, 0.09);
+      --page-bg: #eef2f8;
+      --page-ink: #111827;
+      --page-muted: #667085;
+      --page-rule: rgba(17, 24, 39, 0.08);
       --accent: #007aff;
       --font: 'Instrument Sans', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
       --mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
 
-      --light-bg: #f8f8f8;
-      --light-surface: #ffffff;
-      --light-ink: #1d1d1f;
-      --light-ink2: #48484a;
-      --light-muted: #6e6e73;
-      --light-muted2: #8e8e93;
-      --light-border: rgba(0, 0, 0, 0.06);
-      --light-border-strong: rgba(0, 0, 0, 0.1);
-      --light-fill: #f2f2f7;
-      --light-blue: #007aff;
-      --light-blue-deep: #0066d6;
-      --light-blue-soft: #e8f1ff;
-      --light-green: #34c759;
+      --l-bg: #f7f7f9;
+      --l-surface: #ffffff;
+      --l-ink: #1d1d1f;
+      --l-ink2: #48484a;
+      --l-muted: #86868b;
+      --l-border: rgba(0, 0, 0, 0.07);
+      --l-border-strong: rgba(0, 0, 0, 0.11);
+      --l-fill: #f1f1f4;
+      --l-blue: #007aff;
+      --l-blue-deep: #0066d6;
+      --l-blue-soft: #e8f1ff;
+      --l-green: #34c759;
 
-      --dark-bg: #1c1c1e;
-      --dark-surface: #242426;
-      --dark-ink: #f5f5f7;
-      --dark-muted: #98989d;
-      --dark-border: rgba(255, 255, 255, 0.1);
-      --dark-fill: #2c2c2e;
-      --dark-blue: #0a84ff;
-      --dark-blue-soft: rgba(10, 132, 255, 0.18);
-      --dark-green: #30d158;
+      --d-bg: #1c1c1e;
+      --d-surface: #242426;
+      --d-ink: #f5f5f7;
+      --d-muted: #98989d;
+      --d-border: rgba(255, 255, 255, 0.1);
+      --d-fill: #2c2c2e;
+      --d-blue: #0a84ff;
+      --d-blue-soft: rgba(10, 132, 255, 0.18);
+      --d-green: #30d158;
     }
 
     * { box-sizing: border-box; }
@@ -64,25 +63,25 @@
       font-family: var(--font);
       color: var(--page-ink);
       background:
-        radial-gradient(1200px 600px at 12% -8%, rgba(10, 132, 255, 0.12), transparent 60%),
-        radial-gradient(900px 500px at 95% 8%, rgba(0, 184, 217, 0.08), transparent 55%),
-        linear-gradient(180deg, #f6f9fd 0%, var(--page-bg) 100%);
+        radial-gradient(880px 480px at 8% -10%, rgba(0, 122, 255, 0.1), transparent 62%),
+        radial-gradient(760px 420px at 96% 4%, rgba(0, 184, 217, 0.07), transparent 58%),
+        linear-gradient(180deg, #f8fafd 0%, var(--page-bg) 100%);
       min-height: 100vh;
       -webkit-font-smoothing: antialiased;
     }
 
     .wrap {
-      max-width: 1220px;
+      max-width: 1040px;
       margin: 0 auto;
-      padding: 44px 28px 72px;
+      padding: 40px 24px 64px;
     }
 
-    .hero {
+    .head {
       display: flex;
       align-items: flex-end;
       justify-content: space-between;
-      gap: 28px;
-      padding-bottom: 26px;
+      gap: 24px;
+      padding-bottom: 22px;
       border-bottom: 1px solid var(--page-rule);
     }
     .eyebrow {
@@ -91,94 +90,77 @@
       gap: 8px;
       padding: 5px 11px;
       border-radius: 999px;
-      background: rgba(0, 122, 255, 0.09);
+      background: rgba(0, 122, 255, 0.08);
       color: #0066d6;
-      font-size: 12px;
-      letter-spacing: 0.08em;
+      font-size: 11.5px;
+      letter-spacing: 0.09em;
       text-transform: uppercase;
       font-weight: 600;
     }
-    .eyebrow .dot {
-      width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
-    }
+    .eyebrow i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
     h1 {
-      margin: 14px 0 8px;
-      font-size: 34px;
-      line-height: 1.18;
+      margin: 13px 0 0;
+      font-size: 30px;
+      line-height: 1.22;
       letter-spacing: -0.02em;
       font-weight: 700;
     }
-    .hero p {
-      margin: 0;
-      max-width: 640px;
-      color: var(--page-muted);
-      font-size: 14.5px;
-      line-height: 1.7;
-    }
-    .hero-meta {
+    .head-meta {
       display: flex;
+      gap: 8px;
       flex-wrap: wrap;
       justify-content: flex-end;
-      gap: 8px;
-      max-width: 380px;
     }
-    .meta-chip {
-      padding: 7px 12px;
+    .chip {
+      padding: 6px 11px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.78);
+      background: rgba(255, 255, 255, 0.8);
       border: 1px solid var(--page-rule);
       font-size: 12px;
-      color: #39465a;
+      color: #465267;
       white-space: nowrap;
     }
 
     .stage {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 34px;
-      padding: 38px 0 10px;
-      align-items: start;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      padding: 40px 0 12px;
+      justify-items: center;
     }
-    .device-col {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 16px;
-    }
-    .variant-label {
+    .device-col { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .variant {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      font-size: 12.5px;
+      font-size: 12px;
       color: var(--page-muted);
-      letter-spacing: 0.02em;
     }
-    .variant-label i {
-      width: 10px; height: 10px; border-radius: 50%;
+    .variant i {
+      width: 9px; height: 9px; border-radius: 50%;
       border: 1px solid rgba(0,0,0,.18);
-      display: inline-block;
     }
-    .variant-label .light-dot { background: #ffffff; }
-    .variant-label .dark-dot { background: #1c1c1e; border-color: rgba(0,0,0,.35); }
+    .variant .ld { background: #fff; }
+    .variant .dd { background: #1c1c1e; border-color: rgba(0,0,0,.38); }
 
-    /* Android phone frame */
+    /* Phone frame */
     .phone {
       position: relative;
-      width: 368px;
-      height: 792px;
-      padding: 9px;
-      border-radius: 46px;
-      background: linear-gradient(145deg, #2b2e35, #0d0f13 55%, #22252c);
+      width: 360px;
+      height: 768px;
+      padding: 8px;
+      border-radius: 44px;
+      background: linear-gradient(145deg, #2b2f36, #0d0f13 56%, #20242b);
       box-shadow:
-        0 42px 80px -28px rgba(15, 30, 60, 0.42),
-        0 12px 28px -12px rgba(15, 30, 60, 0.28),
+        0 38px 72px -30px rgba(15, 30, 60, 0.4),
+        0 10px 24px -12px rgba(15, 30, 60, 0.24),
         inset 0 0 0 1px rgba(255, 255, 255, 0.12);
     }
     .phone::after {
       content: '';
       position: absolute;
       inset: 3px;
-      border-radius: 43px;
+      border-radius: 41px;
       border: 1px solid rgba(255, 255, 255, 0.1);
       pointer-events: none;
     }
@@ -186,58 +168,52 @@
       position: relative;
       width: 100%;
       height: 100%;
-      border-radius: 37px;
+      border-radius: 36px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      background: var(--light-bg);
-      color: var(--light-ink);
+      background: var(--l-bg);
+      color: var(--l-ink);
     }
-    .screen.dark {
-      background: var(--dark-bg);
-      color: var(--dark-ink);
-    }
+    .screen.dark { background: var(--d-bg); color: var(--d-ink); }
     .screen::before {
       content: '';
       position: absolute;
       inset: 0;
       background:
-        radial-gradient(260px 200px at 50% 22%, rgba(0, 122, 255, 0.075), transparent 70%),
-        radial-gradient(260px 220px at 50% 88%, rgba(0, 122, 255, 0.04), transparent 75%);
+        radial-gradient(280px 220px at 50% 31%, rgba(0, 122, 255, 0.085), transparent 72%),
+        radial-gradient(240px 200px at 50% 96%, rgba(0, 122, 255, 0.04), transparent 75%);
       pointer-events: none;
     }
     .screen.dark::before {
       background:
-        radial-gradient(260px 200px at 50% 22%, rgba(10, 132, 255, 0.16), transparent 70%),
-        radial-gradient(260px 220px at 50% 88%, rgba(10, 132, 255, 0.07), transparent 75%);
+        radial-gradient(280px 220px at 50% 31%, rgba(10, 132, 255, 0.17), transparent 72%),
+        radial-gradient(240px 200px at 50% 96%, rgba(10, 132, 255, 0.06), transparent 75%);
     }
 
     .statusbar {
       position: relative;
       height: 38px;
-      padding: 0 22px;
+      padding: 0 21px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       font-size: 12.5px;
       font-weight: 600;
-      letter-spacing: 0.01em;
-      color: var(--light-ink);
       flex: 0 0 auto;
       z-index: 2;
+      color: var(--l-ink);
     }
-    .screen.dark .statusbar { color: var(--dark-ink); }
+    .screen.dark .statusbar { color: var(--d-ink); }
     .status-icons { display: flex; align-items: center; gap: 6px; }
-    .camera-dot {
+    .camera {
       position: absolute;
       left: 50%;
       top: 12px;
-      width: 9px;
-      height: 9px;
+      width: 9px; height: 9px;
       transform: translateX(-50%);
       border-radius: 50%;
       background: #0b0c0f;
-      box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.08);
     }
 
     .topbar {
@@ -249,101 +225,39 @@
       flex: 0 0 auto;
       z-index: 2;
     }
-    .icon-btn {
-      width: 40px;
-      height: 40px;
+    .back {
+      width: 40px; height: 40px;
       border-radius: 50%;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      color: var(--light-ink);
+      color: var(--l-ink);
     }
-    .screen.dark .icon-btn { color: var(--dark-ink); }
-    .topbar-title {
+    .screen.dark .back { color: var(--d-ink); }
+    .top-title {
       margin-left: 2px;
       font-size: 15.5px;
       font-weight: 400;
-      color: var(--light-ink);
-      flex: 1;
+      color: var(--l-ink);
     }
-    .screen.dark .topbar-title { color: var(--dark-ink); }
-    .topbar-spacer { width: 40px; }
-
-    .peer-pill {
-      position: relative;
-      z-index: 2;
-      margin: 6px 24px 0;
-      padding: 8px 12px 8px 9px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      border-radius: 16px;
-      background: var(--light-surface);
-      border: 1px solid var(--light-border);
-      box-shadow: 0 6px 16px -12px rgba(15, 30, 60, 0.28);
-    }
-    .screen.dark .peer-pill {
-      background: var(--dark-surface);
-      border-color: var(--dark-border);
-      box-shadow: none;
-    }
-    .peer-avatar {
-      width: 34px;
-      height: 34px;
-      border-radius: 11px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--light-blue-soft);
-      color: var(--light-blue);
-      flex: 0 0 auto;
-    }
-    .screen.dark .peer-avatar {
-      background: var(--dark-blue-soft);
-      color: #64b5ff;
-    }
-    .peer-text { min-width: 0; flex: 1; }
-    .peer-name {
-      font-size: 15.5px;
-      font-weight: 400;
-      color: var(--light-ink);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .screen.dark .peer-name { color: var(--dark-ink); }
-    .peer-sub {
-      margin-top: 2px;
-      font-size: 12.5px;
-      line-height: 1.35;
-      color: var(--light-muted);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .screen.dark .peer-sub { color: var(--dark-muted); }
-    .online-dot {
-      width: 6px; height: 6px; border-radius: 50%;
-      background: var(--light-green);
-      display: inline-block;
-    }
-    .screen.dark .online-dot { background: var(--dark-green); }
+    .screen.dark .top-title { color: var(--d-ink); }
 
     .content {
       position: relative;
       z-index: 2;
       flex: 1;
+      min-height: 0;
+      padding: 0 24px;
       display: flex;
       flex-direction: column;
-      padding: 0 24px;
-      min-height: 0;
+      align-items: center;
     }
 
-    .hero-visual {
+    .visual {
       position: relative;
-      width: 228px;
-      height: 228px;
-      margin: 26px auto 0;
+      width: 224px;
+      height: 224px;
+      margin-top: 34px;
       flex: 0 0 auto;
       display: flex;
       align-items: center;
@@ -352,112 +266,117 @@
     .ring {
       position: absolute;
       border-radius: 50%;
-      border: 1px solid rgba(0, 122, 255, 0.16);
-      background: rgba(0, 122, 255, 0.025);
+      border: 1px solid rgba(0, 122, 255, 0.13);
     }
-    .ring.r1 {
-      width: 216px; height: 216px;
-      animation: ring-breathe 3.2s ease-in-out infinite;
-    }
-    .ring.r2 {
-      width: 168px; height: 168px;
-      background: rgba(0, 122, 255, 0.045);
-      animation: ring-breathe 3.2s ease-in-out infinite 0.25s;
-    }
-    .ring.r3 {
-      width: 122px; height: 122px;
-      background: rgba(0, 122, 255, 0.07);
-      border-color: rgba(0, 122, 255, 0.12);
-      animation: ring-breathe 3.2s ease-in-out infinite 0.5s;
-    }
-    .ring-pulse {
+    .ring.a { width: 214px; height: 214px; animation: breathe 3.6s ease-in-out infinite; }
+    .ring.b { width: 164px; height: 164px; background: rgba(0, 122, 255, 0.035); animation: breathe 3.6s ease-in-out infinite .3s; }
+    .ring.c { width: 118px; height: 118px; background: rgba(0, 122, 255, 0.06); border-color: rgba(0, 122, 255, 0.1); }
+    .pulse {
       position: absolute;
-      width: 132px; height: 132px;
+      width: 126px; height: 126px;
       border-radius: 50%;
-      border: 1.5px solid rgba(0, 122, 255, 0.32);
-      animation: pulse-out 2.6s cubic-bezier(.22,.61,.36,1) infinite;
+      border: 1.5px solid rgba(0, 122, 255, 0.28);
+      animation: pulse 2.8s cubic-bezier(.22,.61,.36,1) infinite;
     }
-    .ring-pulse.p2 { animation-delay: 1.3s; }
-    .screen.dark .ring {
-      border-color: rgba(10, 132, 255, 0.28);
-      background: rgba(10, 132, 255, 0.035);
-    }
-    .screen.dark .ring.r2 { background: rgba(10, 132, 255, 0.07); }
-    .screen.dark .ring.r3 { background: rgba(10, 132, 255, 0.11); }
-    .screen.dark .ring-pulse { border-color: rgba(10, 132, 255, 0.5); }
+    .pulse.p2 { animation-delay: 1.4s; }
+    .screen.dark .ring { border-color: rgba(10, 132, 255, 0.25); }
+    .screen.dark .ring.b { background: rgba(10, 132, 255, 0.06); }
+    .screen.dark .ring.c { background: rgba(10, 132, 255, 0.1); border-color: rgba(10, 132, 255, 0.16); }
+    .screen.dark .pulse { border-color: rgba(10, 132, 255, 0.46); }
 
-    .phone-core {
+    .orbit {
+      position: absolute;
+      width: 164px; height: 164px;
+      border-radius: 50%;
+      animation: spin 12s linear infinite;
+    }
+    .orbit i {
+      position: absolute;
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--l-blue);
+      opacity: 0.5;
+      top: -3px; left: calc(50% - 3px);
+    }
+    .orbit i:nth-child(2) {
+      top: auto; bottom: 14px; left: 18px;
+      width: 4px; height: 4px; opacity: 0.28;
+    }
+    .screen.dark .orbit i { background: #64b5ff; }
+
+    .core {
       position: relative;
-      width: 74px;
-      height: 74px;
-      border-radius: 22px;
+      width: 72px; height: 72px;
+      border-radius: 21px;
       background: linear-gradient(160deg, #0a84ff 0%, #007aff 48%, #0066d6 100%);
       box-shadow:
-        0 18px 32px -12px rgba(0, 112, 255, 0.55),
-        inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        0 16px 30px -12px rgba(0, 112, 255, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.34);
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #ffffff;
-      animation: core-breathe 2.8s ease-in-out infinite;
-    }
-    .shield-badge {
-      position: absolute;
-      right: -7px;
-      bottom: -7px;
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      background: var(--light-surface);
-      border: 1px solid var(--light-border);
-      box-shadow: 0 6px 12px -6px rgba(15, 30, 60, 0.32);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--light-blue);
-    }
-    .screen.dark .shield-badge {
-      background: #2c2c2e;
-      border-color: var(--dark-border);
-      color: #64b5ff;
-      box-shadow: none;
+      color: #fff;
+      animation: core 2.8s ease-in-out infinite;
     }
 
     .status-title {
-      margin: 14px 0 0;
+      margin-top: 20px;
       font-size: 17px;
-      line-height: 1.3;
+      line-height: 1.35;
       font-weight: 600;
       letter-spacing: -0.01em;
       text-align: center;
-      color: var(--light-ink);
+      color: var(--l-ink);
     }
-    .screen.dark .status-title { color: var(--dark-ink); }
-    .status-sub {
-      margin: 8px auto 0;
-      max-width: 256px;
-      font-size: 15.5px;
-      line-height: 1.55;
-      font-weight: 400;
-      text-align: center;
-      color: var(--light-muted);
-    }
-    .screen.dark .status-sub { color: var(--dark-muted); }
+    .screen.dark .status-title { color: var(--d-ink); }
 
-    .stepper {
-      margin-top: 18px;
-      padding: 13px 10px 12px;
-      border-radius: 16px;
-      background: var(--light-surface);
-      border: 1px solid var(--light-border);
+    .device-chip {
+      margin-top: 14px;
+      padding: 8px 14px 8px 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid var(--l-border);
+      box-shadow: 0 8px 18px -16px rgba(15, 30, 60, 0.35);
+      backdrop-filter: blur(10px);
+    }
+    .screen.dark .device-chip {
+      background: rgba(36, 36, 38, 0.86);
+      border-color: var(--d-border);
+      box-shadow: none;
+    }
+    .device-icon {
+      width: 26px; height: 26px;
+      border-radius: 9px;
+      background: var(--l-blue-soft);
+      color: var(--l-blue);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .screen.dark .device-icon { background: var(--d-blue-soft); color: #64b5ff; }
+    .device-name {
+      font-size: 15.5px;
+      line-height: 1.2;
+      color: var(--l-ink);
+    }
+    .screen.dark .device-name { color: var(--d-ink); }
+    .dot-green {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--l-green);
+      flex: 0 0 auto;
+    }
+    .screen.dark .dot-green { background: var(--d-green); }
+
+    .steps {
+      margin-top: 26px;
+      width: 100%;
+      max-width: 268px;
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
-      position: relative;
-    }
-    .screen.dark .stepper {
-      background: var(--dark-surface);
-      border-color: var(--dark-border);
     }
     .step {
       flex: 1;
@@ -465,310 +384,187 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
       z-index: 1;
     }
     .step-line {
       position: absolute;
-      top: 9px;
+      top: 4px;
       left: 50%;
       width: 100%;
       height: 1px;
-      background: var(--light-border-strong);
+      background: var(--l-border-strong);
     }
-    .screen.dark .step-line { background: var(--dark-border); }
-    .step-line.done {
-      background: rgba(0, 122, 255, 0.38);
-    }
+    .step-line.done { background: rgba(0, 122, 255, 0.34); }
+    .screen.dark .step-line { background: var(--d-border); }
+    .screen.dark .step-line.done { background: rgba(10, 132, 255, 0.5); }
     .step-dot {
-      width: 18px;
-      height: 18px;
+      width: 9px; height: 9px;
       border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--light-fill);
-      color: var(--light-muted2);
-      border: 1px solid var(--light-border);
+      background: var(--l-fill);
+      border: 1px solid var(--l-border-strong);
       position: relative;
       z-index: 2;
     }
-    .screen.dark .step-dot {
-      background: var(--dark-fill);
-      color: var(--dark-muted);
-      border-color: var(--dark-border);
-    }
-    .step.done .step-dot {
-      background: var(--light-blue);
-      border-color: var(--light-blue);
-      color: #ffffff;
-    }
-    .screen.dark .step.done .step-dot {
-      background: var(--dark-blue);
-      border-color: var(--dark-blue);
-      color: #ffffff;
-    }
+    .screen.dark .step-dot { background: var(--d-fill); border-color: var(--d-border); }
+    .step.done .step-dot { background: var(--l-blue); border-color: var(--l-blue); }
+    .screen.dark .step.done .step-dot { background: var(--d-blue); border-color: var(--d-blue); }
     .step.active .step-dot {
-      background: var(--light-blue-soft);
-      border-color: rgba(0, 122, 255, 0.3);
-      color: var(--light-blue);
+      background: var(--l-blue);
+      border-color: var(--l-blue);
+      box-shadow: 0 0 0 4px rgba(0, 122, 255, 0.14);
     }
     .screen.dark .step.active .step-dot {
-      background: var(--dark-blue-soft);
-      border-color: rgba(10, 132, 255, 0.45);
-      color: #64b5ff;
+      background: var(--d-blue);
+      border-color: var(--d-blue);
+      box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.2);
     }
-    .step.active .step-dot::after {
-      content: '';
-      position: absolute;
-      inset: -5px;
-      border-radius: 50%;
-      border: 1.5px solid rgba(0, 122, 255, 0.32);
-      animation: dot-pulse 1.8s ease-out infinite;
-    }
-    .screen.dark .step.active .step-dot::after {
-      border-color: rgba(10, 132, 255, 0.48);
-    }
-    .step-label {
+    .step span {
       font-size: 13.5px;
       line-height: 1.2;
-      color: var(--light-muted2);
+      color: var(--l-muted);
       white-space: nowrap;
     }
-    .screen.dark .step-label { color: var(--dark-muted); }
-    .step.done .step-label { color: var(--light-ink2); }
-    .screen.dark .step.done .step-label { color: #c7c7cc; }
-    .step.active .step-label {
-      color: var(--light-blue);
-      font-weight: 600;
-    }
-    .screen.dark .step.active .step-label { color: #64b5ff; }
-
-    .notice-card {
-      margin-top: 12px;
-      padding: 12px 14px;
-      border-radius: 16px;
-      background: var(--light-surface);
-      border: 1px solid var(--light-border);
-      display: flex;
-      gap: 11px;
-      align-items: flex-start;
-    }
-    .screen.dark .notice-card {
-      background: var(--dark-surface);
-      border-color: var(--dark-border);
-    }
-    .notice-icon {
-      width: 32px;
-      height: 32px;
-      border-radius: 10px;
-      background: var(--light-blue-soft);
-      color: var(--light-blue);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex: 0 0 auto;
-    }
-    .screen.dark .notice-icon {
-      background: var(--dark-blue-soft);
-      color: #64b5ff;
-    }
-    .notice-title {
-      font-size: 15.5px;
-      line-height: 1.4;
-      color: var(--light-ink);
-    }
-    .screen.dark .notice-title { color: var(--dark-ink); }
-    .notice-desc {
-      margin-top: 3px;
-      font-size: 13.5px;
-      line-height: 1.45;
-      color: var(--light-muted);
-    }
-    .screen.dark .notice-desc { color: var(--dark-muted); }
+    .screen.dark .step span { color: var(--d-muted); }
+    .step.done span { color: var(--l-ink2); }
+    .screen.dark .step.done span { color: #c7c7cc; }
+    .step.active span { color: var(--l-blue); font-weight: 600; }
+    .screen.dark .step.active span { color: #64b5ff; }
 
     .bottom {
       position: relative;
       z-index: 2;
-      margin-top: auto;
       padding: 0 24px 12px;
       flex: 0 0 auto;
     }
-    .hint-row {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      margin-bottom: 12px;
-      font-size: 13.5px;
-      color: var(--light-muted2);
-    }
-    .screen.dark .hint-row { color: var(--dark-muted); }
-    .cancel-btn {
+    .cancel {
       width: 100%;
       height: 52px;
-      border-radius: 15px;
-      background: var(--light-surface);
-      border: 1px solid var(--light-border-strong);
-      color: var(--light-ink);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid var(--l-border-strong);
+      color: var(--l-ink);
       font-size: 15.5px;
       font-weight: 400;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 6px 14px -10px rgba(15, 30, 60, 0.25);
-      position: relative;
+      box-shadow: 0 8px 18px -14px rgba(15, 30, 60, 0.3);
+      backdrop-filter: blur(8px);
     }
-    .screen.dark .cancel-btn {
-      background: var(--dark-surface);
-      border-color: var(--dark-border);
-      color: var(--dark-ink);
+    .screen.dark .cancel {
+      background: var(--d-surface);
+      border-color: var(--d-border);
+      color: var(--d-ink);
       box-shadow: none;
     }
-    .home-bar {
-      width: 126px;
-      height: 4px;
+    .homebar {
+      width: 122px; height: 4px;
       border-radius: 999px;
-      background: rgba(0, 0, 0, 0.24);
+      background: rgba(0, 0, 0, 0.22);
       margin: 12px auto 0;
     }
-    .screen.dark .home-bar { background: rgba(255, 255, 255, 0.32); }
+    .screen.dark .homebar { background: rgba(255, 255, 255, 0.32); }
 
-    .notes {
-      margin-top: 46px;
+    .specs {
+      margin-top: 40px;
       display: grid;
-      grid-template-columns: 1.1fr 1.15fr 0.95fr;
-      gap: 18px;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
     }
-    .note-card {
-      background: rgba(255, 255, 255, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.9);
-      box-shadow: 0 18px 40px -32px rgba(15, 30, 60, 0.35);
-      border-radius: 20px;
-      padding: 20px 20px 18px;
+    .spec-card {
+      background: rgba(255, 255, 255, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 18px;
+      padding: 18px 18px 14px;
+      box-shadow: 0 16px 36px -30px rgba(15, 30, 60, 0.35);
       backdrop-filter: blur(12px);
     }
-    .note-card h3 {
+    .spec-card h2 {
       margin: 0 0 12px;
-      font-size: 15px;
+      font-size: 13px;
       font-weight: 700;
-      letter-spacing: 0.01em;
-      color: #182235;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #5a6679;
     }
-    .note-card ul {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      display: flex;
-      flex-direction: column;
+    .tokens {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
     }
-    .note-card li {
-      position: relative;
-      padding-left: 16px;
-      font-size: 13px;
-      line-height: 1.6;
-      color: #4d5b70;
-    }
-    .note-card li::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 8px;
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--accent);
-      opacity: 0.75;
-    }
-    .note-card code {
-      font-family: var(--mono);
-      font-size: 11.5px;
-      padding: 1px 5px;
-      border-radius: 5px;
-      background: rgba(0, 122, 255, 0.08);
-      color: #0066d6;
-    }
-
-    .token-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 9px;
-    }
-    .token {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      padding: 8px 9px;
-      border-radius: 11px;
-      background: #f7f9fc;
-      border: 1px solid rgba(20, 32, 54, 0.05);
-      font-size: 12px;
-      color: #3d4a5d;
-    }
-    .swatch {
-      width: 18px; height: 18px; border-radius: 6px;
-      border: 1px solid rgba(0,0,0,.08);
-      flex: 0 0 auto;
+    .token { font-size: 11.5px; color: #3f4c60; }
+    .token i {
+      display: block;
+      width: 100%;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid rgba(0,0,0,.07);
+      margin-bottom: 6px;
     }
     .token small {
       display: block;
+      margin-top: 2px;
       font-family: var(--mono);
-      font-size: 10px;
-      color: #7a8798;
-      margin-top: 1px;
+      font-size: 9.5px;
+      color: #8591a3;
     }
-
     .spec-row {
       display: flex;
       justify-content: space-between;
-      gap: 12px;
-      padding: 8px 0;
-      border-bottom: 1px dashed rgba(20, 32, 54, 0.1);
-      font-size: 13px;
-      color: #4d5b70;
+      gap: 14px;
+      padding: 7px 0;
+      border-bottom: 1px dashed rgba(17, 24, 39, 0.1);
+      font-size: 12.5px;
+      color: #485569;
     }
     .spec-row:last-child { border-bottom: 0; padding-bottom: 0; }
-    .spec-row span:first-child { color: #7a8798; }
-    .spec-row span:last-child { text-align: right; color: #1f2a3c; }
-
-    @keyframes ring-breathe {
-      0%, 100% { transform: scale(0.96); opacity: 0.72; }
-      50% { transform: scale(1.03); opacity: 1; }
+    .spec-row span:first-child { color: #8591a3; }
+    .spec-row span:last-child { text-align: right; color: #1c2738; }
+    .spec-row code {
+      font-family: var(--mono);
+      font-size: 11px;
+      background: rgba(0, 122, 255, 0.07);
+      color: #0066d6;
+      padding: 1px 5px;
+      border-radius: 5px;
     }
-    @keyframes core-breathe {
-      0%, 100% { transform: scale(0.97); }
+
+    @keyframes breathe {
+      0%, 100% { transform: scale(0.97); opacity: 0.75; }
+      50% { transform: scale(1.025); opacity: 1; }
+    }
+    @keyframes core {
+      0%, 100% { transform: scale(0.98); }
       50% { transform: scale(1.02); }
     }
-    @keyframes pulse-out {
-      0% { transform: scale(0.82); opacity: 0.72; }
-      100% { transform: scale(1.75); opacity: 0; }
+    @keyframes pulse {
+      0% { transform: scale(0.84); opacity: 0.65; }
+      100% { transform: scale(1.72); opacity: 0; }
     }
-    @keyframes dot-pulse {
-      0% { transform: scale(0.8); opacity: 0.85; }
-      100% { transform: scale(1.55); opacity: 0; }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
     }
 
-    @media (max-width: 980px) {
-      .hero { align-items: flex-start; flex-direction: column; }
-      .hero-meta { justify-content: flex-start; }
+    @media (max-width: 860px) {
+      .head { flex-direction: column; align-items: flex-start; }
+      .head-meta { justify-content: flex-start; }
       .stage { grid-template-columns: 1fr; }
-      .notes { grid-template-columns: 1fr; }
+      .specs { grid-template-columns: 1fr; }
+      .tokens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <header class="hero">
+    <header class="head">
       <div>
-        <span class="eyebrow"><span class="dot"></span>Android · Remote Access · Waiting State</span>
-        <h1>「等待对方授权」界面重设计</h1>
-        <p>用“已发送请求 → 等待授权 → 开始访问”的明确路径替代重复文案，用克制、可信的动效传达等待状态；延续 Apple HIG 语义色与全局 15.5sp 正文体系。</p>
+        <span class="eyebrow"><i></i>Android · Waiting State</span>
+        <h1>等待对方授权</h1>
       </div>
-      <div class="hero-meta">
-        <span class="meta-chip">等待态 · REQUESTING</span>
-        <span class="meta-chip">浅色 / 深色双主题</span>
-        <span class="meta-chip">15.5sp 正文字号</span>
+      <div class="head-meta">
+        <span class="chip">浅色 / 深色</span>
+        <span class="chip">15.5sp 正文</span>
       </div>
     </header>
 
@@ -779,7 +575,7 @@
           <div class="screen">
             <div class="statusbar">
               <span>9:41</span>
-              <span class="camera-dot"></span>
+              <span class="camera"></span>
               <span class="status-icons">
                 <svg width="15" height="11" viewBox="0 0 15 11" fill="none"><path d="M1 7.4C2.8 5.6 5.1 4.6 7.5 4.6C9.9 4.6 12.2 5.6 14 7.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="7.5" cy="9.3" r="1.3" fill="currentColor"/></svg>
                 <svg width="14" height="11" viewBox="0 0 14 11" fill="none"><rect x="0.7" y="6.8" width="2.1" height="3.6" rx="0.7" fill="currentColor"/><rect x="4" y="4.7" width="2.1" height="5.7" rx="0.7" fill="currentColor"/><rect x="7.3" y="2.5" width="2.1" height="7.9" rx="0.7" fill="currentColor"/><rect x="10.6" y="0.6" width="2.1" height="9.8" rx="0.7" fill="currentColor" opacity=".45"/></svg>
@@ -788,86 +584,60 @@
             </div>
 
             <div class="topbar">
-              <span class="icon-btn" aria-label="返回">
+              <span class="back">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M14.6 5.6L8.2 12L14.6 18.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </span>
-              <span class="topbar-title">远程访问</span>
-              <span class="topbar-spacer"></span>
-            </div>
-
-            <div class="peer-pill">
-              <span class="peer-avatar">
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 19H21.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-              </span>
-              <div class="peer-text">
-                <div class="peer-name">小明的 MacBook</div>
-                <div class="peer-sub"><span class="online-dot"></span>同一局域网 · 请求访问文件</div>
-              </div>
+              <span class="top-title">远程访问</span>
             </div>
 
             <div class="content">
-              <div class="hero-visual">
-                <span class="ring r1"></span>
-                <span class="ring r2"></span>
-                <span class="ring r3"></span>
-                <span class="ring-pulse"></span>
-                <span class="ring-pulse p2"></span>
-                <span class="phone-core">
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none"><rect x="6" y="2.5" width="12" height="19" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M10.4 18.4H13.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-                  <span class="shield-badge">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 3.2L19 6V11.2C19 15.6 16.1 18.9 12 20.4C7.9 18.9 5 15.6 5 11.2V6L12 3.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.9 11.7L11.2 14L15.3 9.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                  </span>
+              <div class="visual">
+                <span class="ring a"></span>
+                <span class="ring b"></span>
+                <span class="ring c"></span>
+                <span class="pulse"></span>
+                <span class="pulse p2"></span>
+                <span class="orbit"><i></i><i></i></span>
+                <span class="core">
+                  <svg width="31" height="31" viewBox="0 0 24 24" fill="none"><rect x="6" y="2.5" width="12" height="19" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M10.4 18.4H13.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                 </span>
               </div>
 
               <div class="status-title">等待对方授权…</div>
-              <div class="status-sub">请让对方在设备上确认本次访问请求</div>
 
-              <div class="stepper">
+              <div class="device-chip">
+                <span class="device-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 19H21.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                </span>
+                <span class="device-name">小明的 MacBook</span>
+                <span class="dot-green"></span>
+              </div>
+
+              <div class="steps">
                 <div class="step done">
-                  <span class="step-dot">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M5.5 12.5L10 17L18.5 7.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                  </span>
-                  <span class="step-label">已发送</span>
+                  <span class="step-dot"></span>
+                  <span>已发送</span>
                   <span class="step-line done"></span>
                 </div>
                 <div class="step active">
-                  <span class="step-dot">
-                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg>
-                  </span>
-                  <span class="step-label">等待授权</span>
+                  <span class="step-dot"></span>
+                  <span>等待授权</span>
                   <span class="step-line"></span>
                 </div>
                 <div class="step">
-                  <span class="step-dot">
-                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="2"/></svg>
-                  </span>
-                  <span class="step-label">开始访问</span>
-                </div>
-              </div>
-
-              <div class="notice-card">
-                <span class="notice-icon">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><rect x="5" y="10.5" width="14" height="10" rx="2.5" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 10.5V8.2C8.5 6.2 10.1 4.6 12 4.6C13.9 4.6 15.5 6.2 15.5 8.2V10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-                </span>
-                <div>
-                  <div class="notice-title">对方确认后才会建立连接</div>
-                  <div class="notice-desc">等待期间不会传输任何文件，授权前不会访问设备内容。</div>
+                  <span class="step-dot"></span>
+                  <span>开始访问</span>
                 </div>
               </div>
             </div>
 
             <div class="bottom">
-              <div class="hint-row">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.8V12L14.8 13.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span>等待对方操作中，可随时取消</span>
-              </div>
-              <div class="cancel-btn">取消请求</div>
-              <div class="home-bar"></div>
+              <div class="cancel">取消请求</div>
+              <div class="homebar"></div>
             </div>
           </div>
         </div>
-        <div class="variant-label"><i class="light-dot"></i>浅色主题 · Light</div>
+        <div class="variant"><i class="ld"></i>浅色</div>
       </div>
 
       <!-- Dark -->
@@ -876,7 +646,7 @@
           <div class="screen dark">
             <div class="statusbar">
               <span>9:41</span>
-              <span class="camera-dot"></span>
+              <span class="camera"></span>
               <span class="status-icons">
                 <svg width="15" height="11" viewBox="0 0 15 11" fill="none"><path d="M1 7.4C2.8 5.6 5.1 4.6 7.5 4.6C9.9 4.6 12.2 5.6 14 7.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="7.5" cy="9.3" r="1.3" fill="currentColor"/></svg>
                 <svg width="14" height="11" viewBox="0 0 14 11" fill="none"><rect x="0.7" y="6.8" width="2.1" height="3.6" rx="0.7" fill="currentColor"/><rect x="4" y="4.7" width="2.1" height="5.7" rx="0.7" fill="currentColor"/><rect x="7.3" y="2.5" width="2.1" height="7.9" rx="0.7" fill="currentColor"/><rect x="10.6" y="0.6" width="2.1" height="9.8" rx="0.7" fill="currentColor" opacity=".45"/></svg>
@@ -885,123 +655,87 @@
             </div>
 
             <div class="topbar">
-              <span class="icon-btn" aria-label="返回">
+              <span class="back">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M14.6 5.6L8.2 12L14.6 18.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </span>
-              <span class="topbar-title">远程访问</span>
-              <span class="topbar-spacer"></span>
-            </div>
-
-            <div class="peer-pill">
-              <span class="peer-avatar">
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 19H21.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-              </span>
-              <div class="peer-text">
-                <div class="peer-name">小明的 MacBook</div>
-                <div class="peer-sub"><span class="online-dot"></span>同一局域网 · 请求访问文件</div>
-              </div>
+              <span class="top-title">远程访问</span>
             </div>
 
             <div class="content">
-              <div class="hero-visual">
-                <span class="ring r1"></span>
-                <span class="ring r2"></span>
-                <span class="ring r3"></span>
-                <span class="ring-pulse"></span>
-                <span class="ring-pulse p2"></span>
-                <span class="phone-core">
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none"><rect x="6" y="2.5" width="12" height="19" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M10.4 18.4H13.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-                  <span class="shield-badge">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 3.2L19 6V11.2C19 15.6 16.1 18.9 12 20.4C7.9 18.9 5 15.6 5 11.2V6L12 3.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.9 11.7L11.2 14L15.3 9.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                  </span>
+              <div class="visual">
+                <span class="ring a"></span>
+                <span class="ring b"></span>
+                <span class="ring c"></span>
+                <span class="pulse"></span>
+                <span class="pulse p2"></span>
+                <span class="orbit"><i></i><i></i></span>
+                <span class="core">
+                  <svg width="31" height="31" viewBox="0 0 24 24" fill="none"><rect x="6" y="2.5" width="12" height="19" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M10.4 18.4H13.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                 </span>
               </div>
 
               <div class="status-title">等待对方授权…</div>
-              <div class="status-sub">请让对方在设备上确认本次访问请求</div>
 
-              <div class="stepper">
+              <div class="device-chip">
+                <span class="device-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 19H21.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                </span>
+                <span class="device-name">小明的 MacBook</span>
+                <span class="dot-green"></span>
+              </div>
+
+              <div class="steps">
                 <div class="step done">
-                  <span class="step-dot">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M5.5 12.5L10 17L18.5 7.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                  </span>
-                  <span class="step-label">已发送</span>
+                  <span class="step-dot"></span>
+                  <span>已发送</span>
                   <span class="step-line done"></span>
                 </div>
                 <div class="step active">
-                  <span class="step-dot">
-                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg>
-                  </span>
-                  <span class="step-label">等待授权</span>
+                  <span class="step-dot"></span>
+                  <span>等待授权</span>
                   <span class="step-line"></span>
                 </div>
                 <div class="step">
-                  <span class="step-dot">
-                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="2"/></svg>
-                  </span>
-                  <span class="step-label">开始访问</span>
-                </div>
-              </div>
-
-              <div class="notice-card">
-                <span class="notice-icon">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><rect x="5" y="10.5" width="14" height="10" rx="2.5" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 10.5V8.2C8.5 6.2 10.1 4.6 12 4.6C13.9 4.6 15.5 6.2 15.5 8.2V10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-                </span>
-                <div>
-                  <div class="notice-title">对方确认后才会建立连接</div>
-                  <div class="notice-desc">等待期间不会传输任何文件，授权前不会访问设备内容。</div>
+                  <span class="step-dot"></span>
+                  <span>开始访问</span>
                 </div>
               </div>
             </div>
 
             <div class="bottom">
-              <div class="hint-row">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.8V12L14.8 13.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span>等待对方操作中，可随时取消</span>
-              </div>
-              <div class="cancel-btn">取消请求</div>
-              <div class="home-bar"></div>
+              <div class="cancel">取消请求</div>
+              <div class="homebar"></div>
             </div>
           </div>
         </div>
-        <div class="variant-label"><i class="dark-dot"></i>深色主题 · Dark</div>
+        <div class="variant"><i class="dd"></i>深色</div>
       </div>
     </section>
 
-    <section class="notes">
-      <div class="note-card">
-        <h3>设计思路</h3>
-        <ul>
-          <li>去掉原来重复的两行「等待对方授权」文案，改为单一主状态 + 明确行动指引，降低理解成本。</li>
-          <li>等待授权前不放“文件流入”动画，避免误解为已在传输；改为设备呼吸光环 + 盾牌角标，强调安全与信任。</li>
-          <li>新增「已发送 → 等待授权 → 开始访问」三步进度，让等待有意义、有预期。</li>
-          <li>顶部显示发起请求的目标设备，底部保留唯一主操作「取消请求」，路径清晰无干扰。</li>
-        </ul>
-      </div>
-
-      <div class="note-card">
-        <h3>视觉标注</h3>
-        <div class="token-grid">
-          <div class="token"><span class="swatch" style="background:#007aff"></span><div>主色<small>#007AFF / #0A84FF</small></div></div>
-          <div class="token"><span class="swatch" style="background:#f8f8f8"></span><div>页面背景<small>#F8F8F8 / #1C1C1E</small></div></div>
-          <div class="token"><span class="swatch" style="background:#ffffff"></span><div>卡片表面<small>#FFFFFF / #242426</small></div></div>
-          <div class="token"><span class="swatch" style="background:#34c759"></span><div>在线状态<small>#34C759 / #30D158</small></div></div>
+    <section class="specs">
+      <div class="spec-card">
+        <h2>Colors</h2>
+        <div class="tokens">
+          <div class="token"><i style="background:#007aff"></i>主色<small>#007AFF</small></div>
+          <div class="token"><i style="background:#f7f7f9"></i>背景<small>#F7F7F9</small></div>
+          <div class="token"><i style="background:#ffffff"></i>表面<small>#FFFFFF</small></div>
+          <div class="token"><i style="background:#1c1c1e"></i>深色背景<small>#1C1C1E</small></div>
+          <div class="token"><i style="background:#242426"></i>深色表面<small>#242426</small></div>
+          <div class="token"><i style="background:#0a84ff"></i>深色主色<small>#0A84FF</small></div>
+          <div class="token"><i style="background:#34c759"></i>在线<small>#34C759</small></div>
+          <div class="token"><i style="background:#98989d"></i>次级文字<small>#98989D</small></div>
         </div>
-        <div style="height:12px"></div>
-        <div class="spec-row"><span>状态主标题</span><span>17sp · SemiBold</span></div>
-        <div class="spec-row"><span>正文 / 按钮</span><span>15.5sp · Regular</span></div>
-        <div class="spec-row"><span>辅助说明</span><span>13.5sp · Regular</span></div>
-        <div class="spec-row"><span>卡片圆角 / 按钮高度</span><span>16px / 52px</span></div>
       </div>
 
-      <div class="note-card">
-        <h3>动效与交互</h3>
-        <ul>
-          <li>外圈光环呼吸：<code>3.2s</code> 缓慢缩放，透明度在 72%–100% 间变化。</li>
-          <li>扩散脉冲环：<code>2.6s</code> 从 0.82 放大到 1.75 并渐隐，双环错峰播放。</li>
-          <li>中心设备图标：<code>2.8s</code> 轻微呼吸缩放（0.97–1.02），避免过度抢眼。</li>
-          <li>当前步骤圆点：<code>1.8s</code> 脉冲反馈；点击「取消请求」返回上一页并结束等待态。</li>
-        </ul>
+      <div class="spec-card">
+        <h2>Type &amp; Motion</h2>
+        <div class="spec-row"><span>状态标题</span><span>17sp · Semibold</span></div>
+        <div class="spec-row"><span>正文 / 按钮 / 顶栏</span><span>15.5sp · Regular</span></div>
+        <div class="spec-row"><span>步骤 / 辅助</span><span>13.5sp · Regular</span></div>
+        <div class="spec-row"><span>按钮高度 / 圆角</span><span>52px / 16px</span></div>
+        <div class="spec-row"><span>光环呼吸</span><span><code>3.6s</code> ease-in-out</span></div>
+        <div class="spec-row"><span>扩散脉冲</span><span><code>2.8s</code> × 2 错峰</span></div>
+        <div class="spec-row"><span>轨道旋转</span><span><code>12s</code> linear</span></div>
       </div>
     </section>
   </div>

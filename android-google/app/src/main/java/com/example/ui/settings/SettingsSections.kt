@@ -236,7 +236,7 @@ private fun ProfileRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = name,
-                fontSize = 17.sp,
+                fontSize = 18.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -246,7 +246,7 @@ private fun ProfileRow(
             if (subtitle.isNotBlank()) {
                 Text(
                     text = subtitle,
-                    fontSize = 12.5.sp,
+                    fontSize = 13.5.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -297,7 +297,8 @@ internal fun SettingsRow(
         Spacer(Modifier.width(14.dp))
         Text(
             text = title,
-            fontSize = 15.5.sp,
+            fontSize = 16.5.sp,
+            fontWeight = FontWeight.SemiBold,
             color = if (destructive) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -307,7 +308,8 @@ internal fun SettingsRow(
             Spacer(Modifier.width(10.dp))
             Text(
                 text = value,
-                fontSize = 13.5.sp,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -356,7 +358,8 @@ private fun SettingsSwitchRow(
         Spacer(Modifier.width(14.dp))
         Text(
             text = title,
-            fontSize = 15.5.sp,
+            fontSize = 16.5.sp,
+            fontWeight = FontWeight.SemiBold,
             color = MiuixTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

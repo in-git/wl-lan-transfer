@@ -18,6 +18,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -64,7 +66,7 @@ import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
@@ -101,8 +103,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -135,6 +140,9 @@ import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigSearchField
 import com.example.ui.theme.BorderColor
+import com.example.ui.theme.ChatFileCardColor
+import com.example.ui.theme.HigOfflineGray
+import com.example.ui.theme.HigOnlineGreen
 import com.example.ui.theme.HigShapes
 import com.example.util.AccessRootsHelper
 import com.example.util.FileHelper
@@ -171,6 +179,12 @@ fun RemoteAccessScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val peer by viewModel.observePeer(peerDeviceCode).collectAsStateWithLifecycle(initialValue = null)
+    val peerAliases by viewModel.peerAliases.collectAsStateWithLifecycle()
+    val peerDisplayName = peer?.let { current ->
+        peerAliases[current.deviceCode]?.takeIf { it.isNotBlank() }
+            ?: current.nickname.takeIf { it.isNotBlank() }
+            ?: AppStrings.get(R.string.label_unnamed_device)
+    } ?: AppStrings.get(R.string.label_unnamed_device)
     val accessMap by viewModel.remoteAccess.collectAsStateWithLifecycle()
     val access = accessMap[peerDeviceCode]
     val status = access?.status
@@ -630,6 +644,9 @@ fun RemoteAccessScreen(
 
                 when (status) {
                     null, RemoteAccessStatus.REQUESTING -> WaitingContent(
+                        peerName = peerDisplayName,
+                        peerIsAndroid = peer?.isAndroidPlatform() == true,
+                        peerOnline = peer?.isOnline == true,
                         onCancel = onBack,
                     )
 
@@ -997,112 +1014,355 @@ private fun SelectionAction(
     }
 }
 
+private enum class WaitingStepState { DONE, ACTIVE, UPCOMING }
+
 @Composable
-private fun WaitingContent(onCancel: () -> Unit) {
+private fun WaitingContent(
+    peerName: String,
+    peerIsAndroid: Boolean,
+    peerOnline: Boolean,
+    onCancel: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
     ) {
-        WaitingTransferAnimation()
-        Spacer(Modifier.height(20.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            WaitingVisual()
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = AppStrings.get(R.string.status_waiting_authorization_ellipsis),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(14.dp))
+            WaitingPeerChip(
+                peerName = peerName,
+                peerIsAndroid = peerIsAndroid,
+                peerOnline = peerOnline,
+            )
+            Spacer(Modifier.height(26.dp))
+            WaitingSteps()
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(ChatFileCardColor.copy(alpha = 0.9f))
+                .border(1.dp, BorderColor, RoundedCornerShape(16.dp))
+                .clickable(onClick = onCancel),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = AppStrings.get(R.string.action_cancel_request),
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Normal,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun WaitingPeerChip(
+    peerName: String,
+    peerIsAndroid: Boolean,
+    peerOnline: Boolean,
+) {
+    val chipShape = RoundedCornerShape(50)
+    Row(
+        modifier = Modifier
+            .clip(chipShape)
+            .background(ChatFileCardColor.copy(alpha = 0.82f))
+            .border(0.5.dp, BorderColor, chipShape)
+            .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (peerIsAndroid) Icons.Outlined.Smartphone else Icons.Outlined.Computer,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+        Spacer(Modifier.width(9.dp))
         Text(
-            text = AppStrings.get(R.string.status_waiting_authorization_ellipsis),
-            style = MiuixTheme.textStyles.body2,
+            text = peerName,
+            fontSize = 15.5.sp,
             color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 220.dp),
         )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = AppStrings.get(R.string.status_waiting_authorization),
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        Spacer(Modifier.height(24.dp))
-        HigButton(
-            text = AppStrings.get(R.string.action_cancel),
-            onClick = onCancel,
-            variant = HigButtonVariant.Secondary,
-            modifier = Modifier.width(140.dp),
+        Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(if (peerOnline) HigOnlineGreen else HigOfflineGray),
         )
     }
 }
 
 @Composable
-private fun WaitingTransferAnimation(modifier: Modifier = Modifier) {
+private fun WaitingSteps(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .widthIn(max = 268.dp)
+            .fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        WaitingStep(
+            label = AppStrings.get(R.string.status_sent),
+            state = WaitingStepState.DONE,
+            leftLine = false,
+            rightLine = true,
+        )
+        WaitingStep(
+            label = AppStrings.get(R.string.label_step_waiting_auth),
+            state = WaitingStepState.ACTIVE,
+            leftLine = true,
+            rightLine = true,
+        )
+        WaitingStep(
+            label = AppStrings.get(R.string.label_step_start_access),
+            state = WaitingStepState.UPCOMING,
+            leftLine = true,
+            rightLine = false,
+        )
+    }
+}
+
+@Composable
+private fun RowScope.WaitingStep(
+    label: String,
+    state: WaitingStepState,
+    leftLine: Boolean,
+    rightLine: Boolean,
+) {
     val colors = MiuixTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "waiting_transfer")
-    val pulse by transition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1f,
+    val done = state == WaitingStepState.DONE
+    val active = state == WaitingStepState.ACTIVE
+    val lineDoneColor = colors.primary.copy(alpha = 0.34f)
+    val lineIdleColor = BorderColor
+    Column(
+        modifier = Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(17.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (leftLine) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth(0.5f)
+                        .height(1.dp)
+                        .background(if (done || active) lineDoneColor else lineIdleColor),
+                )
+            }
+            if (rightLine) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxWidth(0.5f)
+                        .height(1.dp)
+                        .background(if (done) lineDoneColor else lineIdleColor),
+                )
+            }
+            if (active) {
+                Box(
+                    modifier = Modifier
+                        .size(17.dp)
+                        .clip(CircleShape)
+                        .background(colors.primary.copy(alpha = 0.14f)),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(if (done || active) colors.primary else colors.surfaceVariant)
+                    .border(1.dp, if (done || active) colors.primary else BorderColor, CircleShape),
+            )
+        }
+        Spacer(Modifier.height(1.dp))
+        Text(
+            text = label,
+            fontSize = 13.5.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            color = when {
+                active -> colors.primary
+                done -> colors.onSurface
+                else -> colors.onSurfaceVariantSummary
+            },
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun WaitingVisual(modifier: Modifier = Modifier) {
+    val colors = MiuixTheme.colorScheme
+    val transition = rememberInfiniteTransition(label = "waiting_visual")
+    val breathe by transition.animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.025f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
-        label = "device_pulse",
+        label = "ring_breathe",
+    )
+    val coreScale by transition.animateFloat(
+        initialValue = 0.98f,
+        targetValue = 1.02f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "core_breathe",
+    )
+    val orbit by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "orbit",
     )
     Box(
-        modifier = modifier.size(168.dp),
+        modifier = modifier.size(224.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(136.dp)
+                .size(214.dp)
+                .graphicsLayer {
+                    scaleX = breathe
+                    scaleY = breathe
+                }
                 .clip(CircleShape)
-                .background(colors.primary.copy(alpha = 0.08f)),
+                .border(1.dp, colors.primary.copy(alpha = 0.13f), CircleShape),
         )
-        repeat(3) { index ->
+        Box(
+            modifier = Modifier
+                .size(164.dp)
+                .graphicsLayer {
+                    scaleX = breathe
+                    scaleY = breathe
+                }
+                .clip(CircleShape)
+                .background(colors.primary.copy(alpha = 0.035f))
+                .border(1.dp, colors.primary.copy(alpha = 0.13f), CircleShape),
+        )
+        Box(
+            modifier = Modifier
+                .size(118.dp)
+                .clip(CircleShape)
+                .background(colors.primary.copy(alpha = 0.06f))
+                .border(1.dp, colors.primary.copy(alpha = 0.1f), CircleShape),
+        )
+        repeat(2) { index ->
             val progress by transition.animateFloat(
                 initialValue = 0f,
                 targetValue = 1f,
                 animationSpec = infiniteRepeatable(
                     animation = tween(
-                        durationMillis = 1500,
-                        delayMillis = index * 500,
+                        durationMillis = 2800,
+                        delayMillis = index * 1400,
                         easing = FastOutSlowInEasing,
                     ),
                     repeatMode = RepeatMode.Restart,
                 ),
-                label = "file_flow_$index",
+                label = "waiting_pulse_$index",
             )
-            val alpha = if (progress < 0.15f) {
-                progress / 0.15f
-            } else {
-                (1f - progress).coerceAtLeast(0f)
-            }
             Box(
                 modifier = Modifier
-                    .offset(
-                        x = (-34 + index * 34).dp,
-                        y = (-80 + 80 * progress).dp,
-                    )
-                    .size(26.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.surface)
-                    .border(0.5.dp, BorderColor, RoundedCornerShape(8.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Description,
-                    contentDescription = null,
-                    tint = colors.primary.copy(alpha = alpha),
-                    modifier = Modifier.size(16.dp),
-                )
-            }
+                    .size(126.dp)
+                    .graphicsLayer {
+                        val scale = 0.84f + 0.88f * progress
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = (1f - progress) * 0.7f
+                    }
+                    .clip(CircleShape)
+                    .border(1.5.dp, colors.primary.copy(alpha = 0.42f), CircleShape),
+            )
         }
         Box(
             modifier = Modifier
-                .size((64 * pulse).dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(colors.primary),
+                .size(164.dp)
+                .graphicsLayer { rotationZ = orbit },
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-3).dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(colors.primary.copy(alpha = 0.5f)),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = 18.dp, y = 132.dp)
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(colors.primary.copy(alpha = 0.28f)),
+            )
+        }
+        val coreShape = RoundedCornerShape(21.dp)
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .graphicsLayer {
+                    scaleX = coreScale
+                    scaleY = coreScale
+                }
+                .shadow(
+                    elevation = 16.dp,
+                    shape = coreShape,
+                    ambientColor = colors.primary.copy(alpha = 0.35f),
+                    spotColor = colors.primary.copy(alpha = 0.45f),
+                )
+                .clip(coreShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF0A84FF), Color(0xFF007AFF), Color(0xFF0066D6)),
+                    ),
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Outlined.Smartphone,
                 contentDescription = null,
-                tint = colors.onPrimary,
-                modifier = Modifier.size(30.dp),
+                tint = Color.White,
+                modifier = Modifier.size(31.dp),
             )
         }
     }

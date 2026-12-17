@@ -282,7 +282,7 @@ private fun FileGridCell(
                 }
                 Text(
                     text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
-                    fontSize = 15.5.sp,
+                    fontSize = 12.sp,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -344,13 +344,13 @@ private fun FileOverflowCell(
     ) {
         Text(
             text = "+$count",
-            fontSize = 15.5.sp,
-            fontWeight = FontWeight.Normal,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
             color = MiuixTheme.colorScheme.primary,
         )
         Text(
             text = AppStrings.get(R.string.action_view_all),
-            fontSize = 15.5.sp,
+            fontSize = 10.5.sp,
             color = MiuixTheme.colorScheme.primary,
             modifier = Modifier.padding(top = 2.dp),
         )
@@ -468,7 +468,7 @@ private fun FileDialogCell(
             ) {
                 Text(
                     text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
-                    fontSize = 15.5.sp,
+                    fontSize = 15.sp,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -481,7 +481,7 @@ private fun FileDialogCell(
                         TransferStatus.FAILED.name -> message.errorMessage ?: AppStrings.get(R.string.status_transfer_failed)
                         else -> AppStrings.get(R.string.status_waiting)
                     },
-                    fontSize = 15.5.sp,
+                    fontSize = 12.5.sp,
                     color = if (message.transferStatus == TransferStatus.FAILED.name) {
                         DangerRed
                     } else {

@@ -93,7 +93,8 @@ fun MainBottomBar(
                         text = label,
                         style = MiuixTheme.textStyles.footnote2,
                         color = itemColor,
-                        fontSize = 15.sp,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
                         fontWeight = FontWeight.Normal,
                     )
                 }
