@@ -74,20 +74,55 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun ensureDeviceCodeInitialized(): UserProfile {
         val current = userProfileFlow.first()
-        if (current.deviceCode.length == 9) return current
+        if (current.deviceCode.length == 9) {
+            syncIdentityAnchor(current.deviceCode)
+            return current
+        }
 
-        val random = SecureRandom()
-        val generatedCode = (100_000_000 + random.nextInt(900_000_000)).toString()
-        val colorIndex = random.nextInt(6)
+        val restored = identityPrefs.getString(IDENTITY_KEY_DEVICE_CODE, null)
+            ?.takeIf { it.length == 9 }
+        val generatedCode = restored ?: deriveDeviceCode()
+        val colorIndex = SecureRandom().nextInt(6)
         context.dataStore.edit { prefs ->
-            if (prefs[Keys.DEVICE_CODE].isNullOrBlank()) {
+            if (prefs[Keys.DEVICE_CODE]?.length != 9) {
                 prefs[Keys.DEVICE_CODE] = generatedCode
             }
             if (prefs[Keys.AVATAR_COLOR_INDEX] == null) {
                 prefs[Keys.AVATAR_COLOR_INDEX] = colorIndex
             }
         }
+        syncIdentityAnchor(generatedCode)
         return userProfileFlow.first()
+    }
+
+    /** 恢复用户提供的完整设备码，DataStore 与备份锚点同步写入。 */
+    suspend fun restoreDeviceCode(deviceCode: String): UserProfile {
+        val normalized = deviceCode.trim().filter { it.isDigit() }
+        require(normalized.length == 9) { "device code must be 9 digits" }
+        context.dataStore.edit { prefs -> prefs[Keys.DEVICE_CODE] = normalized }
+        syncIdentityAnchor(normalized)
+        return userProfileFlow.first()
+    }
+
+    /** Android 8+ 的 ANDROID_ID 在同一签名、同一用户下重装不变。 */
+    private fun deriveDeviceCode(): String {
+        val androidId = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+        }.getOrNull()
+        val seed = androidId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest((IDENTITY_SALT + seed).toByteArray(Charsets.UTF_8))
+        var value = 0L
+        for (index in 0 until 8) {
+            value = (value shl 8) or (digest[index].toLong() and 0xffL)
+        }
+        return (100_000_000L + (value % 900_000_000L)).toString()
+    }
+
+    private fun syncIdentityAnchor(deviceCode: String) {
+        identityPrefs.edit()
+            .putString(IDENTITY_KEY_DEVICE_CODE, deviceCode)
+            .commit()
     }
 
     suspend fun completeOnboarding(nickname: String) {
@@ -126,7 +161,7 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    /** 清除全部偏好数据（设备身份、设置、信任设备） */
+    /** 清除偏好数据（设置、信任设备）；设备身份锚点保留，便于重装恢复。 */
     suspend fun clearAll() {
         context.dataStore.edit { prefs -> prefs.clear() }
     }

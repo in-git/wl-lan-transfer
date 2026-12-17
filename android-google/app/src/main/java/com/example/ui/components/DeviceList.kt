@@ -47,7 +47,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Button
 import androidx.compose.runtime.Composable
@@ -77,6 +76,7 @@ import com.example.ui.chat.toMenuOffset
 import com.example.ui.components.hig.HigAvatar
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigInsetDivider
+import com.example.ui.components.hig.HigTextField
 import com.example.ui.components.hig.HigUnreadBadge
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigMono
@@ -695,10 +695,10 @@ private fun AliasDialog(
         title = AppStrings.get(R.string.action_set_alias),
         onDismissRequest = onDismiss,
     ) {
-        TextField(
+        HigTextField(
             value = text,
             onValueChange = { text = it },
-            label = AppStrings.get(R.string.hint_input_alias),
+            placeholder = AppStrings.get(R.string.hint_input_alias),
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )

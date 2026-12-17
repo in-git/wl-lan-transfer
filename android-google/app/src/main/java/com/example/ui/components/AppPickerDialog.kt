@@ -18,12 +18,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -34,12 +36,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,11 +62,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.example.ui.components.hig.HigButton
 import com.example.ui.components.hig.HigButtonSize
+import com.example.ui.components.hig.HigIconButton
+import com.example.ui.components.hig.HigSearchField
+import com.example.ui.settings.SettingsCard
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.util.FileHelper
@@ -90,7 +94,7 @@ fun AppPickerDialog(
     ) {
         val view = LocalView.current
         val dialogWindow = remember(view) { (view.parent as? DialogWindowProvider)?.window }
-        val backgroundColor = MiuixTheme.colorScheme.surface.toArgb()
+        val backgroundColor = MiuixTheme.colorScheme.background.toArgb()
         SideEffect { dialogWindow?.prepareAppPickerWindow(backgroundColor) }
         AppPickerScreen(onDismiss = onDismiss, onSend = onSend)
     }
@@ -173,7 +177,7 @@ private fun AppPickerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface),
+            .background(MiuixTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -185,52 +189,35 @@ private fun AppPickerScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(start = 24.dp, end = 12.dp, top = 14.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clickable(enabled = !preparing) { onDismiss() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = AppStrings.get(R.string.action_close),
-                        tint = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = AppStrings.get(R.string.label_share_apps),
-                        style = MiuixTheme.textStyles.title3,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                Text(
+                    text = AppStrings.get(R.string.label_share_apps),
+                    style = MiuixTheme.textStyles.title3.copy(
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = MiuixTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f),
+                )
+                HigIconButton(
+                    icon = Icons.Outlined.Close,
+                    contentDescription = AppStrings.get(R.string.action_close),
+                    onClick = onDismiss,
+                    enabled = !preparing,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    iconSize = 22.dp,
+                )
             }
 
-            TextField(
+            HigSearchField(
                 value = query,
                 onValueChange = { query = it },
-                label = AppStrings.get(R.string.hint_search_apps),
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = null,
-                    )
-                },
-                singleLine = true,
+                placeholder = AppStrings.get(R.string.hint_search_apps),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            )
-
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = BorderColor,
+                    .padding(horizontal = 20.dp),
             )
 
             when {
@@ -246,7 +233,8 @@ private fun AppPickerScreen(
                 filtered.isEmpty() -> Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -259,15 +247,19 @@ private fun AppPickerScreen(
                 else -> LazyColumn(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    contentPadding = PaddingValues(bottom = 28.dp),
                 ) {
                     items(filtered, key = { it.packageName }) { app ->
-                        AppRow(
-                            app = app,
-                            selected = app.packageName in selected,
-                            enabled = !preparing,
-                            onToggle = { toggle(app.packageName) },
-                        )
+                        SettingsCard {
+                            AppRow(
+                                app = app,
+                                selected = app.packageName in selected,
+                                enabled = !preparing,
+                                onToggle = { toggle(app.packageName) },
+                            )
+                        }
                     }
                 }
             }
@@ -279,7 +271,7 @@ private fun AppPickerScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -310,7 +302,8 @@ private fun AppRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onToggle)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .heightIn(min = 58.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val icon = app.icon
@@ -338,21 +331,23 @@ private fun AppRow(
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = app.label,
-                style = MiuixTheme.textStyles.body1,
+                fontSize = 15.5.sp,
+                color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = AppStrings.get(
                     R.string.app_version_line,
                     app.versionName.ifBlank { AppStrings.get(R.string.unknown_version) },
                     FileHelper.formatFileSize(app.sizeBytes),
                 ),
-                style = MiuixTheme.textStyles.footnote1,
+                fontSize = 12.5.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

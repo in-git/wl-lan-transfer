@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Forward
@@ -66,18 +68,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.local.MessageEntity
@@ -92,10 +98,10 @@ import com.example.ui.components.RichHtmlMessageView
 import com.example.ui.components.resolvedDisplayName
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigIconButton
+import com.example.ui.components.hig.HigSearchField
 import com.example.ui.components.hig.HigToolbar
 import com.example.ui.components.isRichTextMessage
 import com.example.ui.components.loadRichHtmlMessage
-import com.example.ui.components.hig.HigLargeTitle
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.WarningAmber
@@ -109,8 +115,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 重要页文件卡片统一高度。 */
-private val ImportantCardHeight = 72.dp
+private enum class FavoriteFilter { ALL, IMAGE, VIDEO, FILE, TEXT }
 
 @Composable
 fun ImportantScreen(
@@ -130,6 +135,31 @@ fun ImportantScreen(
         }
     }
     val timeFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedFilter by rememberSaveable { mutableStateOf(FavoriteFilter.ALL) }
+
+    val filteredMessages = remember(importantMessages, query, selectedFilter, peerNames) {
+        val keyword = query.trim()
+        importantMessages.filter { message ->
+            val isText = message.messageType == MessageType.TEXT.name
+            val category = FileHelper.fileCategory(message.messageType, message.mimeType, message.fileName)
+            val matchesFilter = when (selectedFilter) {
+                FavoriteFilter.ALL -> true
+                FavoriteFilter.IMAGE -> !isText && category == FileCategory.IMAGE
+                FavoriteFilter.VIDEO -> !isText && category == FileCategory.VIDEO
+                FavoriteFilter.FILE -> !isText
+                FavoriteFilter.TEXT -> isText
+            }
+            if (!matchesFilter) return@filter false
+            if (keyword.isEmpty()) return@filter true
+            val title = when {
+                isText -> message.textContent
+                else -> message.fileName
+            }
+            val peerName = peerNames[message.peerDeviceCode].orEmpty()
+            title.contains(keyword, ignoreCase = true) || peerName.contains(keyword, ignoreCase = true)
+        }
+    }
 
     val openMessage: (MessageEntity) -> Unit = { message ->
         if (message.messageType == MessageType.TEXT.name) {
@@ -177,10 +207,32 @@ fun ImportantScreen(
                 .background(MiuixTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
-            HigLargeTitle(title = AppStrings.get(R.string.label_important))
+            Text(
+                text = AppStrings.get(R.string.label_important),
+                style = MiuixTheme.textStyles.title3.copy(
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = MiuixTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 14.dp, bottom = 12.dp),
+            )
 
-            if (importantMessages.isEmpty()) {
-                Box(
+            HigSearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = AppStrings.get(R.string.hint_search_favorites),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+            )
+
+            FavoriteFilterRow(
+                selected = selectedFilter,
+                onSelect = { selectedFilter = it },
+            )
+
+            when {
+                importantMessages.isEmpty() -> Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
@@ -192,30 +244,101 @@ fun ImportantScreen(
                         description = AppStrings.get(R.string.hint_long_press_important),
                     )
                 }
-            } else {
-                LazyColumn(
+
+                filteredMessages.isEmpty() -> Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = AppStrings.get(R.string.empty_no_matching_favorites),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+
+                else -> LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     itemsIndexed(
-                        importantMessages,
+                        filteredMessages,
                         key = { _, message -> message.messageId },
-                    ) { index, message ->
-                        ImportantRow(
+                    ) { _, message ->
+                        FavoriteCard(
                             message = message,
                             peerName = peerNames[message.peerDeviceCode].orEmpty(),
                             timeText = timeFormat.format(Date(message.timestamp)),
                             onClick = { openMessage(message) },
-                            onUnstar = { viewModel.toggleMessageImportant(message) },
+                            onUnfavorite = { viewModel.toggleMessageImportant(message) },
                         )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun FavoriteFilterRow(
+    selected: FavoriteFilter,
+    onSelect: (FavoriteFilter) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        FavoriteFilter.values().forEach { filter ->
+            val isSelected = filter == selected
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onSelect(filter) }
+                    .padding(top = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = when (filter) {
+                        FavoriteFilter.ALL -> AppStrings.get(R.string.label_all)
+                        FavoriteFilter.IMAGE -> AppStrings.get(R.string.label_photos)
+                        FavoriteFilter.VIDEO -> AppStrings.get(R.string.label_videos)
+                        FavoriteFilter.FILE -> AppStrings.get(R.string.label_file)
+                        FavoriteFilter.TEXT -> AppStrings.get(R.string.label_favorites_text)
+                    },
+                    fontSize = 15.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) {
+                        MiuixTheme.colorScheme.onSurface
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
+                )
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .width(20.dp)
+                        .height(2.5.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            if (isSelected) {
+                                MiuixTheme.colorScheme.primary
+                            } else {
+                                Color.Transparent
+                            },
+                        ),
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
 }
 
 @Composable
@@ -415,13 +538,14 @@ private fun ScrollableTextBody(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ImportantRow(
+private fun FavoriteCard(
     message: MessageEntity,
     peerName: String,
     timeText: String,
     onClick: () -> Unit,
-    onUnstar: () -> Unit,
+    onUnfavorite: () -> Unit,
 ) {
     val isText = message.messageType == MessageType.TEXT.name
     val isRich = isText && isRichTextMessage(message)
@@ -434,7 +558,6 @@ private fun ImportantRow(
         isText -> message.textContent
         else -> message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) }
     }
-    // 标题下方只保留大小、时间、设备，不再显示消息类型
     val meta = buildList {
         if (!isText) add(FileHelper.formatFileSize(message.fileSizeBytes))
         add(timeText)
@@ -444,89 +567,68 @@ private fun ImportantRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(ImportantCardHeight)
-            .clip(HigShapes.large)
+            .clip(RoundedCornerShape(16.dp))
             .background(MiuixTheme.colorScheme.surface)
-            .border(0.5.dp, BorderColor, HigShapes.large)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    onUnfavorite()
+                    Toast.makeText(
+                        context,
+                        AppStrings.get(R.string.status_favorite_removed),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            color = MiuixTheme.colorScheme.surfaceVariant,
-            shape = HigShapes.medium,
-            modifier = Modifier.size(40.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                if (showCover) {
-                    // 图片、视频直接展示封面
-                    if (category == FileCategory.IMAGE) {
-                        val imageUri = FileHelper.localFileUri(context, message.localPath)
-                        if (imageUri != null) {
-                            AsyncImage(
-                                model = imageUri,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(HigShapes.medium)
-                                    .border(0.5.dp, BorderColor, HigShapes.medium),
-                            )
-                        } else {
-                            CoverPlaceholder(Icons.Outlined.Image)
-                        }
-                    } else {
-                        VideoFrameCover(
-                            path = message.localPath,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(HigShapes.medium),
-                        )
-                    }
-                } else {
-                    Icon(
-                        imageVector = if (isText) {
-                            if (isRich) Icons.Outlined.Description else Icons.Outlined.ChatBubbleOutline
-                        } else {
-                            when (category) {
-                                FileCategory.IMAGE -> Icons.Outlined.Image
-                                FileCategory.VIDEO -> Icons.Outlined.Videocam
-                                FileCategory.DOCUMENT -> Icons.Outlined.Description
-                                FileCategory.ARCHIVE -> Icons.Outlined.FolderOpen
-                                else -> Icons.AutoMirrored.Outlined.InsertDriveFile
-                            }
-                        },
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MiuixTheme.textStyles.headline2,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
                 color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = meta,
-                style = MiuixTheme.textStyles.footnote1,
+                fontSize = 12.5.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onUnstar) {
-            Icon(
-                imageVector = Icons.Filled.Bookmark,
-                contentDescription = AppStrings.get(R.string.action_unmark_important),
-                tint = WarningAmber,
-            )
+        if (showCover) {
+            Spacer(Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MiuixTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (category == FileCategory.IMAGE) {
+                    val imageUri = FileHelper.localFileUri(context, message.localPath)
+                    if (imageUri != null) {
+                        AsyncImage(
+                            model = imageUri,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        CoverPlaceholder(Icons.Outlined.Image)
+                    }
+                } else {
+                    VideoFrameCover(
+                        path = message.localPath,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
     }
 }

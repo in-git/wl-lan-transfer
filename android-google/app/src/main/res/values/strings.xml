@@ -60,7 +60,7 @@
     <string name="action_set_alias">设置别名</string>
     <string name="action_confirm_trust">确认信任</string>
     <string name="action_trust_device">信任设备</string>
-    <string name="action_unmark_important">取消重要</string>
+    <string name="action_unmark_important">取消收藏</string>
     <string name="action_random_name">换一个随机名字</string>
     <string name="action_play_video">播放视频</string>
     <string name="action_close_preview">关闭预览</string>
@@ -86,7 +86,7 @@
     <string name="label_messages">消息</string>
     <string name="label_file">文件</string>
     <string name="label_apps">应用</string>
-    <string name="label_important">重要</string>
+    <string name="label_important">收藏</string>
     <string name="label_recent">最近</string>
     <string name="label_settings">设置</string>
     <string name="label_trust">信任</string>
@@ -136,7 +136,7 @@
     <string name="label_rich_text_message">富文本消息</string>
     <string name="label_rich_text">富文本</string>
     <string name="label_text_message">文字消息</string>
-    <string name="label_important_messages">重要消息</string>
+    <string name="label_important_messages">收藏消息</string>
     <string name="label_access_request">访问请求</string>
     <string name="label_shared_content">共享内容</string>
     <string name="label_file_path">文件路径</string>
@@ -178,7 +178,7 @@
     <string name="hint_tap_to_open">点击打开</string>
     <string name="hint_tap_download_to_save">请点击下载保存</string>
     <string name="hint_tap_preview_size">点击预览 · %1$s</string>
-    <string name="hint_long_press_important">长按消息标记为重要</string>
+    <string name="hint_long_press_important">长按消息添加到收藏</string>
     <string name="hint_enter_nickname">请输入昵称</string>
     <string name="hint_input_alias">请输入别名</string>
     <string name="hint_device_nickname">设备昵称</string>
@@ -263,7 +263,7 @@
     <string name="status_receiving_compact_detail">%1$s%% (%2$s/%3$s片)</string>
     <string name="status_error_progress">%1$s · %2$s%%</string>
     <string name="dialog_delete_irreversible">删除后不可恢复</string>
-    <string name="dialog_edit_nickname">修改我的设备昵称</string>
+    <string name="dialog_edit_nickname">修改昵称</string>
     <string name="export_title">导出 %1$s 项</string>
     <string name="share_text_preview">文字：%1$s</string>
     <string name="share_text_preview_truncated">文字：%1$s…</string>
@@ -324,7 +324,11 @@
     <string name="empty_no_android_devices">暂无安卓设备</string>
     <string name="empty_no_windows_devices">暂无 Windows 设备</string>
     <string name="empty_no_forward_targets">没有可转发的设备</string>
-    <string name="empty_no_important">暂无重要内容</string>
+    <string name="empty_no_important">暂无收藏内容</string>
+    <string name="empty_no_matching_favorites">没有匹配的收藏</string>
+    <string name="hint_search_favorites">搜索</string>
+    <string name="label_favorites_text">文本</string>
+    <string name="status_favorite_removed">已取消收藏</string>
     <string name="empty_no_recent_files">暂无最近文件</string>
     <string name="empty_no_category_files">该分类暂无文件</string>
     <string name="empty_no_file_history">暂无文件记录</string>
@@ -431,4 +435,10 @@
     <string name="sort_type_desc">按类型：Z 到 A</string>
     <string name="status_peer_recall_notice">对方撤回了一条消息</string>
     <string name="status_peer_recall_batch_notice">对方撤回了一批文件</string>
+    <string name="label_local_files">本地文件</string>
+    <string name="status_loading">加载中</string>
+    <string name="label_clear_cache">清空缓存</string>
+    <string name="status_cache_cleared">已清空</string>
+    <string name="error_clear_cache_failed">清除失败</string>
+    <string name="dialog_clear_cache_message">仅清传输缓存</string>
 </resources>

@@ -10,15 +10,16 @@ import com.example.AppStrings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Shuffle
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.HigAlertDialog
@@ -55,18 +57,44 @@ internal fun EditNicknameDialog(
                 onValueChange = { text = it.take(24) },
                 placeholder = AppStrings.get(R.string.hint_device_nickname),
                 trailing = {
-                    IconButton(
-                        onClick = { text = randomNickname(text) },
-                        modifier = Modifier.testTag("edit_nickname_random_button"),
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable { text = randomNickname(text) }
+                            .testTag("edit_nickname_random_button"),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Shuffle,
                             contentDescription = AppStrings.get(R.string.action_random_name),
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
+            )
+        },
+    )
+}
+
+@Composable
+internal fun ClearCacheDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    HigAlertDialog(
+        title = AppStrings.get(R.string.label_clear_cache),
+        onDismiss = onDismiss,
+        confirmText = AppStrings.get(R.string.action_clear),
+        onConfirm = onConfirm,
+        dismissText = AppStrings.get(R.string.action_cancel),
+        content = {
+            Text(
+                text = AppStrings.get(R.string.dialog_clear_cache_message),
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         },
     )

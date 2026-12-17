@@ -6,8 +6,6 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- 仅备份设备身份锚点，避免聊天库与媒体占用备份配额。 -->
+    <include domain="sharedpref" path="device_identity.xml" />
 </full-backup-content>

@@ -122,6 +122,7 @@ fun ChatScreen(
     onBack: () -> Unit,
     onOpenChatSettings: () -> Unit,
     onOpenRemoteAccess: () -> Unit = {},
+    onOpenFilePicker: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -132,11 +133,8 @@ fun ChatScreen(
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val peerAliases by viewModel.peerAliases.collectAsStateWithLifecycle()
     val allPeers by viewModel.allPeers.collectAsStateWithLifecycle()
-    val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
     val sharedAccessPeers by viewModel.sharedAccessPeers.collectAsStateWithLifecycle()
     val recallNotices by viewModel.recallNotices.collectAsStateWithLifecycle()
-    val trustLevel = trustedPeers.firstOrNull { it.deviceCode == peerDeviceCode }?.level ?: 0
-    val canRemoteAccess = trustLevel >= 2 && peer?.isOnline == true
     val peerTitle = peer?.resolvedDisplayName(
         peerAliases,
         AppStrings.get(R.string.label_device_with_code, NetworkUtils.formatDeviceCode(peerDeviceCode)),
@@ -311,15 +309,6 @@ fun ChatScreen(
             listState.scrollToItem(0)
         } else if (listState.firstVisibleItemIndex <= 2) {
             listState.animateScrollToItem(0)
-        }
-    }
-
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        val targetPeer = peer ?: return@rememberLauncherForActivityResult
-        if (uris.isNotEmpty()) {
-            viewModel.sendUris(targetPeer, uris)
         }
     }
 
@@ -716,10 +705,27 @@ fun ChatScreen(
                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                         }
                     },
-                    onPickFile = { filePickerLauncher.launch(arrayOf("*/*")) },
+                    onPickFile = onOpenFilePicker,
                     onPickApp = { showAppPicker = true },
-                    onPickRemote = onOpenRemoteAccess,
-                    remoteEnabled = canRemoteAccess,
+                    onPickRemote = {
+                        val target = peer
+                        if (target == null || !target.isOnline) {
+                            Toast.makeText(
+                                context,
+                                AppStrings.get(R.string.error_cannot_connect_peer),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            viewModel.startRemoteAccess(target)
+                            onOpenRemoteAccess()
+                            Toast.makeText(
+                                context,
+                                AppStrings.get(R.string.status_waiting_peer_confirm),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                    remoteEnabled = true,
                     onEmoji = { inputText += it },
                     onDeleteEmoji = {
                         if (inputText.isNotEmpty()) {

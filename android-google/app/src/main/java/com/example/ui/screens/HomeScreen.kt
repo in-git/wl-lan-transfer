@@ -7,6 +7,7 @@ import com.example.R
 import com.example.AppStrings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,8 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,7 +28,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.PeerEntity
 import com.example.ui.LanViewModel
@@ -35,8 +40,9 @@ import com.example.ui.components.DeviceList
 import com.example.ui.components.DeviceListStyle
 import com.example.ui.components.hig.HigAvatar
 import com.example.ui.components.hig.HigIconButton
-import com.example.ui.components.hig.HigTextField
+import com.example.ui.components.hig.HigSearchField
 import com.example.ui.theme.QqHeaderBackground
+import top.yukonga.miuix.kmp.basic.Text
 
 @Composable
 fun HomeScreen(
@@ -75,37 +81,48 @@ fun HomeScreen(
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HigAvatar(
-                        nickname = profile.nickname,
-                        platform = "android",
-                        isOnline = isServiceRunning,
-                        size = 40.dp,
-                    )
-                    Spacer(Modifier.width(12.dp))
                     if (searchActive) {
-                        HigTextField(
+                        HigSearchField(
                             value = query,
                             onValueChange = { query = it },
                             placeholder = AppStrings.get(R.string.hint_search_devices),
-                            leadingIcon = Icons.Outlined.Search,
                             modifier = Modifier.weight(1f),
-                            trailing = {
-                                HigIconButton(
-                                    icon = Icons.Outlined.Close,
-                                    contentDescription = AppStrings.get(R.string.action_close),
-                                    onClick = {
-                                        if (query.isNotEmpty()) {
-                                            query = ""
-                                        } else {
-                                            searchActive = false
-                                        }
-                                    },
-                                    iconSize = 18.dp,
-                                    touchTarget = 32.dp,
-                                )
-                            },
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = AppStrings.get(R.string.action_cancel),
+                            fontSize = 15.sp,
+                            color = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    query = ""
+                                    searchActive = false
+                                }
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
                         )
                     } else {
+                        HigAvatar(
+                            nickname = profile.nickname,
+                            platform = "android",
+                            isOnline = isServiceRunning,
+                            size = 40.dp,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = profile.nickname.ifBlank {
+                                AppStrings.get(R.string.label_unnamed_device)
+                            },
+                            style = MiuixTheme.textStyles.title4.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 17.sp,
+                            ),
+                            color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Spacer(Modifier.weight(1f))
                         HigIconButton(
                             icon = Icons.Outlined.Search,

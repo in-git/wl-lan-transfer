@@ -133,6 +133,13 @@ class LanHttpServer(
         cancelledUploads.remove(messageId)
     }
 
+    /** 清空断点续传会话；会先把仍在接收的任务标记为中断。 */
+    fun clearChunkSessions() {
+        chunkSessions.values.forEach { markChunkSessionInterrupted(it) }
+        chunkSessions.clear()
+        cancelledUploads.clear()
+    }
+
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
     private var watchdogJob: Job? = null

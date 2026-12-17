@@ -42,6 +42,7 @@ import com.example.ui.LanViewModel
 import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.hig.HigToolbar
 import com.example.ui.settings.ClearAllMessagesDialog
+import com.example.ui.settings.ClearCacheDialog
 import com.example.ui.settings.EditNicknameDialog
 import com.example.ui.settings.SettingsContent
 
@@ -57,6 +58,7 @@ fun SettingsScreen(
     val localIps by viewModel.localIps.collectAsStateWithLifecycle()
     var showEditNicknameDialog by rememberSaveable { mutableStateOf(false) }
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
+    var showClearCacheConfirm by rememberSaveable { mutableStateOf(false) }
     var showResetConfirm by rememberSaveable { mutableStateOf(false) }
     var language by remember { mutableStateOf(AppLocale.current(context)) }
 
@@ -101,6 +103,7 @@ fun SettingsScreen(
                         onNotificationsChange = viewModel::setNotificationsEnabled,
                         onMessageSoundChange = viewModel::setMessageSoundEnabled,
                         onClearMessages = { showClearConfirm = true },
+                        onClearCache = { showClearCacheConfirm = true },
                         onLanguageChange = { selected ->
                             if (selected != language) {
                                 AppLocale.set(context, selected)
@@ -135,6 +138,23 @@ fun SettingsScreen(
                 showClearConfirm = false
                 viewModel.clearAllMessages(deleteFiles)
                 Toast.makeText(context, AppStrings.get(R.string.status_all_messages_cleared), Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    if (showClearCacheConfirm) {
+        ClearCacheDialog(
+            onDismiss = { showClearCacheConfirm = false },
+            onConfirm = {
+                showClearCacheConfirm = false
+                viewModel.clearCache { ok ->
+                    val message = if (ok) {
+                        R.string.status_cache_cleared
+                    } else {
+                        R.string.error_clear_cache_failed
+                    }
+                    Toast.makeText(context, AppStrings.get(message), Toast.LENGTH_SHORT).show()
+                }
             },
         )
     }

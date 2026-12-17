@@ -60,7 +60,7 @@
     <string name="action_set_alias">Set alias</string>
     <string name="action_confirm_trust">Confirm trust</string>
     <string name="action_trust_device">Trust device</string>
-    <string name="action_unmark_important">Remove from important</string>
+    <string name="action_unmark_important">Remove from favorites</string>
     <string name="action_random_name">Random name</string>
     <string name="action_play_video">Play video</string>
     <string name="action_close_preview">Close preview</string>
@@ -86,7 +86,7 @@
     <string name="label_messages">Messages</string>
     <string name="label_file">File</string>
     <string name="label_apps">Apps</string>
-    <string name="label_important">Important</string>
+    <string name="label_important">Favorites</string>
     <string name="label_recent">Recent</string>
     <string name="label_settings">Settings</string>
     <string name="label_trust">Trust</string>
@@ -136,7 +136,7 @@
     <string name="label_rich_text_message">Rich text message</string>
     <string name="label_rich_text">Rich text</string>
     <string name="label_text_message">Text message</string>
-    <string name="label_important_messages">Important messages</string>
+    <string name="label_important_messages">Favorite messages</string>
     <string name="label_access_request">Access request</string>
     <string name="label_shared_content">Shared content</string>
     <string name="label_file_path">File path</string>
@@ -178,7 +178,7 @@
     <string name="hint_tap_to_open">Tap to open</string>
     <string name="hint_tap_download_to_save">Tap download to save</string>
     <string name="hint_tap_preview_size">Tap to preview · %1$s</string>
-    <string name="hint_long_press_important">Long-press a message to mark it important</string>
+    <string name="hint_long_press_important">Long-press a message to add to favorites</string>
     <string name="hint_enter_nickname">Enter a nickname</string>
     <string name="hint_input_alias">Enter an alias</string>
     <string name="hint_device_nickname">Device nickname</string>
@@ -263,7 +263,7 @@
     <string name="status_receiving_compact_detail">%1$s%% (%2$s/%3$s chunks)</string>
     <string name="status_error_progress">%1$s · %2$s%%</string>
     <string name="dialog_delete_irreversible">This cannot be undone</string>
-    <string name="dialog_edit_nickname">Edit device nickname</string>
+    <string name="dialog_edit_nickname">Edit nickname</string>
     <string name="export_title">Export %1$s items</string>
     <string name="share_text_preview">Text: %1$s</string>
     <string name="share_text_preview_truncated">Text: %1$s…</string>
@@ -324,7 +324,11 @@
     <string name="empty_no_android_devices">No Android devices</string>
     <string name="empty_no_windows_devices">No Windows devices</string>
     <string name="empty_no_forward_targets">No devices to forward to</string>
-    <string name="empty_no_important">Nothing important</string>
+    <string name="empty_no_important">No favorites yet</string>
+    <string name="empty_no_matching_favorites">No matching favorites</string>
+    <string name="hint_search_favorites">Search</string>
+    <string name="label_favorites_text">Text</string>
+    <string name="status_favorite_removed">Removed from favorites</string>
     <string name="empty_no_recent_files">No recent files</string>
     <string name="empty_no_category_files">No files in this category</string>
     <string name="empty_no_file_history">No file history</string>
@@ -431,4 +435,10 @@
     <string name="sort_type_desc">Type: Z to A</string>
     <string name="status_peer_recall_notice">Peer recalled a message</string>
     <string name="status_peer_recall_batch_notice">Peer recalled a batch of files</string>
+    <string name="label_local_files">Files</string>
+    <string name="status_loading">Loading</string>
+    <string name="label_clear_cache">Clear cache</string>
+    <string name="status_cache_cleared">Cleared</string>
+    <string name="error_clear_cache_failed">Failed</string>
+    <string name="dialog_clear_cache_message">Cache only</string>
 </resources>

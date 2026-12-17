@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Cached
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -75,6 +76,7 @@ internal fun SettingsContent(
     onNotificationsChange: (Boolean) -> Unit,
     onMessageSoundChange: (Boolean) -> Unit,
     onClearMessages: () -> Unit,
+    onClearCache: () -> Unit,
     onLanguageChange: (String) -> Unit,
     onBackgroundServiceChange: (Boolean) -> Unit,
     onResetApp: () -> Unit,
@@ -137,14 +139,6 @@ internal fun SettingsContent(
             onCheckedChange = onMessageSoundChange,
             testTag = "message_sound_switch",
         )
-        SettingsDivider()
-        SettingsRow(
-            title = AppStrings.get(R.string.label_clear_all_messages),
-            icon = Icons.Outlined.DeleteSweep,
-            destructive = true,
-            onClick = onClearMessages,
-            showChevron = true,
-        )
     }
 
     SettingsCard {
@@ -171,6 +165,24 @@ internal fun SettingsContent(
             onCheckedChange = onBackgroundServiceChange,
             testTag = "background_service_switch",
         )
+    }
+
+    SettingsCard {
+        SettingsRow(
+            title = AppStrings.get(R.string.label_clear_all_messages),
+            icon = Icons.Outlined.DeleteSweep,
+            destructive = true,
+            onClick = onClearMessages,
+            showChevron = true,
+        )
+        SettingsDivider()
+        SettingsRow(
+            title = AppStrings.get(R.string.label_clear_cache),
+            icon = Icons.Outlined.Cached,
+            destructive = true,
+            onClick = onClearCache,
+            showChevron = true,
+        )
         SettingsDivider()
         SettingsRow(
             title = AppStrings.get(R.string.label_reset_app),
@@ -183,7 +195,7 @@ internal fun SettingsContent(
 }
 
 @Composable
-private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .padding(top = 14.dp)
@@ -251,7 +263,7 @@ private fun ProfileRow(
 }
 
 @Composable
-private fun SettingsRow(
+internal fun SettingsRow(
     title: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,

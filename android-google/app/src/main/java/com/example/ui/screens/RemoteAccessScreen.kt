@@ -121,7 +121,7 @@ import com.example.ui.components.hig.HigButton
 import com.example.ui.components.hig.HigButtonVariant
 import com.example.ui.components.hig.HigEmptyState
 import com.example.ui.components.hig.HigIconButton
-import com.example.ui.components.hig.HigTextField
+import com.example.ui.components.hig.HigSearchField
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.util.AccessRootsHelper
@@ -726,25 +726,13 @@ fun RemoteAccessScreen(
 
                     RemoteAccessStatus.GRANTED -> Column(modifier = Modifier.fillMaxSize()) {
                         if (searchActive) {
-                            HigTextField(
+                            HigSearchField(
                                 value = query,
                                 onValueChange = { query = it },
                                 placeholder = AppStrings.get(R.string.hint_search_files),
-                                leadingIcon = Icons.Outlined.Search,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                trailing = {
-                                    if (query.isNotEmpty()) {
-                                        HigIconButton(
-                                            icon = Icons.Outlined.Close,
-                                            contentDescription = AppStrings.get(R.string.action_cancel),
-                                            onClick = { query = "" },
-                                            iconSize = 18.dp,
-                                            touchTarget = 32.dp,
-                                        )
-                                    }
-                                },
+                                    .padding(horizontal = 20.dp, vertical = 8.dp),
                             )
                         }
                         Row(

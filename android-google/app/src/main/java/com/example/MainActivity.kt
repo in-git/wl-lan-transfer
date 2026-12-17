@@ -47,6 +47,7 @@ import com.example.data.local.PeerEntity
 import com.example.data.model.TransferConstants
 import com.example.service.LanForegroundService
 import com.example.share.ShareShortcuts
+import com.example.network.RemoteAccessStatus
 import com.example.ui.LanViewModel
 import com.example.ui.components.AccessRequestDialog
 import com.example.ui.components.AbsoluteTrustDialog
@@ -58,6 +59,7 @@ import com.example.ui.screens.ChatSettingsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImportantScreen
 import com.example.ui.screens.ImportantTextScreen
+import com.example.ui.screens.LocalFilePickerScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.RecentFilesScreen
 import com.example.ui.screens.RemoteAccessScreen
@@ -86,6 +88,9 @@ data class ChatSettingsRoute(val deviceCode: String)
 
 @Serializable
 data class RemoteAccessRoute(val deviceCode: String)
+
+@Serializable
+data class LocalFilePickerRoute(val deviceCode: String)
 
 @Serializable
 data class ImportantTextRoute(val messageId: String)
@@ -205,6 +210,34 @@ class MainActivity : ComponentActivity() {
 
                         StartupStage.Home -> {
                             val navController = rememberNavController()
+                            val remoteAccessMap by viewModel.remoteAccess.collectAsStateWithLifecycle()
+                            var pendingRemoteCode by remember { mutableStateOf<String?>(null) }
+
+                            LaunchedEffect(remoteAccessMap, pendingRemoteCode) {
+                                val code = pendingRemoteCode ?: return@LaunchedEffect
+                                val state = remoteAccessMap[code]
+                                when (state?.status) {
+                                    RemoteAccessStatus.GRANTED -> {
+                                        pendingRemoteCode = null
+                                        navController.navigate(RemoteAccessRoute(code)) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                    RemoteAccessStatus.DENIED,
+                                    RemoteAccessStatus.FAILED,
+                                    RemoteAccessStatus.REVOKED,
+                                    -> {
+                                        pendingRemoteCode = null
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            state.message
+                                                ?: AppStrings.get(R.string.status_remote_unavailable),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                    else -> Unit
+                                }
+                            }
 
                         LaunchedEffect(pendingPeerCodeFromIntent) {
                             val peerCode = pendingPeerCodeFromIntent
@@ -255,14 +288,19 @@ class MainActivity : ComponentActivity() {
                                 ChatScreen(
                                     peerDeviceCode = route.deviceCode,
                                     viewModel = viewModel,
-                                    onBack = { navController.popBackStack() },
+                                    onBack = {
+                                        pendingRemoteCode = null
+                                        navController.popBackStack()
+                                    },
                                     onOpenChatSettings = {
+                                        pendingRemoteCode = null
                                         navController.navigate(ChatSettingsRoute(route.deviceCode)) {
                                             launchSingleTop = true
                                         }
                                     },
-                                    onOpenRemoteAccess = {
-                                        navController.navigate(RemoteAccessRoute(route.deviceCode)) {
+                                    onOpenRemoteAccess = { pendingRemoteCode = route.deviceCode },
+                                    onOpenFilePicker = {
+                                        navController.navigate(LocalFilePickerRoute(route.deviceCode)) {
                                             launchSingleTop = true
                                         }
                                     },
@@ -287,6 +325,15 @@ class MainActivity : ComponentActivity() {
                                     peerDeviceCode = route.deviceCode,
                                     viewModel = viewModel,
                                     onBack = { navController.popBackStack() },
+                                )
+                            }
+                            composable<LocalFilePickerRoute> { backStackEntry ->
+                                val route = backStackEntry.toRoute<LocalFilePickerRoute>()
+                                LocalFilePickerScreen(
+                                    peerDeviceCode = route.deviceCode,
+                                    viewModel = viewModel,
+                                    onBack = { navController.popBackStack() },
+                                    onSent = { navController.popBackStack() },
                                 )
                             }
                         }

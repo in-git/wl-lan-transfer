@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Security
 import top.yukonga.miuix.kmp.basic.Checkbox
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
@@ -40,18 +38,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.LanViewModel
 import com.example.ui.components.HigAlertDialog
 import com.example.ui.components.TrustLevelDialog
 import com.example.ui.components.resolvedDisplayName
+import com.example.ui.components.trustLevelName
 import com.example.network.NetworkUtils
-import com.example.ui.components.hig.HigListRow
-import com.example.ui.components.hig.HigListSection
-import com.example.ui.components.hig.HigSectionLabel
 import com.example.ui.components.hig.HigToolbar
+import com.example.ui.settings.SettingsCard
+import com.example.ui.settings.SettingsRow
 
 @Composable
 fun ChatSettingsScreen(
@@ -95,49 +92,34 @@ fun ChatSettingsScreen(
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 24.dp),
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 28.dp),
                 ) {
-                    Spacer(Modifier.size(8.dp))
-                    HigSectionLabel(AppStrings.get(R.string.label_trust))
-                    HigListSection {
-                        HigListRow(
+                    SettingsCard {
+                        SettingsRow(
                             title = AppStrings.get(R.string.label_device_trust),
-                            onClick = { showTrustDialog = true },
-                            leading = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Security,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            },
+                            icon = Icons.Outlined.Security,
+                            value = trustLevelName(trustLevel),
                             showChevron = true,
+                            onClick = { showTrustDialog = true },
                         )
                     }
                     if (trustLevel >= 2 && peer?.isOnline == true) {
-                        Spacer(Modifier.size(16.dp))
-                        HigSectionLabel(AppStrings.get(R.string.label_remote_access))
-                        HigListSection {
-                            HigListRow(
+                        SettingsCard {
+                            SettingsRow(
                                 title = AppStrings.get(R.string.label_remote_files),
-                                onClick = onOpenRemoteAccess,
-                                leading = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.FolderOpen,
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                },
+                                icon = Icons.Outlined.FolderOpen,
                                 showChevron = true,
+                                onClick = onOpenRemoteAccess,
                             )
                         }
                     }
-                    Spacer(Modifier.size(16.dp))
-                    HigSectionLabel(AppStrings.get(R.string.label_messages))
-                    HigListSection {
-                        ClearChatRow(
+                    SettingsCard {
+                        SettingsRow(
+                            title = AppStrings.get(R.string.label_clear_chat),
+                            icon = Icons.Outlined.DeleteOutline,
+                            destructive = true,
+                            showChevron = true,
                             onClick = { showClearConfirm = true },
                         )
                     }
@@ -183,7 +165,7 @@ fun ChatSettingsScreen(
                             .clickable { clearFilesToo = !clearFilesToo },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-Checkbox(
+                        Checkbox(
                             state = if (clearFilesToo) ToggleableState.On else ToggleableState.Off,
                             onClick = { clearFilesToo = !clearFilesToo },
                         )
@@ -197,34 +179,5 @@ Checkbox(
                 }
             },
         )
-    }
-}
-
-@Composable
-private fun ClearChatRow(
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.DeleteOutline,
-            contentDescription = null,
-            tint = MiuixTheme.colorScheme.error,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.size(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = AppStrings.get(R.string.label_clear_chat),
-                style = MiuixTheme.textStyles.headline2,
-                color = MiuixTheme.colorScheme.error,
-            )
-        }
     }
 }

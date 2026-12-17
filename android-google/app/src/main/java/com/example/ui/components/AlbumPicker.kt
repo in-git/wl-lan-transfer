@@ -369,7 +369,7 @@ private fun AlbumCell(
 }
 
 @Composable
-private fun AlbumVideoThumbnail(uri: Uri) {
+internal fun AlbumVideoThumbnail(uri: Uri) {
     val context = LocalContext.current
     val bitmap by produceState<Bitmap?>(initialValue = null, uri) {
         value = withContext(Dispatchers.IO) {
@@ -657,7 +657,7 @@ private suspend fun loadAlbumItems(context: Context): List<AlbumItem> = withCont
     result.sortedByDescending { it.dateAdded }.take(MAX_ALBUM_ITEMS)
 }
 
-private fun formatDuration(durationMs: Long): String {
+internal fun formatDuration(durationMs: Long): String {
     val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60

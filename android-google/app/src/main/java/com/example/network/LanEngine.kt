@@ -595,6 +595,49 @@ class LanEngine(context: Context) {
         }
     }
 
+    /**
+     * 清理断点续传与传输临时文件，不删除最近文件。
+     * 被消息引用的本地文件一律保留，避免清空缓存后文件记录变成空壳。
+     */
+    suspend fun clearTransferCache(): Boolean {
+        httpServer.clearChunkSessions()
+        val protectedPaths = runCatching { messageDao.getAllFileMessages() }
+            .getOrDefault(emptyList())
+            .mapNotNull { message -> message.localPath.takeIf { it.isNotBlank() } }
+            .mapNotNull { path ->
+                val raw = Uri.parse(path).path ?: path
+                runCatching { File(raw).canonicalPath }.getOrNull()
+            }
+            .toSet()
+
+        val cacheDir = appContext.cacheDir
+        val targets = mutableListOf<File>()
+        File(cacheDir, "chunk_tmp").let { if (it.exists()) targets += it }
+        File(cacheDir, "outgoing_apps").let { if (it.exists()) targets += it }
+        cacheDir.listFiles { file -> file.isFile && file.name.startsWith("outgoing_") }
+            ?.let { targets += it }
+
+        var allDeleted = true
+        targets.forEach { target ->
+            if (!deleteCacheEntry(target, protectedPaths)) allDeleted = false
+        }
+        return allDeleted
+    }
+
+    private fun deleteCacheEntry(file: File, protectedPaths: Set<String>): Boolean {
+        val canonical = runCatching { file.canonicalPath }.getOrNull()
+        if (canonical != null && canonical in protectedPaths) return true
+        if (file.isDirectory) {
+            var ok = true
+            file.listFiles()?.forEach { child ->
+                if (!deleteCacheEntry(child, protectedPaths)) ok = false
+            }
+            if (!ok) return false
+            return file.listFiles().isNullOrEmpty() && file.delete()
+        }
+        return !file.exists() || runCatching { file.delete() }.getOrDefault(false)
+    }
+
     /** 清除本机全部应用数据（消息、设备、信任关系、设置），用于重置应用。 */
     suspend fun resetAllData() {
         runCatching { messageDao.clearAllMessages() }
@@ -603,6 +646,16 @@ class LanEngine(context: Context) {
         listOf("trust_revoke_pending", "saf_roots", "app_settings").forEach { name ->
             appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         }
+    }
+
+    /** 恢复旧设备码；广播与 HTTP 身份由 profileProvider 读取，下一次广播即生效。 */
+    suspend fun restoreDeviceCode(deviceCode: String): Boolean {
+        val normalized = deviceCode.trim().filter { it.isDigit() }
+        if (normalized.length != 9) return false
+        val profile = runCatching { prefs.restoreDeviceCode(normalized) }.getOrNull() ?: return false
+        currentProfile = profile
+        _profileFlow.value = profile
+        return true
     }
 
     /**
@@ -933,9 +986,6 @@ class LanEngine(context: Context) {
         }
     }
 
-    private fun isAbsoluteTrusted(deviceCode: String): Boolean =
-        _trustedPeers.value.firstOrNull { it.deviceCode == deviceCode }?.level == 2
-
     private fun updateRemoteAccess(state: RemoteAccessState) {
         _remoteAccess.value = _remoteAccess.value + (state.peerId to state)
     }
@@ -950,9 +1000,9 @@ class LanEngine(context: Context) {
         updateRemoteAccess(RemoteAccessState(peerId, name, status, roots, message))
     }
 
-    /** 只有绝对信任设备才允许发起远程文件访问 */
+    /** 发起远程文件访问申请；授权结果通过 remoteAccess 状态返回。 */
     fun startRemoteAccess(peer: PeerEntity) {
-        if (!peer.isOnline || !isAbsoluteTrusted(peer.deviceCode)) return
+        if (!peer.isOnline) return
         val current = _remoteAccess.value[peer.deviceCode]
         if (current?.status == RemoteAccessStatus.REQUESTING ||
             current?.status == RemoteAccessStatus.GRANTED

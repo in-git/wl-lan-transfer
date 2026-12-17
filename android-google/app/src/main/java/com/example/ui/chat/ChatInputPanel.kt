@@ -24,12 +24,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -49,12 +49,14 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.hig.HigButton
 import com.example.ui.components.hig.HigButtonSize
 import com.example.ui.components.hig.HigButtonVariant
+import com.example.ui.components.hig.HigIconButton
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
 import com.example.ui.theme.ChatBackgroundColor
@@ -209,21 +211,43 @@ internal fun ChatInputBar(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            HigIconButton(
+                icon = if (showEmojiPanel) Icons.Outlined.Keyboard else Icons.Outlined.EmojiEmotions,
+                contentDescription = if (showEmojiPanel) {
+                    AppStrings.get(R.string.label_keyboard)
+                } else {
+                    AppStrings.get(R.string.label_emoji)
+                },
+                onClick = onToggleEmoji,
+                tint = if (showEmojiPanel) {
+                    MiuixTheme.colorScheme.primary
+                } else {
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                },
+                containerSize = 36.dp,
+                iconSize = 22.dp,
+                touchTarget = 40.dp,
+                modifier = Modifier.testTag("emoji_toggle_button"),
+            )
+            Spacer(Modifier.width(8.dp))
             BasicTextField(
                 value = inputText,
                 onValueChange = onInputTextChange,
                 singleLine = true,
-                textStyle = MiuixTheme.textStyles.body1,
+                textStyle = TextStyle(
+                    fontSize = 15.sp,
+                    color = MiuixTheme.colorScheme.onSurface,
+                ),
                 cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(inputFocusRequester)
                     .onFocusChanged { if (it.isFocused) onInputFocused() }
-                    .height(40.dp)
-                    .clip(CircleShape)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(MiuixTheme.colorScheme.surface)
-                    .border(0.5.dp, BorderColor, CircleShape)
-                    .padding(horizontal = 16.dp)
+                    .border(0.5.dp, BorderColor, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp)
                     .testTag("chat_message_input"),
                 decorationBox = { innerTextField ->
                     Box(
@@ -233,8 +257,9 @@ internal fun ChatInputBar(
                         if (inputText.isEmpty()) {
                             Text(
                                 text = AppStrings.get(R.string.hint_message_input),
-                                style = MiuixTheme.textStyles.body1,
+                                fontSize = 15.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1,
                             )
                         }
                         innerTextField()
@@ -264,13 +289,11 @@ internal fun ChatInputBar(
 
         ChatInputToolbar(
             remoteEnabled = remoteEnabled,
-            emojiActive = showEmojiPanel,
             onPickAlbum = onPickAlbum,
             onTakePhoto = onTakePhoto,
             onPickFile = onPickFile,
             onPickApp = onPickApp,
             onPickRemote = onPickRemote,
-            onToggleEmoji = onToggleEmoji,
         )
     }
 }
@@ -278,13 +301,11 @@ internal fun ChatInputBar(
 @Composable
 private fun ChatInputToolbar(
     remoteEnabled: Boolean,
-    emojiActive: Boolean,
     onPickAlbum: () -> Unit,
     onTakePhoto: () -> Unit,
     onPickFile: () -> Unit,
     onPickApp: () -> Unit,
     onPickRemote: () -> Unit,
-    onToggleEmoji: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -312,7 +333,7 @@ private fun ChatInputToolbar(
             onClick = onPickFile,
         )
         ChatToolbarIcon(
-            icon = Icons.Outlined.Apps,
+            icon = Icons.Filled.Android,
             label = AppStrings.get(R.string.label_apps),
             testTag = "pick_apps_button",
             onClick = onPickApp,
@@ -323,17 +344,6 @@ private fun ChatInputToolbar(
             testTag = "pick_remote_button",
             onClick = onPickRemote,
             enabled = remoteEnabled,
-        )
-        ChatToolbarIcon(
-            icon = if (emojiActive) Icons.Outlined.Keyboard else Icons.Outlined.EmojiEmotions,
-            label = if (emojiActive) {
-                AppStrings.get(R.string.label_keyboard)
-            } else {
-                AppStrings.get(R.string.label_emoji)
-            },
-            testTag = "emoji_toggle_button",
-            onClick = onToggleEmoji,
-            active = emojiActive,
         )
     }
 }

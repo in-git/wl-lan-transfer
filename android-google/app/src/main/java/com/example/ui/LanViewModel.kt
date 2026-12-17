@@ -20,6 +20,7 @@ import com.example.network.IncomingTrustRequest
 import com.example.network.RemoteAccessState
 import com.example.service.LanForegroundService
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class PeerFilter {
     ALL,
@@ -294,6 +296,16 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
         engine.clearAllMessages(deleteFiles)
     }
 
+    /** 清理断点续传缓存，不影响最近文件。 */
+    fun clearCache(onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { engine.clearTransferCache() }.getOrDefault(false)
+            }
+            onResult(ok)
+        }
+    }
+
     fun clearChat(peerDeviceCode: String, deleteFiles: Boolean = false) {
         engine.clearChat(peerDeviceCode, deleteFiles)
     }
@@ -301,6 +313,13 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
     /** 删除设备，可选同时清空该设备的全部聊天记录与对应文件。 */
     fun deletePeer(peer: PeerEntity, deleteMessages: Boolean, deleteFiles: Boolean = false) {
         engine.deletePeer(peer.deviceCode, deleteMessages, deleteFiles)
+    }
+
+    /** 恢复旧设备码，供重装后重新被已配对设备识别。 */
+    fun restoreDeviceCode(deviceCode: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            onResult(engine.restoreDeviceCode(deviceCode))
+        }
     }
 
     /** 清除全部本地数据并重启应用，回到初始引导状态 */

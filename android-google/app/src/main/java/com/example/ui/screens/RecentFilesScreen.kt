@@ -21,8 +21,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +42,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
@@ -60,9 +63,9 @@ import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Videocam
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
@@ -109,6 +112,8 @@ import com.example.ui.components.fileKindColor
 import com.example.ui.components.fileKindIcon
 import com.example.ui.components.fileKindOf
 import com.example.ui.components.hig.HigEmptyState
+import com.example.ui.components.hig.HigIconButton
+import com.example.ui.settings.SettingsCard
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.HigShapes
@@ -275,15 +280,14 @@ fun RecentFilesScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
-                    .padding(horizontal = 16.dp),
+                    .padding(start = 24.dp, end = 20.dp, top = 14.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = AppStrings.get(R.string.label_recent),
-                    style = MiuixTheme.textStyles.title4.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 19.sp,
+                    style = MiuixTheme.textStyles.title3.copy(
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
                     ),
                     color = MiuixTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f),
@@ -296,102 +300,109 @@ fun RecentFilesScreen(
                     )
                 }
             }
-            LazyRow(
+            Column(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                    .padding(horizontal = 20.dp),
             ) {
-                items(FileCategory.values().toList(), key = { it.name }) { category ->
-                    val count = if (category == FileCategory.ALL) {
-                        recentFiles.size
-                    } else {
-                        categoryCounts[category] ?: 0
-                    }
-                    val selected = selectedCategory == category
-                    Text(
-                        text = "${category.label} $count",
-                        style = MiuixTheme.textStyles.footnote1.copy(
-                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                        ),
-                        color = if (selected) {
-                            MiuixTheme.colorScheme.primary
-                        } else {
-                            MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        },
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(HigShapes.xsmall)
-                            .clickable {
-                                selectedCategory = category
-                                visibleCount = RecentPageSize
+                SettingsCard {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(FileCategory.values().toList(), key = { it.name }) { category ->
+                            val count = if (category == FileCategory.ALL) {
+                                recentFiles.size
+                            } else {
+                                categoryCounts[category] ?: 0
                             }
-                            .padding(horizontal = 8.dp, vertical = 8.dp)
-                            .testTag("recent_filter_${category.name}"),
-                    )
-                }
-            }
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = BorderColor,
-            )
-
-            if (visibleFiles.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    HigEmptyState(
-                        icon = Icons.Outlined.FolderOpen,
-                        title = if (recentFiles.isEmpty()) AppStrings.get(R.string.empty_no_recent_files) else AppStrings.get(R.string.empty_no_category_files),
-                        description = AppStrings.get(R.string.empty_no_file_history),
-                    )
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    items(pagedEntries, key = { it.key }) { entry ->
-                        when (entry) {
-                            is RecentEntry.Single -> {
-                                val message = entry.message
-                                val category = FileHelper.fileCategory(
-                                    message.messageType,
-                                    message.mimeType,
-                                    message.fileName,
-                                )
-                                RecentFileRow(
-                                    message = message,
-                                    timeText = timeFormat.format(Date(message.timestamp)),
-                                    onClick = { openRecentFile(message) },
-                                    onShare = { shareMessage(context, message) },
-                                    onSaveToDownloads = { downloadImage(message) },
-                                    onSaveToGallery = if (category == FileCategory.IMAGE) {
-                                        { requestSaveImage(message) }
-                                    } else {
-                                        null
-                                    },
-                                    onDelete = { viewModel.deleteMessage(message) },
-                                    onToggleImportant = { viewModel.toggleMessageImportant(message) },
-                                )
-                            }
-
-                            is RecentEntry.Batch -> RecentBatchRow(
-                                batch = entry,
-                                timeText = timeFormat.format(Date(entry.latestTimestamp)),
-                                onClick = { openedBatchKey = entry.key },
+                            val selected = selectedCategory == category
+                            Text(
+                                text = "${category.label} $count",
+                                fontSize = 13.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) {
+                                    MiuixTheme.colorScheme.onPrimary
+                                } else {
+                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                },
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (selected) {
+                                            MiuixTheme.colorScheme.primary
+                                        } else {
+                                            MiuixTheme.colorScheme.surfaceVariant
+                                        },
+                                    )
+                                    .clickable {
+                                        selectedCategory = category
+                                        visibleCount = RecentPageSize
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    .testTag("recent_filter_${category.name}"),
                             )
                         }
-                        if (entry.key != pagedEntries.lastOrNull()?.key) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 16.dp),
-                                thickness = 0.5.dp,
-                                color = BorderColor,
-                            )
+                    }
+                }
+
+                if (visibleFiles.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        HigEmptyState(
+                            icon = Icons.Outlined.FolderOpen,
+                            title = if (recentFiles.isEmpty()) AppStrings.get(R.string.empty_no_recent_files) else AppStrings.get(R.string.empty_no_category_files),
+                            description = AppStrings.get(R.string.empty_no_file_history),
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = 28.dp),
+                    ) {
+                        items(pagedEntries, key = { it.key }) { entry ->
+                            SettingsCard {
+                                when (entry) {
+                                    is RecentEntry.Single -> {
+                                        val message = entry.message
+                                        val category = FileHelper.fileCategory(
+                                            message.messageType,
+                                            message.mimeType,
+                                            message.fileName,
+                                        )
+                                        RecentFileRow(
+                                            message = message,
+                                            timeText = timeFormat.format(Date(message.timestamp)),
+                                            onClick = { openRecentFile(message) },
+                                            onShare = { shareMessage(context, message) },
+                                            onSaveToDownloads = { downloadImage(message) },
+                                            onSaveToGallery = if (category == FileCategory.IMAGE) {
+                                                { requestSaveImage(message) }
+                                            } else {
+                                                null
+                                            },
+                                            onDelete = { viewModel.deleteMessage(message) },
+                                            onToggleImportant = { viewModel.toggleMessageImportant(message) },
+                                        )
+                                    }
+
+                                    is RecentEntry.Batch -> RecentBatchRow(
+                                        batch = entry,
+                                        timeText = timeFormat.format(Date(entry.latestTimestamp)),
+                                        onClick = { openedBatchKey = entry.key },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -490,8 +501,8 @@ private fun RecentFileRow(
                     menuOffset = with(density) { toMenuOffset(it) }
                     menuExpanded = true
                 }
-                .heightIn(min = 64.dp)
-                .padding(horizontal = 16.dp, vertical = 9.dp),
+                .heightIn(min = 58.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -523,19 +534,19 @@ private fun RecentFileRow(
                     )
                 }
             }
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) },
-                    fontSize = 16.sp,
+                    fontSize = 15.5.sp,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = "$timeText · ${FileHelper.formatFileSize(message.fileSizeBytes)} · $statusText",
-                    style = MiuixTheme.textStyles.footnote2,
+                    fontSize = 12.5.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -548,7 +559,7 @@ private fun RecentFileRow(
                 } else {
                     AppStrings.get(R.string.action_send)
                 },
-                style = MiuixTheme.textStyles.footnote2,
+                fontSize = 12.5.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -719,8 +730,8 @@ private fun RecentBatchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .heightIn(min = 64.dp)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .heightIn(min = 58.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -734,19 +745,19 @@ private fun RecentBatchRow(
                 modifier = Modifier.size(38.dp),
             )
         }
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) },
-                fontSize = 16.sp,
+                fontSize = 15.5.sp,
                 color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = "$timeText · ${AppStrings.get(R.string.label_file_count_total, files.size, FileHelper.formatFileSize(totalSize))} · ${batchStatusText(files)}",
-                style = MiuixTheme.textStyles.footnote2,
+                fontSize = 12.5.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -759,7 +770,7 @@ private fun RecentBatchRow(
             } else {
                 AppStrings.get(R.string.action_send)
             },
-            style = MiuixTheme.textStyles.footnote2,
+            fontSize = 12.5.sp,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         Spacer(Modifier.width(4.dp))
@@ -911,56 +922,61 @@ private fun RecentBatchDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center,
+                .background(MiuixTheme.colorScheme.background),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Surface(
-                shape = HigShapes.dialog,
-                color = MiuixTheme.colorScheme.surface,
-                border = BorderStroke(0.5.dp, BorderColor),
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 480.dp),
+                    .widthIn(max = 680.dp)
+                    .fillMaxSize()
+                    .background(MiuixTheme.colorScheme.background)
+                    .statusBarsPadding(),
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) },
-                                style = MiuixTheme.textStyles.title4.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MiuixTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = AppStrings.get(
-                                    R.string.label_file_count_total,
-                                    files.size,
-                                    FileHelper.formatFileSize(totalSize),
-                                ),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = AppStrings.get(R.string.action_close),
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 12.dp, top = 14.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) },
+                            style = MiuixTheme.textStyles.title3.copy(
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = MiuixTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = AppStrings.get(
+                                R.string.label_file_count_total,
+                                files.size,
+                                FileHelper.formatFileSize(totalSize),
+                            ),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 420.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        rows.forEach { row ->
+                    HigIconButton(
+                        icon = Icons.Outlined.Close,
+                        contentDescription = AppStrings.get(R.string.action_close),
+                        onClick = onDismiss,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        iconSize = 22.dp,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
+                ) {
+                    SettingsCard {
+                        rows.forEachIndexed { index, row ->
                             BatchTreeRowItem(
                                 row = row,
                                 collapsed = row.node.path in collapsedPaths,
@@ -973,8 +989,16 @@ private fun RecentBatchDialog(
                                 },
                                 onFileClick = onFileClick,
                             )
+                            if (index != rows.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 52.dp),
+                                    thickness = 0.5.dp,
+                                    color = BorderColor,
+                                )
+                            }
                         }
                     }
+                    Spacer(Modifier.height(28.dp))
                 }
             }
         }
