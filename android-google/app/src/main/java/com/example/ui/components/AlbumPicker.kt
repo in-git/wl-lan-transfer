@@ -296,9 +296,7 @@ private fun AlbumHeader(
         )
         Text(
             text = AppStrings.get(R.string.label_recent_items),
-            style = MiuixTheme.textStyles.title4.copy(
-                fontWeight = FontWeight.SemiBold,
-            ),
+            style = MiuixTheme.textStyles.body2,
             color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.align(Alignment.Center),
         )
@@ -333,7 +331,7 @@ private fun AlbumCell(
             Text(
                 text = formatDuration(item.durationMs),
                 color = Color.White,
-                fontSize = 10.sp,
+                fontSize = 15.sp,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 4.dp, bottom = 4.dp),

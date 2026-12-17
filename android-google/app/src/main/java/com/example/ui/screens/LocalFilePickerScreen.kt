@@ -452,8 +452,8 @@ private fun LocalCategoryChip(
 ) {
     Text(
         text = text,
-        fontSize = 13.5.sp,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Normal,
         color = if (selected) {
             MiuixTheme.colorScheme.onPrimary
         } else {
@@ -519,7 +519,7 @@ private fun LocalFileRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.name,
-                fontSize = 15.5.sp,
+                fontSize = 15.sp,
                 color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -527,7 +527,7 @@ private fun LocalFileRow(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = "${FileHelper.formatFileSize(item.size)} · $timeText",
-                fontSize = 12.5.sp,
+                fontSize = 15.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -559,7 +559,7 @@ private fun LocalMediaCell(
             Text(
                 text = formatDuration(item.durationMs),
                 color = Color.White,
-                fontSize = 10.sp,
+                fontSize = 15.sp,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 4.dp, bottom = 4.dp),

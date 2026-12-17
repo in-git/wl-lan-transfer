@@ -117,9 +117,7 @@ internal fun ForwardTargetDialog(
                     )
                     Text(
                         text = AppStrings.get(R.string.label_select_receiver),
-                        style = MiuixTheme.textStyles.title4.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier.align(Alignment.Center),
                     )
@@ -209,7 +207,7 @@ internal fun ForwardTargetDialog(
                             Text(
                                 text = AppStrings.get(R.string.action_confirm),
                                 style = MiuixTheme.textStyles.body2,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                             )
                         }
                     }
@@ -262,7 +260,7 @@ private fun ForwardDeviceRow(
         ) {
             Text(
                 text = nickname,
-                fontSize = 17.sp,
+                fontSize = 15.sp,
                 color = nameColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -289,7 +287,7 @@ private fun ForwardDeviceRow(
                             append(peer.ipAddress)
                         }
                     },
-                    fontSize = 13.sp,
+                    fontSize = 15.sp,
                     color = secondaryColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

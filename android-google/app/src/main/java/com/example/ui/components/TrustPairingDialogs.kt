@@ -152,7 +152,7 @@ private fun TrustOptionRow(
             Text(
                 text = title,
                 style = MiuixTheme.textStyles.body2,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Normal,
                 color = if (enabled) {
                     MiuixTheme.colorScheme.onSurface
                 } else {
@@ -243,8 +243,7 @@ fun IncomingTrustDialog(
                         Spacer(Modifier.width(12.dp))
                         Text(
                             text = AppStrings.get(R.string.label_full_trust_request),
-                            style = MiuixTheme.textStyles.title4,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MiuixTheme.textStyles.body2,
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
@@ -278,7 +277,7 @@ fun IncomingTrustDialog(
                             Text(
                                 text = name,
                                 style = MiuixTheme.textStyles.body2,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                             )
                             Text(
                                 text = AppStrings.get(
@@ -313,7 +312,7 @@ fun IncomingTrustDialog(
                             Text(
                                 text = AppStrings.get(R.string.hint_can_read_all_files),
                                 style = MiuixTheme.textStyles.body2,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Normal,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -383,7 +382,7 @@ fun IncomingTrustDialog(
                                 Text(
                                     text = AppStrings.get(R.string.action_confirm_trust),
                                     style = MiuixTheme.textStyles.body2,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Normal,
                                 )
                             }
                         }
@@ -424,7 +423,7 @@ private fun TrustCodeInput(
                 ) {
                     Text(
                         text = code.getOrNull(index)?.toString().orEmpty(),
-                        style = MiuixTheme.textStyles.title4,
+                        style = MiuixTheme.textStyles.body2,
                         fontFamily = HigMono,
                         textAlign = TextAlign.Center,
                         color = colors.onSurface,
@@ -529,8 +528,8 @@ fun AbsoluteTrustDialog(
                 ) {
                     Text(
                         text = state.code,
-                        style = MiuixTheme.textStyles.title2,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MiuixTheme.textStyles.body2,
+                        fontWeight = FontWeight.Normal,
                         letterSpacing = 6.sp,
                         color = MiuixTheme.colorScheme.primary,
                     )
@@ -651,8 +650,8 @@ private fun TrustSuccessDialog(
                     Spacer(Modifier.height(16.dp))
                     Text(
                         text = AppStrings.get(R.string.status_pairing_success),
-                        style = MiuixTheme.textStyles.title3,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MiuixTheme.textStyles.body2,
+                        fontWeight = FontWeight.Normal,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -684,7 +683,7 @@ private fun TrustSuccessDialog(
                             Text(
                                 text = AppStrings.get(R.string.action_done),
                                 style = MiuixTheme.textStyles.body2,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                             )
                         }
                     }

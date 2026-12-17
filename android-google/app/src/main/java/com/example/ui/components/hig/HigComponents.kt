@@ -99,10 +99,7 @@ fun HigToolbar(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MiuixTheme.textStyles.title4.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 17.sp,
-                    ),
+                    style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -136,9 +133,7 @@ fun HigLargeTitle(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MiuixTheme.textStyles.title3.copy(
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -196,10 +191,10 @@ fun HigIconButton(
 enum class HigButtonVariant { Primary, Secondary, Outline, Ghost, Destructive, Link }
 
 enum class HigButtonSize(val height: Dp, val fontSize: Int) {
-    Xs(28.dp, 12),
-    Sm(32.dp, 12),
-    Default(38.dp, 13),
-    Lg(44.dp, 14),
+    Xs(28.dp, 15),
+    Sm(32.dp, 15),
+    Default(38.dp, 15),
+    Lg(44.dp, 15),
 }
 
 @Composable
@@ -258,7 +253,7 @@ fun HigButton(
             Text(
                 text = text,
                 fontSize = size.fontSize.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
             )
         }
@@ -274,7 +269,7 @@ fun HigSectionLabel(
 ) {
     Text(
         text = text,
-        style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
+        style = MiuixTheme.textStyles.body2,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         modifier = modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp),
     )
@@ -506,9 +501,7 @@ fun HigEmptyState(
         Spacer(Modifier.height(16.dp))
         Text(
             text = title,
-            style = MiuixTheme.textStyles.title4.copy(
-                fontWeight = FontWeight.SemiBold,
-            ),
+            style = MiuixTheme.textStyles.body2,
             color = MiuixTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
         )
@@ -567,8 +560,8 @@ fun HigSegmentedControl(
             ) {
                 Text(
                     text = label,
-                    fontSize = 13.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal,
                     color = if (selected) {
                         MiuixTheme.colorScheme.onSurface
                     } else {

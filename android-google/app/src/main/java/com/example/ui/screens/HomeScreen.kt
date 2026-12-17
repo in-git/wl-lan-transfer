@@ -113,10 +113,7 @@ fun HomeScreen(
                             text = profile.nickname.ifBlank {
                                 AppStrings.get(R.string.label_unnamed_device)
                             },
-                            style = MiuixTheme.textStyles.title4.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 17.sp,
-                            ),
+                            style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

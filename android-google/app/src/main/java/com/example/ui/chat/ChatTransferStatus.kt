@@ -126,7 +126,7 @@ internal fun TransferStatusRow(
                 text = statusText,
                 style = MiuixTheme.textStyles.footnote2,
                 color = statusColor,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

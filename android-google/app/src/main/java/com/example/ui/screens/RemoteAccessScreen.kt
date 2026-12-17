@@ -610,10 +610,7 @@ fun RemoteAccessScreen(
                         } else {
                             pathStack.last().name
                         },
-                        style = MiuixTheme.textStyles.title4.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 19.sp,
-                        ),
+                        style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -937,7 +934,7 @@ private fun RemoteActionButton(
         Spacer(Modifier.height(3.dp))
         Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = 15.sp,
             color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -992,8 +989,8 @@ private fun SelectionAction(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 text = text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
             )
         }
@@ -1013,7 +1010,7 @@ private fun WaitingContent(onCancel: () -> Unit) {
         Spacer(Modifier.height(20.dp))
         Text(
             text = AppStrings.get(R.string.status_waiting_authorization_ellipsis),
-            style = MiuixTheme.textStyles.title4,
+            style = MiuixTheme.textStyles.body2,
             color = MiuixTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(6.dp))
@@ -1367,8 +1364,8 @@ private fun GalleryEntryCell(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = entry.name,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Normal,
                 color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1379,7 +1376,7 @@ private fun GalleryEntryCell(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = dateText,
-                    fontSize = 11.5.sp,
+                    fontSize = 15.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     textAlign = TextAlign.Center,
@@ -1389,7 +1386,7 @@ private fun GalleryEntryCell(
                 Spacer(Modifier.height(1.dp))
                 Text(
                     text = metaText,
-                    fontSize = 11.5.sp,
+                    fontSize = 15.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1538,7 +1535,7 @@ private fun RemoteEntryRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.name,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

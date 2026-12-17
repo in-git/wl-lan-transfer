@@ -92,7 +92,7 @@ fun MainBottomBar(
                         text = label,
                         style = MiuixTheme.textStyles.footnote2,
                         color = itemColor,
-                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                        fontWeight = FontWeight.Normal,
                     )
                 }
             }

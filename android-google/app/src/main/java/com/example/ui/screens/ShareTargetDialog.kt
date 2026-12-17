@@ -97,9 +97,7 @@ fun ShareTargetDialog(
             ) {
                 Text(
                     text = AppStrings.get(R.string.label_share_to_device),
-                    style = MiuixTheme.textStyles.title4.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp),
                 )

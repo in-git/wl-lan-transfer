@@ -898,7 +898,7 @@ private fun ImageGridCell(
                 Text(
                     text = AppStrings.get(R.string.label_overflow_photos, overflowCount),
                     color = Color.White,
-                    style = MiuixTheme.textStyles.title4,
+                    style = MiuixTheme.textStyles.body2,
                 )
             }
         }

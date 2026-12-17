@@ -5,10 +5,14 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.defaultTextStyles
 
 object HigShapes {
     val xsmall = RoundedCornerShape(6.dp)
@@ -33,5 +37,23 @@ object HigMotion {
 @Composable
 fun LanDropTheme(content: @Composable () -> Unit) {
     val controller = remember { ThemeController(ColorSchemeMode.System) }
-    MiuixTheme(controller = controller, content = content)
+    val bodyStyle = TextStyle(
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 20.sp,
+    )
+    val baseStyles = defaultTextStyles()
+    val textStyles = baseStyles.copy(
+        main = bodyStyle,
+        paragraph = bodyStyle,
+        body1 = bodyStyle,
+        body2 = bodyStyle,
+        button = bodyStyle,
+        footnote1 = bodyStyle,
+        footnote2 = bodyStyle,
+        headline1 = bodyStyle,
+        headline2 = bodyStyle,
+        subtitle = bodyStyle,
+    )
+    MiuixTheme(controller = controller, textStyles = textStyles, content = content)
 }

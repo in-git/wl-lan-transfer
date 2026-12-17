@@ -461,7 +461,7 @@ private fun ConversationRow(
                 ) {
                     Text(
                         text = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
-                        fontSize = 17.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Normal,
                         color = nameColor,
                         maxLines = 1,
@@ -493,7 +493,7 @@ private fun ConversationRow(
                                     append(peer.ipAddress)
                                 }
                             },
-                            fontSize = 13.sp,
+                            fontSize = 15.sp,
                             color = secondaryColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -793,7 +793,7 @@ private fun ContactRow(
                     Text(
                         text = displayName,
                         style = MiuixTheme.textStyles.headline2,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         color = nameColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -810,7 +810,7 @@ private fun ContactRow(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = peer.ipAddress.ifBlank { AppStrings.get(R.string.label_unknown_address) },
-                    style = MiuixTheme.textStyles.body2.copy(fontSize = 13.sp),
+                    style = MiuixTheme.textStyles.body2,
                     color = secondaryColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
