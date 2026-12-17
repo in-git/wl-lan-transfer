@@ -30,9 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -94,6 +92,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Headers
 import java.io.File
+import java.util.Locale
 
 @Composable
 internal fun messageBubbleColor(isOutgoing: Boolean, isImportant: Boolean): Color =
@@ -616,7 +615,13 @@ internal fun ImageBubble(
                     .width(displaySize.width)
                     .height(displaySize.height)
                     .clip(HigShapes.large)
-                    .background(messageBubbleColor(isOutgoing, message.isImportant))
+                    .background(
+                        if (canPreview) {
+                            Color.Transparent
+                        } else {
+                            messageBubbleColor(isOutgoing, message.isImportant)
+                        },
+                    )
                     .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                     .combinedClickable(
                         onClick = { if (canPreview) model?.let(onClick) },
@@ -900,6 +905,7 @@ internal fun VideoBubble(
     val model: Any? = remember(message.localPath) { messageLocalModel(message) }
     val canPreview = canPreviewMedia(message, isOutgoing, model)
     var thumbnail by remember(model) { mutableStateOf<Bitmap?>(null) }
+    var durationMs by remember(model) { mutableStateOf(0L) }
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     val density = LocalDensity.current
@@ -910,21 +916,28 @@ internal fun VideoBubble(
 
     LaunchedEffect(model, canPreview) {
         thumbnail = null
+        durationMs = 0L
         if (!canPreview || model == null) return@LaunchedEffect
-        thumbnail = withContext(Dispatchers.IO) {
+        val loaded = withContext(Dispatchers.IO) {
             val retriever = MediaMetadataRetriever()
             try {
                 when (model) {
                     is Uri -> retriever.setDataSource(context, model)
                     is File -> retriever.setDataSource(model.absolutePath)
                 }
-                retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                val frame = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                val duration = retriever
+                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: 0L
+                frame to duration
             } catch (_: Exception) {
                 null
             } finally {
                 retriever.release()
             }
         }
+        thumbnail = loaded?.first
+        durationMs = loaded?.second ?: 0L
     }
 
     Box {
@@ -963,19 +976,21 @@ internal fun VideoBubble(
                         modifier = Modifier.size(40.dp),
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.48f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = AppStrings.get(R.string.action_play_video),
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp),
-                    )
+                if (durationMs > 0L) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(8.dp)
+                            .clip(HigShapes.xsmall)
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = formatVideoDuration(durationMs),
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = Color.White,
+                        )
+                    }
                 }
             }
             if (inProgress || failed) {
@@ -1071,21 +1086,15 @@ internal fun FileBubble(
                     val kind = remember(message.mimeType, message.fileName) {
                         fileKindOf(message.mimeType, message.fileName)
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(HigShapes.medium)
-                            .background(fileKindColor(kind).copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = fileKindIcon(kind),
-                            contentDescription = null,
-                            tint = fileKindColor(kind),
-                            modifier = Modifier.size(22.dp),
+                    val sizeText = FileHelper.formatFileSize(message.fileSizeBytes)
+                    val chunkTag = if (message.chunkCount > 1) AppStrings.get(R.string.label_chunk_suffix, message.chunkCount) else ""
+                    val metaText = if (completed) {
+                        "$sizeText$chunkTag / " + AppStrings.get(
+                            if (isOutgoing) R.string.status_sent else R.string.status_received,
                         )
+                    } else {
+                        "$sizeText$chunkTag"
                     }
-                    Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
@@ -1094,13 +1103,26 @@ internal fun FileBubble(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(2.dp))
-                        val sizeText = FileHelper.formatFileSize(message.fileSizeBytes)
-                        val chunkTag = if (message.chunkCount > 1) AppStrings.get(R.string.label_chunk_suffix, message.chunkCount) else ""
+                        Spacer(Modifier.height(3.dp))
                         Text(
-                            text = "$sizeText$chunkTag",
+                            text = metaText,
                             style = MiuixTheme.textStyles.footnote2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(width = 34.dp, height = 42.dp)
+                            .clip(HigShapes.small)
+                            .border(1.dp, BorderColor, HigShapes.small),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = fileKindIcon(kind),
+                            contentDescription = null,
+                            tint = fileKindColor(kind),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -1128,38 +1150,38 @@ internal fun FileBubble(
                     )
                 }
 
-                val actions = buildList {
-                    when {
-                        inProgress -> {
-                            add(ChatIconAction(Icons.Outlined.Pause, AppStrings.get(R.string.action_pause), { onSetPaused(true) }))
-                            add(ChatIconAction(Icons.Filled.Stop, AppStrings.get(R.string.action_cancel), { showCancelConfirm = true }, true))
-                        }
+                // 已完成文件保持卡片整洁，操作走长按菜单；传输中才展示操作按钮
+                if (!completed) {
+                    val actions = buildList {
+                        when {
+                            inProgress -> {
+                                add(ChatIconAction(Icons.Outlined.Pause, AppStrings.get(R.string.action_pause), { onSetPaused(true) }))
+                                add(ChatIconAction(Icons.Filled.Stop, AppStrings.get(R.string.action_cancel), { showCancelConfirm = true }, true))
+                            }
 
-                        paused -> {
-                            add(ChatIconAction(Icons.Outlined.PlayArrow, AppStrings.get(R.string.action_resume), {
-                                if (isOutgoing) onRetry() else onSetPaused(false)
-                            }))
-                            add(ChatIconAction(Icons.Filled.Stop, AppStrings.get(R.string.action_cancel), { showCancelConfirm = true }, true))
-                        }
+                            paused -> {
+                                add(ChatIconAction(Icons.Outlined.PlayArrow, AppStrings.get(R.string.action_resume), {
+                                    if (isOutgoing) onRetry() else onSetPaused(false)
+                                }))
+                                add(ChatIconAction(Icons.Filled.Stop, AppStrings.get(R.string.action_cancel), { showCancelConfirm = true }, true))
+                            }
 
-                        failed && isOutgoing -> add(ChatIconAction(Icons.AutoMirrored.Outlined.RotateRight, AppStrings.get(R.string.action_retry), onRetry))
+                            failed && isOutgoing -> add(ChatIconAction(Icons.AutoMirrored.Outlined.RotateRight, AppStrings.get(R.string.action_retry), onRetry))
+                        }
+                        if (!cancelled) {
+                            add(
+                                ChatIconAction(
+                                    icon = if (message.isImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                                    label = AppStrings.get(if (message.isImportant) R.string.action_unmark_important else R.string.label_important),
+                                    onClick = onToggleImportant,
+                                ),
+                            )
+                            add(ChatIconAction(Icons.Outlined.IosShare, AppStrings.get(R.string.action_share), { shareMessage(context, message) }))
+                        }
+                        add(ChatIconAction(Icons.Outlined.DeleteOutline, AppStrings.get(R.string.action_delete), onDelete, true))
                     }
-                    if (completed) {
-                        add(ChatIconAction(Icons.AutoMirrored.Outlined.OpenInNew, AppStrings.get(R.string.action_open), onClick))
-                    }
-                    if (!cancelled) {
-                        add(
-                            ChatIconAction(
-                                icon = if (message.isImportant) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
-                                label = AppStrings.get(if (message.isImportant) R.string.action_unmark_important else R.string.label_important),
-                                onClick = onToggleImportant,
-                            ),
-                        )
-                        add(ChatIconAction(Icons.Outlined.IosShare, AppStrings.get(R.string.action_share), { shareMessage(context, message) }))
-                    }
-                    add(ChatIconAction(Icons.Outlined.DeleteOutline, AppStrings.get(R.string.action_delete), onDelete, true))
+                    MessageActionButtonRow(actions = actions)
                 }
-                MessageActionButtonRow(actions = actions)
             }
         }
         if (showCancelConfirm) {
@@ -1182,4 +1204,9 @@ internal fun FileBubble(
             onForward = onForward,
         )
     }
+}
+
+private fun formatVideoDuration(durationMs: Long): String {
+    val totalSeconds = (durationMs / 1000).coerceAtLeast(0)
+    return String.format(Locale.getDefault(), "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
 }

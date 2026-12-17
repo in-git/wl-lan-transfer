@@ -1,7 +1,7 @@
 {
   "name": "lanlink",
   "private": true,
-  "version": "0.1.224",
+  "version": "0.1.226",
   "type": "module",
   "description": "文龙文件传输 - 局域网文件传输桌面应用",
   "scripts": {
@@ -13,7 +13,8 @@
     "tauri": "tauri",
     "build:exe": "tauri build --no-bundle && node scripts/copy-release.mjs",
     "build:msi": "tauri build --bundles msi && node scripts/collect-msi.mjs",
-    "build:apk": "cd android-google && gradle assembleDebug --no-daemon && cd .. && node scripts/copy-android-release.mjs"
+    "build:apk": "cd android-google && gradle assembleDebug --no-daemon && cd .. && node scripts/copy-android-release.mjs",
+    "build:apk:release": "node scripts/build-android-release.mjs"
   },
   "dependencies": {
     "@blocknote/core": "^0.58.0",

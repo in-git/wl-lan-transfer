@@ -80,6 +80,8 @@ import com.example.ui.components.hig.HigInsetDivider
 import com.example.ui.components.hig.HigUnreadBadge
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigMono
+import com.example.ui.theme.QqOnlineDot
+import com.example.ui.theme.QqTabIndicator
 
 enum class DeviceListStyle {
     Conversation,
@@ -199,7 +201,11 @@ private fun ConversationSections(
             )
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.surface),
+    ) {
         TrustTabBar(
             selectedLevel = selectedLevel,
             onSelect = { selectedLevel = it },
@@ -208,7 +214,6 @@ private fun ConversationSections(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentPadding = PaddingValues(horizontal = 16.dp),
         ) {
             if (visiblePeers.isEmpty()) {
                 item(key = "empty_devices") {
@@ -259,7 +264,7 @@ private fun TrustTabBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(46.dp)
+                .height(50.dp)
                 .padding(horizontal = 8.dp),
         ) {
             tabs.forEach { (level, labelRes) ->
@@ -274,28 +279,27 @@ private fun TrustTabBar(
                 ) {
                     Text(
                         text = AppStrings.get(labelRes),
-                        fontSize = 15.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        fontSize = 16.sp,
+                        fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                         color = if (active) {
-                            MiuixTheme.colorScheme.primary
+                            MiuixTheme.colorScheme.onSurface
                         } else {
                             MiuixTheme.colorScheme.onSurfaceVariantSummary
                         },
                     )
-                    Spacer(Modifier.height(5.dp))
+                    Spacer(Modifier.height(6.dp))
                     Box(
                         modifier = Modifier
-                            .width(22.dp)
+                            .width(24.dp)
                             .height(3.dp)
                             .clip(RoundedCornerShape(2.dp))
                             .background(
-                                if (active) MiuixTheme.colorScheme.primary else Color.Transparent,
+                                if (active) QqTabIndicator else Color.Transparent,
                             ),
                     )
                 }
             }
         }
-        HigInsetDivider(insetStart = 0.dp)
     }
 }
 
@@ -314,7 +318,6 @@ private fun ConversationSurfaceRow(
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         content()
-        HigInsetDivider(insetStart = 72.dp)
     }
 }
 
@@ -456,8 +459,8 @@ private fun ConversationRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 11.dp)
-                    .heightIn(min = 62.dp),
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -469,28 +472,28 @@ private fun ConversationRow(
                         nickname = displayName,
                         platform = peer.platform,
                         isOnline = peer.isOnline,
-                        size = 42.dp,
+                        size = 40.dp,
                         muted = !peer.isOnline,
                     )
                     if (peer.unreadCount > 0) {
                         HigUnreadBadge(
                             count = peer.unreadCount,
-                            size = 19.dp,
+                            size = 18.dp,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .offset(x = 5.dp, y = (-5).dp),
                         )
                     }
                 }
-                Spacer(Modifier.width(13.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Text(
                         text = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Normal,
                         color = nameColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -498,11 +501,11 @@ private fun ConversationRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
+                                .size(8.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (peer.isOnline) {
-                                        Color(0xFF34C759)
+                                        QqOnlineDot
                                     } else {
                                         secondaryColor.copy(alpha = 0.4f)
                                     },
@@ -521,7 +524,7 @@ private fun ConversationRow(
                                     append(peer.ipAddress)
                                 }
                             },
-                            fontSize = 12.5.sp,
+                            fontSize = 13.sp,
                             color = secondaryColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

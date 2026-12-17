@@ -18,24 +18,33 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.NotificationsNone
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,13 +57,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -92,7 +105,7 @@ import com.example.ui.components.AppPickerDialog
 import com.example.ui.components.ImageGalleryPreviewDialog
 import com.example.ui.components.resolvedDisplayName
 import com.example.ui.components.hig.HigIconButton
-import com.example.ui.components.hig.HigToolbar
+import com.example.ui.theme.HigOnlineGreen
 import com.example.util.ApkInstallResult
 import com.example.util.FileHelper
 import java.io.File
@@ -128,7 +141,6 @@ fun ChatScreen(
     ) ?: AppStrings.get(R.string.label_device_with_code, NetworkUtils.formatDeviceCode(peerDeviceCode))
 
     var inputText by rememberSaveable { mutableStateOf("") }
-    var showAttachmentPanel by rememberSaveable { mutableStateOf(false) }
     var showEmojiPanel by rememberSaveable { mutableStateOf(false) }
     var showAlbumPicker by rememberSaveable { mutableStateOf(false) }
     var showAppPicker by rememberSaveable { mutableStateOf(false) }
@@ -455,8 +467,9 @@ fun ChatScreen(
                     .fillMaxSize()
                     .imePadding(),
             ) {
-                HigToolbar(
+                ChatTopBar(
                     title = peerTitle,
+                    isOnline = peer?.isOnline == true,
                     onBack = onBack,
                     backButtonModifier = Modifier.testTag("chat_back_button"),
                     trailing = {
@@ -486,10 +499,10 @@ fun ChatScreen(
                             }
                         }
                         HigIconButton(
-                            icon = Icons.Outlined.MoreVert,
+                            icon = Icons.Outlined.Menu,
                             contentDescription = AppStrings.get(R.string.action_more),
                             onClick = onOpenChatSettings,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            tint = MiuixTheme.colorScheme.onSurface,
                         )
                     },
                 )
@@ -506,7 +519,6 @@ fun ChatScreen(
                         .fillMaxSize()
                         .pointerInput(Unit) {
                             detectTapGestures {
-                                showAttachmentPanel = false
                                 showEmojiPanel = false
                                 focusManager.clearFocus()
                                 keyboardController?.hide()
@@ -672,10 +684,7 @@ fun ChatScreen(
 
                 ChatInputBar(
                     inputText = inputText,
-                    onInputTextChange = {
-                        inputText = it
-                        if (it.isNotEmpty()) showAttachmentPanel = false
-                    },
+                    onInputTextChange = { inputText = it },
                     showEmojiPanel = showEmojiPanel,
                     onToggleEmoji = {
                         if (showEmojiPanel) {
@@ -684,28 +693,14 @@ fun ChatScreen(
                             keyboardController?.show()
                         } else {
                             showEmojiPanel = true
-                            showAttachmentPanel = false
-                            focusManager.clearFocus()
-                            keyboardController?.hide()
-                        }
-                    },
-                    showAttachmentPanel = showAttachmentPanel,
-                    onToggleAttachment = {
-                        showAttachmentPanel = !showAttachmentPanel
-                        if (showAttachmentPanel) {
-                            showEmojiPanel = false
                             focusManager.clearFocus()
                             keyboardController?.hide()
                         }
                     },
                     canSend = inputText.isNotBlank() && peer != null,
                     onSend = sendCurrentText,
-                    onPickAlbum = {
-                        showAttachmentPanel = false
-                        showAlbumPicker = true
-                    },
+                    onPickAlbum = { showAlbumPicker = true },
                     onTakePhoto = {
-                        showAttachmentPanel = false
                         val hasPermission = ContextCompat.checkSelfPermission(
                             context,
                             Manifest.permission.CAMERA,
@@ -719,18 +714,9 @@ fun ChatScreen(
                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                         }
                     },
-                    onPickFile = {
-                        showAttachmentPanel = false
-                        filePickerLauncher.launch(arrayOf("*/*"))
-                    },
-                    onPickApp = {
-                        showAttachmentPanel = false
-                        showAppPicker = true
-                    },
-                    onPickRemote = {
-                        showAttachmentPanel = false
-                        onOpenRemoteAccess()
-                    },
+                    onPickFile = { filePickerLauncher.launch(arrayOf("*/*")) },
+                    onPickApp = { showAppPicker = true },
+                    onPickRemote = onOpenRemoteAccess,
                     remoteEnabled = canRemoteAccess,
                     onEmoji = { inputText += it },
                     onDeleteEmoji = {
@@ -849,6 +835,82 @@ fun ChatScreen(
 }
 
 private const val ChatMessagePageSize = 40
+
+@Composable
+private fun ChatTopBar(
+    title: String,
+    isOnline: Boolean,
+    onBack: () -> Unit,
+    backButtonModifier: Modifier = Modifier,
+    trailing: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+) {
+    val colors = MiuixTheme.colorScheme
+    val statusColor = if (isOnline) HigOnlineGreen else colors.onSurfaceVariantSummary
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.background),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(56.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HigIconButton(
+                icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = AppStrings.get(R.string.action_back),
+                onClick = onBack,
+                modifier = backButtonModifier,
+            )
+            Spacer(Modifier.width(2.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Icon(
+                        imageVector = Icons.Outlined.NotificationsNone,
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariantSummary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(statusColor),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = AppStrings.get(if (isOnline) R.string.status_online else R.string.status_offline) +
+                            " · " + AppStrings.get(R.string.label_wifi),
+                        fontSize = 12.sp,
+                        color = statusColor,
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                content = trailing,
+            )
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = colors.outline)
+    }
+}
 
 private data class ChatMessageCursor(
     val timestamp: Long,

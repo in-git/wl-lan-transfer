@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
@@ -37,6 +36,7 @@ import com.example.ui.components.DeviceListStyle
 import com.example.ui.components.hig.HigAvatar
 import com.example.ui.components.hig.HigIconButton
 import com.example.ui.components.hig.HigTextField
+import com.example.ui.theme.QqHeaderBackground
 
 @Composable
 fun HomeScreen(
@@ -60,56 +60,60 @@ fun HomeScreen(
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
-            modifier = Modifier
-                .widthIn(max = 680.dp)
-                .fillMaxSize()
-                .statusBarsPadding(),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .background(QqHeaderBackground)
+                    .statusBarsPadding(),
             ) {
-                HigAvatar(
-                    nickname = profile.nickname,
-                    platform = "android",
-                    isOnline = isServiceRunning,
-                    size = 36.dp,
-                )
-                Spacer(Modifier.width(12.dp))
-                if (searchActive) {
-                    HigTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = AppStrings.get(R.string.hint_search_devices),
-                        leadingIcon = Icons.Outlined.Search,
-                        modifier = Modifier.weight(1f),
-                        trailing = {
-                            HigIconButton(
-                                icon = Icons.Outlined.Close,
-                                contentDescription = AppStrings.get(R.string.action_close),
-                                onClick = {
-                                    if (query.isNotEmpty()) {
-                                        query = ""
-                                    } else {
-                                        searchActive = false
-                                    }
-                                },
-                                iconSize = 18.dp,
-                                touchTarget = 32.dp,
-                            )
-                        },
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HigAvatar(
+                        nickname = profile.nickname,
+                        platform = "android",
+                        isOnline = isServiceRunning,
+                        size = 40.dp,
                     )
-                } else {
-                    Spacer(Modifier.weight(1f))
-                    HigIconButton(
-                        icon = Icons.Outlined.Search,
-                        contentDescription = AppStrings.get(R.string.hint_search_devices),
-                        onClick = { searchActive = true },
-                        tint = MiuixTheme.colorScheme.onSurface,
-                    )
+                    Spacer(Modifier.width(12.dp))
+                    if (searchActive) {
+                        HigTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = AppStrings.get(R.string.hint_search_devices),
+                            leadingIcon = Icons.Outlined.Search,
+                            modifier = Modifier.weight(1f),
+                            trailing = {
+                                HigIconButton(
+                                    icon = Icons.Outlined.Close,
+                                    contentDescription = AppStrings.get(R.string.action_close),
+                                    onClick = {
+                                        if (query.isNotEmpty()) {
+                                            query = ""
+                                        } else {
+                                            searchActive = false
+                                        }
+                                    },
+                                    iconSize = 18.dp,
+                                    touchTarget = 32.dp,
+                                )
+                            },
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                        HigIconButton(
+                            icon = Icons.Outlined.Search,
+                            contentDescription = AppStrings.get(R.string.hint_search_devices),
+                            onClick = { searchActive = true },
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
 

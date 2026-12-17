@@ -2463,7 +2463,7 @@ dependencies = [
 
 [[package]]
 name = "lanlink"
-version = "0.1.224"
+version = "0.1.226"
 dependencies = [
  "async-stream",
  "axum",

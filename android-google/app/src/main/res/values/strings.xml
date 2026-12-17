@@ -236,6 +236,8 @@
     <string name="status_sending">发送中</string>
     <string name="status_waiting">等待中</string>
     <string name="status_sent">已发送</string>
+    <string name="status_received">已接收</string>
+    <string name="label_wifi">WiFi</string>
     <string name="status_copied">已复制</string>
     <string name="status_device_code_copied">设备码已复制</string>
     <string name="status_saving_files">正在保存 %1$s 项文件…</string>

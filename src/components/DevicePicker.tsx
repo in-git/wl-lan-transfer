@@ -7,13 +7,13 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Check, ChevronDown, ShieldCheck } from 'lucide-react'
+import { Check, Search, ShieldCheck, Trash2, X } from 'lucide-react'
 import Avatar from './Avatar'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -56,6 +56,7 @@ interface DevicePickerProviderProps {
 }
 
 type SectionKey = 'shadow' | 'trusted' | 'stranger'
+type TabKey = 'all' | SectionKey
 
 /**
  * 信任徽标分三个层级：
@@ -95,6 +96,7 @@ interface PickerItem {
   platform?: string
   address?: string
   level: number
+  group: SectionKey
   /** 信任但已离线 */
   trustedOffline?: boolean
   /** 本机影分身 */
@@ -113,9 +115,8 @@ export function DevicePickerProvider({
   const [request, setRequest] = useState<DevicePickerRequest | null>(null)
   const requestRef = useRef<DevicePickerRequest | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
-  const [openSections, setOpenSections] = useState<Set<SectionKey>>(
-    () => new Set<SectionKey>(['shadow', 'trusted', 'stranger']),
-  )
+  const [search, setSearch] = useState('')
+  const [activeTab, setActiveTab] = useState<TabKey>('all')
 
   const pickDevice = useCallback((options: DevicePickerOptions = {}) => {
     return new Promise<string[] | null>((resolve) => {
@@ -124,6 +125,8 @@ export function DevicePickerProvider({
       const next = { options, resolve }
       requestRef.current = next
       setSelectedIds(new Set())
+      setSearch('')
+      setActiveTab('all')
       setRequest(next)
     })
   }, [])
@@ -133,6 +136,8 @@ export function DevicePickerProvider({
     requestRef.current = null
     setRequest(null)
     setSelectedIds(new Set())
+    setSearch('')
+    setActiveTab('all')
     current?.resolve(peerIds)
   }, [])
 
@@ -146,14 +151,6 @@ export function DevicePickerProvider({
 
   const value = useMemo(() => ({ pickDevice }), [pickDevice])
 
-  const toggleSection = (key: SectionKey) =>
-    setOpenSections((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-
   const onlineById = useMemo(() => new Map(peers.map((peer) => [peer.id, peer])), [peers])
   const trustedIds = useMemo(() => new Set(trustedPeers.map((peer) => peer.id)), [trustedPeers])
   const shadowIds = useMemo(() => new Set(shadowPeers.map((peer) => peer.id)), [shadowPeers])
@@ -166,6 +163,7 @@ export function DevicePickerProvider({
         // 影分身即本机，不存在离线状态
         online: true,
         level: 0,
+        group: 'shadow',
         shadow: true,
       })),
     [shadowPeers],
@@ -187,6 +185,7 @@ export function DevicePickerProvider({
             platform: online?.platform,
             address: online ? `${online.ip}:${online.port}` : undefined,
             level: peer.level,
+            group: 'trusted',
             trustedOffline: !online,
           }
         }),
@@ -203,6 +202,7 @@ export function DevicePickerProvider({
         platform: peer.platform,
         address: `${peer.ip}:${peer.port}`,
         level: 0,
+        group: 'stranger',
       }))
     const offlineItems = offline
       .filter((item) => !trustedIds.has(item.id) && !shadowIds.has(item.id))
@@ -211,6 +211,7 @@ export function DevicePickerProvider({
         name: item.name,
         online: false,
         level: 0,
+        group: 'stranger',
       }))
     return [...online, ...offlineItems]
   }, [peers, offline, trustedIds, shadowIds])
@@ -267,29 +268,32 @@ export function DevicePickerProvider({
     )
   }
 
-  const renderSection = (key: SectionKey, label: string, items: PickerItem[]) => (
-    <section className={`device-section device-picker-section${openSections.has(key) ? ' open' : ''}`}>
-      <div className="section-head section-head-toggle">
-        <button
-          type="button"
-          className="section-head-button"
-          aria-expanded={openSections.has(key)}
-          onClick={() => toggleSection(key)}
-        >
-          <ChevronDown size={14} className={openSections.has(key) ? 'open' : ''} />
-          <span>{label}</span>
-        </button>
-      </div>
-      {openSections.has(key) && (
-        <div className="peer-list device-list">
-          {items.map(renderItem)}
-          {items.length === 0 && <div className="list-hint">{t('devicePicker.empty')}</div>}
-        </div>
-      )}
-    </section>
+  const allItems = useMemo(
+    () => [...shadowItems, ...trustedItems, ...strangerItems],
+    [shadowItems, trustedItems, strangerItems],
   )
 
-  const total = shadowItems.length + trustedItems.length + strangerItems.length
+  const visibleItems = useMemo(() => {
+    const key = search.trim().toLowerCase()
+    return allItems.filter((item) => {
+      if (activeTab !== 'all' && item.group !== activeTab) return false
+      if (!key) return true
+      return [item.name, item.address, item.id, deviceCode(item.id)]
+        .some((value) => (value ?? '').toLowerCase().includes(key))
+    })
+  }, [allItems, activeTab, search])
+
+  const selectedItems = useMemo(
+    () => allItems.filter((item) => selectedIds.has(item.id)),
+    [allItems, selectedIds],
+  )
+
+  const tabs: { key: TabKey; label: string }[] = [
+    { key: 'all', label: t('devicePicker.all') },
+    { key: 'shadow', label: t('sidebar.shadowDevices') },
+    { key: 'trusted', label: t('sidebar.trustedDevices', { count: trustedItems.length }) },
+    { key: 'stranger', label: t('sidebar.strangerDevices', { count: strangerItems.length }) },
+  ]
 
   return (
     <DevicePickerContext.Provider value={value}>
@@ -300,84 +304,162 @@ export function DevicePickerProvider({
           if (!next) settle(null)
         }}
       >
-        <DialogContent className="device-picker-dialog">
-          <DialogHeader>
+        <DialogContent className="device-picker-dialog" tabIndex={-1}>
+          <DialogHeader className="device-picker-header">
             <DialogTitle>{request?.options.title ?? t('devicePicker.title')}</DialogTitle>
-            {request?.options.description && (
-              <DialogDescription>{request.options.description}</DialogDescription>
-            )}
           </DialogHeader>
-          <div className="device-picker-list">
-            {total === 0 && (
-              <div className="device-picker-empty">
-                <svg viewBox="0 0 120 120" fill="none" aria-hidden="true">
-                  <circle
-                    cx="60"
-                    cy="60"
-                    r="46"
-                    stroke="currentColor"
-                    strokeOpacity="0.18"
-                    strokeWidth="1.5"
-                    strokeDasharray="4 6"
-                  />
-                  <rect
-                    x="26"
-                    y="40"
-                    width="36"
-                    height="26"
-                    rx="4"
-                    stroke="currentColor"
-                    strokeOpacity="0.45"
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M22 70h44"
-                    stroke="currentColor"
-                    strokeOpacity="0.45"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                  <rect
-                    x="72"
-                    y="44"
-                    width="20"
-                    height="34"
-                    rx="4"
-                    stroke="currentColor"
-                    strokeOpacity="0.45"
-                    strokeWidth="2"
-                  />
-                  <circle cx="82" cy="72" r="1.6" fill="currentColor" fillOpacity="0.45" />
-                  <path
-                    d="M62 53h10"
-                    stroke="currentColor"
-                    strokeOpacity="0.3"
-                    strokeWidth="2"
-                    strokeDasharray="3 4"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <span className="list-hint">{t('devicePicker.empty')}</span>
+          <div className="device-picker-body">
+            <div className="device-picker-left">
+              <div className="device-picker-search">
+                <Search size={15} aria-hidden="true" />
+                <Input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder={t('devicePicker.search')}
+                  aria-label={t('devicePicker.search')}
+                />
+                {search && (
+                  <button
+                    type="button"
+                    className="device-picker-search-clear"
+                    aria-label={t('common.close')}
+                    onClick={() => setSearch('')}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
-            )}
-            {total > 0 && (
-              <>
-                {renderSection('shadow', t('sidebar.shadowDevices'), shadowItems)}
-                {renderSection(
-                  'trusted',
-                  t('sidebar.trustedDevices', { count: trustedItems.length }),
-                  trustedItems,
+              <div className="device-picker-tabs" role="tablist" aria-label={t('devicePicker.title')}>
+                {tabs.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab.key}
+                    className={`device-picker-tab${activeTab === tab.key ? ' active' : ''}`}
+                    onClick={() => setActiveTab(tab.key)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <div className="device-picker-list">
+                {visibleItems.map(renderItem)}
+                {visibleItems.length === 0 && (
+                  <div className="list-hint">{t('devicePicker.empty')}</div>
                 )}
-                {renderSection(
-                  'stranger',
-                  t('sidebar.strangerDevices', { count: strangerItems.length }),
-                  strangerItems,
+              </div>
+            </div>
+            <aside className="device-picker-right">
+              <div className="device-picker-selected-head">
+                <span>
+                  {t('devicePicker.selectedTitle')} <strong>{selectedItems.length}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="device-picker-clear"
+                  disabled={selectedItems.length === 0}
+                  onClick={() => setSelectedIds(new Set())}
+                >
+                  {t('devicePicker.clear')}
+                </button>
+              </div>
+              <div className="device-picker-selected-list">
+                {selectedItems.length === 0 ? (
+                  <div className="device-picker-selected-empty">
+                    <svg viewBox="0 0 120 120" fill="none" aria-hidden="true">
+                      <circle
+                        cx="60"
+                        cy="60"
+                        r="46"
+                        stroke="currentColor"
+                        strokeOpacity="0.2"
+                        strokeWidth="1.5"
+                        strokeDasharray="4 6"
+                      />
+                      <rect
+                        x="26"
+                        y="42"
+                        width="34"
+                        height="24"
+                        rx="4"
+                        stroke="currentColor"
+                        strokeOpacity="0.45"
+                        strokeWidth="2"
+                      />
+                      <path
+                        d="M22 72h42"
+                        stroke="currentColor"
+                        strokeOpacity="0.45"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                      />
+                      <rect
+                        x="72"
+                        y="46"
+                        width="20"
+                        height="32"
+                        rx="4"
+                        stroke="currentColor"
+                        strokeOpacity="0.45"
+                        strokeWidth="2"
+                      />
+                      <circle cx="82" cy="70" r="1.6" fill="currentColor" fillOpacity="0.45" />
+                      <path
+                        d="M60 54h12"
+                        stroke="currentColor"
+                        strokeOpacity="0.3"
+                        strokeWidth="2"
+                        strokeDasharray="3 4"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    <span>{t('devicePicker.emptySelected')}</span>
+                    <span className="device-picker-empty-hint">
+                      {t('devicePicker.emptySelectedHint')}
+                    </span>
+                  </div>
+                ) : (
+                  selectedItems.map((item) => (
+                    <div className="device-picker-selected-card" key={item.id}>
+                      <Avatar
+                        name={item.name}
+                        size={32}
+                        status={item.online ? 'online' : 'offline'}
+                        platform={item.platform ?? (/^\d{6,12}$/.test(item.id) ? 'android' : 'windows')}
+                      />
+                      <div className="device-picker-selected-info">
+                        <div className="device-picker-selected-name">{item.name}</div>
+                        <div className="device-picker-selected-sub">
+                          {item.address ??
+                            (item.shadow
+                              ? t('sidebar.shadowDevices')
+                              : item.trustedOffline
+                                ? t('sidebar.trustedOfflineItem')
+                                : t('sidebar.offline'))}{' '}
+                          · {deviceCode(item.id)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="device-picker-remove"
+                        title={t('devicePicker.remove')}
+                        aria-label={`${t('devicePicker.remove')} ${item.name}`}
+                        onClick={() => toggleSelect(item.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))
                 )}
-              </>
-            )}
+              </div>
+            </aside>
           </div>
-          {total > 0 && (
-            <DialogFooter className="device-picker-footer">
+          <DialogFooter className="device-picker-footer">
+            <span className="device-picker-footer-count">
+              {t('devicePicker.selectedCount', { count: selectedItems.length })}
+            </span>
+            <div className="device-picker-footer-actions">
               <Button variant="ghost" onClick={() => settle(null)}>
                 {t('common.cancel')}
               </Button>
@@ -386,10 +468,10 @@ export function DevicePickerProvider({
                 disabled={selectedIds.size === 0}
                 onClick={() => settle([...selectedIds])}
               >
-                {t('devicePicker.send')}
+                {t('devicePicker.send')}（{selectedIds.size}）
               </Button>
-            </DialogFooter>
-          )}
+            </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </DevicePickerContext.Provider>

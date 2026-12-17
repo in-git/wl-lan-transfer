@@ -70,6 +70,12 @@ val BorderColor: Color
 // 语义色
 val HigOnlineGreen = Color(0xFF34C759)
 val HigOfflineGray = Color(0xFF8E8E93)
+
+// QQ 联系人风格设备页
+val QqHeaderBackground: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF1D2127) else Color(0xFFF0F5FF)
+val QqTabIndicator = Color(0xFF12B7F5)
+val QqOnlineDot = Color(0xFF2ED3A3)
 val HigDangerRed = Color(0xFFFF3B30)
 val HigWarningOrange = Color(0xFFFF9500)
 val HigSuccessGreen = HigOnlineGreen

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,12 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Keyboard
@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.hig.HigButton
 import com.example.ui.components.hig.HigButtonSize
 import com.example.ui.components.hig.HigButtonVariant
-import com.example.ui.components.hig.HigIconButton
 import com.example.ui.theme.HigShapes
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -105,15 +104,26 @@ internal fun ChatTimeHeader(timestamp: Long) {
 /** 对方撤回消息后在聊天流中居中显示的轻提示 */
 @Composable
 internal fun ChatRecallNotice(text: String) {
-    Text(
-        text = text,
-        style = MiuixTheme.textStyles.footnote2,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
-        textAlign = TextAlign.Center,
-    )
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.Outlined.Cancel,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(13.dp),
+        )
+    }
 }
 
 @Composable
@@ -171,8 +181,6 @@ internal fun ChatInputBar(
     onInputTextChange: (String) -> Unit,
     showEmojiPanel: Boolean,
     onToggleEmoji: () -> Unit,
-    showAttachmentPanel: Boolean,
-    onToggleAttachment: () -> Unit,
     canSend: Boolean,
     onSend: () -> Unit,
     onPickAlbum: () -> Unit,
@@ -189,31 +197,16 @@ internal fun ChatInputBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MiuixTheme.colorScheme.surface)
+            .background(MiuixTheme.colorScheme.background)
             .navigationBarsPadding(),
     ) {
         HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HigIconButton(
-                icon = if (showEmojiPanel) {
-                    Icons.Outlined.Keyboard
-                } else {
-                    Icons.Outlined.EmojiEmotions
-                },
-                contentDescription = if (showEmojiPanel) AppStrings.get(R.string.label_keyboard) else AppStrings.get(R.string.label_emoji),
-                onClick = onToggleEmoji,
-                containerSize = 36.dp,
-                iconSize = 22.dp,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.testTag("emoji_toggle_button"),
-            )
-
             BasicTextField(
                 value = inputText,
                 onValueChange = onInputTextChange,
@@ -225,10 +218,10 @@ internal fun ChatInputBar(
                     .focusRequester(inputFocusRequester)
                     .onFocusChanged { if (it.isFocused) onInputFocused() }
                     .height(40.dp)
-                    .clip(HigShapes.small)
-                    .background(MiuixTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.small)
-                    .padding(horizontal = 12.dp)
+                    .clip(CircleShape)
+                    .background(MiuixTheme.colorScheme.surface)
+                    .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape)
+                    .padding(horizontal = 16.dp)
                     .testTag("chat_message_input"),
                 decorationBox = { innerTextField ->
                     Box(
@@ -249,25 +242,14 @@ internal fun ChatInputBar(
 
             Spacer(Modifier.width(8.dp))
 
-            if (canSend) {
-                HigButton(
-                    text = AppStrings.get(R.string.action_send),
-                    onClick = onSend,
-                    variant = HigButtonVariant.Primary,
-                    size = HigButtonSize.Sm,
-                    modifier = Modifier.testTag("send_text_button"),
-                )
-            } else {
-                HigIconButton(
-                    icon = Icons.Outlined.AddCircleOutline,
-                    contentDescription = AppStrings.get(R.string.label_more),
-                    onClick = onToggleAttachment,
-                    containerSize = 36.dp,
-                    iconSize = 24.dp,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.testTag("chat_more_button"),
-                )
-            }
+            HigButton(
+                text = AppStrings.get(R.string.action_send),
+                onClick = onSend,
+                variant = HigButtonVariant.Primary,
+                size = HigButtonSize.Sm,
+                enabled = canSend,
+                modifier = Modifier.testTag("send_text_button"),
+            )
         }
 
         if (showEmojiPanel) {
@@ -278,101 +260,109 @@ internal fun ChatInputBar(
             )
         }
 
-        if (showAttachmentPanel) {
-            HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.outline)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                AttachOptionButton(
-                    icon = Icons.Outlined.PhotoLibrary,
-                    label = AppStrings.get(R.string.label_album),
-                    testTag = "pick_photos_button",
-                    onClick = onPickAlbum,
-                    modifier = Modifier.weight(1f),
-                )
-                AttachOptionButton(
-                    icon = Icons.Outlined.PhotoCamera,
-                    label = AppStrings.get(R.string.label_camera),
-                    testTag = "take_photo_button",
-                    onClick = onTakePhoto,
-                    modifier = Modifier.weight(1f),
-                )
-                AttachOptionButton(
-                    icon = Icons.AutoMirrored.Outlined.InsertDriveFile,
-                    label = AppStrings.get(R.string.label_file),
-                    testTag = "pick_files_button",
-                    onClick = onPickFile,
-                    modifier = Modifier.weight(1f),
-                )
-                AttachOptionButton(
-                    icon = Icons.Outlined.Apps,
-                    label = AppStrings.get(R.string.label_apps),
-                    testTag = "pick_apps_button",
-                    onClick = onPickApp,
-                    modifier = Modifier.weight(1f),
-                )
-                AttachOptionButton(
-                    icon = Icons.Outlined.FolderOpen,
-                    label = AppStrings.get(R.string.label_remote_files),
-                    testTag = "pick_remote_button",
-                    onClick = onPickRemote,
-                    enabled = remoteEnabled,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+        ChatInputToolbar(
+            remoteEnabled = remoteEnabled,
+            emojiActive = showEmojiPanel,
+            onPickAlbum = onPickAlbum,
+            onTakePhoto = onTakePhoto,
+            onPickFile = onPickFile,
+            onPickApp = onPickApp,
+            onPickRemote = onPickRemote,
+            onToggleEmoji = onToggleEmoji,
+        )
     }
 }
 
 @Composable
-internal fun AttachOptionButton(
+private fun ChatInputToolbar(
+    remoteEnabled: Boolean,
+    emojiActive: Boolean,
+    onPickAlbum: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onPickFile: () -> Unit,
+    onPickApp: () -> Unit,
+    onPickRemote: () -> Unit,
+    onToggleEmoji: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChatToolbarIcon(
+            icon = Icons.Outlined.PhotoLibrary,
+            label = AppStrings.get(R.string.label_album),
+            testTag = "pick_photos_button",
+            onClick = onPickAlbum,
+        )
+        ChatToolbarIcon(
+            icon = Icons.Outlined.PhotoCamera,
+            label = AppStrings.get(R.string.label_camera),
+            testTag = "take_photo_button",
+            onClick = onTakePhoto,
+        )
+        ChatToolbarIcon(
+            icon = Icons.AutoMirrored.Outlined.InsertDriveFile,
+            label = AppStrings.get(R.string.label_file),
+            testTag = "pick_files_button",
+            onClick = onPickFile,
+        )
+        ChatToolbarIcon(
+            icon = Icons.Outlined.Apps,
+            label = AppStrings.get(R.string.label_apps),
+            testTag = "pick_apps_button",
+            onClick = onPickApp,
+        )
+        ChatToolbarIcon(
+            icon = Icons.Outlined.FolderOpen,
+            label = AppStrings.get(R.string.label_remote_files),
+            testTag = "pick_remote_button",
+            onClick = onPickRemote,
+            enabled = remoteEnabled,
+        )
+        ChatToolbarIcon(
+            icon = if (emojiActive) Icons.Outlined.Keyboard else Icons.Outlined.EmojiEmotions,
+            label = if (emojiActive) {
+                AppStrings.get(R.string.label_keyboard)
+            } else {
+                AppStrings.get(R.string.label_emoji)
+            },
+            testTag = "emoji_toggle_button",
+            onClick = onToggleEmoji,
+            active = emojiActive,
+        )
+    }
+}
+
+@Composable
+private fun ChatToolbarIcon(
     icon: ImageVector,
     label: String,
     testTag: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    active: Boolean = false,
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
+    val tint = when {
+        !enabled -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.28f)
+        active -> MiuixTheme.colorScheme.primary
+        else -> MiuixTheme.colorScheme.onSurface
+    }
+    Box(
+        modifier = Modifier
+            .size(42.dp)
             .clip(HigShapes.medium)
             .clickable(enabled = enabled, onClick = onClick)
             .testTag(testTag),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(HigShapes.large)
-                .background(MiuixTheme.colorScheme.surfaceVariant)
-                .border(1.dp, MiuixTheme.colorScheme.outline, HigShapes.large),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (enabled) {
-                    MiuixTheme.colorScheme.onSurface
-                } else {
-                    MiuixTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                },
-                modifier = Modifier.size(24.dp),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote1,
-            color = if (enabled) {
-                MiuixTheme.colorScheme.onSurfaceVariantSummary
-            } else {
-                MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f)
-            },
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(23.dp),
         )
     }
 }
