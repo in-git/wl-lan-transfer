@@ -38,9 +38,9 @@ object HigMotion {
 fun LanDropTheme(content: @Composable () -> Unit) {
     val controller = remember { ThemeController(ColorSchemeMode.System) }
     val bodyStyle = TextStyle(
-        fontSize = 15.sp,
+        fontSize = 15.5.sp,
         fontWeight = FontWeight.Normal,
-        lineHeight = 20.sp,
+        lineHeight = 21.sp,
     )
     val baseStyles = defaultTextStyles()
     val textStyles = baseStyles.copy(

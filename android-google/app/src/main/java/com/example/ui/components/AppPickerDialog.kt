@@ -335,7 +335,7 @@ private fun AppRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = app.label,
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -347,7 +347,7 @@ private fun AppRow(
                     app.versionName.ifBlank { AppStrings.get(R.string.unknown_version) },
                     FileHelper.formatFileSize(app.sizeBytes),
                 ),
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

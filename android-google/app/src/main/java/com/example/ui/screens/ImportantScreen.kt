@@ -538,7 +538,7 @@ private fun FavoriteCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 fontWeight = FontWeight.Normal,
                 color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 2,
@@ -547,7 +547,7 @@ private fun FavoriteCard(
             Spacer(Modifier.height(6.dp))
             Text(
                 text = meta,
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

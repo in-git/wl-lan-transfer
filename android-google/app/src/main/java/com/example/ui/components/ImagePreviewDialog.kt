@@ -191,7 +191,7 @@ fun ImageGalleryPreviewDialog(
                     Text(
                         text = "${currentIndex + 1}/${models.size}",
                         color = Color.White,
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.5f))

@@ -91,7 +91,7 @@ fun HomeScreen(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = AppStrings.get(R.string.action_cancel),
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             color = MiuixTheme.colorScheme.primary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))

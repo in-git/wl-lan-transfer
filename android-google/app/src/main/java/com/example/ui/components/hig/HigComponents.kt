@@ -190,11 +190,11 @@ fun HigIconButton(
 
 enum class HigButtonVariant { Primary, Secondary, Outline, Ghost, Destructive, Link }
 
-enum class HigButtonSize(val height: Dp, val fontSize: Int) {
-    Xs(28.dp, 15),
-    Sm(32.dp, 15),
-    Default(38.dp, 15),
-    Lg(44.dp, 15),
+enum class HigButtonSize(val height: Dp, val fontSize: Float) {
+    Xs(28.dp, 15.5f),
+    Sm(32.dp, 15.5f),
+    Default(38.dp, 15.5f),
+    Lg(44.dp, 15.5f),
 }
 
 @Composable
@@ -560,7 +560,7 @@ fun HigSegmentedControl(
             ) {
                 Text(
                     text = label,
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Normal,
                     color = if (selected) {
                         MiuixTheme.colorScheme.onSurface
@@ -676,7 +676,7 @@ fun HigTextField(
         onValueChange = onValueChange,
         singleLine = singleLine,
         textStyle = TextStyle(
-            fontSize = 15.sp,
+            fontSize = 15.5.sp,
             color = colors.onSurface,
         ),
         cursorBrush = SolidColor(colors.primary),
@@ -710,7 +710,7 @@ fun HigTextField(
                     if (value.isEmpty()) {
                         Text(
                             text = placeholder,
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             color = colors.onSurfaceVariantSummary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -744,7 +744,7 @@ fun HigSearchField(
         onValueChange = onValueChange,
         singleLine = true,
         textStyle = TextStyle(
-            fontSize = 15.sp,
+            fontSize = 15.5.sp,
             color = colors.onSurface,
         ),
         cursorBrush = SolidColor(colors.primary),
@@ -771,7 +771,7 @@ fun HigSearchField(
                     if (value.isEmpty()) {
                         Text(
                             text = placeholder,
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             color = colors.onSurfaceVariantSummary,
                             maxLines = 1,
                         )

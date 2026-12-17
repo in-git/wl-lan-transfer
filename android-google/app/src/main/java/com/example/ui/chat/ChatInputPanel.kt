@@ -235,7 +235,7 @@ internal fun ChatInputBar(
                 onValueChange = onInputTextChange,
                 singleLine = true,
                 textStyle = TextStyle(
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = MiuixTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
@@ -257,7 +257,7 @@ internal fun ChatInputBar(
                         if (inputText.isEmpty()) {
                             Text(
                                 text = AppStrings.get(R.string.hint_message_input),
-                                fontSize = 15.sp,
+                                fontSize = 15.5.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = 1,
                             )

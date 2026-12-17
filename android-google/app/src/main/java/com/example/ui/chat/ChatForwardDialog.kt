@@ -260,7 +260,7 @@ private fun ForwardDeviceRow(
         ) {
             Text(
                 text = nickname,
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 color = nameColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -287,7 +287,7 @@ private fun ForwardDeviceRow(
                             append(peer.ipAddress)
                         }
                     },
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = secondaryColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

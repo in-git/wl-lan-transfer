@@ -90,9 +90,13 @@ pub fn run() {
             // 回收站文件清理常驻 worker：与前端解耦，删除慢文件时不阻塞命令与 UI
             state.trash_cleaner.clone().start(handle.clone());
 
-            // 右键菜单注册表项持久保存，启动不重写；仅处理由菜单启动时的分享参数
             // MSIX 商店版的注册表写入会被虚拟化，不注册右键菜单。
             if !crate::common::updater::is_store_packaged() {
+                // 启动只做只读校验：菜单命令与当前 exe 不一致时才重写，
+                // 修正旧版残留的 cmd/旧路径命令（否则右键会弹出黑色控制台窗口），
+                // 不广播 SHChangeNotify，避免桌面图标整体刷新。
+                crate::platform::shell_menu::sync(&state, false);
+                // 仅处理由菜单启动时的分享参数
                 if let Some(paths) = crate::platform::shell_menu::parse_launch_args(
                     &std::env::args().collect::<Vec<_>>(),
                 ) {

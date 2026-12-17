@@ -331,7 +331,7 @@ private fun AlbumCell(
             Text(
                 text = formatDuration(item.durationMs),
                 color = Color.White,
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 4.dp, bottom = 4.dp),
@@ -535,7 +535,7 @@ private fun AlbumPreviewDialog(
             Text(
                 text = "${pagerState.currentPage + 1}/${items.size}",
                 color = Color.White,
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()

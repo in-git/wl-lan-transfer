@@ -934,7 +934,7 @@ private fun RemoteActionButton(
         Spacer(Modifier.height(3.dp))
         Text(
             text = label,
-            fontSize = 15.sp,
+            fontSize = 15.5.sp,
             color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -989,7 +989,7 @@ private fun SelectionAction(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 text = text,
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 fontWeight = FontWeight.Normal,
                 maxLines = 1,
             )
@@ -1364,7 +1364,7 @@ private fun GalleryEntryCell(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = entry.name,
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 fontWeight = FontWeight.Normal,
                 color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -1376,7 +1376,7 @@ private fun GalleryEntryCell(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = dateText,
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     textAlign = TextAlign.Center,
@@ -1386,7 +1386,7 @@ private fun GalleryEntryCell(
                 Spacer(Modifier.height(1.dp))
                 Text(
                     text = metaText,
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1535,7 +1535,7 @@ private fun RemoteEntryRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.name,
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

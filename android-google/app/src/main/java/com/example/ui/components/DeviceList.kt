@@ -461,7 +461,7 @@ private fun ConversationRow(
                 ) {
                     Text(
                         text = displayName.ifBlank { AppStrings.get(R.string.label_unnamed_device) },
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Normal,
                         color = nameColor,
                         maxLines = 1,
@@ -493,7 +493,7 @@ private fun ConversationRow(
                                     append(peer.ipAddress)
                                 }
                             },
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             color = secondaryColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

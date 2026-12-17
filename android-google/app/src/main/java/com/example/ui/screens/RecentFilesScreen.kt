@@ -525,7 +525,7 @@ private fun RecentFileRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) },
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -533,7 +533,7 @@ private fun RecentFileRow(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "$timeText · ${FileHelper.formatFileSize(message.fileSizeBytes)} · $statusText",
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -546,7 +546,7 @@ private fun RecentFileRow(
                 } else {
                     AppStrings.get(R.string.action_send)
                 },
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -736,7 +736,7 @@ private fun RecentBatchRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) },
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -744,7 +744,7 @@ private fun RecentBatchRow(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = "$timeText · ${AppStrings.get(R.string.label_file_count_total, files.size, FileHelper.formatFileSize(totalSize))} · ${batchStatusText(files)}",
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -757,7 +757,7 @@ private fun RecentBatchRow(
             } else {
                 AppStrings.get(R.string.action_send)
             },
-            fontSize = 15.sp,
+            fontSize = 15.5.sp,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         Spacer(Modifier.width(4.dp))
@@ -1028,7 +1028,7 @@ private fun BatchTreeRowItem(
             Spacer(Modifier.width(12.dp))
             Text(
                 text = node.name,
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1037,7 +1037,7 @@ private fun BatchTreeRowItem(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = countTreeFiles(node).toString(),
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -1061,7 +1061,7 @@ private fun BatchTreeRowItem(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = node.name,
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1069,7 +1069,7 @@ private fun BatchTreeRowItem(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "${FileHelper.formatFileSize(message.fileSizeBytes)} · ${recentStatusText(message)}",
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = if (message.transferStatus == TransferStatus.FAILED.name) {
                         DangerRed
                     } else {

@@ -221,7 +221,7 @@ fun SplashScreen(
             )
             Text(
                 text = AppStrings.get(R.string.splash_tagline),
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 letterSpacing = 0.4.sp,
                 color = muted,
                 modifier = Modifier
@@ -268,7 +268,7 @@ fun SplashScreen(
                     text = AppStrings.get(
                         if (preparing) R.string.splash_preparing else R.string.splash_trust_line,
                     ),
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = muted2,
                 )
             }

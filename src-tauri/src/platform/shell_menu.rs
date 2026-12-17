@@ -68,11 +68,12 @@ pub fn take_pending(state: &Arc<AppState>) -> Option<ShareRequest> {
         .map(|share| ShareRequest { paths: share.paths })
 }
 
-/// 静态安装右键菜单：与设备发现无关，仅在设置里启用和切换语言时写入；启动不重写
+/// 静态安装右键菜单：与设备发现无关，在设置里启用、切换语言以及启动时校验。
+/// 写入前会比对文案、图标与命令行，内容一致时直接返回，不产生注册表写入。
 ///
 /// `notify` 仅在菜单结构变化（设置里开启）时为 true：SHCNE_ASSOCCHANGED 会让
-/// 资源管理器重读文件关联，表现为桌面图标整体刷新；切换语言只改菜单文案，
-/// Explorer 打开右键菜单时实时读取注册表，无需广播
+/// 资源管理器重读文件关联，表现为桌面图标整体刷新；切换语言和启动校验只改
+/// 菜单内容，Explorer 打开右键菜单时实时读取注册表，无需广播
 #[cfg(target_os = "windows")]
 pub fn sync(state: &Arc<AppState>, notify: bool) {
     use std::sync::atomic::Ordering;
@@ -105,12 +106,30 @@ pub fn disable() {}
 fn install_menu(exe: &std::path::Path, notify: bool) {
     let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
     let share_text = crate::common::i18n::tr("shell.share");
-    // 菜单文案未变化时跳过重写：启动同步与语言切换不产生无谓的注册表写入
+    let exe_text = exe.to_string_lossy().to_string();
+    let icon = format!("\"{exe_text}\",0");
+    // 一级菜单直接挂 command，右键点击即唤起应用并在应用内选择设备。
+    // 不能写成 cmd /c start ...：那会先弹出一个黑色 cmd 窗口。
+    let command_line = format!("\"{exe_text}\" --share \"%1\"");
+
+    // 文案、图标、命令行三者都一致才跳过写入。旧版本只比对文案，
+    // 程序搬迁或曾用 debug 版注册后，command 仍指向旧 exe，右键会拉起控制台进程。
     let already_installed = hkcu
         .open_subkey(VERB_PATH)
         .ok()
-        .and_then(|verb| verb.get_value::<String, _>("MUIVerb").ok())
-        .is_some_and(|text| text == share_text);
+        .and_then(|verb| {
+            let header_ok = verb.get_value::<String, _>("MUIVerb").ok().as_deref()
+                == Some(share_text.as_str())
+                && verb.get_value::<String, _>("Icon").ok().as_deref() == Some(icon.as_str());
+            let command_ok = verb
+                .open_subkey("command")
+                .ok()
+                .and_then(|cmd| cmd.get_value::<String, _>("").ok())
+                .as_deref()
+                == Some(command_line.as_str());
+            Some(header_ok && command_ok)
+        })
+        .unwrap_or(false);
     if already_installed {
         let _ = hkcu.delete_subkey_all(LEGACY_MENU_PATH);
         return;
@@ -122,12 +141,10 @@ fn install_menu(exe: &std::path::Path, notify: bool) {
     let Ok((verb, _)) = hkcu.create_subkey(VERB_PATH) else {
         return;
     };
-    let exe_text = exe.to_string_lossy().to_string();
-    // 一级菜单直接挂 command，右键点击即唤起应用并在应用内选择设备
     let _ = verb.set_value("MUIVerb", &share_text);
-    let _ = verb.set_value("Icon", &format!("\"{exe_text}\",0"));
+    let _ = verb.set_value("Icon", &icon);
     if let Ok((command, _)) = verb.create_subkey("command") {
-        let _ = command.set_value("", &format!("\"{exe_text}\" --share \"%1\""));
+        let _ = command.set_value("", &command_line);
     }
     if notify {
         notify_shell();

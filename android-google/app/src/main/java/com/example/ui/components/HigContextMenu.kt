@@ -109,7 +109,7 @@ fun HigContextMenu(
                         )
                         Text(
                             text = item.label,
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             color = labelColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

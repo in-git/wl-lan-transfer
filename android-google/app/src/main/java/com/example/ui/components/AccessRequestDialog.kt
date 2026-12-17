@@ -339,7 +339,7 @@ fun AccessRequestDialog(
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = AppStrings.get(R.string.label_shared_content),
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Normal,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -366,7 +366,7 @@ fun AccessRequestDialog(
                     ) {
                         Text(
                             text = AppStrings.get(R.string.label_other_device),
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.Normal,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -383,7 +383,7 @@ fun AccessRequestDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = name,
-                                    fontSize = 15.sp,
+                                    fontSize = 15.5.sp,
                                     fontWeight = FontWeight.Normal,
                                     color = MiuixTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -393,7 +393,7 @@ fun AccessRequestDialog(
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = request.fromIp,
-                                        fontSize = 15.sp,
+                                        fontSize = 15.5.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -404,7 +404,7 @@ fun AccessRequestDialog(
                         Spacer(Modifier.height(10.dp))
                         Text(
                             text = AppStrings.get(R.string.hint_read_only),
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -454,7 +454,7 @@ fun AccessRequestDialog(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = AppStrings.get(R.string.label_storage_locations),
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.Normal,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
@@ -597,7 +597,7 @@ private fun AccessRequestPromptDialog(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = AppStrings.get(R.string.hint_access_request_title),
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Normal,
                     color = MiuixTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
@@ -605,7 +605,7 @@ private fun AccessRequestPromptDialog(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = if (fromIp.isBlank()) name else "$name · $fromIp",
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -614,7 +614,7 @@ private fun AccessRequestPromptDialog(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = AppStrings.get(R.string.hint_read_only),
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     textAlign = TextAlign.Center,
                 )
@@ -751,7 +751,7 @@ private fun MediaShareTile(
         Spacer(Modifier.height(8.dp))
         Text(
             text = option.label,
-            fontSize = 15.sp,
+            fontSize = 15.5.sp,
             fontWeight = FontWeight.Normal,
             color = if (selected) {
                 MiuixTheme.colorScheme.primary
@@ -764,7 +764,7 @@ private fun MediaShareTile(
         Spacer(Modifier.height(2.dp))
         Text(
             text = AppStrings.get(R.string.label_count_items, count),
-            fontSize = 15.sp,
+            fontSize = 15.5.sp,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
         )
@@ -796,7 +796,7 @@ private fun StorageLocationRow(
         Spacer(Modifier.width(14.dp))
         Text(
             text = title,
-            fontSize = 15.sp,
+            fontSize = 15.5.sp,
             color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -805,7 +805,7 @@ private fun StorageLocationRow(
         if (detail != null) {
             Text(
                 text = detail,
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
             )

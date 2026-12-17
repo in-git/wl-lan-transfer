@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.components.hig.HigUnreadBadge
 
 enum class MainTab(val labelRes: Int, val icon: ImageVector) {
@@ -92,6 +93,7 @@ fun MainBottomBar(
                         text = label,
                         style = MiuixTheme.textStyles.footnote2,
                         color = itemColor,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Normal,
                     )
                 }

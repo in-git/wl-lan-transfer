@@ -229,7 +229,7 @@ fun OnboardingScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = AppStrings.get(R.string.app_name),
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Normal,
                     letterSpacing = 0.2.sp,
                     color = ink,
@@ -252,7 +252,7 @@ fun OnboardingScreen(
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = AppStrings.get(R.string.onboarding_lan_label),
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         color = muted,
                     )
                 }
@@ -318,7 +318,7 @@ fun OnboardingScreen(
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = AppStrings.get(R.string.onboarding_hero_badge),
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Normal,
                         color = ink,
                     )
@@ -327,7 +327,7 @@ fun OnboardingScreen(
 
             Text(
                 text = AppStrings.get(R.string.onboarding_welcome_eyebrow),
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 fontWeight = FontWeight.Normal,
                 letterSpacing = 1.2.sp,
                 color = blueInk,
@@ -344,7 +344,7 @@ fun OnboardingScreen(
             )
             Text(
                 text = AppStrings.get(R.string.onboarding_subtitle),
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 lineHeight = 21.sp,
                 color = muted,
                 modifier = Modifier.padding(top = 6.dp, bottom = 18.dp),
@@ -391,7 +391,7 @@ fun OnboardingScreen(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = AppStrings.get(R.string.onboarding_device_code_local),
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             color = muted,
                         )
                     }
@@ -445,14 +445,14 @@ fun OnboardingScreen(
             ) {
                 Text(
                     text = AppStrings.get(R.string.onboarding_nickname_field_label),
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Normal,
                     color = ink2,
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = AppStrings.get(R.string.onboarding_nickname_limit),
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = muted2,
                 )
             }
@@ -465,7 +465,7 @@ fun OnboardingScreen(
                     if (showError && it.isNotBlank()) showError = false
                 },
                 singleLine = true,
-                textStyle = TextStyle(fontSize = 15.sp, color = ink),
+                textStyle = TextStyle(fontSize = 15.5.sp, color = ink),
                 cursorBrush = SolidColor(blueInk),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -512,7 +512,7 @@ fun OnboardingScreen(
                             if (nickname.isEmpty()) {
                                 Text(
                                     text = AppStrings.get(R.string.onboarding_nickname_label),
-                                    fontSize = 15.sp,
+                                    fontSize = 15.5.sp,
                                     color = muted2,
                                 )
                             }
@@ -548,7 +548,7 @@ fun OnboardingScreen(
             if (showError) {
                 Text(
                     text = AppStrings.get(R.string.hint_enter_nickname),
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     color = errorColor,
                     modifier = Modifier.padding(top = 6.dp),
                 )
@@ -580,7 +580,7 @@ fun OnboardingScreen(
                     ) {
                         Text(
                             text = preset,
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.Normal,
                             color = if (active) blueInk else ink2,
                             maxLines = 1,
@@ -654,7 +654,7 @@ fun OnboardingScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = AppStrings.get(R.string.onboarding_start_button),
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Normal,
                         letterSpacing = 0.3.sp,
                         color = Color.White,
@@ -688,7 +688,7 @@ fun OnboardingScreen(
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = AppStrings.get(R.string.onboarding_trust_line),
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         color = muted2,
                     )
                 }
