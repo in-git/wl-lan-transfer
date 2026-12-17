@@ -369,8 +369,10 @@ export interface BatchUploadMessage {
   missing?: number
   /** 放弃重传的文件数，整批结束判断同样计入 */
   abandoned?: number
-  /** 暂停中的文件数，卡片据此判断整批是否处于暂停态 */
+  /** 用户暂停的文件数，卡片据此判断整批是否处于暂停态 */
   paused?: number
+  /** 因对端不可达而自动暂停的文件数，只表示等待对方 */
+  networkPaused?: number
   /** 批次内文件总字节数，用于卡片展示总大小 */
   totalBytes?: number
   /** 正在自动重传失败文件：保持传输卡片，不提前落九宫格 */
@@ -511,8 +513,10 @@ export interface BatchSummary {
   abandoned?: number
   /** 已取消的文件数，按整批统计 */
   canceled?: number
-  /** 暂停中的文件数，按整批统计 */
+  /** 用户暂停的文件数，按整批统计 */
   paused?: number
+  /** 因对端不可达而自动暂停的文件数，按整批统计 */
+  networkPaused?: number
   /** 已传输字节数，按整批统计 */
   transferred?: number
   /** 批次文件总字节数 */

@@ -276,26 +276,32 @@ export default function FileGroupItem({
   const retrying = Boolean(batch.retrying)
   const batchInProgress = !batch.cluster && (retrying || !allDone)
   const pausedFiles =
-    batch.paused ?? files.filter((file) => file.status === 'paused').length
+    batch.paused ??
+    files.filter((file) => file.status === 'paused' && file.pauseReason !== 'network').length
+  const networkPausedFiles =
+    batch.networkPaused ??
+    files.filter((file) => file.status === 'paused' && file.pauseReason === 'network').length
   /** 接收卡片状态：进行中优先于失败统计，避免传输途中误报 */
   const batchPaused = pausedFiles > 0 && !receivingNow
   const batchRecvState: BatchRecvState = receivingNow
     ? 'receiving'
     : batchPaused
       ? 'paused'
-      : retrying
-        ? 'receiving'
-        : failed > 0
-        ? doneFiles > 0
-          ? 'partial'
-          : 'failed'
-        : files.some((file) => file.status === 'pending' || file.status === 'confirm')
-          ? 'waiting'
-          : batch.total > 0 && doneFiles >= batch.total
-            ? 'done'
-            : // 预览只截取前 40 个文件：预览全部完成但整批尚未收齐时，
-              // 剩余文件的状态不在预览里，不能据此误报“传输失败”
-              'receiving'
+      : networkPausedFiles > 0
+        ? 'waiting'
+        : retrying
+          ? 'receiving'
+          : failed > 0
+            ? doneFiles > 0
+              ? 'partial'
+              : 'failed'
+            : files.some((file) => file.status === 'pending' || file.status === 'confirm')
+              ? 'waiting'
+              : batch.total > 0 && doneFiles >= batch.total
+                ? 'done'
+                : // 预览只截取前 40 个文件：预览全部完成但整批尚未收齐时，
+                  // 剩余文件的状态不在预览里，不能据此误报“传输失败”
+                  'receiving'
   // 打开文件列表前先扫描状态，避免显示卡住的旧传输进度
   const openModal = () => {
     onScanStatuses?.()

@@ -776,6 +776,7 @@ fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: bool) -> Op
     let mut abandoned = 0usize;
     let mut canceled = 0usize;
     let mut paused = 0usize;
+    let mut network_paused = 0usize;
     let mut pending = 0usize;
     let mut transferred = 0u64;
     let mut total_bytes = 0u64;
@@ -799,7 +800,13 @@ fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: bool) -> Op
             "missing" => missing += 1,
             "abandoned" => abandoned += 1,
             "canceled" => canceled += 1,
-            "paused" => paused += 1,
+            "paused" => {
+                if message.pause_reason.as_deref() == Some("network") {
+                    network_paused += 1;
+                } else {
+                    paused += 1;
+                }
+            }
             "pending" => pending += 1,
             // sending / receiving / confirm 等仍算进行中，后续完成 / 恢复事件会更新
             "sending" | "receiving" | "confirm" => active = true,
@@ -843,6 +850,7 @@ fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: bool) -> Op
         abandoned,
         canceled,
         paused,
+        network_paused,
         transferred,
         total_bytes,
         pending,

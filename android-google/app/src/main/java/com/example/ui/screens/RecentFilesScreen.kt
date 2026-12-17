@@ -64,7 +64,6 @@ import androidx.compose.material.icons.outlined.Videocam
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -85,8 +84,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -339,54 +341,44 @@ fun RecentFilesScreen(
                         )
                     }
                 } else {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MiuixTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth(),
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(bottom = 28.dp),
-                        ) {
-                            itemsIndexed(pagedEntries, key = { _, entry -> entry.key }) { index, entry ->
-                                when (entry) {
-                                    is RecentEntry.Single -> {
-                                        val message = entry.message
-                                        val category = FileHelper.fileCategory(
-                                            message.messageType,
-                                            message.mimeType,
-                                            message.fileName,
-                                        )
-                                        RecentFileRow(
-                                            message = message,
-                                            timeText = timeFormat.format(Date(message.timestamp)),
-                                            onClick = { openRecentFile(message) },
-                                            onShare = { shareMessage(context, message) },
-                                            onSaveToDownloads = { downloadImage(message) },
-                                            onSaveToGallery = if (category == FileCategory.IMAGE) {
-                                                { requestSaveImage(message) }
-                                            } else {
-                                                null
-                                            },
-                                            onDelete = { viewModel.deleteMessage(message) },
-                                            onToggleImportant = { viewModel.toggleMessageImportant(message) },
-                                        )
-                                    }
+                        itemsIndexed(pagedEntries, key = { _, entry -> entry.key }) { _, entry ->
+                            when (entry) {
+                                is RecentEntry.Single -> {
+                                    val message = entry.message
+                                    val category = FileHelper.fileCategory(
+                                        message.messageType,
+                                        message.mimeType,
+                                        message.fileName,
+                                    )
+                                    RecentFileRow(
+                                        message = message,
+                                        timeText = timeFormat.format(Date(message.timestamp)),
+                                        onClick = { openRecentFile(message) },
+                                        onShare = { shareMessage(context, message) },
+                                        onSaveToDownloads = { downloadImage(message) },
+                                        onSaveToGallery = if (category == FileCategory.IMAGE) {
+                                            { requestSaveImage(message) }
+                                        } else {
+                                            null
+                                        },
+                                        onDelete = { viewModel.deleteMessage(message) },
+                                        onToggleImportant = { viewModel.toggleMessageImportant(message) },
+                                    )
+                                }
 
-                                    is RecentEntry.Batch -> RecentBatchRow(
-                                        batch = entry,
-                                        timeText = timeFormat.format(Date(entry.latestTimestamp)),
-                                        onClick = { openedBatchKey = entry.key },
-                                    )
-                                }
-                                if (index != pagedEntries.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 72.dp),
-                                        thickness = 0.5.dp,
-                                        color = BorderColor,
-                                    )
-                                }
+                                is RecentEntry.Batch -> RecentBatchRow(
+                                    batch = entry,
+                                    timeText = timeFormat.format(Date(entry.latestTimestamp)),
+                                    onClick = { openedBatchKey = entry.key },
+                                )
                             }
                         }
                     }
@@ -477,6 +469,8 @@ private fun RecentFileRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RecentCardShape)
+                .background(MiuixTheme.colorScheme.surface)
                 .pressPosition { menuOffset = with(density) { toMenuOffset(it) } }
                 .combinedClickable(
                     onClick = onClick,
@@ -486,40 +480,42 @@ private fun RecentFileRow(
                     menuOffset = with(density) { toMenuOffset(it) }
                     menuExpanded = true
                 }
-                .heightIn(min = 58.dp)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier.size(40.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                val imageUri = if (category == FileCategory.IMAGE) {
-                    FileHelper.localFileUri(context, message.localPath)
-                } else {
-                    null
-                }
-                if (imageUri != null) {
-                    AsyncImage(
-                        model = imageUri,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(HigShapes.xsmall)
-                            .border(0.5.dp, BorderColor, HigShapes.xsmall),
-                    )
-                } else {
-                    val kind = fileKindOf(message.mimeType, message.fileName)
+            val imageUri = if (category == FileCategory.IMAGE) {
+                FileHelper.localFileUri(context, message.localPath)
+            } else {
+                null
+            }
+            if (imageUri != null) {
+                AsyncImage(
+                    model = imageUri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RecentIconShape)
+                        .border(0.5.dp, BorderColor, RecentIconShape),
+                )
+            } else {
+                val kind = fileKindOf(message.mimeType, message.fileName)
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RecentIconShape)
+                        .background(MiuixTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         imageVector = fileKindIcon(kind),
                         contentDescription = null,
                         tint = fileKindColor(kind),
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) },
@@ -528,25 +524,27 @@ private fun RecentFileRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
+                val metaColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 Text(
-                    text = "$timeText · ${FileHelper.formatFileSize(message.fileSizeBytes)} · $statusText",
-                    fontSize = 15.5.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    text = buildAnnotatedString {
+                        append(timeText)
+                        append(" · ")
+                        append(FileHelper.formatFileSize(message.fileSizeBytes))
+                        append(" · ")
+                        withStyle(SpanStyle(color = recentStatusColor(message, metaColor))) {
+                            append(statusText)
+                        }
+                    },
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = metaColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = if (isIncoming) {
-                    AppStrings.get(R.string.action_receive)
-                } else {
-                    AppStrings.get(R.string.action_send)
-                },
-                fontSize = 15.5.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
+            Spacer(Modifier.width(10.dp))
+            DirectionTag(isIncoming = isIncoming)
         }
         HigContextMenu(
             expanded = menuExpanded,
@@ -627,6 +625,49 @@ private fun RecentPreviewCloseButton(
 private const val RecentPageSize = 20
 
 private val RecentFolderYellow = Color(0xFFFFC53D)
+
+private val RecentCardShape = RoundedCornerShape(16.dp)
+private val RecentIconShape = RoundedCornerShape(11.dp)
+
+@Composable
+private fun DirectionTag(isIncoming: Boolean) {
+    Text(
+        text = if (isIncoming) {
+            AppStrings.get(R.string.action_receive)
+        } else {
+            AppStrings.get(R.string.action_send)
+        },
+        fontSize = 12.sp,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(MiuixTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+    )
+}
+
+@Composable
+private fun recentStatusColor(message: MessageEntity, fallback: Color): Color = when (message.transferStatus) {
+    TransferStatus.FAILED.name -> DangerRed
+    TransferStatus.SENDING.name, TransferStatus.PENDING.name, TransferStatus.RECEIVING.name ->
+        MiuixTheme.colorScheme.primary
+    else -> fallback
+}
+
+@Composable
+private fun batchStatusColor(files: List<MessageEntity>, fallback: Color): Color {
+    val statuses = files.map { it.transferStatus }
+    return when {
+        statuses.all { it == TransferStatus.COMPLETED.name } -> fallback
+        statuses.any { it == TransferStatus.FAILED.name } -> DangerRed
+        statuses.any {
+            it == TransferStatus.RECEIVING.name ||
+                it == TransferStatus.SENDING.name ||
+                it == TransferStatus.PENDING.name
+        } -> MiuixTheme.colorScheme.primary
+        else -> fallback
+    }
+}
 
 /** 「最近」列表中的一条记录：单个文件，或同一批次的多个文件。 */
 private sealed interface RecentEntry {
@@ -718,23 +759,27 @@ private fun RecentBatchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RecentCardShape)
+            .background(MiuixTheme.colorScheme.surface)
             .clickable(onClick = onClick)
-            .heightIn(min = 58.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RecentIconShape)
+                .background(RecentFolderYellow.copy(alpha = 0.18f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Filled.Folder,
                 contentDescription = null,
                 tint = RecentFolderYellow,
-                modifier = Modifier.size(38.dp),
+                modifier = Modifier.size(24.dp),
             )
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = batch.name.ifBlank { AppStrings.get(R.string.label_batch_files) },
@@ -743,26 +788,29 @@ private fun RecentBatchRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
+            val metaColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            val statusColor = batchStatusColor(files, metaColor)
             Text(
-                text = "$timeText · ${AppStrings.get(R.string.label_file_count_total, files.size, FileHelper.formatFileSize(totalSize))} · ${batchStatusText(files)}",
-                fontSize = 15.5.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                text = buildAnnotatedString {
+                    append(timeText)
+                    append(" · ")
+                    append(AppStrings.get(R.string.label_file_count_total, files.size, FileHelper.formatFileSize(totalSize)))
+                    append(" · ")
+                    withStyle(SpanStyle(color = statusColor)) {
+                        append(batchStatusText(files))
+                    }
+                },
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = metaColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = if (isIncoming) {
-                AppStrings.get(R.string.action_receive)
-            } else {
-                AppStrings.get(R.string.action_send)
-            },
-            fontSize = 15.5.sp,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(10.dp))
+        DirectionTag(isIncoming = isIncoming)
+        Spacer(Modifier.width(2.dp))
         Icon(
             imageVector = Icons.Outlined.KeyboardArrowRight,
             contentDescription = null,
@@ -1001,21 +1049,24 @@ private fun BatchFolderRow(
                 .fillMaxWidth()
                 .clickable(onClick = onFolderClick)
                 .heightIn(min = 64.dp)
-                .padding(horizontal = 16.dp, vertical = 9.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier.size(38.dp),
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RecentIconShape)
+                    .background(RecentFolderYellow.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Filled.Folder,
                     contentDescription = null,
                     tint = RecentFolderYellow,
-                    modifier = Modifier.size(38.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = node.name,
@@ -1027,7 +1078,8 @@ private fun BatchFolderRow(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = AppStrings.get(R.string.label_folder),
-                    style = MiuixTheme.textStyles.footnote2,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                 )
@@ -1035,11 +1087,11 @@ private fun BatchFolderRow(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = AppStrings.get(R.string.label_item_count, countTreeFiles(node)),
-                style = MiuixTheme.textStyles.footnote2,
+                fontSize = 13.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(2.dp))
             Icon(
                 imageVector = Icons.Outlined.KeyboardArrowRight,
                 contentDescription = null,
@@ -1054,21 +1106,24 @@ private fun BatchFolderRow(
                 .fillMaxWidth()
                 .clickable { onFileClick(message) }
                 .heightIn(min = 64.dp)
-                .padding(horizontal = 16.dp, vertical = 9.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier.size(38.dp),
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RecentIconShape)
+                    .background(MiuixTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = fileKindIcon(kind),
                     contentDescription = null,
                     tint = fileKindColor(kind),
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = node.name,
@@ -1078,14 +1133,18 @@ private fun BatchFolderRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(3.dp))
+                val metaColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 Text(
-                    text = "${FileHelper.formatFileSize(message.fileSizeBytes)} · ${recentStatusText(message)}",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = if (message.transferStatus == TransferStatus.FAILED.name) {
-                        DangerRed
-                    } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    text = buildAnnotatedString {
+                        append(FileHelper.formatFileSize(message.fileSizeBytes))
+                        append(" · ")
+                        withStyle(SpanStyle(color = recentStatusColor(message, metaColor))) {
+                            append(recentStatusText(message))
+                        }
                     },
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = metaColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -122,6 +122,7 @@ export function groupFileMessages(
     let missingKnown = 0
     let abandonedKnown = 0
     let pausedKnown = 0
+    let networkPausedKnown = 0
     for (const file of sameBatch) {
       if (
         file.status !== 'done' && file.status !== 'failed' &&
@@ -138,7 +139,10 @@ export function groupFileMessages(
         case 'canceled': canceledKnown += 1; break
         case 'missing': missingKnown += 1; break
         case 'abandoned': abandonedKnown += 1; break
-        case 'paused': pausedKnown += 1; break
+        case 'paused':
+          if (file.pauseReason === 'network') networkPausedKnown += 1
+          else pausedKnown += 1
+          break
       }
     }
     const summaryFiles = summary ? summary.previewFiles : []
@@ -178,6 +182,7 @@ export function groupFileMessages(
     const missing = Math.max(summary?.missing ?? 0, missingKnown)
     const abandoned = Math.max(summary?.abandoned ?? 0, abandonedKnown)
     const paused = Math.max(summary?.paused ?? 0, pausedKnown)
+    const networkPaused = Math.max(summary?.networkPaused ?? 0, networkPausedKnown)
     // 摘要可能落后于实时事件，两侧都统计后取较大值，避免总大小被旧快照改小
     const totalBytes = Math.max(
       summary?.totalBytes ?? 0,
@@ -205,6 +210,7 @@ export function groupFileMessages(
       missing,
       abandoned,
       paused,
+      networkPaused,
       totalBytes,
       retrying,
       previewFiles,

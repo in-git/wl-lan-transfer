@@ -24,7 +24,7 @@ interface BatchStats {
   transferred: number
   pending: number
   paused: number
-  networkPaused: boolean
+  networkPaused: number
   known: number
   active: boolean
   finished: boolean
@@ -38,6 +38,13 @@ function computeBatchStats(batch: BatchSummary | undefined, state: BatchSendStat
   const canceled = batch?.canceled ?? 0
   const pending = batch?.pending ?? 0
   const paused = batch?.paused ?? 0
+  // 网络暂停不是用户暂停，单独计数，避免一个在途文件掉线就把整批显示成“已暂停”
+  const networkPaused = Math.max(
+    batch?.networkPaused ?? 0,
+    batch?.previewFiles.filter(
+      (file) => file.status === 'paused' && file.pauseReason === 'network',
+    ).length ?? 0,
+  )
   // 丢失 / 放弃都是终态，和失败一起计入已结算，避免批次卡在“传输中”
   const settled = done + failed + missing + canceled
   return {
@@ -47,13 +54,10 @@ function computeBatchStats(batch: BatchSummary | undefined, state: BatchSendStat
     transferred: batch?.transferred ?? 0,
     pending,
     paused,
-    networkPaused: Boolean(
-      batch?.previewFiles.some(
-        (file) => file.status === 'paused' && file.pauseReason === 'network',
-      ),
-    ),
+    networkPaused,
     known: total,
-    active: Boolean(batch?.retrying) || total > settled + pending + paused,
+    active:
+      Boolean(batch?.retrying) || total > settled + pending + paused + networkPaused,
     finished: total > 0 && settled >= total && !batch?.retrying,
   }
 }
@@ -81,10 +85,11 @@ function queueLabel(
       : t('ui.batchCompleted')
   }
   if (group?.frozen) return t('ui.batchWaitingPeer')
-  if (stats.paused > 0) return t(stats.networkPaused ? 'ui.batchWaitingPeer' : 'ui.batchPaused')
+  if (stats.paused > 0) return t('ui.batchPaused')
+  if (group && group.running > 0) return t('ui.batchTransferringCount', { count: group.running })
+  if (stats.networkPaused > 0) return t('ui.batchWaitingPeer')
   if (group && group.queued > 0 && group.running === 0)
     return t('ui.batchQueued', { count: group.queued })
-  if (group && group.running > 0) return t('ui.batchTransferringCount', { count: group.running })
   return t(stats.pending > 0 ? 'ui.batchWaitingPeer' : 'ui.batchTransferring')
 }
 
@@ -140,10 +145,13 @@ function BatchProgressPanel({
   const { done, failed, transferred, known } = stats
   const pendingCount = stats.pending
   const pausedCount = stats.paused
+  const networkPausedCount = stats.networkPaused
   const knownAll = Boolean(batch) || Boolean(state.preparing)
   const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
   const queued = done + failed === 0 && known === total && pendingCount === total && total > 0
   const paused = pausedCount > 0
+  // 网络暂停也允许一键继续；此时按钮显示“继续”但状态仍显示为“等待对方”
+  const resumeAvailable = paused || networkPausedCount > 0
   const active = stats.active
   const speed = useTransferSpeed(transferred, active)
   const finished = !state.preparing && stats.finished
@@ -218,9 +226,11 @@ function BatchProgressPanel({
         {failed > 0 && (
           <span className="text-destructive">{t('ui.batchFailedCount', { count: failed })}</span>
         )}
-        {(queued || waiting || frozen) && (
-          <span className="font-sans text-warning">{t('ui.batchWaitingPeer')}</span>
-        )}
+        {!paused &&
+          label !== t('ui.batchWaitingPeer') &&
+          (queued || waiting || frozen || networkPausedCount > 0) && (
+            <span className="font-sans text-warning">{t('ui.batchWaitingPeer')}</span>
+          )}
         {paused && !frozen && (
           <span className="font-sans text-warning">{t('ui.batchPaused')}</span>
         )}
@@ -233,12 +243,14 @@ function BatchProgressPanel({
           loading={pending === `pause:${state.sessionId}`}
           onClick={() => {
             if (state.batchId) {
-              void run(`pause:${state.sessionId}`, () => onSetPaused(state.batchId!, !paused))
+              void run(`pause:${state.sessionId}`, () =>
+                onSetPaused(state.batchId!, !resumeAvailable),
+              )
             }
           }}
         >
-          {paused ? <Play size={14} /> : <Pause size={14} />}
-          {t(paused ? 'ui.batchResume' : 'ui.batchPause')}
+          {resumeAvailable ? <Play size={14} /> : <Pause size={14} />}
+          {t(resumeAvailable ? 'ui.batchResume' : 'ui.batchPause')}
         </Button>
         <Button
           variant="destructive"

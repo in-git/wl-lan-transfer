@@ -373,9 +373,12 @@ pub struct BatchSummary {
     /// 批次中已取消的文件数，整批结束判断同样计入
     #[serde(default)]
     pub canceled: usize,
-    /// 批次中处于暂停态的文件数，卡片据此展示暂停 / 继续按钮
+    /// 批次中被用户暂停的文件数，卡片据此展示整批暂停 / 继续按钮
     #[serde(default)]
     pub paused: usize,
+    /// 批次中因对端不可达而自动暂停的文件数，只用于展示“等待对方”
+    #[serde(default)]
+    pub network_paused: usize,
     /// 批次内已完成传输的字节数
     #[serde(default)]
     pub transferred: u64,

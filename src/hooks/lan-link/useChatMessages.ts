@@ -190,6 +190,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         let abandonedKnown = 0
         let canceledKnown = 0
         let pausedKnown = 0
+        let networkPausedKnown = 0
         let pendingKnown = 0
         let transferredKnown = 0
         let totalBytesKnown = 0
@@ -214,7 +215,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
             case 'missing': missingKnown += 1; break
             case 'abandoned': abandonedKnown += 1; break
             case 'canceled': canceledKnown += 1; break
-            case 'paused': pausedKnown += 1; break
+            case 'paused':
+              if (file.pauseReason === 'network') networkPausedKnown += 1
+              else pausedKnown += 1
+              break
             case 'pending': pendingKnown += 1; break
           }
           transferredKnown += Math.min(file.transferred ?? 0, file.fileSize ?? 0)
@@ -244,6 +248,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         // 暂停文件可能全部落在预览之外（前 40 个已完成），单独统计让卡片能显示暂停态
         const paused =
           order.length >= total ? pausedKnown : Math.max(existing?.paused ?? 0, pausedKnown)
+        const networkPaused =
+          order.length >= total
+            ? networkPausedKnown
+            : Math.max(existing?.networkPaused ?? 0, networkPausedKnown)
         // 整批消息都已加载时才统计字节与待发数，避免分页快照下数值不完整
         const full = order.length >= total
         const pendingCount = full ? pendingKnown : existing?.pending
@@ -263,6 +271,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           (existing.abandoned ?? 0) === abandoned &&
           (existing.canceled ?? 0) === canceled &&
           (existing.paused ?? 0) === paused &&
+          (existing.networkPaused ?? 0) === networkPaused &&
           (existing.pending ?? 0) === (pendingCount ?? 0) &&
           (existing.transferred ?? 0) === (transferredBytes ?? 0) &&
           (existing.totalBytes ?? 0) === (totalBytes ?? 0) &&
@@ -290,6 +299,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
             abandoned,
             canceled,
             paused,
+            networkPaused,
             pending: pendingCount,
             transferred: transferredBytes,
             totalBytes,

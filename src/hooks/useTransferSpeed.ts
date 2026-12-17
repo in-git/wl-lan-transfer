@@ -1,33 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
 
-/** 根据进度增量估算传输速度，做平滑处理 */
+const SAMPLE_MS = 2000
+const IDLE_TICKS = 3
+
+/** 固定时间窗采样累计字节，避免汇总刷新与完成事件聚合造成的瞬时速度尖峰 */
 export function useTransferSpeed(transferred: number, active: boolean): number {
   const [speed, setSpeed] = useState(0)
-  const sampleRef = useRef<{ time: number; bytes: number } | null>(null)
+  const bytesRef = useRef(transferred)
+  bytesRef.current = transferred
 
   useEffect(() => {
     if (!active) {
-      sampleRef.current = null
       setSpeed(0)
       return
     }
-    const now = performance.now()
-    const prev = sampleRef.current
-    sampleRef.current = { time: now, bytes: transferred }
-    if (!prev || transferred <= prev.bytes) return
-    const elapsed = (now - prev.time) / 1000
-    if (elapsed <= 0) return
-    const instant = (transferred - prev.bytes) / elapsed
-    setSpeed((current) => (current > 0 ? current * 0.6 + instant * 0.4 : instant))
-  }, [transferred, active])
-
-  // 长时间没有新进度时把速度降为 0，避免展示过期数据
-  useEffect(() => {
-    if (!active) return
+    let idleTicks = 0
+    let sample = { time: performance.now(), bytes: bytesRef.current }
     const timer = window.setInterval(() => {
-      const sample = sampleRef.current
-      if (sample && performance.now() - sample.time > 2500) setSpeed(0)
-    }, 500)
+      const now = performance.now()
+      const bytes = bytesRef.current
+      if (bytes > sample.bytes) {
+        const elapsed = (now - sample.time) / 1000
+        const averaged = (bytes - sample.bytes) / elapsed
+        setSpeed((current) => (current > 0 ? current * 0.5 + averaged * 0.5 : averaged))
+        idleTicks = 0
+      } else {
+        idleTicks += 1
+        if (idleTicks >= IDLE_TICKS) setSpeed(0)
+      }
+      sample = { time: now, bytes }
+    }, SAMPLE_MS)
     return () => window.clearInterval(timer)
   }, [active])
 
