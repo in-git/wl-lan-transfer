@@ -134,7 +134,11 @@ export default function BatchProgressCard({
             {batchRecvState !== 'done' && (
               <div
                 className="batch-receiving-actions"
-                onClick={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  if ((event.target as HTMLElement).closest('button')) {
+                    event.stopPropagation()
+                  }
+                }}
               >
                 {(batchRecvState === 'receiving' ||
                   batchRecvState === 'waiting') && (

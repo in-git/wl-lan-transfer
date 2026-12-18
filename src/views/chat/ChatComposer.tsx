@@ -48,7 +48,7 @@ export interface RecallDraft {
 
 /** 拖入大批量文件时由 useSending 提供的预建会话操作 */
 export interface BatchSessionActions {
-  begin: (peerId: string, total: number) => string
+  begin: (peerId: string, total: number) => string | null
   update: (
     sessionId: string,
     total: number,

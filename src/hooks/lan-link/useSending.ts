@@ -92,6 +92,8 @@ export function useSending({
   /** 拖入大批量文件时先建"准备中"会话，让模态框立即显示，不等待逐文件扫描 */
   const beginBatchSession = useCallback(
     (peerId: string, total: number) => {
+      // 影分身文件直接落为本地消息，不走传输，无需批量进度会话
+      if (isShadowPeer(peerId)) return null
       const sessionId = nextSessionId()
       const peer = peersRef.current.find((item) => item.id === peerId)
       const history = byPeerRef.current[peerId] ?? []
@@ -247,7 +249,6 @@ export function useSending({
         const valid = metas.filter((item) => item.exists)
         if (valid.length < paths.length) showToast(t('status.fileInvalid'))
         if (valid.length === 0) return false
-        const batchId = `shadow-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
         for (const item of valid) {
           appendShadowMessage(
             shadowMessage(peerId, name, {
@@ -255,7 +256,6 @@ export function useSending({
               fileName: item.name,
               fileSize: item.size,
               filePath: item.path,
-              batchId,
             }),
           )
         }
