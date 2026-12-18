@@ -558,6 +558,20 @@ export interface SendFilesResult {
   preview: ChatMessage[]
 }
 
+/** bulk 大批次建批命令的返回摘要：明细由 batch-summary 与批次分页提供 */
+export interface BulkSendResult {
+  batchId: string | null
+  total: number
+  totalBytes: number
+  /** 整批是否进入离线待发队列 */
+  queued: boolean
+  /** 准备阶段被过滤掉的文件数 */
+  invalidCount: number
+  /** 批次摘要（含前 40 条预览） */
+  summary: BatchSummary | null
+  preview: ChatMessage[]
+}
+
 export interface HistoryPage {
   messages: ChatMessage[]
   batches: BatchSummary[]

@@ -65,8 +65,11 @@ pub(crate) fn pause_outgoing_to_peer(app: &AppHandle, state: &Arc<AppState>, pee
     // 批量文件一次写回，事件分片下发，避免断线瞬间上万条一次性打给前端
     let stored = state.history.upsert_many(changed);
     emit_messages(app, &stored);
+    // bulk 批次不逐条下发：压缩为摘要事件
+    let mut summary_batches: Vec<String> = Vec::new();
     let events: Vec<TransferEvent> = stored
         .iter()
+        .filter(|message| !crate::net::sender::is_bulk_message(message))
         .map(|message| TransferEvent {
             id: message.id.clone(),
             peer_id: message.peer_id.clone(),
@@ -77,5 +80,19 @@ pub(crate) fn pause_outgoing_to_peer(app: &AppHandle, state: &Arc<AppState>, pee
             status: "paused".to_string(),
         })
         .collect();
-    let _ = app.emit("transfers", &events);
+    if !events.is_empty() {
+        let _ = app.emit("transfers", &events);
+    }
+    for message in &stored {
+        if crate::net::sender::is_bulk_message(message) {
+            if let Some(batch_id) = message.batch_id.as_deref() {
+                if !summary_batches.iter().any(|item| item == batch_id) {
+                    summary_batches.push(batch_id.to_string());
+                }
+            }
+        }
+    }
+    for batch_id in summary_batches {
+        crate::core::events::notify_batch_summary(app, state, &batch_id);
+    }
 }

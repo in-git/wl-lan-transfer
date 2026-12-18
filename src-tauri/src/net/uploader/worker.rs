@@ -10,7 +10,7 @@ use crate::t;
 
 use super::chunked::chunked_upload;
 use super::common::{
-    clear_progress_throttle, emit_transfer, large_chunk_quantum, queue_completion, upload_log,
+    clear_progress_throttle, emit_file_update, emit_transfer, large_chunk_quantum, queue_completion, upload_log,
     SINGLE_UPLOAD_LIMIT, UploadOutcome,
 };
 use super::peer::{pause_outgoing_to_peer, peer_reachable};
@@ -144,18 +144,30 @@ pub(crate) fn settle_orphan_small_batch(app: &AppHandle, state: &Arc<AppState>, 
         return;
     }
     emit_messages(app, &changed);
+    let mut summary_batches: Vec<String> = Vec::new();
     for message in &changed {
         let status = message.status.as_str();
-        emit_transfer(
-            app,
-            message,
-            message.file_size.unwrap_or(0),
-            message.transferred,
-            status,
-        );
+        if crate::net::sender::is_bulk_message(message) {
+            if let Some(batch_id) = message.batch_id.as_deref() {
+                if !summary_batches.iter().any(|item| item == batch_id) {
+                    summary_batches.push(batch_id.to_string());
+                }
+            }
+        } else {
+            emit_transfer(
+                app,
+                message,
+                message.file_size.unwrap_or(0),
+                message.transferred,
+                status,
+            );
+        }
         if status == "failed" {
             crate::commands::messages::note_batch_file_failed(app, state, message);
         }
+    }
+    for batch_id in summary_batches {
+        crate::core::events::notify_batch_summary(app, state, &batch_id);
     }
 }
 
@@ -250,9 +262,10 @@ async fn run_upload(
                     message.transferred = size;
                     state.history.upsert(message.clone())
                 });
-            // 批量完成事件走聚合缓冲，避免上万文件逐条 emit 打爆 IPC
+            // 批量完成事件走聚合缓冲，避免上万文件逐条 emit 打爆 IPC；bulk 只刷新摘要
             queue_completion(
                 &app,
+                &state,
                 stored.clone(),
                 TransferEvent {
                     id: stored.id.clone(),
@@ -288,8 +301,7 @@ async fn run_upload(
             };
             next.file_size.get_or_insert(size);
             let stored = state.history.upsert(next);
-            let _ = app.emit("chat-message", &stored);
-            emit_transfer(&app, &stored, size, stored.transferred, "paused");
+            emit_file_update(&app, &state, &stored, size, stored.transferred, "paused");
             if !siblings.is_empty() {
                 finish_small_batch_paused(&app, &state, siblings, &reason);
             }
@@ -332,8 +344,7 @@ async fn run_upload(
                         message.status = "paused".to_string();
                         state.history.upsert(message.clone())
                     });
-                let _ = app.emit("chat-message", &stored);
-                emit_transfer(&app, &stored, size, stored.transferred, "paused");
+                emit_file_update(&app, &state, &stored, size, stored.transferred, "paused");
                 if !siblings.is_empty() {
                     finish_small_batch_paused(&app, &state, siblings, "user");
                 }
@@ -349,8 +360,7 @@ async fn run_upload(
                 next.error_message = Some(t!("common.transferInterrupted"));
                 next.file_size.get_or_insert(size);
                 let stored = state.history.upsert(next);
-                let _ = app.emit("chat-message", &stored);
-                emit_transfer(&app, &stored, size, stored.transferred, "paused");
+                emit_file_update(&app, &state, &stored, size, stored.transferred, "paused");
                 if !siblings.is_empty() {
                     finish_small_batch_paused(&app, &state, siblings, "network");
                 }
@@ -370,8 +380,7 @@ async fn run_upload(
                 next.error_message = Some(t!("common.transferInterrupted"));
                 next.file_size.get_or_insert(size);
                 let stored = state.history.upsert(next);
-                let _ = app.emit("chat-message", &stored);
-                emit_transfer(&app, &stored, size, stored.transferred, "paused");
+                emit_file_update(&app, &state, &stored, size, stored.transferred, "paused");
                 clear_progress_throttle(&message.id);
                 return WorkerOutcomeKind::Finished;
             }
@@ -393,8 +402,7 @@ async fn run_upload(
             if stored.batch_id.is_some() {
                 crate::commands::messages::note_batch_file_failed(&app, &state, &stored);
             }
-            let _ = app.emit("chat-message", &stored);
-            emit_transfer(&app, &stored, size, stored.transferred, "failed");
+            emit_file_update(&app, &state, &stored, size, stored.transferred, "failed");
             if !siblings.is_empty() {
                 finish_small_batch_error(&app, &state, siblings);
             }

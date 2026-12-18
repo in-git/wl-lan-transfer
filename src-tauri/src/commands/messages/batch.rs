@@ -23,15 +23,15 @@ pub async fn set_receive_batch_paused(
     let inner = state.inner().clone();
     let targets: Vec<ChatMessage> = inner
         .history
-        .all()
+        .batch_messages(&batch_id, "in")
         .into_iter()
-        .filter(|message| {
-            message.direction == "in"
-                && message.batch_id.as_deref() == Some(batch_id.as_str())
-                && matches!(message.status.as_str(), "receiving" | "paused")
-        })
+        .filter(|message| matches!(message.status.as_str(), "receiving" | "paused"))
         .collect();
     let ids: Vec<String> = targets.iter().map(|message| message.id.clone()).collect();
+    let bulk = targets
+        .first()
+        .map(crate::net::sender::is_bulk_message)
+        .unwrap_or(false);
     for message in targets {
         // 暂停期间接收看门狗不判定为传输中断
         inner.set_upload_paused(&message.id, paused);
@@ -39,10 +39,15 @@ pub async fn set_receive_batch_paused(
         message.status = if paused { "paused" } else { "receiving" }.to_string();
         message.error_message = None;
         let stored = inner.history.upsert(message);
-        let _ = app.emit("chat-message", &stored);
+        if !bulk {
+            let _ = app.emit("chat-message", &stored);
+        }
+    }
+    if bulk {
+        crate::core::events::notify_batch_summary(&app, &inner, &batch_id);
     }
     let payload = BatchControlPayload {
-        batch_id,
+        batch_id: batch_id.clone(),
         paused,
         from: inner.self_id.clone(),
     };
@@ -54,8 +59,13 @@ pub async fn set_receive_batch_paused(
                 .history
                 .set_status(&id, if paused { "receiving" } else { "paused" })
             {
-                let _ = app.emit("chat-message", &stored);
+                if !bulk {
+                    let _ = app.emit("chat-message", &stored);
+                }
             }
+        }
+        if bulk {
+            crate::core::events::notify_batch_summary(&app, &inner, &batch_id);
         }
         return Err(err);
     }
@@ -71,14 +81,7 @@ pub async fn cancel_receive_batch(
     peer_id: String,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
-    let targets: Vec<ChatMessage> = inner
-        .history
-        .all()
-        .into_iter()
-        .filter(|message| {
-            message.direction == "in" && message.batch_id.as_deref() == Some(batch_id.as_str())
-        })
-        .collect();
+    let targets: Vec<ChatMessage> = inner.history.batch_messages(&batch_id, "in");
     let ids: Vec<String> = targets.iter().map(|message| message.id.clone()).collect();
     for id in &ids {
         // 标记取消后，对方对已完成分片之外的上传会被直接拒绝
@@ -198,6 +201,7 @@ fn pause_send_batch(
     let stored = inner.history.upsert_many(changed);
     if !stored.is_empty() {
         sender::emit_messages(app, &stored);
+        crate::core::events::notify_batch_summary(app, inner, batch_id);
     }
     // 调度器同步排队状态：暂停的批次不再取槽；继续时把仍暂停的项插回队首
     if paused {
@@ -309,6 +313,7 @@ pub async fn cancel_send_batch(
         sender::emit_messages(&app, &updated);
         let events: Vec<TransferEvent> = updated
             .iter()
+            .filter(|message| !crate::net::sender::is_bulk_message(message))
             .map(|message| TransferEvent {
                 id: message.id.clone(),
                 peer_id: message.peer_id.clone(),
@@ -321,6 +326,12 @@ pub async fn cancel_send_batch(
             .collect();
         for chunk in events.chunks(500) {
             let _ = app.emit("transfers", chunk);
+        }
+        if updated
+            .iter()
+            .any(crate::net::sender::is_bulk_message)
+        {
+            crate::core::events::notify_batch_summary(&app, &inner, &batch_id);
         }
         // 取消可能让本批最后几个在途文件归零：推进自动重传的收尾检查
         let batches: HashSet<String> = updated
@@ -384,11 +395,8 @@ pub async fn retry_receive_batch(
     send_batch_control(&inner, &peer_id, "/api/batch/retry", &payload).await?;
     // 对方已重新开始上传：本地失败文件回到接收中，避免扫描再次判失败
     let mut changed = Vec::new();
-    for mut message in inner.history.all() {
-        if message.direction != "in"
-            || message.batch_id.as_deref() != Some(batch_id.as_str())
-            || !matches!(message.status.as_str(), "failed" | "paused")
-        {
+    for mut message in inner.history.batch_messages(&batch_id, "in") {
+        if !matches!(message.status.as_str(), "failed" | "paused") {
             continue;
         }
         inner.clear_upload_cancel(&message.id);
@@ -400,6 +408,7 @@ pub async fn retry_receive_batch(
     let stored = inner.history.upsert_many(changed);
     if !stored.is_empty() {
         sender::emit_messages(&app, &stored);
+        crate::core::events::notify_batch_summary(&app, &inner, &batch_id);
     }
     Ok(())
 }

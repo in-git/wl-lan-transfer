@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
 use crate::common::util;
-use crate::core::model::{ChatMessage, MessageAction, TransferEvent, TransferPause};
+use crate::core::model::{BatchSummary, ChatMessage, MessageAction, TransferEvent, TransferPause};
 use crate::core::state::AppState;
 use crate::net::sender::{self, UploadPrepareEvent};
 use crate::t;
@@ -283,6 +284,161 @@ pub async fn send_files(
     })
 }
 
+/// bulk 建批返回：摘要 + 前 40 条预览，明细由 batch-summary / 批次分页按需提供
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkSendResult {
+    batch_id: Option<String>,
+    total: usize,
+    total_bytes: u64,
+    queued: bool,
+    invalid_count: usize,
+    summary: Option<BatchSummary>,
+    preview: Vec<ChatMessage>,
+}
+
+/// 读取外部拖入结果的前 limit 个路径：陌生设备发送确认弹窗只展示文件名
+#[tauri::command]
+pub fn peek_drop_batch(token: String, limit: usize, state: State<'_, Arc<AppState>>) -> Vec<String> {
+    state.peek_drop_paths(&token, limit.clamp(1, 50))
+}
+
+/// 标记 bulk 建批取消：`send_drop_batch` 的过滤 / 建消息循环会尽快终止
+#[tauri::command]
+pub fn cancel_drop_batch(token: String, state: State<'_, Arc<AppState>>) {
+    state.mark_drop_cancelled(&token);
+}
+
+/// bulk 大批次建批通道：路径所有权留在后端，只做一次 stat 并直接写历史 / 入队，
+/// 避免几十万路径经 IPC 回传 WebView 再整包回传后端。
+#[tauri::command]
+pub async fn send_drop_batch(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    token: String,
+) -> Result<BulkSendResult, String> {
+    let inner = state.inner().clone();
+    let peer = inner.peers.lock().unwrap().get(&peer_id).cloned();
+    if matches!(&peer, Some(item) if item.port == 0) {
+        return Err(t!("common.peerPortPending"));
+    }
+    let app_task = app.clone();
+    let inner_task = inner.clone();
+    let peer_id_task = peer_id.clone();
+    let batch_id = uuid::Uuid::new_v4().to_string();
+    let batch_id_task = batch_id.clone();
+    let token_task = token.clone();
+    // 几十万文件的 stat / 建消息 / 写历史全部放到阻塞线程
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some((paths, rels)) = inner_task.take_dropped_batch(&token_task) else {
+            return Err(t!("common.transferEnded"));
+        };
+        let total_input = paths.len();
+        let sources: Vec<(PathBuf, Option<String>)> = paths
+            .into_iter()
+            .enumerate()
+            .map(|(index, path)| {
+                let rel = rels
+                    .get(index)
+                    .cloned()
+                    .filter(|value| !value.trim().is_empty());
+                (PathBuf::from(path), rel)
+            })
+            .collect();
+        // 准备进度按 100ms 节流上报，几千次 IPC 合并成每秒最多 10 次
+        let last_emitted = Arc::new(AtomicU64::new(0));
+        let progress_app = app_task.clone();
+        let progress_peer = peer_id_task.clone();
+        let progress_batch = batch_id_task.clone();
+        let progress = move |processed: usize, total: usize, bytes: u64| {
+            if processed != total {
+                let now = util::now_ms().max(0) as u64;
+                let previous = last_emitted.load(Ordering::Relaxed);
+                if now.saturating_sub(previous) < 100 {
+                    return;
+                }
+                last_emitted.store(now, Ordering::Relaxed);
+            } else {
+                last_emitted.store(util::now_ms().max(0) as u64, Ordering::Relaxed);
+            }
+            let _ = progress_app.emit(
+                "upload-prepare",
+                UploadPrepareEvent {
+                    batch_id: progress_batch.clone(),
+                    peer_id: progress_peer.clone(),
+                    processed,
+                    total,
+                    bytes,
+                },
+            );
+        };
+        let cancel_state = inner_task.clone();
+        let cancel_token = token_task.clone();
+        let cancelled = move || cancel_state.is_drop_cancelled(&cancel_token);
+        let sized = match sender::valid_sources_cancellable(
+            sources,
+            Some(&progress),
+            &cancelled,
+        ) {
+            Ok(sized) => sized,
+            Err(()) => {
+                inner_task.clear_drop_cancel(&token_task);
+                return Err("__drop_cancelled__".to_string());
+            }
+        };
+        let invalid_count = total_input.saturating_sub(sized.len());
+        if sized.is_empty() {
+            inner_task.clear_drop_cancel(&token_task);
+            return Err(t!("backend.sender.filesOnly"));
+        }
+        let stored = match sender::start_send_prepared(
+            &app_task,
+            &inner_task,
+            peer.as_ref(),
+            &peer_id_task,
+            sized,
+            Some(batch_id_task.clone()),
+            Some(&progress),
+            Some(&cancelled),
+        ) {
+            Ok(stored) => stored,
+            Err(err) => {
+                inner_task.clear_drop_cancel(&token_task);
+                return Err(err);
+            }
+        };
+        inner_task.clear_drop_cancel(&token_task);
+        let total = stored.len();
+        let total_bytes = stored
+            .iter()
+            .map(|message| message.file_size.unwrap_or(0))
+            .sum();
+        let queued = !stored.is_empty() && stored.iter().all(|message| message.status == "pending");
+        let used_batch = stored
+            .first()
+            .and_then(|message| message.batch_id.clone())
+            .unwrap_or(batch_id_task);
+        let summary = inner_task
+            .history
+            .batch_summaries(&[used_batch.clone()])
+            .into_iter()
+            .next();
+        let preview: Vec<ChatMessage> = stored.iter().take(SEND_RESULT_PREVIEW).cloned().collect();
+        Ok(BulkSendResult {
+            batch_id: stored.first().and_then(|message| message.batch_id.clone()),
+            total,
+            total_bytes,
+            queued,
+            invalid_count,
+            summary,
+            preview,
+        })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
 /// 重新发送失败的文件：复用原消息卡片，从已传断点继续上传
 #[tauri::command]
 pub async fn retry_send(
@@ -395,6 +551,7 @@ pub async fn scan_file_statuses(
         sender::emit_messages(&app, &stored);
         let events: Vec<TransferEvent> = stored
             .iter()
+            .filter(|message| !sender::is_bulk_message(message))
             .map(|message| TransferEvent {
                 id: message.id.clone(),
                 peer_id: message.peer_id.clone(),
@@ -407,6 +564,20 @@ pub async fn scan_file_statuses(
             .collect();
         for chunk in events.chunks(500) {
             let _ = app.emit("transfers", chunk);
+        }
+        // bulk 批次失败同样要通过摘要反映到卡片
+        let mut bulk_batches: Vec<String> = Vec::new();
+        for message in &stored {
+            if sender::is_bulk_message(message) {
+                if let Some(batch_id) = message.batch_id.as_deref() {
+                    if !bulk_batches.iter().any(|item| item == batch_id) {
+                        bulk_batches.push(batch_id.to_string());
+                    }
+                }
+            }
+        }
+        for batch_id in bulk_batches {
+            crate::core::events::notify_batch_summary(&app, &inner, &batch_id);
         }
         stored
     })

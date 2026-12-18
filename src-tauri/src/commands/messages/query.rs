@@ -7,41 +7,57 @@ use crate::core::state::AppState;
 
 /// 按批次分页读取文件，附带当前页文件是否存在
 #[tauri::command]
-pub fn get_batch_files_page(
+pub async fn get_batch_files_page(
     state: State<'_, Arc<AppState>>,
     batch_id: String,
     offset: usize,
     limit: usize,
-) -> BatchFilesPage {
-    state.history.batch_page(&batch_id, offset, limit)
+) -> Result<BatchFilesPage, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.history.batch_page(&batch_id, offset, limit))
+        .await
+        .map_err(|err| err.to_string())
 }
 
 /// 仅返回每个设备的最新一条消息，用于会话列表
 #[tauri::command]
-pub fn get_history_summaries(state: State<'_, Arc<AppState>>) -> Vec<ChatMessage> {
-    state.history.summaries()
+pub async fn get_history_summaries(
+    state: State<'_, Arc<AppState>>,
+) -> Result<Vec<ChatMessage>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.history.summaries())
+        .await
+        .map_err(|err| err.to_string())
 }
 
 /// 按游标分页读取单个会话的历史记录
 #[tauri::command]
-pub fn get_history_page(
+pub async fn get_history_page(
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     before_id: Option<String>,
     limit: usize,
-) -> HistoryPage {
-    state
-        .history
-        .page(&peer_id, before_id.as_deref(), limit)
+) -> Result<HistoryPage, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state
+            .history
+            .page(&peer_id, before_id.as_deref(), limit)
+    })
+    .await
+    .map_err(|err| err.to_string())
 }
 
 /// 批次摘要对账：传输期间前端定时拉取最新进度，漏事件后卡片也能回到真实状态
 #[tauri::command]
-pub fn get_batch_summaries(
+pub async fn get_batch_summaries(
     state: State<'_, Arc<AppState>>,
     batch_ids: Vec<String>,
-) -> Vec<BatchSummary> {
-    state.history.batch_summaries(&batch_ids)
+) -> Result<Vec<BatchSummary>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.history.batch_summaries(&batch_ids))
+        .await
+        .map_err(|err| err.to_string())
 }
 
 /// 上传队列快照：按批聚合，前端用它展示多个并发批次的排队 / 在途状态

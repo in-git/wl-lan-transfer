@@ -21,7 +21,7 @@ import type {
   MessagesClearedEvent,
   TransferEvent,
 } from '../../types'
-import { PAGE_SIZE } from './constants'
+import { BULK_BATCH_THRESHOLD, PAGE_SIZE } from './constants'
 
 /** 批次摘要进度同步的最小间隔：逐帧进度按此频率重算摘要，终态立即同步 */
 const BATCH_SUMMARY_SYNC_MS = 200
@@ -168,10 +168,17 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     for (const message of messages) {
       if (message.kind !== 'file' || !message.batchId) continue
       if (dismissedBatchesRef.current.has(message.batchId)) continue
+      const known = batchFilesRef.current[message.batchId]
+      const bulk = Boolean(known && known.total > BULK_BATCH_THRESHOLD)
       let map = batchMessagesRef.current.get(message.batchId)
       if (!map) {
         map = new Map()
         batchMessagesRef.current.set(message.batchId, map)
+      }
+      // bulk 批次不把海量明细塞进前端缓存：只维护预览中的 40 条状态
+      if (bulk && !map.has(message.id) && map.size >= 40) {
+        touched.add(message.batchId)
+        continue
       }
       map.set(message.id, message)
       touched.add(message.batchId)
@@ -184,6 +191,20 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         const map = batchMessagesRef.current.get(batchId)
         if (!map) continue
         const existing = prev[batchId]
+        // bulk 批次：计数由后端 batch-summary 驱动，这里只同步预览中已有文件的状态
+        if (existing && existing.total > BULK_BATCH_THRESHOLD) {
+          let previewChanged = false
+          const previewFiles = existing.previewFiles.map((file) => {
+            const fresh = map.get(file.id)
+            if (!fresh || fresh === file) return file
+            previewChanged = true
+            return fresh
+          })
+          if (previewChanged) {
+            next = { ...next, [batchId]: { ...existing, previewFiles } }
+          }
+          continue
+        }
         let collectionChanged = false
         if (existing) {
           for (const file of existing.previewFiles) {
@@ -810,6 +831,83 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     })
   }, [])
 
+  /**
+   * bulk 批次摘要事件：直接更新 batchFiles（含前 40 条预览与整批计数）。
+   * 当前列表还没有该批消息时，把预览作为占位合并进 byPeer / chatMessages 一次。
+   */
+  const applyBatchSummary = useCallback((summary: BatchSummary) => {
+    const batchId = summary.batchId
+    if (!batchId || dismissedBatchesRef.current.has(batchId)) return
+    // 本地刚收到重传事件时保持 retrying，避免旧摘要把卡片闪回九宫格
+    const localRetrying =
+      retryingBatchesRef.current.has(batchId) &&
+      performance.now() - (retryingAtRef.current.get(batchId) ?? 0) < 5_000
+    const retrying = Boolean(summary.retrying) || localRetrying
+    if (retrying) {
+      retryingBatchesRef.current.add(batchId)
+      if (summary.retrying) retryingAtRef.current.set(batchId, performance.now())
+    } else {
+      retryingBatchesRef.current.delete(batchId)
+      retryingAtRef.current.delete(batchId)
+    }
+    setBatchFiles((prev) => {
+      const current = prev[batchId]
+      const nextSummary: BatchSummary = {
+        ...summary,
+        batchName: summary.batchName ?? current?.batchName ?? null,
+        // 后端快照可能早于本地已累计大小，取较大值避免总大小回退
+        totalBytes: Math.max(summary.totalBytes ?? 0, current?.totalBytes ?? 0),
+        retrying,
+      }
+      const unchanged =
+        current &&
+        current.total === nextSummary.total &&
+        (current.done ?? 0) === (nextSummary.done ?? 0) &&
+        (current.failed ?? 0) === (nextSummary.failed ?? 0) &&
+        (current.missing ?? 0) === (nextSummary.missing ?? 0) &&
+        (current.abandoned ?? 0) === (nextSummary.abandoned ?? 0) &&
+        (current.canceled ?? 0) === (nextSummary.canceled ?? 0) &&
+        (current.paused ?? 0) === (nextSummary.paused ?? 0) &&
+        (current.networkPaused ?? 0) === (nextSummary.networkPaused ?? 0) &&
+        (current.pending ?? 0) === (nextSummary.pending ?? 0) &&
+        (current.transferred ?? 0) === (nextSummary.transferred ?? 0) &&
+        (current.totalBytes ?? 0) === (nextSummary.totalBytes ?? 0) &&
+        Boolean(current.retrying) === retrying &&
+        current.previewFiles.length === nextSummary.previewFiles.length &&
+        current.previewFiles.every((file, index) => {
+          const fresh = nextSummary.previewFiles[index]
+          return (
+            file.id === fresh.id &&
+            file.status === fresh.status &&
+            (file.transferred ?? 0) === (fresh.transferred ?? 0)
+          )
+        })
+      return unchanged ? prev : { ...prev, [batchId]: nextSummary }
+    })
+    const preview = summary.previewFiles
+    if (preview.length === 0) return
+    // 批次消息缓存只保留预览集合，避免把几十万明细塞给前端
+    const cached = batchMessagesRef.current.get(batchId)
+    if (!cached) {
+      batchMessagesRef.current.set(batchId, new Map(preview.map((item) => [item.id, item])))
+    } else if (cached.size < 40) {
+      for (const item of preview) {
+        if (!cached.has(item.id)) cached.set(item.id, item)
+      }
+    }
+    const first = preview[0]
+    setByPeer((prev) => {
+      const list = prev[first.peerId]
+      if (list?.some((message) => message.batchId === batchId)) return prev
+      return { ...prev, [first.peerId]: mergeMessages(list, preview) }
+    })
+    if (activeRef.current === first.peerId) {
+      setChatMessages((prev) =>
+        prev.some((message) => message.batchId === batchId) ? prev : mergeMessages(prev, preview),
+      )
+    }
+  }, [])
+
   const handleCleared = useCallback(
     ({ peerId, messages }: MessagesClearedEvent) => {
       setByPeer((prev) => {
@@ -1277,6 +1375,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     handleRemovedMany,
     handleBatchRemoved,
     handleBatchRetrying,
+    applyBatchSummary,
     handleCleared,
     loadMoreMessages,
     openChat,

@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, HashSet};
 
 use crate::core::model::{BatchSummary, ChatMessage, HistoryPage};
 
-use super::batch::batch_summary;
 use super::History;
 
 impl History {
@@ -47,21 +46,22 @@ impl History {
         latest.into_values().collect()
     }
 
-    /// 按游标分页读取单个会话的记录：before_id 之前的 limit 条，结果按本机写入顺序升序
+    /// 按游标分页读取单个会话的记录：before_id 之前的 limit 条，结果按本机写入顺序升序。
+    /// 消息在内存中始终按 (seq, ts) 有序，从游标位置倒序收集 limit+1 条即停，不做全量过滤与排序
     pub fn page(&self, peer_id: &str, before_id: Option<&str>, limit: usize) -> HistoryPage {
         let messages = self.messages.lock().unwrap();
-        let mut list: Vec<ChatMessage> = messages
-            .iter()
-            .filter(|message| message.peer_id == peer_id)
-            .cloned()
-            .collect();
-        list.sort_by_key(|message| (message.seq, message.ts));
-
-        let end = match before_id {
-            Some(id) => match list.iter().position(|message| message.id == id) {
-                Some(position) => position,
-                // 游标失效时返回空页并停止分页，避免重复回传最新一页。
-                None => {
+        let cursor = match before_id {
+            Some(id) => match self.find_position_locked(&messages, id) {
+                // 游标失效或不属于本会话时返回空页并停止分页，避免重复回传最新一页
+                Some(position)
+                    if messages
+                        .get(position)
+                        .map(|message| message.peer_id == peer_id)
+                        .unwrap_or(false) =>
+                {
+                    position
+                }
+                _ => {
                     return HistoryPage {
                         messages: Vec::new(),
                         batches: Vec::new(),
@@ -69,10 +69,23 @@ impl History {
                     }
                 }
             },
-            None => list.len(),
+            None => messages.len(),
         };
-        let start = end.saturating_sub(limit);
-        let page_messages = list[start..end].to_vec();
+        let mut page_messages: Vec<ChatMessage> = Vec::new();
+        let mut has_more = false;
+        if limit > 0 {
+            for message in messages[..cursor].iter().rev() {
+                if message.peer_id != peer_id {
+                    continue;
+                }
+                if page_messages.len() >= limit {
+                    has_more = true;
+                    break;
+                }
+                page_messages.push(message.clone());
+            }
+        }
+        page_messages.reverse();
 
         // 本页出现的文件批次只带摘要与预览，完整文件由批次分页接口按需拉取
         let mut batch_ids: Vec<String> = Vec::new();
@@ -85,15 +98,13 @@ impl History {
         }
         let batches: Vec<BatchSummary> = batch_ids
             .into_iter()
-            .filter_map(|batch_id| {
-                batch_summary(&messages, &batch_id, self.is_batch_retrying(&batch_id))
-            })
+            .filter_map(|batch_id| self.summary_for_batch_locked(&messages, &batch_id))
             .collect();
 
         HistoryPage {
             messages: page_messages,
             batches,
-            has_more: start > 0,
+            has_more,
         }
     }
     /// 指定设备待自动发送的文本消息，按写入顺序升序

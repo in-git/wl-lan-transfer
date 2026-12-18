@@ -530,23 +530,9 @@ impl UploadScheduler {
         let mut queued_files = 0usize;
         let mut running_files = 0usize;
         for (id, group) in &inner.groups {
-            let queued = group
-                .small
-                .iter()
-                .chain(group.large.iter())
-                .filter(|job_id| {
-                    inner
-                        .jobs
-                        .get(*job_id)
-                        .map(|job| job.state == JobState::Queued)
-                        .unwrap_or(false)
-                })
-                .count();
-            let paused = group
-                .paused
-                .iter()
-                .filter(|job_id| inner.jobs.contains_key(*job_id))
-                .count();
+            // 队列与暂停集合始终与 jobs 同步：直接读长度，避免每次快照遍历整组排队任务
+            let queued = group.small.len() + group.large.len();
+            let paused = group.paused.len();
             let running = running_by_group.get(id).copied().unwrap_or(0);
             queued_files += queued;
             running_files += running;

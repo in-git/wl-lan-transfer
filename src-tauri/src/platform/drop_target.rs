@@ -147,48 +147,192 @@ impl IDropTarget_Impl for DropTarget_Impl {
             return Ok(());
         }
 
-        // 必须早于 extract_files / 文件夹展开上报：几十万文件时这些操作会把 COM 回调线程
-        // 阻塞很久，等展开完再报"已收到"就失去了意义。这里只做一次计数和少量路径探测。
-        let (count, has_dir) = pdataobj.as_ref().map(drop_hint).unwrap_or((0, false));
-        let _ = self.app.emit(
-            "external-drop-started",
-            DropStartedPayload {
-                count,
-                has_dir,
-                x: pt.x,
-                y: pt.y,
-            },
-        );
-
-        let paths = match pdataobj.as_ref() {
-            Some(data) => extract_files(data, &inbox_dir(&self.app)),
-            None => Vec::new(),
-        };
-
-        // 文件夹展开可能遍历大量条目，放到后台线程避免阻塞拖放回调
-        let app = self.app.clone();
         let x = pt.x;
         let y = pt.y;
-        std::thread::spawn(move || {
-            let expanded = crate::common::util::expand_paths_with_rels(paths);
-            if expanded.is_empty() {
-                let _ = app.emit("notice", crate::common::i18n::tr("backend.drag.dropUnsupported"));
-            } else {
-                let (files, rels): (Vec<PathBuf>, Vec<String>) =
-                    expanded.into_iter().unzip();
-                let paths: Vec<String> = files
-                    .iter()
-                    .map(|path| path.to_string_lossy().to_string())
-                    .collect();
-                let count = paths.len();
-                // 只把 token 放进事件；前端按 token 分片拉取，避免几十万路径的一次性 IPC
-                let token = app.state::<Arc<AppState>>().save_dropped_batch(paths, rels);
-                let _ = app.emit("external-drop", DropReadyPayload { token, count, x, y });
+        let mut handled = false;
+
+        // 必须早于 extract_files / 文件夹展开上报：几十万文件时这些操作会把 COM 回调线程
+        // 阻塞很久，等展开完再报"已收到"就失去了意义。这里只做一次计数和少量路径探测。
+        if let Some(bytes) = pdataobj.as_ref().and_then(read_hdrop_bytes) {
+            if let Some(header) = HdropHeader::parse(&bytes) {
+                let data = &bytes[header.p_files..];
+                if header.count > crate::common::util::BULK_BATCH_THRESHOLD {
+                    // 顶层项本身就是海量路径：UI 线程只拷贝缓冲，解析与展开全部交给后台线程
+                    let has_dir = parse_hdrop_wide(data, 8).iter().any(|path| path.is_dir());
+                    let _ = self.app.emit(
+                        "external-drop-started",
+                        DropStartedPayload {
+                            count: header.count,
+                            has_dir,
+                            x,
+                            y,
+                        },
+                    );
+                    let app = self.app.clone();
+                    std::thread::spawn(move || {
+                        let paths = parse_hdrop_wide(&bytes[header.p_files..], usize::MAX);
+                        run_drop(app, paths, x, y);
+                    });
+                    handled = true;
+                } else {
+                    // 小拖入同步解析，保证即时反馈
+                    let paths = parse_hdrop_wide(data, usize::MAX);
+                    if !paths.is_empty() {
+                        let has_dir = paths.iter().take(8).any(|path| path.is_dir());
+                        let _ = self.app.emit(
+                            "external-drop-started",
+                            DropStartedPayload {
+                                count: paths.len(),
+                                has_dir,
+                                x,
+                                y,
+                            },
+                        );
+                        let app = self.app.clone();
+                        std::thread::spawn(move || run_drop(app, paths, x, y));
+                        handled = true;
+                    }
+                }
             }
-            let _ = app.emit("external-drag", "leave");
-        });
+        }
+
+        if !handled {
+            // 非宽字符 HDROP 或虚拟文件 / 位图走原有提取路径（数量有限，不会阻塞）
+            let (count, has_dir) = pdataobj.as_ref().map(drop_hint).unwrap_or((0, false));
+            let _ = self.app.emit(
+                "external-drop-started",
+                DropStartedPayload {
+                    count,
+                    has_dir,
+                    x,
+                    y,
+                },
+            );
+            let paths = match pdataobj.as_ref() {
+                Some(data) => extract_files(data, &inbox_dir(&self.app)),
+                None => Vec::new(),
+            };
+            let app = self.app.clone();
+            std::thread::spawn(move || run_drop(app, paths, x, y));
+        }
         Ok(())
     }
+}
+
+/// 后台展开拖入路径并通知前端
+fn run_drop(app: AppHandle, paths: Vec<PathBuf>, x: i32, y: i32) {
+    let expanded = crate::common::util::expand_paths_with_rels(paths);
+    if expanded.is_empty() {
+        let _ = app.emit("notice", crate::common::i18n::tr("backend.drag.dropUnsupported"));
+    } else {
+        let (files, rels): (Vec<PathBuf>, Vec<String>) = expanded.into_iter().unzip();
+        let paths: Vec<String> = files
+            .iter()
+            .map(|path| path.to_string_lossy().to_string())
+            .collect();
+        let count = paths.len();
+        // 只把 token 放进事件；前端按 token 分片拉取，避免几十万路径的一次性 IPC
+        let token = app.state::<Arc<AppState>>().save_dropped_batch(paths, rels);
+        let _ = app.emit("external-drop", DropReadyPayload { token, count, x, y });
+    }
+    let _ = app.emit("external-drag", "leave");
+}
+
+/// DROPFILES 头部长度：pFiles(4) + pt(8) + fNC(4) + fWide(4)
+const DROPFILES_HEADER_SIZE: usize = 20;
+
+struct HdropHeader {
+    /// 路径列表在缓冲中的字节偏移
+    p_files: usize,
+    /// 顶层项数量（仅统计，不构造字符串）
+    count: usize,
+}
+
+impl HdropHeader {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() < DROPFILES_HEADER_SIZE {
+            return None;
+        }
+        let p_files = u32::from_le_bytes(bytes[0..4].try_into().ok()?) as usize;
+        let wide = i32::from_le_bytes(bytes[16..20].try_into().ok()?) != 0;
+        if !wide || p_files < DROPFILES_HEADER_SIZE || p_files >= bytes.len() {
+            return None;
+        }
+        let count = count_hdrop_wide(&bytes[p_files..]);
+        if count == 0 {
+            return None;
+        }
+        Some(Self { p_files, count })
+    }
+}
+
+/// 复制 CF_HDROP 的 HGLOBAL 内存块后立即 DragFinish 释放；
+/// 非宽字符布局返回 None，由调用方回退 DragQueryFileW / 虚拟文件提取。
+fn read_hdrop_bytes(data: &IDataObject) -> Option<Vec<u8>> {
+    let format = format_etc(CF_HDROP_FORMAT, TYMED_HGLOBAL.0 as u32, -1);
+    let medium = unsafe { data.GetData(&format) }.ok()?;
+    let hglobal = unsafe { medium.u.hGlobal };
+    let hdrop = HDROP(hglobal.0 as *mut c_void);
+    let size = unsafe { GlobalSize(hglobal) };
+    let pointer = unsafe { GlobalLock(hglobal) } as *const u8;
+    let bytes = if !pointer.is_null() && size >= DROPFILES_HEADER_SIZE {
+        let wide = unsafe { std::ptr::read_unaligned(pointer.add(16) as *const i32) } != 0;
+        if wide {
+            Some(unsafe { std::slice::from_raw_parts(pointer, size) }.to_vec())
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    unsafe {
+        if !pointer.is_null() {
+            let _ = GlobalUnlock(hglobal);
+        }
+        // CF_HDROP 的内存必须通过 DragFinish 释放，不能走 ReleaseStgMedium。
+        DragFinish(hdrop);
+    }
+    bytes
+}
+
+/// 计算宽字符路径列表的条目数，遇到双 NUL 结束
+fn count_hdrop_wide(data: &[u8]) -> usize {
+    let mut count = 0usize;
+    let mut start = 0usize;
+    let mut pos = 0usize;
+    while pos + 2 <= data.len() {
+        if data[pos] == 0 && data[pos + 1] == 0 {
+            if pos == start {
+                break;
+            }
+            count += 1;
+            start = pos + 2;
+        }
+        pos += 2;
+    }
+    count
+}
+
+/// 按 DROPFILES 布局解析宽字符路径列表，最多取 max_paths 条
+fn parse_hdrop_wide(data: &[u8], max_paths: usize) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    let mut start = 0usize;
+    let mut pos = 0usize;
+    while pos + 2 <= data.len() && paths.len() < max_paths {
+        if data[pos] == 0 && data[pos + 1] == 0 {
+            if pos == start {
+                break;
+            }
+            let units: Vec<u16> = data[start..pos]
+                .chunks_exact(2)
+                .map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]]))
+                .collect();
+            paths.push(PathBuf::from(String::from_utf16_lossy(&units)));
+            start = pos + 2;
+        }
+        pos += 2;
+    }
+    paths
 }
 
 /// 安装 drop target：把主窗口 WebView 子窗口上的 drop target 替换为支持虚拟文件 /

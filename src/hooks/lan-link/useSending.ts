@@ -7,6 +7,7 @@ import { listenShared } from '../../lib/tauriEvents'
 import { isShadowPeer, shadowMessage } from '../../lib/shadowPeers'
 import type {
   BatchSendState,
+  BatchSummary,
   ChatMessage,
   FileSendConfirm,
   Peer,
@@ -34,6 +35,8 @@ interface SendingDeps {
   upsertMessage: (message: ChatMessage) => void
   upsertSnapshot: (message: ChatMessage) => void
   upsertSnapshots: (messages: ChatMessage[]) => void
+  /** bulk 批次摘要写入（applyBatchSummary） */
+  applyBatchSummary: (summary: BatchSummary) => void
   appendShadowMessage: (message: ChatMessage) => void
   shadowName: (peerId: string) => string
   /** 立即从界面移除整批卡片，返回撤销函数：先处理 UI，再等待后端结果 */
@@ -52,6 +55,7 @@ export function useSending({
   upsertMessage,
   upsertSnapshot,
   upsertSnapshots,
+  applyBatchSummary,
   appendShadowMessage,
   shadowName,
   dismissBatch,
@@ -66,6 +70,34 @@ export function useSending({
   const batchSessionsRef = useRef<BatchSendState[]>([])
   /** 分片拉取进度节流：每 5000 条刷新一次，避免几十万路径频繁重渲染 */
   const dropProgressRef = useRef(0)
+  /** 准备进度 100ms 节流状态：扫描期间避免整棵 App 每秒数百次重渲染 */
+  const progressThrottleRef = useRef<{
+    dropAt: number
+    dropTimer: number | null
+    dropPending: { processed: number; total: number } | null
+    prepareAt: number
+    prepareTimer: number | null
+    preparePending: { peerId: string; total: number; bytes: number; processed: number } | null
+    sessionAt: number
+    sessionTimer: number | null
+    sessionPending: {
+      sessionId: string
+      total: number
+      totalBytes: number
+      prepared?: number
+      preparedBytes?: number
+    } | null
+  }>({
+    dropAt: 0,
+    dropTimer: null,
+    dropPending: null,
+    prepareAt: 0,
+    prepareTimer: null,
+    preparePending: null,
+    sessionAt: 0,
+    sessionTimer: null,
+    sessionPending: null,
+  })
   /** 后端上传队列快照：按批聚合，用于展示排队位次与通道占用 */
   const [uploadQueue, setUploadQueue] = useState<UploadQueueSnapshot>({
     groups: [],
@@ -80,6 +112,8 @@ export function useSending({
   const fileConfirmResolveRef = useRef<((approved: boolean) => void) | null>(null)
   /** 准备阶段用户点了取消：后端创建完消息后立即撤销，避免取消无效 */
   const batchAbortRef = useRef(new Set<string>())
+  /** bulk 准备阶段会话 → 拖入 token：取消时调用 cancel_drop_batch 中止后端建批 */
+  const preparingDropTokensRef = useRef(new Map<string, string>())
   /** 用户手动关闭了某批弹窗：传输继续，弹窗不再自动弹回 */
   const batchDismissedRef = useRef(new Set<string>())
   const sessionSeqRef = useRef(0)
@@ -129,56 +163,142 @@ export function useSending({
       prepared?: number,
       preparedBytes?: number,
     ) => {
-      setBatchSessions((prev) =>
-        prev.map((item) =>
-          item.sessionId === sessionId && item.preparing
-            ? {
-                ...item,
-                total,
-                totalBytes,
-                prepared: Math.max(item.prepared ?? 0, prepared ?? 0),
-                preparedBytes: Math.max(item.preparedBytes ?? 0, preparedBytes ?? 0),
-              }
-            : item,
-        ),
-      )
+      const throttle = progressThrottleRef.current
+      throttle.sessionPending = {
+        sessionId,
+        total,
+        totalBytes,
+        prepared,
+        preparedBytes,
+      }
+      const flush = () => {
+        throttle.sessionTimer = null
+        const value = throttle.sessionPending
+        throttle.sessionPending = null
+        if (!value) return
+        throttle.sessionAt = performance.now()
+        setBatchSessions((prev) =>
+          prev.map((item) =>
+            item.sessionId === value.sessionId && item.preparing
+              ? {
+                  ...item,
+                  total: value.total,
+                  totalBytes: value.totalBytes,
+                  prepared: Math.max(item.prepared ?? 0, value.prepared ?? 0),
+                  preparedBytes: Math.max(item.preparedBytes ?? 0, value.preparedBytes ?? 0),
+                }
+              : item,
+          ),
+        )
+      }
+      const immediate =
+        (prepared !== undefined && total > 0 && prepared >= total) ||
+        performance.now() - throttle.sessionAt >= 100
+      if (immediate) {
+        if (throttle.sessionTimer !== null) {
+          window.clearTimeout(throttle.sessionTimer)
+          throttle.sessionTimer = null
+        }
+        flush()
+      } else if (throttle.sessionTimer === null) {
+        throttle.sessionTimer = window.setTimeout(
+          flush,
+          Math.max(0, 100 - (performance.now() - throttle.sessionAt)),
+        )
+      }
     },
     [],
   )
 
-  /** 展开结果分片拉取进度：阶段进度只增不减，避免不同阶段重置回 0 */
+  /** 展开结果分片拉取进度：阶段进度只增不减，100ms 节流，完成时立即刷新 */
   const handleDropProgress = useCallback((processed: number, total: number) => {
     if (processed < dropProgressRef.current + 5000 && processed < total) return
     dropProgressRef.current = processed
-    setBatchSessions((prev) =>
-      prev.map((item) =>
-        item.preparing
-          ? {
-              ...item,
-              total: total > 0 && total > (item.total ?? 0) ? total : item.total,
-              prepared: Math.max(item.prepared ?? 0, processed),
-            }
-          : item,
-      ),
-    )
+    const throttle = progressThrottleRef.current
+    throttle.dropPending = { processed, total }
+    const flush = () => {
+      throttle.dropTimer = null
+      const value = throttle.dropPending
+      throttle.dropPending = null
+      if (!value) return
+      throttle.dropAt = performance.now()
+      setBatchSessions((prev) =>
+        prev.map((item) =>
+          item.preparing
+            ? {
+                ...item,
+                total:
+                  value.total > 0 && value.total > (item.total ?? 0) ? value.total : item.total,
+                prepared: Math.max(item.prepared ?? 0, value.processed),
+              }
+            : item,
+        ),
+      )
+    }
+    const immediate =
+      (total > 0 && processed >= total) || performance.now() - throttle.dropAt >= 100
+    if (immediate) {
+      if (throttle.dropTimer !== null) {
+        window.clearTimeout(throttle.dropTimer)
+        throttle.dropTimer = null
+      }
+      flush()
+    } else if (throttle.dropTimer === null) {
+      throttle.dropTimer = window.setTimeout(
+        flush,
+        Math.max(0, 100 - (performance.now() - throttle.dropAt)),
+      )
+    }
   }, [])
 
   /** 后端 stat / 建消息阶段进度：事件不带本地会话号，只推进同设备最早的一个准备中会话 */
   const handleUploadPrepare = useCallback((event: UploadPrepareEvent) => {
-    setBatchSessions((prev) => {
-      const index = prev.findIndex((item) => item.preparing && item.peerId === event.peerId)
-      if (index < 0) return prev
-      const item = prev[index]
-      const next = [...prev]
-      next[index] = {
-        ...item,
-        total: event.total > 0 ? event.total : item.total,
-        totalBytes: event.bytes > 0 ? event.bytes : item.totalBytes,
-        prepared: Math.max(item.prepared ?? 0, event.processed),
-        preparedBytes: Math.max(item.preparedBytes ?? 0, event.bytes),
+    const throttle = progressThrottleRef.current
+    throttle.preparePending = {
+      peerId: event.peerId,
+      total: event.total,
+      bytes: event.bytes,
+      processed: event.processed,
+    }
+    const flush = () => {
+      throttle.prepareTimer = null
+      const value = throttle.preparePending
+      throttle.preparePending = null
+      if (!value) return
+      throttle.prepareAt = performance.now()
+      setBatchSessions((prev) => {
+        const index = prev.findIndex(
+          (item) => item.preparing && item.peerId === value.peerId,
+        )
+        if (index < 0) return prev
+        const item = prev[index]
+        const next = [...prev]
+        next[index] = {
+          ...item,
+          total: value.total > 0 ? value.total : item.total,
+          totalBytes: value.bytes > 0 ? value.bytes : item.totalBytes,
+          prepared: Math.max(item.prepared ?? 0, value.processed),
+          preparedBytes: Math.max(item.preparedBytes ?? 0, value.bytes),
+        }
+        return next
+      })
+    }
+    // 只有单个事件字段的时间戳用本次周期起点判断
+    const immediate =
+      (event.total > 0 && event.processed >= event.total) ||
+      performance.now() - throttle.prepareAt >= 100
+    if (immediate) {
+      if (throttle.prepareTimer !== null) {
+        window.clearTimeout(throttle.prepareTimer)
+        throttle.prepareTimer = null
       }
-      return next
-    })
+      flush()
+    } else if (throttle.prepareTimer === null) {
+      throttle.prepareTimer = window.setTimeout(
+        flush,
+        Math.max(0, 100 - (performance.now() - throttle.prepareAt)),
+      )
+    }
   }, [])
 
   /** 拖入后未真正发送（全部去重/失效，或切换会话）：收掉预建会话 */
@@ -432,6 +552,138 @@ export function useSending({
     ],
   )
 
+  /**
+   * bulk 大批次直发：路径留在后端直接建批，前端只拿摘要与前 40 条预览。
+   * 陌生设备确认弹窗只读取前 5 个文件名；准备阶段取消走 cancel_drop_batch。
+   */
+  const sendDropBatch = useCallback(
+    async (peerId: string, token: string, count: number, existingSessionId?: string) => {
+      if (isShadowPeer(peerId)) {
+        void api.discardDropBatch(token).catch(() => {})
+        return false
+      }
+      // 复用拖入瞬间预建的会话；没有则补建一个准备态会话
+      let sessionId = existingSessionId
+      if (!sessionId) {
+        sessionId =
+          batchSessionsRef.current.find(
+            (item) =>
+              item.peerId === peerId &&
+              item.preparing &&
+              !batchDismissedRef.current.has(item.sessionId) &&
+              !batchAbortRef.current.has(item.sessionId),
+          )?.sessionId ?? nextSessionId()
+      }
+      const sessionExists = batchSessionsRef.current.some((item) => item.sessionId === sessionId)
+      if (!sessionExists) {
+        const peer = peersRef.current.find((item) => item.id === peerId)
+        const history = byPeerRef.current[peerId] ?? []
+        batchAbortRef.current.delete(sessionId)
+        batchDismissedRef.current.delete(sessionId)
+        setBatchSessions((prev) =>
+          prev.some((item) => item.sessionId === sessionId)
+            ? prev
+            : [
+                ...prev,
+                {
+                  sessionId,
+                  peerId,
+                  peerName:
+                    peer?.nickname ??
+                    history[history.length - 1]?.peerName ??
+                    t('status.unknownDevice'),
+                  batchId: null,
+                  preparing: true,
+                  total: count,
+                  totalBytes: 0,
+                },
+              ],
+        )
+      } else {
+        updateBatchSession(sessionId, count, 0)
+      }
+      if (trustLevelOf(peerId) === 0) {
+        let peekPaths: string[] = []
+        try {
+          peekPaths = await api.peekDropBatch(token, 5)
+        } catch {
+          peekPaths = []
+        }
+        const peer = peersRef.current.find((item) => item.id === peerId)
+        const history = byPeerRef.current[peerId] ?? []
+        const peerName =
+          peer?.nickname ?? history[history.length - 1]?.peerName ?? t('status.unknownDevice')
+        const approved = await requestFileSendConfirm(peerId, peerName, peekPaths)
+        if (!approved) {
+          dropBatchSession(sessionId)
+          void api.discardDropBatch(token).catch(() => {})
+          return false
+        }
+      }
+      if (batchAbortRef.current.has(sessionId)) {
+        dropBatchSession(sessionId)
+        void api.cancelDropBatch(token).catch(() => {})
+        return false
+      }
+      preparingDropTokensRef.current.set(sessionId, token)
+      try {
+        const result = await api.sendDropBatch(peerId, token)
+        preparingDropTokensRef.current.delete(sessionId)
+        if (result.invalidCount > 0) showToast(t('status.fileInvalid'))
+        if (result.summary) {
+          applyBatchSummary(result.summary)
+        } else if (result.preview.length > 0) {
+          upsertSnapshots(result.preview)
+        }
+        if (result.total === 0) {
+          dropBatchSession(sessionId)
+          return false
+        }
+        // 有效文件不足批量阈值时后端不建批：消息已按普通文件写入，收掉准备会话即可
+        if (!result.batchId) {
+          dropBatchSession(sessionId)
+          return true
+        }
+        setBatchSessions((prev) =>
+          prev.map((item) =>
+            item.sessionId === sessionId
+              ? {
+                  ...item,
+                  batchId: result.batchId,
+                  preparing: false,
+                  total: result.total,
+                  totalBytes: result.totalBytes,
+                  prepared: result.total,
+                  preparedBytes: result.totalBytes,
+                }
+              : item,
+          ),
+        )
+        if (result.queued) showToast(t('status.peerOfflineQueued'))
+        return true
+      } catch (err) {
+        preparingDropTokensRef.current.delete(sessionId)
+        dropBatchSession(sessionId)
+        const message = String(err)
+        // 用户准备阶段主动取消：不弹错误提示
+        if (!message.includes('__drop_cancelled__')) showToast(message)
+        return false
+      }
+    },
+    [
+      applyBatchSummary,
+      byPeerRef,
+      dropBatchSession,
+      nextSessionId,
+      peersRef,
+      requestFileSendConfirm,
+      showToast,
+      trustLevelOf,
+      updateBatchSession,
+      upsertSnapshots,
+    ],
+  )
+
   /** 收起某一批的弹窗：只影响显示，传输继续 */
   const closeBatchSend = useCallback((sessionId?: string) => {
     setBatchSessions((prev) => {
@@ -478,6 +730,12 @@ export function useSending({
       if (!current) return
       if (current.preparing && current.sessionId) {
         batchAbortRef.current.add(current.sessionId)
+        // bulk 准备阶段：通知后端中止 stat / 建批循环
+        const dropToken = preparingDropTokensRef.current.get(current.sessionId)
+        if (dropToken) {
+          preparingDropTokensRef.current.delete(current.sessionId)
+          void api.cancelDropBatch(dropToken).catch(() => {})
+        }
       }
       if (current.batchId) {
         // 等后端确认取消成功后再移除会话与卡片；失败则保留现场
@@ -619,6 +877,7 @@ export function useSending({
     closeBatchSend,
     openBatchProgress,
     sendFilesTo,
+    sendDropBatch,
     sendText,
     sendMessagesTo,
     retrySend,

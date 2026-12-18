@@ -32,6 +32,20 @@ export function mergeMessages(
   incoming: ChatMessage[],
 ): ChatMessage[] {
   if (incoming.length === 0) return existing ?? []
+  // 尾部追加快速路径：seq 严格大于末尾说明都是新消息，不可能与已有消息重复，直接拼接
+  if (existing && existing.length > 0) {
+    let previousSeq = existing[existing.length - 1].seq ?? 0
+    let appendable = previousSeq > 0
+    for (const message of incoming) {
+      const seq = message.seq ?? 0
+      if (seq <= previousSeq) {
+        appendable = false
+        break
+      }
+      previousSeq = seq
+    }
+    if (appendable) return [...existing, ...incoming]
+  }
   const list = existing ? [...existing] : []
   const index = new Map<string, number>()
   list.forEach((message, position) => index.set(message.id, position))
@@ -112,7 +126,8 @@ export function groupFileMessages(
     const summary = batchSummaries[batchId]
     // 摘要缺失时从当前可见消息自动组合，清空记录/刷新后仍能保持宫格
     const sameBatch = byBatch.get(batchId) ?? []
-    // 单遍历统计批次状态，替代多次 filter/reduce/some
+    // 单遍历统计批次状态，替代多次 filter/reduce/some；
+    // 已有后端摘要（bulk 批次）时直接采用摘要计数，不再遍历整批消息
     let active = false
     let incoming = false
     let announcedMax = 0
@@ -123,26 +138,32 @@ export function groupFileMessages(
     let abandonedKnown = 0
     let pausedKnown = 0
     let networkPausedKnown = 0
-    for (const file of sameBatch) {
-      if (
-        file.status !== 'done' && file.status !== 'failed' &&
-        file.status !== 'missing' && file.status !== 'abandoned' &&
-        file.status !== 'canceled'
-      ) {
-        active = true
-      }
-      if (file.direction === 'in') incoming = true
-      if (file.batchTotal) announcedMax = Math.max(announcedMax, file.batchTotal)
-      switch (file.status) {
-        case 'done': doneKnown += 1; break
-        case 'failed': failedKnown += 1; break
-        case 'canceled': canceledKnown += 1; break
-        case 'missing': missingKnown += 1; break
-        case 'abandoned': abandonedKnown += 1; break
-        case 'paused':
-          if (file.pauseReason === 'network') networkPausedKnown += 1
-          else pausedKnown += 1
-          break
+    if (summary) {
+      incoming = summary.previewFiles[0]?.direction === 'in'
+      announcedMax = summary.total
+      active = true
+    } else {
+      for (const file of sameBatch) {
+        if (
+          file.status !== 'done' && file.status !== 'failed' &&
+          file.status !== 'missing' && file.status !== 'abandoned' &&
+          file.status !== 'canceled'
+        ) {
+          active = true
+        }
+        if (file.direction === 'in') incoming = true
+        if (file.batchTotal) announcedMax = Math.max(announcedMax, file.batchTotal)
+        switch (file.status) {
+          case 'done': doneKnown += 1; break
+          case 'failed': failedKnown += 1; break
+          case 'canceled': canceledKnown += 1; break
+          case 'missing': missingKnown += 1; break
+          case 'abandoned': abandonedKnown += 1; break
+          case 'paused':
+            if (file.pauseReason === 'network') networkPausedKnown += 1
+            else pausedKnown += 1
+            break
+        }
       }
     }
     const summaryFiles = summary ? summary.previewFiles : []

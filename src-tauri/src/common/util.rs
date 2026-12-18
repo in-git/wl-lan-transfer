@@ -242,6 +242,10 @@ pub const BATCH_FILE_SIZE_LIMIT: u64 = 100 * 1024 * 1024;
 /// 接收端只显示一张批次卡片；不超过时逐个发送
 pub const BATCH_FILE_COUNT_THRESHOLD: usize = 5;
 
+/// 大批次阈值：展开后的文件数超过该值时走后端持有路径的 bulk 建批通道，
+/// 与前端 `BULK_BATCH_THRESHOLD` 保持一致
+pub const BULK_BATCH_THRESHOLD: usize = 2000;
+
 /// 批次内文件是否全部来自同一拖入文件夹：相对路径均 ≥2 段且首段一致时返回首段文件夹名
 fn single_folder_name(rels: &[Option<String>], indices: &[usize]) -> Option<String> {
     let mut folder: Option<String> = None;
@@ -311,7 +315,8 @@ pub fn expand_paths_with_rels(paths: Vec<PathBuf>) -> Vec<(PathBuf, String)> {
         };
         if meta.is_dir() {
             let base = path.parent().map(Path::to_path_buf);
-            collect_dir_paths(&path, base.as_deref(), &mut files, 0);
+            let rel_dir = rel_path_string(&path, base.as_deref());
+            collect_dir_paths(&path, &rel_dir, &mut files, 0);
         } else if meta.is_file() {
             let rel = rel_path_string(&path, path.parent());
             files.push((path, rel));
@@ -322,7 +327,7 @@ pub fn expand_paths_with_rels(paths: Vec<PathBuf>) -> Vec<(PathBuf, String)> {
 
 fn collect_dir_paths(
     dir: &Path,
-    base: Option<&Path>,
+    rel_dir: &str,
     out: &mut Vec<(PathBuf, String)>,
     depth: usize,
 ) {
@@ -332,21 +337,38 @@ fn collect_dir_paths(
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
-    // 跳过符号链接，避免目录环导致无限递归
-    let mut entries: Vec<PathBuf> = entries
+    // 用 DirEntry 自带的类型判断目录 / 文件，去掉每项的 symlink_metadata 系统调用；
+    // 符号链接直接跳过，避免目录环导致无限递归
+    let mut entries: Vec<(PathBuf, bool)> = entries
         .flatten()
-        .filter(|entry| !entry.file_type().map(|kind| kind.is_symlink()).unwrap_or(true))
-        .map(|entry| entry.path())
+        .filter_map(|entry| {
+            let file_type = entry.file_type().ok()?;
+            if file_type.is_symlink() {
+                None
+            } else if file_type.is_dir() {
+                Some((entry.path(), true))
+            } else if file_type.is_file() {
+                Some((entry.path(), false))
+            } else {
+                None
+            }
+        })
         .collect();
-    entries.sort();
-    for path in entries {
-        let Ok(meta) = std::fs::symlink_metadata(&path) else {
-            continue;
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    for (path, is_dir) in entries {
+        let name = path
+            .file_name()
+            .map(|value| value.to_string_lossy())
+            .unwrap_or_default();
+        let rel = if rel_dir.is_empty() {
+            name.into_owned()
+        } else {
+            format!("{rel_dir}/{name}")
         };
-        if meta.is_dir() {
-            collect_dir_paths(&path, base, out, depth + 1);
-        } else if meta.is_file() {
-            out.push((path.clone(), rel_path_string(&path, base)));
+        if is_dir {
+            collect_dir_paths(&path, &rel, out, depth + 1);
+        } else {
+            out.push((path, rel));
         }
     }
 }

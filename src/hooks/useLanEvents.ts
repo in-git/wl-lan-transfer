@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { listenShared as listen } from '../lib/tauriEvents'
 import type {
   BatchRetryingEvent,
+  BatchSummary,
   ChatMessage,
   MessagesClearedEvent,
   Peer,
@@ -22,6 +23,7 @@ import type {
 } from '../types'
 import { collectDropBatch } from '../lib/api'
 import { playIncomingSound } from '../lib/sound'
+import { BULK_BATCH_THRESHOLD } from './lan-link/constants'
 
 /** 同一批次提醒记录的保留时间 */
 const BATCH_NOTICE_TTL = 600_000
@@ -44,6 +46,8 @@ interface LanEventsOptions {
   onBatchRemoved: (batchId: string) => void
   /** 批次自动重传状态变化：两端卡片据此保持传输态 */
   onBatchRetrying: (event: BatchRetryingEvent) => void
+  /** 后端批次摘要事件：bulk 批次进度与状态以此为准 */
+  onBatchSummary?: (summary: BatchSummary) => void
   onCleared: (event: MessagesClearedEvent) => void
   onTransfer: (event: TransferEvent) => void
   /** 批量进度事件：后端按批下发，避免上万文件逐条事件 */
@@ -73,6 +77,8 @@ interface LanEventsOptions {
   ) => void
   /** 拖入瞬间上报顶层项数与是否含文件夹，用于在后端展开海量文件期间提前弹出进度模态框 */
   onDropStarted?: (count: number, hasDir: boolean, screenX: number, screenY: number) => void
+  /** 超大拖入（bulk）：路径留在后端，前端只拿 token 与数量直接走建批通道 */
+  onBulkDrop?: (token: string, count: number, screenX: number, screenY: number) => void
   /** 后端批量发送准备进度 */
   onUploadPrepare?: (event: UploadPrepareEvent) => void
   /** 展开结果分片拉取进度 */
@@ -94,6 +100,7 @@ export function useLanEvents({
   onRemovedMany,
   onBatchRemoved,
   onBatchRetrying,
+  onBatchSummary,
   onCleared,
   onTransfer,
   onTransfers,
@@ -113,6 +120,7 @@ export function useLanEvents({
   onSharedActivity,
   onDrop,
   onDropStarted,
+  onBulkDrop,
   onUploadPrepare,
   onDropProgress,
   onDragOver,
@@ -129,6 +137,7 @@ export function useLanEvents({
     onRemovedMany,
     onBatchRemoved,
     onBatchRetrying,
+    onBatchSummary,
     onCleared,
     onTransfer,
     onTransfers,
@@ -148,6 +157,7 @@ export function useLanEvents({
     onSharedActivity,
     onDrop,
     onDropStarted,
+    onBulkDrop,
     onUploadPrepare,
     onDropProgress,
     onDragOver,
@@ -162,6 +172,7 @@ export function useLanEvents({
     onRemovedMany,
     onBatchRemoved,
     onBatchRetrying,
+    onBatchSummary,
     onCleared,
     onTransfer,
     onTransfers,
@@ -181,6 +192,7 @@ export function useLanEvents({
     onSharedActivity,
     onDrop,
     onDropStarted,
+    onBulkDrop,
     onUploadPrepare,
     onDropProgress,
     onDragOver,
@@ -297,6 +309,9 @@ export function useLanEvents({
         case 'batch-retrying':
           handlers.current.onBatchRetrying(value as BatchRetryingEvent)
           break
+        case 'batch-summary':
+          handlers.current.onBatchSummary?.(value as BatchSummary)
+          break
         case 'messages-cleared':
           handlers.current.onCleared(value as MessagesClearedEvent)
           break
@@ -389,6 +404,11 @@ export function useLanEvents({
           const y = payload?.y ?? 0
           const expandedCount = payload?.count ?? 0
           if (payload?.token) {
+            // 超过 bulk 阈值：路径留在后端直接建批，不再分片拉取到 WebView
+            if (expandedCount > BULK_BATCH_THRESHOLD && handlers.current.onBulkDrop) {
+              handlers.current.onBulkDrop(payload.token, expandedCount, x, y)
+              break
+            }
             // 后端只发 token，真实路径分片拉取；拉取期间界面已恢复响应和绘制
             void collectDropBatch(payload.token, (processed, total) => {
               handlers.current.onDropProgress?.(processed, total || expandedCount)

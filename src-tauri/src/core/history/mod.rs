@@ -1,4 +1,4 @@
-mod batch;
+pub(crate) mod batch;
 mod messages;
 mod query;
 mod storage;
@@ -31,6 +31,11 @@ pub(super) const BATCH_RETRY_TTL_SECS: u64 = 300;
 const FLUSH_INTERVAL_SMALL_MS: u64 = 400;
 const FLUSH_INTERVAL_LARGE_MS: u64 = 1500;
 const FLUSH_LARGE_HISTORY_THRESHOLD: usize = 2000;
+/// 超大规模历史（几十万文件批次）：全量序列化耗时显著，进一步拉长合并写间隔
+const FLUSH_INTERVAL_HUGE_MS: u64 = 5000;
+const FLUSH_HUGE_HISTORY_THRESHOLD: usize = 20_000;
+/// 超大批次在途进度回写的标脏节流：最多丢失 10s 进度，终态仍立即落盘
+const PROGRESS_DIRTY_THROTTLE_MS: u64 = 10_000;
 
 /// 聊天记录：内存中维护全部消息，落盘时按设备拆到 history/<peerId>/messages.json
 pub struct History {
@@ -41,6 +46,11 @@ pub struct History {
     /// 若每次线性扫描会退化成 O(n²)，这里把按 id 查找降到 O(1)。
     /// 与 messages 用同一把外层锁保护：先锁 messages、再锁本索引，顺序固定避免死锁。
     id_index: Mutex<HashMap<String, usize>>,
+    /// 批次增量统计缓存：batch_id → 计数 / 成员 id / 前 40 条预览
+    /// 锁顺序固定为 messages → id_index → batch_index，查询时可只锁 batch_index
+    batch_index: Mutex<HashMap<String, batch::BatchIndex>>,
+    /// 进度回写标脏节流时间：peer_id → 上次标脏时刻
+    dirty_peer_at: Mutex<HashMap<String, Instant>>,
     /// 本机下一条消息的单调序号，仅存在于内存中
     next_seq: AtomicI64,
     /// 各文件消息的传输计时器，仅在传输期间存在
@@ -132,10 +142,13 @@ impl History {
             next_seq = next_seq.max(message.seq + 1);
         }
         let id_index = build_id_index(&messages);
+        let batch_index = batch::build_batch_index(&messages);
         let history = Self {
             dir,
             messages: Arc::new(Mutex::new(messages)),
             id_index: Mutex::new(id_index),
+            batch_index: Mutex::new(batch_index),
+            dirty_peer_at: Mutex::new(HashMap::new()),
             next_seq: AtomicI64::new(next_seq),
             clocks: Mutex::new(HashMap::new()),
             retrying_batches: Mutex::new(HashMap::new()),
@@ -168,7 +181,9 @@ impl History {
         std::thread::spawn(move || loop {
             let interval = {
                 let count = messages.lock().unwrap().len();
-                if count >= FLUSH_LARGE_HISTORY_THRESHOLD {
+                if count >= FLUSH_HUGE_HISTORY_THRESHOLD {
+                    FLUSH_INTERVAL_HUGE_MS
+                } else if count >= FLUSH_LARGE_HISTORY_THRESHOLD {
                     FLUSH_INTERVAL_LARGE_MS
                 } else {
                     FLUSH_INTERVAL_SMALL_MS
@@ -220,6 +235,30 @@ impl History {
     fn mark_dirty_peer(&self, peer_id: &str) {
         self.dirty_peers.lock().unwrap().insert(peer_id.to_string());
         self.dirty.store(true, Ordering::SeqCst);
+    }
+
+    /// 超大规模历史下的在途进度只按固定间隔标脏，减少全量重写磁盘的次数
+    fn mark_dirty_peer_throttled(&self, peer_id: &str) {
+        let mut at = self.dirty_peer_at.lock().unwrap();
+        let now = Instant::now();
+        if let Some(last) = at.get(peer_id) {
+            if now.duration_since(*last) < Duration::from_millis(PROGRESS_DIRTY_THROTTLE_MS) {
+                return;
+            }
+        }
+        at.insert(peer_id.to_string(), now);
+        drop(at);
+        self.mark_dirty_peer(peer_id);
+    }
+
+    /// 按状态决定标脏策略：超大规模历史的在途进度走节流，终态 / 状态切换立即落盘
+    /// 调用方须已持有 messages 锁，`large_history` 由调用方传入避免重复加锁
+    fn mark_transfer_dirty(&self, peer_id: &str, status: &str, large_history: bool) {
+        if large_history && (status == "sending" || status == "receiving") {
+            self.mark_dirty_peer_throttled(peer_id);
+        } else {
+            self.mark_dirty_peer(peer_id);
+        }
     }
 
     fn mark_dirty_peers(&self, peers: impl IntoIterator<Item = String>) {

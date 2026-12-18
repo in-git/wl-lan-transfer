@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use tauri::{AppHandle, Emitter};
 
@@ -88,10 +88,24 @@ const COMPLETION_FLUSH_MS: u64 = 200;
 /// 缓冲达到该数量立即下发，不等待定时器
 const COMPLETION_FLUSH_LIMIT: usize = 500;
 
-/// 把一条完成消息与对应的进度事件放入聚合缓冲；缓冲满时立即批量下发
-pub(crate) fn queue_completion(app: &AppHandle, stored: ChatMessage, event: TransferEvent) {
+/// 把一条完成消息与对应的进度事件放入聚合缓冲；缓冲满时立即批量下发。
+/// bulk 批次不逐文件下发，只节流刷新 batch-summary。
+pub(crate) fn queue_completion(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    stored: ChatMessage,
+    event: TransferEvent,
+) {
     use std::sync::atomic::Ordering;
 
+    if crate::net::sender::is_bulk_message(&stored) {
+        crate::core::events::notify_batch_summary(
+            app,
+            state,
+            stored.batch_id.as_deref().unwrap_or_default(),
+        );
+        return;
+    }
     let flush_now = {
         let Ok(mut buf) = COMPLETION_BUF.lock() else {
             return;
@@ -127,16 +141,18 @@ fn flush_completions(app: &AppHandle) {
 }
 
 /// 上报发送进度，并按节流把进度写入历史，应用退出后可恢复
-pub(crate) fn emit_progress(app: &AppHandle, state: &AppState, event: TransferEvent) {
+pub(crate) fn emit_progress(app: &AppHandle, state: &Arc<AppState>, event: TransferEvent) {
     // 已取消的文件不再上报进度：在途分片的迟到回写会把落盘的 canceled 覆盖回去，
     // 同时给前端发出错误的 sending 事件，导致刷新后卡片又显示为传输中。
     if state.is_upload_cancelled(&event.id) {
         return;
     }
+    // bulk 批次明细不下发前端（进度由 batch-summary 呈现），但进度落盘逻辑保留
+    let bulk = state.history.is_bulk_transfer(&event.id);
     // 主窗口隐藏到托盘时跳过高频进度事件：WebView 会积压，重新显示时一次性处理会卡顿。
     // 进度仍会落盘，重新显示后由批次摘要轮询与后续事件追平。
     let progress = event.status == "sending" || event.status == "receiving";
-    if !progress || crate::platform::window::main_visible() {
+    if !bulk && (!progress || crate::platform::window::main_visible()) {
         let _ = app.emit("transfer", &event);
     }
     let now = crate::common::util::now_ms().max(0) as u64;
@@ -154,9 +170,19 @@ pub(crate) fn emit_progress(app: &AppHandle, state: &AppState, event: TransferEv
         }
     };
     if should_save {
-        state
+        if let Some(stored) = state
             .history
-            .update_transfer(&event.id, event.transferred, &event.status);
+            .update_transfer(&event.id, event.transferred, &event.status)
+        {
+            // bulk 文件进度不逐条下发前端，通过节流后的批次摘要推进进度条
+            if bulk {
+                crate::core::events::notify_batch_summary(
+                    app,
+                    state,
+                    stored.batch_id.as_deref().unwrap_or_default(),
+                );
+            }
+        }
     }
 }
 
@@ -179,6 +205,27 @@ pub(crate) fn emit_transfer(
             status: status.to_string(),
         },
     );
+}
+
+/// 单文件状态变更下发：bulk 批次不逐条 emit，只刷新批次摘要
+pub(crate) fn emit_file_update(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    stored: &ChatMessage,
+    size: u64,
+    transferred: u64,
+    status: &str,
+) {
+    if crate::net::sender::is_bulk_message(stored) {
+        crate::core::events::notify_batch_summary(
+            app,
+            state,
+            stored.batch_id.as_deref().unwrap_or_default(),
+        );
+        return;
+    }
+    let _ = app.emit("chat-message", stored);
+    emit_transfer(app, stored, size, transferred, status);
 }
 
 #[cfg(test)]

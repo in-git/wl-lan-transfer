@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type MutableRefObject } from 'react'
 
 import { getLang, t } from '../../i18n'
+import { api } from '../../lib/api'
 import type { DropRequest } from '../../types'
 import { COMPOSER_DROP_ZONE, DROP_BATCH_PREVIEW_THRESHOLD } from './constants'
 import { dropPeerAt, elementAt } from './dragUtils'
@@ -18,6 +19,13 @@ interface DropZoneDeps {
     peerId: string,
     paths: string[],
     options?: { viaDrop?: boolean; relPaths?: string[]; existingSessionId?: string },
+  ) => Promise<boolean>
+  /** bulk 大批次直发：路径留在后端，只传 token 与数量 */
+  sendDropBatch: (
+    peerId: string,
+    token: string,
+    count: number,
+    existingSessionId?: string,
   ) => Promise<boolean>
   openChat: (peerId: string) => void
   setDropRequest: (request: DropRequest | null) => void
@@ -39,6 +47,7 @@ export function useDropZone({
   showToast,
   activeRef,
   sendFilesTo,
+  sendDropBatch,
   openChat,
   setDropRequest,
   beginBatch,
@@ -185,6 +194,48 @@ export function useDropZone({
   )
 
   /**
+   * bulk 大批次落点处理：与 handleDrop 相同的落点 / 设备判定，
+   * 但路径留在后端直接建批；无目标设备时丢弃暂存路径。
+   */
+  const handleBulkDrop = useCallback(
+    (token: string, count: number, screenX: number, screenY: number) => {
+      if (selfDragRef.current) dropTargetPeerRef.current = null
+      const dropPeerId =
+        dropTargetPeerRef.current ??
+        dragOverPeerRef.current ??
+        dropPeerAt(elementAt(screenX, screenY))
+      dropTargetPeerRef.current = null
+      const pending = pendingSessionRef.current
+      pendingSessionRef.current = null
+      if (pending && count > 0) updateBatchSession(pending.sessionId, count, 0)
+      if (dropPeerId) {
+        openChat(dropPeerId)
+        const sessionId = pending?.peerId === dropPeerId ? pending.sessionId : undefined
+        if (pending && !sessionId) dropBatch(pending.sessionId)
+        void sendDropBatch(dropPeerId, token, count, sessionId)
+        return
+      }
+      if (selfDragRef.current) {
+        void api.discardDropBatch(token).catch(() => {})
+        return
+      }
+      const peerId = activeRef.current
+      if (!peerId) {
+        if (pending) dropBatch(pending.sessionId)
+        if (!notifiedNoPeerRef.current) showToast(dropReceivedText(count))
+        notifiedNoPeerRef.current = false
+        void api.discardDropBatch(token).catch(() => {})
+        return
+      }
+      // 落在输入框或消息区都直接发送（与现有 >50 文件弹全屏进度一致）
+      const sessionId = pending?.peerId === peerId ? pending.sessionId : undefined
+      if (pending && !sessionId) dropBatch(pending.sessionId)
+      void sendDropBatch(peerId, token, count, sessionId)
+    },
+    [activeRef, dropBatch, openChat, sendDropBatch, showToast, updateBatchSession],
+  )
+
+  /**
    * 拖入瞬间（后端仍在展开海量文件）预建批量会话，让进度模态框立刻出现。
    * 顶层项少但含文件夹时展开后仍可能几十万个文件，同样预建；
    * 所有落点都预建，直接发送的落点由 sendDirect 复用同一会话。
@@ -246,6 +297,7 @@ export function useDropZone({
     selfDragRef,
     handleDrop,
     handleDropStarted,
+    handleBulkDrop,
     handleDragOver,
     handleNativeDragEnd,
     resetDragState,

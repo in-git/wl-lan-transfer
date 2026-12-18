@@ -1,16 +1,17 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex as StdMutex;
+use std::sync::{Arc, Mutex as StdMutex};
 
 use axum::http::HeaderMap;
 use base64::Engine;
 use tauri::{AppHandle, Emitter};
 
 use crate::common::util::{
-    now_ms, peer_subdir_time_dir, reserve_unique_path, sanitize_file_name, PEER_SUBDIR_CACHE,
-    PEER_SUBDIR_RECEIVED,
+    now_ms, peer_subdir_time_dir, reserve_unique_path, sanitize_file_name, BULK_BATCH_THRESHOLD,
+    PEER_SUBDIR_CACHE, PEER_SUBDIR_RECEIVED,
 };
 use crate::core::model::{ChatMessage, TransferEvent, UploadMeta};
+use crate::core::state::AppState;
 use crate::t;
 
 static RECEIVE_COMPLETION_BUF: StdMutex<Vec<(ChatMessage, TransferEvent)>> =
@@ -19,7 +20,63 @@ static RECEIVE_COMPLETION_SCHEDULED: AtomicBool = AtomicBool::new(false);
 const RECEIVE_COMPLETION_FLUSH_MS: u64 = 200;
 const RECEIVE_COMPLETION_FLUSH_LIMIT: usize = 1000;
 
-pub(super) fn queue_receive_completion(app: &AppHandle, stored: ChatMessage, event: TransferEvent) {
+/// 入站批次总数超过阈值即视为 bulk 批次
+pub(super) fn is_bulk_total(total: Option<u32>) -> bool {
+    total
+        .map(|value| value as usize > BULK_BATCH_THRESHOLD)
+        .unwrap_or(false)
+}
+
+/// 只下发消息状态：bulk 批次不逐条 emit，只刷新批次摘要
+pub(super) fn emit_receive_message_update(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    stored: &ChatMessage,
+) {
+    if crate::net::sender::is_bulk_message(stored) {
+        crate::core::events::notify_batch_summary(
+            app,
+            state,
+            stored.batch_id.as_deref().unwrap_or_default(),
+        );
+        return;
+    }
+    let _ = app.emit("chat-message", stored);
+}
+
+/// 下发消息状态 + 进度事件：bulk 批次只刷新批次摘要
+pub(super) fn emit_receive_update(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    stored: &ChatMessage,
+    event: TransferEvent,
+) {
+    if crate::net::sender::is_bulk_message(stored) {
+        crate::core::events::notify_batch_summary(
+            app,
+            state,
+            stored.batch_id.as_deref().unwrap_or_default(),
+        );
+        return;
+    }
+    let _ = app.emit("chat-message", stored);
+    let _ = app.emit("transfer", &event);
+}
+
+pub(super) fn queue_receive_completion(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    stored: ChatMessage,
+    event: TransferEvent,
+) {
+    if crate::net::sender::is_bulk_message(&stored) {
+        crate::core::events::notify_batch_summary(
+            app,
+            state,
+            stored.batch_id.as_deref().unwrap_or_default(),
+        );
+        return;
+    }
     let flush_now = {
         let Ok(mut buf) = RECEIVE_COMPLETION_BUF.lock() else {
             return;

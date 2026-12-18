@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use base64::Engine;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use tokio::io::AsyncReadExt;
 
 use crate::core::model::{ChatMessage, Peer, TransferEvent, UploadMeta};
@@ -10,7 +10,7 @@ use crate::core::state::{AppState, SmallBatchFile};
 use crate::t;
 
 use super::common::{
-    clear_progress_throttle, emit_transfer, queue_completion, transfer_error,
+    clear_progress_throttle, emit_file_update, queue_completion, transfer_error,
 };
 use super::scheduler::{UploadJob, UploadLane};
 
@@ -134,6 +134,7 @@ pub(super) fn finish_small_batch_success(app: &AppHandle, state: &Arc<AppState>,
             });
         queue_completion(
             app,
+            state,
             stored.clone(),
             TransferEvent {
                 id: stored.id.clone(),
@@ -175,8 +176,7 @@ fn settle_small_batch_file(
     message.status = status.to_string();
     apply(&mut message);
     let stored = state.history.upsert(message);
-    let _ = app.emit("chat-message", &stored);
-    emit_transfer(app, &stored, file.size, stored.transferred, status);
+    emit_file_update(app, state, &stored, file.size, stored.transferred, status);
     Some(stored)
 }
 

@@ -7,6 +7,7 @@ import type {
   BatchFavorite,
   BatchFilesPage,
   BatchSummary,
+  BulkSendResult,
   ChatMessage,
   ConfigOut,
   DataUsage,
@@ -267,6 +268,12 @@ export const api = {
     invoke<{ paths: string[]; relPaths: string[] }>('expand_drop_paths', { paths }),
   takeDropBatch: (token: string, offset: number, limit: number) =>
     invoke<DropBatchSlice | null>('take_drop_batch', { token, offset, limit }),
+  discardDropBatch: (token: string) => invoke<void>('discard_drop_batch', { token }),
+  peekDropBatch: (token: string, limit: number) =>
+    invoke<string[]>('peek_drop_batch', { token, limit }),
+  cancelDropBatch: (token: string) => invoke<void>('cancel_drop_batch', { token }),
+  sendDropBatch: (peerId: string, token: string) =>
+    invoke<BulkSendResult>('send_drop_batch', { peerId, token }),
   prepareFileShare: (path: string) => invoke<string>('prepare_file_share', { path }),
   openUrl: (url: string) =>
     isAndroid
@@ -394,8 +401,9 @@ export async function collectDropBatch(
   for (;;) {
     const slice = await api.takeDropBatch(token, offset, DROP_SLICE_SIZE)
     if (!slice) break
-    paths.push(...slice.paths)
-    relPaths.push(...slice.relPaths)
+    // 循环写入而不是展开参数：几万条时 push(...spread) 会超出调用栈参数上限
+    for (const path of slice.paths) paths.push(path)
+    for (const rel of slice.relPaths) relPaths.push(rel)
     offset += slice.paths.length
     onProgress?.(offset, slice.total)
     if (slice.done || slice.paths.length === 0) break

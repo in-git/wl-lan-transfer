@@ -267,6 +267,12 @@ pub struct AppState {
     /// 外部拖入展开结果：按 token 暂存，前端分片拉取后再走原有发送流程
     pub pending_drops: Mutex<HashMap<String, DroppedBatch>>,
     drop_seq: AtomicU64,
+    /// 正在准备中的 bulk 建批 token：用户点取消时置位，建批循环每 500 条检查一次
+    drop_cancels: Mutex<HashSet<String>>,
+    /// bulk 批次摘要事件的节流时间：batchId → 上次发送时刻
+    pub batch_summary_sent: Mutex<HashMap<String, Instant>>,
+    /// 节流窗口内仍需补发的批次，避免终态摘要被窗口吞掉
+    pub batch_summary_pending: Mutex<HashSet<String>>,
     /// 小文件批量发送：主任务 id → 随行文件，发送时一次请求带完
     pub small_batches: Mutex<HashMap<String, Vec<SmallBatchFile>>>,
     pub history: History,
@@ -372,6 +378,9 @@ impl AppState {
             pending_share: Mutex::new(None),
             pending_drops: Mutex::new(HashMap::new()),
             drop_seq: AtomicU64::new(0),
+            drop_cancels: Mutex::new(HashSet::new()),
+            batch_summary_sent: Mutex::new(HashMap::new()),
+            batch_summary_pending: Mutex::new(HashSet::new()),
             small_batches: Mutex::new(HashMap::new()),
             history,
             notes,
@@ -455,6 +464,36 @@ impl AppState {
     /// 拉完后释放暂存，避免大批量长期占用内存
     pub fn finish_drop_batch(&self, token: &str) {
         self.pending_drops.lock().unwrap().remove(token);
+        self.drop_cancels.lock().unwrap().remove(token);
+    }
+
+    /// 取出并移除整份拖入结果：bulk 建批一次性拿走所有权，不再经过前端分片拉取
+    pub fn take_dropped_batch(&self, token: &str) -> Option<(Vec<String>, Vec<String>)> {
+        let batch = self.pending_drops.lock().unwrap().remove(token)?;
+        // 保留取消标记：前端可能在命令真正开始执行前就点了取消
+        Some((batch.paths, batch.rel_paths))
+    }
+
+    /// 只读取前 limit 个路径（用于陌生设备确认弹窗展示文件名），不把全量路径交给前端
+    pub fn peek_drop_paths(&self, token: &str, limit: usize) -> Vec<String> {
+        let drops = self.pending_drops.lock().unwrap();
+        let Some(batch) = drops.get(token) else {
+            return Vec::new();
+        };
+        batch.paths.iter().take(limit).cloned().collect()
+    }
+
+    /// 标记 bulk 建批正在被用户取消
+    pub fn mark_drop_cancelled(&self, token: &str) {
+        self.drop_cancels.lock().unwrap().insert(token.to_string());
+    }
+
+    pub fn is_drop_cancelled(&self, token: &str) -> bool {
+        self.drop_cancels.lock().unwrap().contains(token)
+    }
+
+    pub fn clear_drop_cancel(&self, token: &str) {
+        self.drop_cancels.lock().unwrap().remove(token);
     }
 
     /// 批次提醒去重：同一批次只提醒一次，超过 10 分钟的记录自动清理

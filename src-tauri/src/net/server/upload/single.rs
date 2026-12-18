@@ -17,7 +17,10 @@ use crate::core::model::{
 use crate::t;
 
 use super::chunked::discard_upload_session;
-use super::common::{commit_received_file, parse_meta, queue_receive_completion, receive_paths};
+use super::common::{
+    commit_received_file, emit_receive_message_update, emit_receive_update, is_bulk_total,
+    parse_meta, queue_receive_completion, receive_paths,
+};
 use super::super::ctx::Ctx;
 use super::super::peer::ensure_peer;
 
@@ -101,14 +104,26 @@ pub(in crate::net::server) async fn receive_file(
         retry_count: 0,
     };
 
+    let bulk = is_bulk_total(meta.batch_total);
+    // bulk 批次只在首条文件到达时下发占位消息，其余明细靠 batch-summary 驱动
+    let first_bulk = bulk
+        && meta
+            .batch_id
+            .as_deref()
+            .map(|batch_id| !ctx.state.history.batch_exists(batch_id))
+            .unwrap_or(true);
     let stored = ctx.state.history.upsert(message.clone());
-    let _ = ctx.app.emit("chat-message", &stored);
+    if bulk && first_bulk {
+        let _ = ctx.app.emit("chat-message", &stored);
+    }
     ctx.state.mark_receive_activity(&message.id);
     if ctx.state.take_batch_notice(meta.batch_id.as_deref()) {
         notify_incoming(&ctx.app);
     }
-    let _ = ctx.app.emit(
-        "transfer",
+    emit_receive_update(
+        &ctx.app,
+        &ctx.state,
+        &stored,
         TransferEvent {
             id: message.id.clone(),
             peer_id: message.peer_id.clone(),
@@ -145,7 +160,9 @@ pub(in crate::net::server) async fn receive_file(
                 return Err(t!("common.senderCancelled"));
             }
             ctx.state.mark_receive_activity(&message.id);
-            if written - last_emit >= 1024 * 1024 || (meta.size > 0 && written >= meta.size) {
+            if !bulk
+                && (written - last_emit >= 1024 * 1024 || (meta.size > 0 && written >= meta.size))
+            {
                 last_emit = written;
                 // 发送方或接收方暂停期间到达的在途数据不覆盖暂停状态
                 let paused = ctx.state.is_upload_paused(&message.id)
@@ -194,9 +211,10 @@ pub(in crate::net::server) async fn receive_file(
         ctx.state.clear_receive_activity(&message.id);
         ctx.state.set_sender_paused(&message.id, false);
         let stored = ctx.state.history.upsert(message.clone());
-        let _ = ctx.app.emit("chat-message", &stored);
-        let _ = ctx.app.emit(
-            "transfer",
+        emit_receive_update(
+            &ctx.app,
+            &ctx.state,
+            &stored,
             TransferEvent {
                 id: message.id.clone(),
                 peer_id: message.peer_id.clone(),
@@ -227,6 +245,7 @@ pub(in crate::net::server) async fn receive_file(
     let stored = ctx.state.history.upsert(message.clone());
     queue_receive_completion(
         &ctx.app,
+        &ctx.state,
         stored,
         TransferEvent {
             id: message.id.clone(),
@@ -282,9 +301,10 @@ pub(in crate::net::server) async fn cancel_upload(
                 message.status = "failed".to_string();
                 message.error_message = Some(t!("common.receiverCancelled"));
                 let stored = ctx.state.history.upsert(message.clone());
-                let _ = ctx.app.emit("chat-message", &stored);
-                let _ = ctx.app.emit(
-                    "transfer",
+                emit_receive_update(
+                    &ctx.app,
+                    &ctx.state,
+                    &stored,
                     TransferEvent {
                         id: stored.id.clone(),
                         peer_id: stored.peer_id.clone(),
@@ -317,9 +337,10 @@ pub(in crate::net::server) async fn cancel_upload(
             message.status = "canceled".to_string();
             message.error_message = Some(t!("common.senderCancelled"));
             let stored = ctx.state.history.upsert(message);
-            let _ = ctx.app.emit("chat-message", &stored);
-            let _ = ctx.app.emit(
-                "transfer",
+            emit_receive_update(
+                &ctx.app,
+                &ctx.state,
+                &stored,
                 TransferEvent {
                     id: stored.id.clone(),
                     peer_id: stored.peer_id.clone(),
@@ -360,7 +381,7 @@ pub(in crate::net::server) async fn pause_upload(
             message.status = if action.paused { "paused" } else { "sending" }.to_string();
             message.error_message = None;
             let stored = ctx.state.history.upsert(message);
-            let _ = ctx.app.emit("chat-message", &stored);
+            emit_receive_message_update(&ctx.app, &ctx.state, &stored);
         }
     }
     Json(json!({ "ok": true }))
@@ -409,9 +430,10 @@ pub(in crate::net::server) async fn retry_upload(
     message.status = "sending".to_string();
     message.error_message = None;
     let stored = state.history.upsert(message);
-    let _ = ctx.app.emit("chat-message", &stored);
-    let _ = ctx.app.emit(
-        "transfer",
+    emit_receive_update(
+        &ctx.app,
+        &state,
+        &stored,
         TransferEvent {
             id: stored.id.clone(),
             peer_id: stored.peer_id.clone(),

@@ -17,7 +17,10 @@ use crate::core::model::{ChatMessage, TransferEvent, UploadMeta};
 use crate::core::state::AppState;
 use crate::t;
 
-use super::common::{commit_received_file, header_str, parse_meta, receive_paths, upload_meta_path};
+use super::common::{
+    commit_received_file, emit_receive_message_update, emit_receive_update, header_str,
+    is_bulk_total, parse_meta, receive_paths, upload_meta_path,
+};
 use super::super::ctx::{Ctx, UploadSession};
 use super::super::peer::ensure_peer;
 
@@ -209,9 +212,10 @@ pub(in crate::net::server) async fn restore_uploads(ctx: &Ctx) {
         session.message.error_message = Some(t!("common.transferInterrupted"));
         let stored = ctx.state.history.upsert(session.message.clone());
         session.message = stored.clone();
-        let _ = ctx.app.emit("chat-message", &stored);
-        let _ = ctx.app.emit(
-            "transfer",
+        emit_receive_update(
+            &ctx.app,
+            &ctx.state,
+            &stored,
             TransferEvent {
                 id: stored.id.clone(),
                 peer_id: stored.peer_id.clone(),
@@ -272,9 +276,10 @@ pub(in crate::net::server) fn spawn_upload_watchdog(ctx: Ctx) {
                     continue;
                 }
                 let stored = ctx.state.history.upsert(session.message.clone());
-                let _ = ctx.app.emit("chat-message", &stored);
-                let _ = ctx.app.emit(
-                    "transfer",
+                emit_receive_update(
+                    &ctx.app,
+                    &ctx.state,
+                    &stored,
                     TransferEvent {
                         id: stored.id.clone(),
                         peer_id: stored.peer_id.clone(),
@@ -421,14 +426,25 @@ async fn begin_upload(
         retry_count: 0,
     };
 
+    let bulk = is_bulk_total(meta.batch_total);
+    let first_bulk = bulk
+        && meta
+            .batch_id
+            .as_deref()
+            .map(|batch_id| !ctx.state.history.batch_exists(batch_id))
+            .unwrap_or(true);
     let stored = ctx.state.history.upsert(message.clone());
-    let _ = ctx.app.emit("chat-message", &stored);
+    if bulk && first_bulk {
+        let _ = ctx.app.emit("chat-message", &stored);
+    }
     ctx.state.mark_receive_activity(&message.id);
     if ctx.state.take_batch_notice(meta.batch_id.as_deref()) {
         notify_incoming(&ctx.app);
     }
-    let _ = ctx.app.emit(
-        "transfer",
+    emit_receive_update(
+        &ctx.app,
+        &ctx.state,
+        &stored,
         TransferEvent {
             id: message.id.clone(),
             peer_id: message.peer_id.clone(),
@@ -726,7 +742,7 @@ pub(in crate::net::server) async fn upload_chunk(
         session.message.error_message = None;
         let resumed = ctx.state.history.upsert(session.message.clone());
         session.message = resumed.clone();
-        let _ = ctx.app.emit("chat-message", &resumed);
+        emit_receive_message_update(&ctx.app, &ctx.state, &resumed);
     }
     let transferred = session.received;
     let size = session.size;
@@ -742,23 +758,25 @@ pub(in crate::net::server) async fn upload_chunk(
     }
     maybe_save_upload_meta(&ctx, &id, &session_for_meta).await;
 
-    let _ = ctx.app.emit(
-        "transfer",
-        TransferEvent {
-            id: message.id,
-            peer_id: message.peer_id,
-            direction: "in".to_string(),
-            file_name: message.file_name.unwrap_or_default(),
-            size,
-            transferred,
-            status: if user_paused || sender_paused {
-                "paused"
-            } else {
-                "receiving"
-            }
-            .to_string(),
-        },
-    );
+    if !crate::net::sender::is_bulk_message(&message) {
+        let _ = ctx.app.emit(
+            "transfer",
+            TransferEvent {
+                id: message.id,
+                peer_id: message.peer_id,
+                direction: "in".to_string(),
+                file_name: message.file_name.unwrap_or_default(),
+                size,
+                transferred,
+                status: if user_paused || sender_paused {
+                    "paused"
+                } else {
+                    "receiving"
+                }
+                .to_string(),
+            },
+        );
+    }
 
     // finalize 会重新获取按 id 的写锁，先释放本请求的锁避免自锁
     drop(_write_guard);
@@ -817,10 +835,10 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
     message.file_path = Some(final_path.to_string_lossy().to_string());
     message.file_size = Some(session.received);
     let stored = ctx.state.history.upsert(message.clone());
-    let _ = ctx.app.emit("chat-message", &stored);
-
-    let _ = ctx.app.emit(
-        "transfer",
+    emit_receive_update(
+        &ctx.app,
+        &ctx.state,
+        &stored,
         TransferEvent {
             id: message.id.clone(),
             peer_id: message.peer_id.clone(),
@@ -883,9 +901,10 @@ pub(in crate::net::server) async fn upload_abort(State(ctx): State<Ctx>, headers
                 message.status = "paused".to_string();
                 message.error_message = Some(t!("common.transferInterrupted"));
                 let stored = ctx.state.history.upsert(message.clone());
-                let _ = ctx.app.emit("chat-message", &stored);
-                let _ = ctx.app.emit(
-                    "transfer",
+                emit_receive_update(
+                    &ctx.app,
+                    &ctx.state,
+                    &stored,
                     TransferEvent {
                         id: message.id.clone(),
                         peer_id: message.peer_id.clone(),
@@ -905,7 +924,7 @@ pub(in crate::net::server) async fn upload_abort(State(ctx): State<Ctx>, headers
                 let _ = tokio::fs::remove_file(&session.temp_path).await;
                 message.status = "failed".to_string();
                 let stored = ctx.state.history.upsert(message.clone());
-                let _ = ctx.app.emit("chat-message", &stored);
+                emit_receive_message_update(&ctx.app, &ctx.state, &stored);
                 let notice_id = notice_id(&message.id);
                 ctx.state.history.remove(&notice_id);
                 let _ = ctx.app.emit("message-removed", &notice_id);

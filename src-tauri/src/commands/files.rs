@@ -291,18 +291,30 @@ pub async fn expand_drop_paths(paths: Vec<String>) -> ExpandedDropPaths {
 /// 分片拉取外部拖入展开后的路径：避免几十万路径一次性塞进事件/IPC 载荷。
 /// 拉到末片时顺手释放暂存，前端按 done 结束循环。
 #[tauri::command]
-pub fn take_drop_batch(
+pub async fn take_drop_batch(
     token: String,
     offset: usize,
     limit: usize,
     state: State<'_, Arc<AppState>>,
-) -> Option<DropBatchSlice> {
-    let limit = limit.clamp(1, 2000);
-    let slice = state.take_drop_slice(&token, offset, limit);
-    if slice.as_ref().map(|item| item.done).unwrap_or(false) {
-        state.finish_drop_batch(&token);
-    }
-    slice
+) -> Result<Option<DropBatchSlice>, String> {
+    let state = state.inner().clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let limit = limit.clamp(1, 2000);
+        let slice = state.take_drop_slice(&token, offset, limit);
+        if slice.as_ref().map(|item| item.done).unwrap_or(false) {
+            state.finish_drop_batch(&token);
+        }
+        slice
+    })
+    .await
+    .map_err(|err| err.to_string())?;
+    Ok(result)
+}
+
+/// 释放外部拖入暂存的路径集合：bulk 建批或落点无目标设备时调用，避免几十万路径常驻内存
+#[tauri::command]
+pub fn discard_drop_batch(token: String, state: State<'_, Arc<AppState>>) {
+    state.finish_drop_batch(&token);
 }
 
 /// 把本地文件/文件夹写入系统剪贴板（FileDropList），供在资源管理器中粘贴

@@ -134,6 +134,43 @@
     }
 
     #[test]
+    fn batch_index_tracks_status_changes_and_page_reads_reverse() {
+        let history = history_with(vec![
+            out_file("m1", "sending"),
+            out_file("m2", "sending"),
+            out_file("m3", "sending"),
+        ]);
+        let initial = history.batch_summaries(&["batch-1".to_string()]);
+        assert_eq!(initial.len(), 1);
+        assert_eq!(initial[0].total, 3);
+        assert_eq!(initial[0].done, 0);
+        assert_eq!(initial[0].preview_files.len(), 3);
+
+        history.update_transfer("m1", 100, "done");
+        history.update_transfer("m2", 100, "done");
+        let summary = &history.batch_summaries(&["batch-1".to_string()])[0];
+        assert_eq!(summary.done, 2);
+        assert_eq!(summary.transferred, 200);
+
+        // 历史分页从尾部倒序收集 limit+1 条即停
+        let page = history.page("peer", None, 2);
+        assert_eq!(page.messages.len(), 2);
+        assert_eq!(page.messages[0].id, "m2");
+        assert_eq!(page.messages[1].id, "m3");
+        assert!(page.has_more);
+        let older = history.page("peer", Some("m2"), 2);
+        assert_eq!(older.messages.len(), 1);
+        assert_eq!(older.messages[0].id, "m1");
+        assert!(!older.has_more);
+
+        // 批次分页直接走索引成员 id
+        let batch_page = history.batch_page("batch-1", 1, 1);
+        assert_eq!(batch_page.total, 3);
+        assert_eq!(batch_page.files[0].id, "m2");
+        assert!(batch_page.has_more);
+    }
+
+    #[test]
     fn batch_messages_persist_as_one_record_and_expand_back() {
         use super::storage::{load_peer_messages, write_peer_file};
         let root = std::env::temp_dir().join(format!(

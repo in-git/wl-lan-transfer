@@ -177,6 +177,7 @@ fn set_batch_retrying(
             retrying,
         },
     );
+    crate::core::events::notify_batch_summary(app, state, batch_id);
     let Some(peer_id) = peer_id else {
         return;
     };

@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -5,12 +6,293 @@ use crate::core::model::{BatchFilesPage, BatchPageMeta, BatchSummary, ChatMessag
 
 use super::{History, BATCH_RETRY_TTL_SECS};
 
+/// 摘要预览文件数上限：与前端宫格预览保持一致
+const PREVIEW_LIMIT: usize = 40;
+
+/// 计入批次摘要的轻量字段快照：更新消息时按旧值→新值做差值，避免全表扫描
+#[derive(Clone)]
+pub(super) struct BatchStat {
+    pub batch_id: Option<String>,
+    pub status: String,
+    pub pause_network: bool,
+    pub incoming: bool,
+    pub size: u64,
+    pub transferred: u64,
+    pub batch_total: Option<u32>,
+    pub batch_name: Option<String>,
+}
+
+impl BatchStat {
+    pub(super) fn from_message(message: &ChatMessage) -> Self {
+        let size = message.file_size.unwrap_or(0);
+        Self {
+            batch_id: message.batch_id.clone(),
+            status: message.status.clone(),
+            pause_network: message.pause_reason.as_deref() == Some("network"),
+            incoming: message.direction == "in",
+            size,
+            transferred: message.transferred.min(size),
+            batch_total: message.batch_total,
+            batch_name: message
+                .batch_name
+                .clone()
+                .filter(|name| !name.trim().is_empty()),
+        }
+    }
+}
+
+/// 单个批次的增量统计：成员 id、各状态计数与前 40 条预览
+#[derive(Default)]
+pub(super) struct BatchIndex {
+    ids: Vec<String>,
+    done: usize,
+    failed: usize,
+    missing: usize,
+    abandoned: usize,
+    canceled: usize,
+    paused: usize,
+    network_paused: usize,
+    pending: usize,
+    active: usize,
+    incoming: usize,
+    total_bytes: u64,
+    transferred: u64,
+    /// 各 announced total 值出现的次数：取最大仍存活的作为批次总数
+    announced: HashMap<u32, usize>,
+    batch_name: Option<String>,
+    preview: Vec<ChatMessage>,
+}
+
+impl BatchIndex {
+    fn add_stat(&mut self, stat: &BatchStat) {
+        match stat.status.as_str() {
+            "done" => self.done += 1,
+            "failed" => self.failed += 1,
+            "missing" => self.missing += 1,
+            "abandoned" => self.abandoned += 1,
+            "canceled" => self.canceled += 1,
+            "pending" => self.pending += 1,
+            "sending" | "receiving" | "confirm" => self.active += 1,
+            "paused" => {
+                if stat.pause_network {
+                    self.network_paused += 1;
+                } else {
+                    self.paused += 1;
+                }
+            }
+            _ => {}
+        }
+        if stat.incoming {
+            self.incoming += 1;
+        }
+        self.total_bytes = self.total_bytes.saturating_add(stat.size);
+        self.transferred = self.transferred.saturating_add(stat.transferred);
+        if let Some(total) = stat.batch_total.filter(|value| *value > 0) {
+            *self.announced.entry(total).or_insert(0) += 1;
+        }
+        if self.batch_name.is_none() {
+            if let Some(name) = &stat.batch_name {
+                self.batch_name = Some(name.clone());
+            }
+        }
+    }
+
+    fn sub_stat(&mut self, stat: &BatchStat) {
+        match stat.status.as_str() {
+            "done" => self.done = self.done.saturating_sub(1),
+            "failed" => self.failed = self.failed.saturating_sub(1),
+            "missing" => self.missing = self.missing.saturating_sub(1),
+            "abandoned" => self.abandoned = self.abandoned.saturating_sub(1),
+            "canceled" => self.canceled = self.canceled.saturating_sub(1),
+            "pending" => self.pending = self.pending.saturating_sub(1),
+            "sending" | "receiving" | "confirm" => self.active = self.active.saturating_sub(1),
+            "paused" => {
+                if stat.pause_network {
+                    self.network_paused = self.network_paused.saturating_sub(1);
+                } else {
+                    self.paused = self.paused.saturating_sub(1);
+                }
+            }
+            _ => {}
+        }
+        if stat.incoming {
+            self.incoming = self.incoming.saturating_sub(1);
+        }
+        self.total_bytes = self.total_bytes.saturating_sub(stat.size);
+        self.transferred = self.transferred.saturating_sub(stat.transferred);
+        if let Some(total) = stat.batch_total.filter(|value| *value > 0) {
+            if let Some(count) = self.announced.get_mut(&total) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    self.announced.remove(&total);
+                }
+            }
+        }
+    }
+
+    fn announced_max(&self) -> u32 {
+        self.announced.keys().copied().max().unwrap_or(0)
+    }
+
+    pub(super) fn add(&mut self, message: &ChatMessage) {
+        let stat = BatchStat::from_message(message);
+        self.ids.push(message.id.clone());
+        self.add_stat(&stat);
+        if self.preview.len() < PREVIEW_LIMIT {
+            self.preview.push(message.clone());
+        }
+    }
+
+    pub(super) fn update(&mut self, message: &ChatMessage, old: &BatchStat) {
+        let new_stat = BatchStat::from_message(message);
+        self.sub_stat(old);
+        self.add_stat(&new_stat);
+        if let Some(slot) = self.preview.iter_mut().find(|item| item.id == message.id) {
+            *slot = message.clone();
+        }
+    }
+
+    pub(super) fn remove(&mut self, id: &str, stat: &BatchStat) {
+        self.sub_stat(stat);
+        if let Some(position) = self.ids.iter().position(|item| item == id) {
+            self.ids.remove(position);
+        }
+        if let Some(position) = self.preview.iter().position(|item| item.id == id) {
+            self.preview.remove(position);
+        }
+    }
+
+    /// 预览中文件被删除后，从剩余成员里按顺序补齐到 40 条
+    pub(super) fn refill_preview(
+        &mut self,
+        messages: &[ChatMessage],
+        id_index: &HashMap<String, usize>,
+    ) {
+        if self.preview.len() >= PREVIEW_LIMIT {
+            return;
+        }
+        let existing: HashSet<&str> = self.preview.iter().map(|item| item.id.as_str()).collect();
+        // ids 顺序即 seq 顺序，补齐时跳过已在预览里的成员
+        let mut collected: Vec<ChatMessage> = Vec::new();
+        for id in &self.ids {
+            if self.preview.len() + collected.len() >= PREVIEW_LIMIT {
+                break;
+            }
+            if existing.contains(id.as_str()) {
+                continue;
+            }
+            if let Some(message) = id_index.get(id).and_then(|position| messages.get(*position)) {
+                collected.push(message.clone());
+            }
+        }
+        self.preview.extend(collected);
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.ids.is_empty()
+    }
+
+    pub(super) fn is_settled(&self) -> bool {
+        self.active == 0
+    }
+
+    pub(super) fn to_summary(&self, batch_id: &str, retrying: bool) -> Option<BatchSummary> {
+        // 与 batch_summary 全表计算保持同一口径：发送端总数只在入站 / 在途 / 重传期间撑大总数
+        let announced = if self.incoming > 0 || self.active > 0 || retrying {
+            self.announced_max() as usize
+        } else {
+            0
+        };
+        let total = self.ids.len().max(announced);
+        if total <= 1 {
+            return None;
+        }
+        Some(BatchSummary {
+            batch_id: batch_id.to_string(),
+            batch_name: self.batch_name.clone(),
+            total,
+            done: self.done,
+            failed: self.failed,
+            missing: self.missing,
+            abandoned: self.abandoned,
+            canceled: self.canceled,
+            paused: self.paused,
+            network_paused: self.network_paused,
+            transferred: self.transferred,
+            total_bytes: self.total_bytes,
+            pending: self.pending,
+            retrying,
+            preview_files: self.preview.clone(),
+        })
+    }
+}
+
+/// 从完整消息表构建批次索引（加载 / 恢复 / 重排后重建）
+pub(super) fn build_batch_index(messages: &[ChatMessage]) -> HashMap<String, BatchIndex> {
+    let mut index: HashMap<String, BatchIndex> = HashMap::new();
+    for message in messages {
+        let Some(batch_id) = message.batch_id.as_deref() else {
+            continue;
+        };
+        index.entry(batch_id.to_string()).or_default().add(message);
+    }
+    index
+}
+
+/// 新消息加入批次索引
+pub(super) fn index_add(index: &mut HashMap<String, BatchIndex>, message: &ChatMessage) {
+    if let Some(batch_id) = message.batch_id.as_deref() {
+        index.entry(batch_id.to_string()).or_default().add(message);
+    }
+}
+
+/// 更新已有消息的索引计数；批次号变化时从旧批次摘除并加入新批次
+pub(super) fn index_update(
+    index: &mut HashMap<String, BatchIndex>,
+    message: &ChatMessage,
+    old: &BatchStat,
+) {
+    match (old.batch_id.as_deref(), message.batch_id.as_deref()) {
+        (Some(old_id), Some(new_id)) if old_id == new_id => {
+            if let Some(entry) = index.get_mut(new_id) {
+                entry.update(message, old);
+            }
+        }
+        (old_id, new_id) => {
+            if let Some(old_id) = old_id {
+                if let Some(entry) = index.get_mut(old_id) {
+                    entry.remove(&message.id, old);
+                }
+            }
+            if let Some(new_id) = new_id {
+                index.entry(new_id.to_string()).or_default().add(message);
+            }
+        }
+    }
+}
+
 impl History {
-    /// 指定方向与批次的文件消息：只克隆匹配项，避免为了一个批次复制整份历史
+    /// 指定方向与批次的文件消息：优先走批次索引，缺失时回退全表过滤
     pub fn batch_messages(&self, batch_id: &str, direction: &str) -> Vec<ChatMessage> {
-        self.messages
-            .lock()
-            .unwrap()
+        let messages = self.messages.lock().unwrap();
+        let id_index = self.id_index.lock().unwrap();
+        let batches = self.batch_index.lock().unwrap();
+        if let Some(entry) = batches.get(batch_id) {
+            return entry
+                .ids
+                .iter()
+                .filter_map(|id| {
+                    id_index
+                        .get(id)
+                        .and_then(|position| messages.get(*position))
+                        .filter(|message| message.direction == direction)
+                        .cloned()
+                })
+                .collect();
+        }
+        drop(batches);
+        drop(id_index);
+        messages
             .iter()
             .filter(|message| {
                 message.direction == direction && message.batch_id.as_deref() == Some(batch_id)
@@ -45,36 +327,139 @@ impl History {
         }
     }
 
-    /// 指定批次的当前摘要：传输期间前端按批号向后端对账，避免漏事件后卡片一直停在未完成
+    /// 指定批次的当前摘要：优先读增量缓存，缺失时回退全表计算并回填缓存
     pub fn batch_summaries(&self, batch_ids: &[String]) -> Vec<BatchSummary> {
-        let messages = self.messages.lock().unwrap();
-        batch_ids
+        if batch_ids.is_empty() {
+            return Vec::new();
+        }
+        let mut results: Vec<Option<BatchSummary>> = vec![None; batch_ids.len()];
+        let mut missing: Vec<usize> = Vec::new();
+        {
+            let batches = self.batch_index.lock().unwrap();
+            for (slot, batch_id) in batch_ids.iter().enumerate() {
+                match batches.get(batch_id) {
+                    Some(entry) => {
+                        results[slot] = entry.to_summary(batch_id, self.is_batch_retrying(batch_id));
+                    }
+                    None => missing.push(slot),
+                }
+            }
+        }
+        if !missing.is_empty() {
+            let messages = self.messages.lock().unwrap();
+            let mut backfill: HashMap<String, BatchIndex> = HashMap::new();
+            for &slot in &missing {
+                let batch_id = &batch_ids[slot];
+                let retrying = self.is_batch_retrying(batch_id);
+                let summary = batch_summary(&messages, batch_id, retrying);
+                if let Some(summary) = summary {
+                    let mut entry = BatchIndex::default();
+                    for message in messages
+                        .iter()
+                        .filter(|message| message.batch_id.as_deref() == Some(batch_id.as_str()))
+                    {
+                        entry.add(message);
+                    }
+                    backfill.insert(batch_id.clone(), entry);
+                    results[slot] = Some(summary);
+                }
+            }
+            if !backfill.is_empty() {
+                self.batch_index.lock().unwrap().extend(backfill);
+            }
+        }
+        results.into_iter().flatten().collect()
+    }
+
+    /// 单个批次摘要：调用方已持有 messages 锁时使用，避免重复加锁与全表扫描
+    pub(super) fn summary_for_batch_locked(
+        &self,
+        messages: &[ChatMessage],
+        batch_id: &str,
+    ) -> Option<BatchSummary> {
+        let retrying = self.is_batch_retrying(batch_id);
+        {
+            let batches = self.batch_index.lock().unwrap();
+            if let Some(entry) = batches.get(batch_id) {
+                return entry.to_summary(batch_id, retrying);
+            }
+        }
+        let summary = batch_summary(messages, batch_id, retrying)?;
+        let mut entry = BatchIndex::default();
+        for message in messages
             .iter()
-            .filter_map(|batch_id| {
-                batch_summary(&messages, batch_id, self.is_batch_retrying(batch_id))
-            })
-            .collect()
+            .filter(|message| message.batch_id.as_deref() == Some(batch_id))
+        {
+            entry.add(message);
+        }
+        self.batch_index.lock().unwrap().insert(batch_id.to_string(), entry);
+        Some(summary)
+    }
+
+    /// 批次是否已有消息：接收端据此判断 bulk 批次的首条占位消息是否已下发
+    pub fn batch_exists(&self, batch_id: &str) -> bool {
+        let batches = self.batch_index.lock().unwrap();
+        batches
+            .get(batch_id)
+            .map(|entry| !entry.is_empty())
+            .unwrap_or(false)
+    }
+
+    /// 批次是否已无在途传输：用于摘要事件节流窗口内判断是否需要立即补发
+    pub fn batch_is_settled(&self, batch_id: &str) -> bool {
+        let batches = self.batch_index.lock().unwrap();
+        batches
+            .get(batch_id)
+            .map(|entry| entry.is_settled())
+            .unwrap_or(false)
     }
 
     /// 按批次分页读取文件，并附带当前页文件是否存在
     pub fn batch_page(&self, batch_id: &str, offset: usize, limit: usize) -> BatchFilesPage {
-        let mut all: Vec<ChatMessage> = self
-            .messages
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|message| message.batch_id.as_deref() == Some(batch_id))
-            .cloned()
-            .collect();
-        all.sort_by_key(|message| (message.seq, message.ts));
-
-        let total = all.len();
-        let start = offset.min(total);
-        let end = (offset.saturating_add(limit)).min(total);
-        let files = if start < end {
-            all[start..end].to_vec()
-        } else {
-            Vec::new()
+        let messages = self.messages.lock().unwrap();
+        let id_index = self.id_index.lock().unwrap();
+        let cached = {
+            let batches = self.batch_index.lock().unwrap();
+            batches.get(batch_id).map(|entry| {
+                let total = entry.ids.len();
+                let start = offset.min(total);
+                let end = (offset.saturating_add(limit)).min(total);
+                let files: Vec<ChatMessage> = if start < end {
+                    entry.ids[start..end]
+                        .iter()
+                        .filter_map(|id| {
+                            id_index
+                                .get(id)
+                                .and_then(|position| messages.get(*position))
+                                .cloned()
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                (files, total, end < total)
+            })
+        };
+        let (files, total, has_more) = match cached {
+            Some(value) => value,
+            None => {
+                // 索引缺失（异常路径）：回退全表过滤并排序
+                let mut all: Vec<ChatMessage> = messages
+                    .iter()
+                    .filter(|message| message.batch_id.as_deref() == Some(batch_id))
+                    .cloned()
+                    .collect();
+                all.sort_by_key(|message| (message.seq, message.ts));
+                let total = all.len();
+                let start = offset.min(total);
+                let end = (offset.saturating_add(limit)).min(total);
+                let files = if start < end {
+                    all[start..end].to_vec()
+                } else {
+                    Vec::new()
+                };
+                (files, total, end < total)
+            }
         };
         let metas = files
             .iter()
@@ -89,7 +474,7 @@ impl History {
             files,
             metas,
             total,
-            has_more: end < total,
+            has_more,
         }
     }
 }
@@ -112,7 +497,7 @@ pub(super) fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: 
     let mut incoming = false;
     let mut active = false;
     let mut batch_name: Option<String> = None;
-    let mut preview_files: Vec<ChatMessage> = Vec::with_capacity(40);
+    let mut preview_files: Vec<ChatMessage> = Vec::with_capacity(PREVIEW_LIMIT);
     // messages 全程按 (seq, ts) 有序，顺序遍历即可保持预览文件的原始顺序
     for message in messages {
         if message.batch_id.as_deref() != Some(batch_id) {
@@ -151,7 +536,7 @@ pub(super) fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: 
                 .clone()
                 .filter(|name| !name.trim().is_empty());
         }
-        if preview_files.len() < 40 {
+        if preview_files.len() < PREVIEW_LIMIT {
             preview_files.push(message.clone());
         }
     }

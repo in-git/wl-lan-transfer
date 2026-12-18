@@ -17,7 +17,10 @@ use crate::core::model::{ChatMessage, PeerCancelReceiveEvent, TransferEvent, Upl
 use crate::t;
 
 use super::chunked::remove_upload_meta;
-use super::common::{commit_received_file, queue_receive_completion, receive_paths};
+use super::common::{
+    commit_received_file, emit_receive_update, is_bulk_total, queue_receive_completion,
+    receive_paths,
+};
 use super::super::ctx::Ctx;
 use super::super::peer::ensure_peer;
 
@@ -50,6 +53,7 @@ pub(in crate::net::server) async fn receive_batch_file(
     let mut carry: Option<Bytes> = None;
     let mut messages = Vec::with_capacity(metas.len());
     let mut events = Vec::with_capacity(metas.len());
+    let mut fresh_bulk_batches: Vec<String> = Vec::new();
     let download_root = ctx.state.download_dir.read().unwrap().clone();
 
     for meta in metas {
@@ -209,12 +213,30 @@ pub(in crate::net::server) async fn receive_batch_file(
             transferred: meta.size,
             status: "done".to_string(),
         });
+        if is_bulk_total(meta.batch_total) {
+            if let Some(batch_id) = meta.batch_id.clone() {
+                if !ctx.state.history.batch_exists(&batch_id)
+                    && !fresh_bulk_batches.iter().any(|item| item == &batch_id)
+                {
+                    fresh_bulk_batches.push(batch_id);
+                }
+            }
+        }
     }
 
-    let stored = ctx.state.history.upsert_many(messages);
+    let stored = ctx.state.history.upsert_many_owned(messages);
     let count = stored.len();
+    // bulk 批次只在首次出现时下发一条占位消息，随后靠 batch-summary 更新卡片
+    for batch_id in &fresh_bulk_batches {
+        if let Some(first) = stored
+            .iter()
+            .find(|message| message.batch_id.as_deref() == Some(batch_id.as_str()))
+        {
+            let _ = ctx.app.emit("chat-message", first);
+        }
+    }
     for (message, event) in stored.into_iter().zip(events) {
-        queue_receive_completion(&ctx.app, message, event);
+        queue_receive_completion(&ctx.app, &ctx.state, message, event);
     }
     (StatusCode::OK, Json(json!({ "ok": true, "count": count }))).into_response()
 }
@@ -311,6 +333,7 @@ pub(in crate::net::server) async fn pause_batch(State(ctx): State<Ctx>, Json(act
     let stored = ctx.state.history.upsert_many(changed);
     if !stored.is_empty() {
         crate::net::sender::emit_messages(&ctx.app, &stored);
+        crate::core::events::notify_batch_summary(&ctx.app, &ctx.state, &action.batch_id);
     }
     // 用写回结果的下标直接取消息，避免逐个 id 全量扫描历史（上万文件时是 O(n²)）
     for (index, path, size) in restarted {
@@ -384,6 +407,7 @@ async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
     let stored = ctx.state.history.upsert_many(changed);
     if !stored.is_empty() {
         crate::net::sender::emit_messages(&ctx.app, &stored);
+        crate::core::events::notify_batch_summary(&ctx.app, &ctx.state, &action.batch_id);
     }
 }
 
@@ -420,10 +444,11 @@ pub(in crate::net::server) async fn batch_retrying(
     let _ = ctx.app.emit(
         "batch-retrying",
         crate::core::model::BatchRetryingEvent {
-            batch_id: action.batch_id,
+            batch_id: action.batch_id.clone(),
             retrying: action.retrying,
         },
     );
+    crate::core::events::notify_batch_summary(&ctx.app, &ctx.state, &action.batch_id);
     Json(json!({ "ok": true }))
 }
 
@@ -436,13 +461,9 @@ pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(ac
     let inbound: Vec<ChatMessage> = ctx
         .state
         .history
-        .all()
+        .batch_messages(&action.batch_id, "in")
         .into_iter()
-        .filter(|message| {
-            message.direction == "in"
-                && message.batch_id.as_deref() == Some(action.batch_id.as_str())
-                && (action.from.is_empty() || message.peer_id == action.from)
-        })
+        .filter(|message| action.from.is_empty() || message.peer_id == action.from)
         .collect();
     if !inbound.is_empty() {
         let ids: Vec<String> = inbound.iter().map(|message| message.id.clone()).collect();
@@ -464,13 +485,7 @@ pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(ac
     let targets: Vec<ChatMessage> = ctx
         .state
         .history
-        .all()
-        .into_iter()
-        .filter(|message| {
-            message.direction == "out"
-                && message.batch_id.as_deref() == Some(action.batch_id.as_str())
-        })
-        .collect();
+        .batch_messages(&action.batch_id, "out");
     let total = targets.len() as u32;
     let peer_id = targets
         .first()
@@ -495,9 +510,10 @@ pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(ac
         message.status = "failed".to_string();
         message.error_message = Some(t!("common.receiverCancelled"));
         let stored = ctx.state.history.upsert(message);
-        let _ = ctx.app.emit("chat-message", &stored);
-        let _ = ctx.app.emit(
-            "transfer",
+        emit_receive_update(
+            &ctx.app,
+            &ctx.state,
+            &stored,
             TransferEvent {
                 id: stored.id.clone(),
                 peer_id: stored.peer_id.clone(),
