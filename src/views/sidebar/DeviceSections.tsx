@@ -200,9 +200,9 @@ export default function DeviceSections({
       : []),
   ]
 
-  // 侧边栏拖拽重排的动效统一 0.2s（不含回弹）
+  // 侧边栏拖拽重排与上下交换位置统一 0.2s
   return (
-    <MotionConfig reducedMotion="always" transition={{ duration: 0.2 }}>
+    <MotionConfig transition={{ duration: 0.2 }}>
       <section className={`device-section ${openSection === 'shadow' ? 'open' : ''}`} data-drag-section="shadow">
         <div
           className="section-head section-head-toggle"

@@ -194,7 +194,7 @@ export default function ChatView({
   const { pickDevice } = useDevicePicker()
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  const restoreRef = useRef<{ top: number; height: number } | null>(null)
+  const restoreRef = useRef<{ top: number; height: number; toTop?: boolean } | null>(null)
   const lastTailRef = useRef<{ peerId: string; id: string | undefined } | null>(null)
   const atBottomRef = useRef(true)
   const prevScrollTopRef = useRef(0)
@@ -272,9 +272,9 @@ export default function ChatView({
     const tailId = messages[messages.length - 1]?.id
 
     if (restoreRef.current) {
-      const { top, height } = restoreRef.current
+      const { top, height, toTop } = restoreRef.current
       restoreRef.current = null
-      el.scrollTop = top + (el.scrollHeight - height)
+      el.scrollTop = toTop ? 0 : top + (el.scrollHeight - height)
       prevScrollTopRef.current = el.scrollTop
       atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
     } else if (lastTailRef.current?.peerId === peer.id && lastTailRef.current.id !== tailId) {
@@ -354,10 +354,13 @@ export default function ChatView({
   const handleLoadClick = () => {
     const el = scrollRef.current
     if (!el) return
-    const restore = { top: el.scrollTop, height: el.scrollHeight }
     if (!onLoadMore()) return
-    restoreRef.current = restore
+    restoreRef.current = { top: 0, height: el.scrollHeight, toTop: true }
   }
+
+  useEffect(() => {
+    if (!loadingMore && restoreRef.current?.toTop) restoreRef.current = null
+  }, [loadingMore])
 
   const messageGroups = useMemo(
     () => groupFileMessages(messages, batchFiles),

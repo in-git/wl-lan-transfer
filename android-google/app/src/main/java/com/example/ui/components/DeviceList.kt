@@ -76,7 +76,6 @@ import com.example.ui.chat.pressPosition
 import com.example.ui.chat.toMenuOffset
 import com.example.ui.components.hig.HigAvatar
 import com.example.ui.components.hig.HigEmptyState
-import com.example.ui.components.hig.HigInsetDivider
 import com.example.ui.components.hig.HigTextField
 import com.example.ui.components.hig.HigUnreadBadge
 import com.example.ui.theme.BorderColor
@@ -208,7 +207,7 @@ private fun ConversationSections(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface),
+            .background(MiuixTheme.colorScheme.background),
     ) {
         TrustTabBar(
             selectedLevel = selectedLevel,
@@ -218,6 +217,8 @@ private fun ConversationSections(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (visiblePeers.isEmpty()) {
                 item(key = "empty_devices") {
@@ -232,7 +233,7 @@ private fun ConversationSections(
                     )
                 }
             } else {
-                itemsIndexed(visiblePeers, key = { _, peer -> peer.deviceCode }) { index, peer ->
+                itemsIndexed(visiblePeers, key = { _, peer -> peer.deviceCode }) { _, peer ->
                     ConversationRow(
                         peer = peer,
                         trustLevel = trustLevels[peer.deviceCode] ?: 0,
@@ -248,9 +249,6 @@ private fun ConversationSections(
                         onSetAlias = onSetAlias,
                         onDeletePeer = onDeletePeer,
                     )
-                    if (index != visiblePeers.lastIndex) {
-                        HigInsetDivider(insetStart = 68.dp)
-                    }
                 }
             }
         }
@@ -287,8 +285,10 @@ private fun ConversationSurfaceRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
             .background(MiuixTheme.colorScheme.surface)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         content()
     }
@@ -430,10 +430,7 @@ private fun ConversationRow(
     ) {
         Box {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -441,14 +438,29 @@ private fun ConversationRow(
                         .clickable(onClick = { infoDialogVisible = true })
                         .testTag("peer_device_info_${peer.deviceCode}"),
                 ) {
-                    HigAvatar(
-                        nickname = displayName,
-                        platform = peer.platform,
-                        isOnline = peer.isOnline,
-                        size = 40.dp,
-                        showStatusDot = false,
-                        muted = !peer.isOnline,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(MiuixTheme.colorScheme.surfaceVariant)
+                            .border(0.5.dp, BorderColor, RoundedCornerShape(11.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (peer.isDesktopPlatform()) {
+                                Icons.Outlined.Computer
+                            } else {
+                                Icons.Outlined.Smartphone
+                            },
+                            contentDescription = null,
+                            tint = if (peer.isOnline) {
+                                MiuixTheme.colorScheme.primary
+                            } else {
+                                MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            },
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                     if (peer.unreadCount > 0) {
                         HigUnreadBadge(
                             count = peer.unreadCount,

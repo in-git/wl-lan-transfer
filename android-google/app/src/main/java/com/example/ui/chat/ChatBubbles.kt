@@ -533,7 +533,7 @@ private fun LinkPreviewCard(
                     model = ImageRequest.Builder(context)
                         .data(coverUrl)
                         .apply {
-                            data?.coverReferer?.let {
+                            data.coverReferer?.let {
                                 headers(Headers.Builder().set("Referer", it).build())
                             }
                         }

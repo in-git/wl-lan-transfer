@@ -894,6 +894,10 @@ impl History {
             self.mark_dirty_peer(&peer_id);
             return true;
         }
+        // 非 bulk 分支不再需要索引与批次锁；find_position_locked 会自行加 id_index，
+        // 若继续持有 index，std::sync::Mutex 不可重入会在同一线程死锁。
+        drop(bulks);
+        drop(index);
         let Some(position) = self.find_position_locked(&messages, id) else {
             return false;
         };

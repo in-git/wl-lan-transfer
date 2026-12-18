@@ -404,3 +404,21 @@
         assert_eq!(history.all().len(), 40);
         let _ = std::fs::remove_dir_all(root);
     }
+
+    #[test]
+    fn set_favorited_on_plain_file_does_not_deadlock() {
+        // 根因回归：set_favorited 曾持有 id_index 后调用 find_position_locked，
+        // 后者再次锁同一把不可重入 Mutex，收藏普通消息时同一线程自锁死。
+        let history = history_with(vec![out_file("plain-one", "done")]);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let changed = history.set_favorited("plain-one", true);
+            let favorited = history.get("plain-one").unwrap().favorited;
+            let _ = tx.send((changed, favorited));
+        });
+        let (changed, favorited) = rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("收藏普通文件不应死锁");
+        assert!(changed);
+        assert!(favorited);
+    }

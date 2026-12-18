@@ -22,6 +22,15 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
 
+/** Reorder.Item 放下后默认按 inertia 缓慢回位，改成 tween 才能精确控制为 0.2s */
+const reorderDropTransition = {
+  type: 'tween',
+  duration: 0.2,
+  ease: 'easeOut',
+  min: 0,
+  max: 0,
+}
+
 /** 侧边栏菜单项描述：右键菜单与更多按钮共用同一份数据 */
 export interface MenuAction {
   key: string
@@ -130,6 +139,8 @@ export function PeerRow({
           value={id}
           as="div"
           whileDrag={{ opacity: 0.45 }}
+          dragTransition={reorderDropTransition}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
           className={`peer-item ${itemClassName ?? ''} ${offline ? 'offline' : ''} ${active ? 'active' : ''} ${dropTarget ? 'drop-target' : ''}`}
           data-drop-peer-id={id}
           role="button"
