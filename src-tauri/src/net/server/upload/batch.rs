@@ -203,6 +203,7 @@ pub(in crate::net::server) async fn receive_batch_file(
 }
 
 fn batch_error_response(err: &str) -> Response {
+    eprintln!("[receive_batch] failed: {err}");
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Json(json!({ "ok": false, "error": err })),

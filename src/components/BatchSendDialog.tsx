@@ -146,19 +146,14 @@ function BatchProgressPanel({
   const totalBytes = batch?.totalBytes ?? state.totalBytes ?? 0
   const { done, failed, transferred, known } = stats
   const preparing = Boolean(state.preparing)
-  const shownDone = preparing ? state.prepared ?? 0 : done
-  const shownTransferred = preparing ? state.preparedBytes ?? 0 : transferred
+  const shownDone = done
+  const shownTransferred = transferred
   const pendingCount = stats.pending
   const pausedCount = stats.paused
   const networkPausedCount = stats.networkPaused
   const knownAll = Boolean(batch) || Boolean(state.preparing)
-  // 准备阶段的"已扫描文件数"不是传输完成数，封顶 95% 避免显示成 100% 后切到传输态又回退
-  const percent =
-    total > 0
-      ? preparing
-        ? Math.min(95, Math.round(((state.prepared ?? 0) / total) * 100))
-        : Math.min(100, Math.round((done / total) * 100))
-      : 0
+  // 准备阶段的"已扫描文件数"只用于上方计数，不能驱动传输进度条
+  const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
   const queued = done + failed === 0 && known === total && pendingCount === total && total > 0
   const paused = pausedCount > 0
   // 网络暂停也允许一键继续；此时按钮显示“继续”但状态仍显示为“等待对方”

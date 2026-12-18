@@ -59,6 +59,7 @@ pub(super) async fn upload_small_batch(
                 Err(err) => {
                     // 静默 return 会让已声明的 content-length 与实际 body 不符，
                     // 接收端整批 500，已收到的文件也会被误判失败
+                    eprintln!("[upload_small_batch] open failed: path={} err={}", path.display(), err);
                     yield Err(std::io::Error::new(
                         std::io::ErrorKind::Other,
                         format!("open {} failed: {}", path.display(), err),
@@ -100,8 +101,11 @@ pub(super) async fn upload_small_batch(
     ) {
         return Err(BATCH_UNSUPPORTED.to_string());
     }
-    if !resp.status().is_success() {
-        return Err(t!("backend.sender.receiverFailedStatus", status = resp.status()));
+    let status = resp.status();
+    if !status.is_success() {
+        let body = resp.text().await.unwrap_or_default();
+        eprintln!("[upload_small_batch] receiver rejected: status={status} body={body}");
+        return Err(t!("backend.sender.receiverFailedStatus", status = status));
     }
     let _ = app;
     Ok(())

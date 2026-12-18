@@ -375,8 +375,12 @@ async fn run_upload(
                 clear_progress_throttle(&message.id);
                 return WorkerOutcomeKind::Finished;
             }
-            // 失败时保留已落盘的传输进度，重试可从断点继续
-            let reason = t!("chat.chat.sendFailed");
+            // 失败时保留已落盘的传输进度，重试可从断点继续；带上真实原因便于定位
+            let reason = if err.trim().is_empty() {
+                t!("chat.chat.sendFailed")
+            } else {
+                format!("{}: {}", t!("chat.chat.sendFailed"), err)
+            };
             let stored = state
                 .history
                 .set_status_with_error(&message.id, "failed", Some(reason.clone()))
