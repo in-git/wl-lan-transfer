@@ -5,9 +5,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::common::util;
-use crate::core::model::{
-    ChatMessage, MessageAction, TransferEvent, TransferPause, UploadCheckRequest,
-};
+use crate::core::model::{ChatMessage, MessageAction, TransferEvent, TransferPause};
 use crate::core::state::AppState;
 use crate::net::sender::{self, UploadPrepareEvent};
 use crate::t;
@@ -205,51 +203,6 @@ pub struct SendFilesResult {
     /// 整批是否进入离线待发队列（status = pending）
     queued: bool,
     preview: Vec<ChatMessage>,
-}
-
-/// 发送前检测接收方是否已存在同名文件。离线或请求失败时返回空列表，不阻断发送。
-#[tauri::command]
-pub async fn check_files_exist(
-    state: State<'_, Arc<AppState>>,
-    peer_id: String,
-    file_names: Vec<String>,
-) -> Result<Vec<String>, String> {
-    if file_names.is_empty() {
-        return Ok(Vec::new());
-    }
-    let inner = state.inner().clone();
-    let peer = {
-        let peers = inner.peers.lock().unwrap();
-        peers.get(&peer_id).cloned()
-    };
-    let Some(peer) = peer else {
-        return Ok(Vec::new());
-    };
-    if peer.port == 0 {
-        return Ok(Vec::new());
-    }
-    let payload = UploadCheckRequest {
-        file_names,
-        from: inner.self_id.clone(),
-        from_name: inner.nickname(),
-    };
-    let url = format!("http://{}:{}/api/upload/check", peer.ip, peer.port);
-    let Ok(response) = inner.client.post(url).json(&payload).send().await else {
-        return Ok(Vec::new());
-    };
-    if !response.status().is_success() {
-        return Ok(Vec::new());
-    }
-    #[derive(serde::Deserialize)]
-    struct CheckResponse {
-        #[serde(default)]
-        names: Vec<String>,
-    }
-    Ok(response
-        .json::<CheckResponse>()
-        .await
-        .map(|body| body.names)
-        .unwrap_or_default())
 }
 
 #[tauri::command]

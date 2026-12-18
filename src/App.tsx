@@ -34,7 +34,7 @@ import { useT } from './i18n'
 import { useLanLink } from './hooks/useLanLink'
 import { TransferActionLockProvider } from './hooks/useTransferActionLock'
 import { useWindowSize } from './hooks/useWindowSize'
-import type { ChatMessage, FileExistsConfirm, FileSendConfirm, ShareRequest } from './types'
+import type { ChatMessage, FileSendConfirm, ShareRequest } from './types'
 
 /** 向陌生设备发送文件前的确认弹窗 */
 function SendConfirmDialog({
@@ -88,52 +88,6 @@ function SendConfirmDialog({
           </AlertDialogCancel>
           <AlertDialogAction variant="default" className="modal-primary-btn" onClick={() => onResolve(true, trust)}>
             {t('common.send')}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
-
-/** 接收方已有同名文件时的继续发送确认弹窗 */
-function FileExistsConfirmDialog({
-  request,
-  onResolve,
-}: {
-  request: FileExistsConfirm | null
-  onResolve: (approved: boolean) => void
-}) {
-  const t = useT()
-  if (!request) return null
-  const shown = request.names.slice(0, 5)
-  return (
-    <AlertDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onResolve(false)
-      }}
-    >
-      <AlertDialogContent aria-describedby={undefined}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t('sendConfirm.fileExistsTitle')}</AlertDialogTitle>
-        </AlertDialogHeader>
-        <p className="executable-warning">
-          {t('sendConfirm.fileExistsDesc', { name: request.peerName })}
-        </p>
-        <ul className="send-confirm-files">
-          {shown.map((name, index) => (
-            <li key={`${index}-${name}`} title={name}>{name}</li>
-          ))}
-          {request.names.length > shown.length && (
-            <li>{t('sendConfirm.more', { count: request.names.length })}</li>
-          )}
-        </ul>
-        <AlertDialogFooter>
-          <AlertDialogCancel onClick={() => onResolve(false)}>
-            {t('common.cancel')}
-          </AlertDialogCancel>
-          <AlertDialogAction variant="default" className="modal-primary-btn" onClick={() => onResolve(true)}>
-            {t('sendConfirm.continue')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -689,11 +643,6 @@ export default function App() {
           <SendConfirmDialog
             request={lan.fileSendConfirm}
             onResolve={(approved, trust) => void lan.resolveFileSendConfirm(approved, trust)}
-          />
-
-          <FileExistsConfirmDialog
-            request={lan.fileExistsConfirm}
-            onResolve={(approved) => void lan.resolveFileExistsConfirm(approved)}
           />
 
           <ExecutableConfirmDialog

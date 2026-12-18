@@ -286,8 +286,6 @@ export const api = {
     invoke<ChatMessage>('send_text', { peerId, text, rich }),
   sendFiles: (peerId: string, paths: string[], relPaths?: (string | null)[]) =>
     invoke<SendFilesResult>('send_files', { peerId, paths, relPaths: relPaths ?? null }),
-  checkFilesExist: (peerId: string, fileNames: string[]) =>
-    invoke<string[]>('check_files_exist', { peerId, fileNames }),
   setSendPaused: (id: string, paused: boolean) =>
     invoke<void>('set_send_paused', { id, paused }),
   retrySend: (id: string) => invoke<ChatMessage>('retry_send', { id }),
@@ -373,28 +371,6 @@ export async function inspectFilesChunked(
   }
   await Promise.all(Array.from({ length: workers }, () => worker()))
   return results.flatMap((batch) => batch ?? [])
-}
-
-/** 同名检测分片：避免几十万文件名一次性塞进一个请求 */
-export async function checkFilesExistChunked(
-  peerId: string,
-  fileNames: string[],
-): Promise<string[]> {
-  const CHUNK = 500
-  const total = Math.ceil(fileNames.length / CHUNK)
-  if (total === 0) return []
-  const results: string[][] = new Array(total)
-  let cursor = 0
-  const worker = async () => {
-    for (;;) {
-      const index = cursor++
-      if (index >= total) break
-      const chunk = fileNames.slice(index * CHUNK, (index + 1) * CHUNK)
-      results[index] = await api.checkFilesExist(peerId, chunk).catch(() => [])
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(3, total) }, () => worker()))
-  return Array.from(new Set(results.flatMap((batch) => batch ?? [])))
 }
 
 interface DropBatchSlice {

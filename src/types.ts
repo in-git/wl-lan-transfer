@@ -704,9 +704,3 @@ export interface ClearFolders {
   shared: boolean
   cache: boolean
 }
-
-/** 发送前检测到接收方已有同名文件时的确认请求 */
-export interface FileExistsConfirm {
-  peerName: string
-  names: string[]
-}

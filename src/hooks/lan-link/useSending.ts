@@ -2,13 +2,12 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { open } from '@tauri-apps/plugin-dialog'
 
 import { t } from '../../i18n'
-import { api, checkFilesExistChunked, inspectFilesChunked } from '../../lib/api'
+import { api, inspectFilesChunked } from '../../lib/api'
 import { listenShared } from '../../lib/tauriEvents'
 import { isShadowPeer, shadowMessage } from '../../lib/shadowPeers'
 import type {
   BatchSendState,
   ChatMessage,
-  FileExistsConfirm,
   FileSendConfirm,
   Peer,
   TrustedPeer,
@@ -61,7 +60,6 @@ export function useSending({
   trustedRef,
 }: SendingDeps) {
   const [fileSendConfirm, setFileSendConfirm] = useState<FileSendConfirm | null>(null)
-  const [fileExistsConfirm, setFileExistsConfirm] = useState<FileExistsConfirm | null>(null)
   /** 并发的多个批量发送会话：每批独立维护准备态、取消态与弹窗显隐 */
   const [batchSessions, setBatchSessions] = useState<BatchSendState[]>([])
   /** 分片拉取进度节流：每 5000 条刷新一次，避免几十万路径频繁重渲染 */
@@ -83,32 +81,11 @@ export function useSending({
   /** 用户手动关闭了某批弹窗：传输继续，弹窗不再自动弹回 */
   const batchDismissedRef = useRef(new Set<string>())
   const sessionSeqRef = useRef(0)
-  /** 当前会话已发给各设备的文件名：同步写入，不等待 React 状态提交 */
-  const sentFileNamesRef = useRef(new Map<string, Set<string>>())
 
   const nextSessionId = useCallback(
     () => `send-${Date.now().toString(36)}-${(sessionSeqRef.current += 1).toString(36)}`,
     [],
   )
-
-  const fileExistsConfirmResolveRef = useRef<((approved: boolean) => void) | null>(null)
-
-  const requestFileExistsConfirm = useCallback(
-    (peerName: string, names: string[]) =>
-      new Promise<boolean>((resolve) => {
-        fileExistsConfirmResolveRef.current?.(false)
-        fileExistsConfirmResolveRef.current = resolve
-        setFileExistsConfirm({ peerName, names })
-      }),
-    [],
-  )
-
-  const resolveFileExistsConfirm = useCallback((approved: boolean) => {
-    const resolve = fileExistsConfirmResolveRef.current
-    fileExistsConfirmResolveRef.current = null
-    setFileExistsConfirm(null)
-    resolve?.(approved)
-  }, [])
 
   /** 拖入大批量文件时先建"准备中"会话，让模态框立即显示，不等待逐文件扫描 */
   const beginBatchSession = useCallback(
@@ -322,40 +299,6 @@ export function useSending({
           if (reuseKnown) showToast(t('status.fileInvalid'))
           return false
         }
-        // 检测接收方设备目录是否已有同名文件，有则先确认是否继续
-        const history = byPeerRef.current[peerId] ?? []
-        const fileNames = valid.map((path) => path.split(/[\\/]/).pop() || path)
-        // 本地同步记录 + 聊天历史：后端旧版本、检测失败或结果不完整时仍能识别重复文件
-        const sentNames = new Set(sentFileNamesRef.current.get(peerId) ?? [])
-        for (const item of history) {
-          if (item.direction === 'out' && item.kind === 'file' && item.fileName) {
-            sentNames.add(item.fileName)
-          }
-        }
-        sentFileNamesRef.current.set(peerId, sentNames)
-        let existingNames: string[] = []
-        // 超大批量的同名检测会反复扫描接收目录，超过上限时只依赖本地历史记录
-        if (fileNames.length <= 5000) {
-          try {
-            existingNames = await checkFilesExistChunked(peerId, fileNames)
-          } catch {
-            // 检测失败不阻断发送
-          }
-        }
-        const historyNames = fileNames.filter((name) => sentNames.has(name))
-        if (historyNames.length > 0) {
-          existingNames = Array.from(new Set([...existingNames, ...historyNames]))
-        }
-        if (existingNames.length > 0) {
-          const peer = peersRef.current.find((item) => item.id === peerId)
-          const peerName =
-            peer?.nickname ?? history[history.length - 1]?.peerName ?? t('status.unknownDevice')
-          const approved = await requestFileExistsConfirm(peerName, existingNames)
-          if (!approved) {
-            if (options?.existingSessionId) dropBatchSession(options.existingSessionId)
-            return false
-          }
-        }
         // 有效路径对应的相对路径（拖入文件夹时保留目录结构）
         const relByPath = new Map(
           paths.map((path, index) => [path, options?.relPaths?.[index] ?? null]),
@@ -421,11 +364,6 @@ export function useSending({
           }
           return false
         }
-        if (result.total > 0) {
-          const sent = sentFileNamesRef.current.get(peerId) ?? new Set<string>()
-          for (const name of fileNames) sent.add(name)
-          sentFileNamesRef.current.set(peerId, sent)
-        }
         // 返回的是创建时快照（状态固定为 sending）；小文件可能在 invoke 返回前就已传完，
         // 用快照合并时不能把本地 done/failed 覆盖回 sending。
         upsertSnapshots(result.preview)
@@ -475,7 +413,6 @@ export function useSending({
       byPeerRef,
       nextSessionId,
       dropBatchSession,
-      requestFileExistsConfirm,
     ],
   )
 
@@ -655,8 +592,6 @@ export function useSending({
   return {
     fileSendConfirm,
     resolveFileSendConfirm,
-    fileExistsConfirm,
-    resolveFileExistsConfirm,
     batchSessions,
     uploadQueue,
     beginBatchSession,

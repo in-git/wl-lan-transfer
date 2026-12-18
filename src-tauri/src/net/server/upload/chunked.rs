@@ -12,12 +12,10 @@ use tauri::Emitter;
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 
-use crate::common::util;
 use crate::common::util::{
-    device_download_dir, ensure_peer_subdirs, find_device_download_dir, notify_incoming, now_ms,
-    unique_path,
+    ensure_peer_subdirs, notify_incoming, now_ms, unique_path,
 };
-use crate::core::model::{ChatMessage, TransferEvent, UploadCheckRequest, UploadMeta};
+use crate::core::model::{ChatMessage, TransferEvent, UploadMeta};
 use crate::core::state::AppState;
 use crate::t;
 
@@ -470,18 +468,6 @@ async fn begin_upload(
     save_upload_meta(ctx, &id, &session).await;
 
     Ok(id)
-}
-
-/// 发送前检测：接收端的发送方设备目录是否已存在同名文件
-pub(in crate::net::server) async fn upload_check(
-    State(ctx): State<Ctx>,
-    Json(payload): Json<UploadCheckRequest>,
-) -> Json<Value> {
-    let root = ctx.state.download_dir.read().unwrap().clone();
-    let device_dir = find_device_download_dir(&root, &payload.from)
-        .unwrap_or_else(|| device_download_dir(&root, &payload.from_name, &payload.from));
-    let names = util::find_existing_names(&device_dir, &payload.file_names);
-    Json(json!({ "ok": true, "names": names }))
 }
 
 /// 大文件分片上传：初始化会话（PC 端协议）
