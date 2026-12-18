@@ -288,13 +288,7 @@ pub(in crate::net::server) async fn cancel_upload(
     if let Some(control) = ctx.state.send_control(&action.id) {
         control.wake();
     }
-    if let Some(mut message) = ctx
-        .state
-        .history
-        .all()
-        .into_iter()
-        .find(|message| message.id == action.id)
-    {
+    if let Some(mut message) = ctx.state.history.get(&action.id) {
         // 仅当本地是发送方（direction=out）时，才是“对方取消了接收”
         if message.direction == "out" {
             if message.status != "done" && message.status != "failed" {
@@ -365,12 +359,7 @@ pub(in crate::net::server) async fn pause_upload(
     State(ctx): State<Ctx>,
     Json(action): Json<TransferPause>,
 ) -> Json<Value> {
-    let found = ctx
-        .state
-        .history
-        .all()
-        .into_iter()
-        .find(|message| message.id == action.id);
+    let found = ctx.state.history.get(&action.id);
     if let Some(mut message) = found {
         let from_receiver = action.from.is_empty() || message.peer_id == action.from;
         let active = message.status == "sending" || message.status == "paused";
@@ -395,9 +384,7 @@ pub(in crate::net::server) async fn retry_upload(
     let state = ctx.state.clone();
     let mut message = state
         .history
-        .all()
-        .into_iter()
-        .find(|message| message.id == action.id)
+        .get(&action.id)
         .ok_or((StatusCode::NOT_FOUND, t!("backend.commands.sendTaskMissing")))?;
     if message.direction != "out" || message.kind == "text" {
         return Err((StatusCode::BAD_REQUEST, t!("backend.commands.notFileTask")));

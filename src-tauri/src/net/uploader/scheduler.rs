@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::core::model::ChatMessage;
 use crate::core::state::{AppState, SendControl};
 
 /// 小文件通道并发槽：单个文件开销远大于 payload，提高并发才能跑满局域网
@@ -73,7 +72,6 @@ pub(crate) struct UploadJob {
     pub peer_id: String,
     pub batch_id: Option<String>,
     pub path: PathBuf,
-    pub message: ChatMessage,
     pub size: u64,
     pub lane: UploadLane,
     pub control: Arc<SendControl>,
@@ -81,19 +79,20 @@ pub(crate) struct UploadJob {
 
 impl UploadJob {
     pub fn new(
-        message: ChatMessage,
+        message_id: String,
+        peer_id: String,
+        batch_id: Option<String>,
         path: PathBuf,
         size: u64,
         control: Arc<SendControl>,
         lane: UploadLane,
     ) -> Self {
         Self {
-            group_id: message.batch_id.clone().unwrap_or_else(new_group_id),
-            message_id: message.id.clone(),
-            peer_id: message.peer_id.clone(),
-            batch_id: message.batch_id.clone(),
+            group_id: batch_id.clone().unwrap_or_else(new_group_id),
+            message_id,
+            peer_id,
+            batch_id,
             path,
-            message,
             size,
             lane,
             control,
@@ -619,23 +618,33 @@ impl UploadScheduler {
                         inner.payloads.insert(message_id, payload);
                         continue;
                     };
+                    // 调度队列只保存轻量字段，派发时再从历史取单条消息，
+                    // 避免 bulk 批次几十万文件常驻整份 ChatMessage
+                    let Some(message) = state.history.get(&message_id) else {
+                        inner.jobs.remove(&message_id);
+                        inner.payloads.remove(&message_id);
+                        if let Some(group) = inner.groups.get_mut(&group_id) {
+                            group.paused.remove(&message_id);
+                        }
+                        continue;
+                    };
                     if let Some(job) = inner.jobs.get_mut(&message_id) {
                         job.state = JobState::Running;
                     }
                     inner.running.insert(message_id);
                     inner.free[lane.index()] -= 1;
-                    dispatch.push((peer, payload));
+                    dispatch.push((peer, payload, message));
                 }
             }
         }
         // 状态已提交，实际 spawn 放到锁外，避免持锁做 IPC/调度。
-        for (peer, payload) in dispatch {
+        for (peer, payload, message) in dispatch {
             crate::net::uploader::spawn_upload(
                 app.clone(),
                 state.clone(),
                 peer,
                 payload.path,
-                payload.message,
+                message,
                 payload.size,
                 payload.control,
             );

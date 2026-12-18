@@ -191,3 +191,62 @@
         assert_eq!(loaded[1].batch_id.as_deref(), Some("batch-1"));
         assert_eq!(loaded[0].peer_id, "peer");
     }
+
+    #[test]
+    fn bulk_batch_keeps_only_preview_40_in_memory_and_disk() {
+        let root = std::env::temp_dir().join(format!(
+            "lanlink_history_bulk_test_{}_{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        let dir = root.join("history");
+        let history = History::load(dir.clone());
+        let mut items = Vec::with_capacity(2500);
+        for index in 0..2500 {
+            let mut message = out_file(&format!("f-{index}"), "sending");
+            message.batch_id = Some("bulk-1".to_string());
+            message.batch_total = Some(2500);
+            message.batch_name = Some("big".to_string());
+            items.push(message);
+        }
+        let stored = history.upsert_many_owned(items);
+        assert_eq!(stored.len(), 2500);
+        // 历史只保留前 40 条预览，其余明细不进入消息表
+        assert_eq!(history.all().len(), 40);
+
+        let summary = history
+            .batch_summaries(&["bulk-1".to_string()])
+            .remove(0);
+        assert_eq!(summary.total, 2500);
+        assert_eq!(summary.preview_files.len(), 40);
+
+        // 非预览文件仍可更新进度与状态，汇总计数同步变化
+        let updated = history.update_transfer("f-500", 100, "done").unwrap();
+        assert_eq!(updated.status, "done");
+        let summary = history
+            .batch_summaries(&["bulk-1".to_string()])
+            .remove(0);
+        assert_eq!(summary.done, 1);
+        assert_eq!(summary.transferred, 100);
+
+        history.persist_now();
+        let path = dir.join("peer").join("messages.json");
+        let raw = std::fs::read_to_string(&path).unwrap();
+        assert!(raw.contains("\"recordType\":\"bulk\""));
+        assert!(!raw.contains("\"f-500\""));
+        assert!(raw.len() < 100_000);
+
+        // 重载后仅恢复摘要 + 40 条预览，未完成文件转为失败，计数仍为全量
+        let reloaded = History::load(dir);
+        assert_eq!(reloaded.all().len(), 40);
+        let summary = reloaded
+            .batch_summaries(&["bulk-1".to_string()])
+            .remove(0);
+        assert_eq!(summary.total, 2500);
+        assert_eq!(summary.done, 1);
+        assert_eq!(summary.failed, 2499);
+        assert_eq!(summary.preview_files.len(), 40);
+        assert!(reloaded.get("f-0").is_some());
+        assert!(reloaded.get("f-500").is_none());
+        let _ = std::fs::remove_dir_all(root);
+    }

@@ -100,12 +100,7 @@ pub(super) async fn remove_message(
     Json(payload): Json<MessageAction>,
 ) -> Json<Value> {
     ensure_peer(&ctx, &payload.from, &payload.from_name, &payload.from_ip);
-    let removed = ctx
-        .state
-        .history
-        .all()
-        .into_iter()
-        .find(|message| message.id == payload.id);
+    let removed = ctx.state.history.get(&payload.id);
     let batch_id = removed.as_ref().and_then(|message| message.batch_id.clone());
     ctx.state.history.remove(&payload.id);
     let _ = ctx.app.emit("message-removed", &payload.id);
@@ -124,9 +119,10 @@ pub(super) async fn remove_message(
         );
     }
     if let Some(batch_id) = batch_id {
-        let remaining = ctx.state.history.all().iter().any(|message| {
-            message.batch_id.as_deref() == Some(batch_id.as_str())
-        });
+        let remaining = ctx.state.history.is_bulk_batch(&batch_id)
+            || ctx.state.history.all().iter().any(|message| {
+                message.batch_id.as_deref() == Some(batch_id.as_str())
+            });
         if !remaining {
             let _ = ctx.app.emit("batch-removed", &batch_id);
         }
@@ -141,14 +137,25 @@ pub(super) async fn remove_batch_messages(
     Json(payload): Json<BatchRemoveAction>,
 ) -> Json<Value> {
     ensure_peer(&ctx, &payload.from, &payload.from_name, &payload.from_ip);
-    let targets: Vec<ChatMessage> = ctx
-        .state
-        .history
-        .all()
-        .into_iter()
-        .filter(|message| message.batch_id.as_deref() == Some(payload.batch_id.as_str()))
-        .collect();
+    let is_bulk = ctx.state.history.is_bulk_batch(&payload.batch_id);
+    let targets: Vec<ChatMessage> = if is_bulk {
+        ctx.state
+            .history
+            .bulk_preview(&payload.batch_id)
+            .unwrap_or_default()
+    } else {
+        ctx.state
+            .history
+            .all()
+            .into_iter()
+            .filter(|message| message.batch_id.as_deref() == Some(payload.batch_id.as_str()))
+            .collect()
+    };
     if targets.is_empty() {
+        if is_bulk {
+            ctx.state.history.remove_bulk_batch(&payload.batch_id);
+            let _ = ctx.app.emit("batch-removed", &payload.batch_id);
+        }
         return Json(json!({ "ok": true }));
     }
     let ids: Vec<String> = targets.iter().map(|message| message.id.clone()).collect();
@@ -159,7 +166,11 @@ pub(super) async fn remove_batch_messages(
             ctx.state.set_upload_paused(&message.id, false);
         }
     }
-    ctx.state.history.remove_many(&ids);
+    if is_bulk {
+        ctx.state.history.remove_bulk_batch(&payload.batch_id);
+    } else {
+        ctx.state.history.remove_many(&ids);
+    }
     let _ = ctx.app.emit("messages-removed", &ids);
     // 对方撤回：整批只发一条提示，前端按 batchId 去重展示
     let first = &targets[0];

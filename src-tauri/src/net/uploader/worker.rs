@@ -14,7 +14,7 @@ use super::common::{
     SINGLE_UPLOAD_LIMIT, UploadOutcome,
 };
 use super::peer::{pause_outgoing_to_peer, peer_reachable};
-use super::scheduler::{UploadJob, UploadLane};
+use super::scheduler::UploadLane;
 use super::WorkerOutcomeKind;
 use super::single::single_upload;
 use super::small_batch::{
@@ -107,7 +107,7 @@ pub(crate) fn settle_orphan_small_batch(app: &AppHandle, state: &Arc<AppState>, 
     }
     let mut changed = Vec::new();
     for file in siblings {
-        let id = file.message.id.clone();
+        let id = file.id.clone();
         if state.is_upload_cancelled(&id) {
             state.clear_upload_cancel(&id);
             clear_progress_throttle(&id);
@@ -122,7 +122,9 @@ pub(crate) fn settle_orphan_small_batch(app: &AppHandle, state: &Arc<AppState>, 
         file.control.finish();
         state.remove_send_control_if(&id, &file.control);
         clear_progress_throttle(&id);
-        let mut message = state.history.get(&id).unwrap_or(file.message.clone());
+        let Some(mut message) = state.history.get(&id) else {
+            continue;
+        };
         if message.status == "canceled" {
             continue;
         }
@@ -181,17 +183,6 @@ async fn run_upload(
     control: Arc<SendControl>,
 ) -> WorkerOutcomeKind {
     let siblings = state.take_small_batch(&message.id);
-    let primary_job = if siblings.is_empty() {
-        None
-    } else {
-        Some(UploadJob::new(
-            message.clone(),
-            path.clone(),
-            size,
-            control.clone(),
-            UploadLane::Small,
-        ))
-    };
     let mut batch_unsupported = false;
     let result = if siblings.is_empty() {
         upload(
@@ -205,8 +196,7 @@ async fn run_upload(
         )
         .await
     } else {
-        let primary_job = primary_job.expect("small batch primary job");
-        match upload_small_batch(&app, &state, &peer, &primary_job, &siblings).await {
+        match upload_small_batch(&app, &state, &peer, &message, &path, size, &siblings).await {
             Ok(()) => Ok(UploadOutcome::Done),
             Err(err) if err == BATCH_UNSUPPORTED => {
                 batch_unsupported = true;

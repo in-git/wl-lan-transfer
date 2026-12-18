@@ -1,4 +1,5 @@
 pub(crate) mod batch;
+mod bulk;
 mod messages;
 mod query;
 mod storage;
@@ -17,12 +18,29 @@ pub use storage::{history_dir, peer_history_files, sanitize_peer_dir};
 pub(crate) use storage::{
     count_messages_file, decode_message_values, encode_message_values, parse_messages_json,
 };
-use storage::{build_id_index, group_by_peers, load_peer_messages, write_peer_file};
+use bulk::{BulkBatch, BulkEntry, BULK_PREVIEW_LIMIT};
+use storage::{
+    build_id_index, bulk_record, group_by_peers, load_peer_state, write_peer_file_with_bulk,
+    StoredBulkRecord,
+};
 
 /// 传输计时：累计传输中的时间段，暂停时间不计入
 pub(super) struct TransferClock {
     pub(super) last: Option<Instant>,
     pub(super) acc: Duration,
+}
+
+/// 是否属于走 bulk 轻量存储的文件消息（批次总数超过阈值且带批次号）
+pub(super) fn is_bulk_candidate(message: &ChatMessage) -> bool {
+    message
+        .batch_total
+        .map(|total| total as usize > crate::common::util::BULK_BATCH_THRESHOLD)
+        .unwrap_or(false)
+        && message
+            .batch_id
+            .as_deref()
+            .map(|id| !id.is_empty())
+            .unwrap_or(false)
 }
 
 /// 批次自动重传标记的兜底有效期：对端异常退出时避免接收端永久停在传输态
@@ -47,8 +65,10 @@ pub struct History {
     /// 与 messages 用同一把外层锁保护：先锁 messages、再锁本索引，顺序固定避免死锁。
     id_index: Mutex<HashMap<String, usize>>,
     /// 批次增量统计缓存：batch_id → 计数 / 成员 id / 前 40 条预览
-    /// 锁顺序固定为 messages → id_index → batch_index，查询时可只锁 batch_index
+    /// 锁顺序固定为 messages → id_index → bulk_batches → batch_index
     batch_index: Mutex<HashMap<String, batch::BatchIndex>>,
+    /// bulk 批次轻量状态：完整明细只在内存维护，落盘只写摘要 + 前 40 条预览
+    bulk_batches: Arc<Mutex<HashMap<String, BulkBatch>>>,
     /// 进度回写标脏节流时间：peer_id → 上次标脏时刻
     dirty_peer_at: Mutex<HashMap<String, Instant>>,
     /// 本机下一条消息的单调序号，仅存在于内存中
@@ -80,7 +100,8 @@ impl History {
             .unwrap_or(false);
 
         // 先读已拆分的新文件，再补入旧文件中尚未迁移的消息，避免重复
-        let mut messages: Vec<ChatMessage> = load_peer_messages(&dir);
+        let (mut messages, bulk_records): (Vec<ChatMessage>, Vec<StoredBulkRecord>) =
+            load_peer_state(&dir);
         let seen: HashSet<String> = messages.iter().map(|message| message.id.clone()).collect();
         let mut legacy_added: HashSet<String> = HashSet::new();
         for message in legacy_messages {
@@ -141,6 +162,161 @@ impl History {
             }
             next_seq = next_seq.max(message.seq + 1);
         }
+        // bulk 批次：新格式按摘要 + 40 条预览恢复；旧格式全量消息在此压缩为首批预览 + 内存明细
+        let mut bulks: HashMap<String, BulkBatch> = HashMap::new();
+        let mut preview_ids_by_batch: HashMap<String, HashSet<String>> = HashMap::new();
+        for record in &bulk_records {
+            if record.batch_id.is_empty() {
+                continue;
+            }
+            let mut batch = BulkBatch {
+                batch_id: record.batch_id.clone(),
+                peer_id: record.peer_id.clone(),
+                peer_name: record.peer_name.clone(),
+                direction: record.direction.clone(),
+                batch_name: record.batch_name.clone(),
+                ts: record.ts,
+                seq: record.seq,
+                live_count: record.total,
+                declared_total: record
+                    .batch_total
+                    .unwrap_or(record.total),
+                total_bytes: record.total_bytes,
+                transferred: record.transferred,
+                counts: record.counts.clone(),
+                preview_ids: Vec::new(),
+                entries: HashMap::new(),
+            };
+            // 上次退出时未完成的传输统一转为失败：发送端在途 / 排队 / 断线暂停，接收端在途接收
+            let inbound_active = batch.direction != "out" && batch.counts.active > 0;
+            if batch.direction == "out" {
+                let moved = batch
+                    .counts
+                    .active
+                    .saturating_add(batch.counts.pending)
+                    .saturating_add(batch.counts.network_paused);
+                if moved > 0 {
+                    batch.counts.failed = batch.counts.failed.saturating_add(moved);
+                    batch.counts.active = 0;
+                    batch.counts.pending = 0;
+                    batch.counts.network_paused = 0;
+                    needs_save = true;
+                    dirty_peers.insert(batch.peer_id.clone());
+                }
+            } else if inbound_active {
+                let moved = batch.counts.active;
+                batch.counts.failed = batch.counts.failed.saturating_add(moved);
+                batch.counts.active = 0;
+                needs_save = true;
+                dirty_peers.insert(batch.peer_id.clone());
+            }
+            let mut files = record.files.clone();
+            files.sort_by_key(|message| (message.seq, message.ts));
+            for file in files {
+                // 接收端在途接收的预览在重启后也同步转为失败，保持与汇总计数一致
+                if inbound_active
+                    && matches!(file.status.as_str(), "sending" | "receiving" | "confirm")
+                {
+                    if let Some(message) =
+                        messages.iter_mut().find(|message| message.id == file.id)
+                    {
+                        if matches!(
+                            message.status.as_str(),
+                            "sending" | "receiving" | "confirm"
+                        ) {
+                            message.status = "failed".to_string();
+                            message.error_message =
+                                Some(crate::common::i18n::tr("common.transferInterrupted"));
+                        }
+                    }
+                }
+                let normalized = messages
+                    .iter()
+                    .find(|message| message.id == file.id)
+                    .cloned()
+                    .unwrap_or(file);
+                let entry = BulkEntry::from_message(&normalized);
+                if batch.preview_ids.len() < BULK_PREVIEW_LIMIT
+                    && !batch.entries.contains_key(&entry.id)
+                {
+                    batch.preview_ids.push(entry.id.clone());
+                    batch.entries.insert(entry.id.clone(), entry);
+                }
+            }
+            preview_ids_by_batch.insert(
+                record.batch_id.clone(),
+                batch.preview_ids.iter().cloned().collect(),
+            );
+            bulks.insert(record.batch_id.clone(), batch);
+        }
+        // 旧格式 bulk 批次（历史文件里已经写了全量消息）：压缩为轻量批次，只保留前 40 条预览
+        let mut legacy_groups: HashMap<String, Vec<ChatMessage>> = HashMap::new();
+        for message in &messages {
+            if !is_bulk_candidate(message) {
+                continue;
+            }
+            if let Some(batch_id) = message.batch_id.as_deref() {
+                if !bulks.contains_key(batch_id) {
+                    legacy_groups
+                        .entry(batch_id.to_string())
+                        .or_default()
+                        .push(message.clone());
+                }
+            }
+        }
+        for (batch_id, mut list) in legacy_groups {
+            list.sort_by_key(|message| (message.seq, message.ts));
+            let Some(first) = list.first().cloned() else {
+                continue;
+            };
+            let mut batch = BulkBatch::new(&first);
+            batch.seq = first.seq;
+            batch.ts = first.ts;
+            batch.declared_total = list
+                .iter()
+                .filter_map(|message| message.batch_total)
+                .max()
+                .unwrap_or(list.len() as u32);
+            for message in &list {
+                let entry = BulkEntry::from_message(message);
+                if batch.preview_ids.len() < BULK_PREVIEW_LIMIT
+                    && !batch.entries.contains_key(&entry.id)
+                {
+                    batch.preview_ids.push(entry.id.clone());
+                }
+                batch.add_entry(&entry);
+                batch.entries.insert(entry.id.clone(), entry);
+            }
+            preview_ids_by_batch.insert(
+                batch_id.clone(),
+                batch.preview_ids.iter().cloned().collect(),
+            );
+            dirty_peers.insert(batch.peer_id.clone());
+            needs_save = true;
+            bulks.insert(batch_id, batch);
+        }
+        // 消息表里 bulk 批次只保留前 40 条预览，其余明细不进入历史
+        let before_retain = messages.len();
+        messages.retain(|message| {
+            if !is_bulk_candidate(message) {
+                return true;
+            }
+            let Some(batch_id) = message.batch_id.as_deref() else {
+                return true;
+            };
+            match preview_ids_by_batch.get(batch_id) {
+                Some(ids) => ids.contains(&message.id),
+                None => true,
+            }
+        });
+        if messages.len() != before_retain {
+            needs_save = true;
+        }
+        for batch in bulks.values() {
+            for entry in batch.entries.values() {
+                next_seq = next_seq.max(entry.seq + 1);
+            }
+        }
         let id_index = build_id_index(&messages);
         let batch_index = batch::build_batch_index(&messages);
         let history = Self {
@@ -148,6 +324,7 @@ impl History {
             messages: Arc::new(Mutex::new(messages)),
             id_index: Mutex::new(id_index),
             batch_index: Mutex::new(batch_index),
+            bulk_batches: Arc::new(Mutex::new(bulks)),
             dirty_peer_at: Mutex::new(HashMap::new()),
             next_seq: AtomicI64::new(next_seq),
             clocks: Mutex::new(HashMap::new()),
@@ -174,6 +351,7 @@ impl History {
     /// 后台合并写：只重写有改动的设备文件，按规模拉长合并窗口
     fn spawn_flush_worker(&self) {
         let messages = self.messages.clone();
+        let bulk_batches = self.bulk_batches.clone();
         let dir = self.dir.clone();
         let dirty = self.dirty.clone();
         let dirty_peers = self.dirty_peers.clone();
@@ -212,7 +390,14 @@ impl History {
                 if stopped.load(Ordering::SeqCst) {
                     return;
                 }
-                if !write_peer_file(&dir, &peer_id, &list) {
+                let bulks: Vec<StoredBulkRecord> = {
+                    let map = bulk_batches.lock().unwrap();
+                    map.values()
+                        .filter(|batch| batch.peer_id == peer_id)
+                        .map(bulk_record)
+                        .collect()
+                };
+                if !write_peer_file_with_bulk(&dir, &peer_id, &list, &bulks) {
                     dirty_peers.lock().unwrap().insert(peer_id);
                     dirty.store(true, Ordering::SeqCst);
                 }
@@ -300,9 +485,24 @@ impl History {
             all.extend(messages.iter().map(|message| message.peer_id.clone()));
             group_by_peers(&messages, &all)
         };
+        let bulk_by_peer: HashMap<String, Vec<StoredBulkRecord>> = {
+            let map = self.bulk_batches.lock().unwrap();
+            let mut by_peer: HashMap<String, Vec<StoredBulkRecord>> = HashMap::new();
+            for batch in map.values() {
+                by_peer
+                    .entry(batch.peer_id.clone())
+                    .or_default()
+                    .push(bulk_record(batch));
+            }
+            by_peer
+        };
         let mut ok = true;
-        for (peer_id, list) in grouped {
-            if !write_peer_file(&self.dir, &peer_id, &list) {
+        let mut all_peers: HashSet<String> = grouped.keys().cloned().collect();
+        all_peers.extend(bulk_by_peer.keys().cloned());
+        for peer_id in all_peers {
+            let list = grouped.get(&peer_id).cloned().unwrap_or_default();
+            let bulks = bulk_by_peer.get(&peer_id).cloned().unwrap_or_default();
+            if !write_peer_file_with_bulk(&self.dir, &peer_id, &list, &bulks) {
                 ok = false;
                 self.dirty_peers.lock().unwrap().insert(peer_id);
             }

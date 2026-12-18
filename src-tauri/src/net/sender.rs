@@ -591,7 +591,15 @@ pub fn start_send_file(
     emit_transfer(app, &stored, size, 0, status);
 
     let control = state.register_send_control(&stored.id);
-    let job = UploadJob::new(stored.clone(), path, size, control, UploadLane::for_size(size));
+    let job = UploadJob::new(
+        stored.id.clone(),
+        stored.peer_id.clone(),
+        stored.batch_id.clone(),
+        path,
+        size,
+        control,
+        UploadLane::for_size(size),
+    );
     enqueue_upload(app, state, job, false);
 
     Ok(stored)
@@ -635,29 +643,26 @@ fn enqueue_small_batch_group(
     state: &Arc<AppState>,
     jobs: &mut Vec<UploadJob>,
     group: Vec<SmallBatchFile>,
+    peer_id: &str,
+    batch_id: Option<&str>,
 ) {
-    let Some(primary) = group.first() else {
+    let mut iter = group.into_iter();
+    let Some(primary) = iter.next() else {
         return;
     };
-    let siblings: Vec<SmallBatchFile> = group[1..]
-        .iter()
-        .map(|file| SmallBatchFile {
-            message: file.message.clone(),
-            path: file.path.clone(),
-            size: file.size,
-            control: file.control.clone(),
-        })
-        .collect();
+    let siblings: Vec<SmallBatchFile> = iter.collect();
     state
         .small_batches
         .lock()
         .unwrap()
-        .insert(primary.message.id.clone(), siblings);
+        .insert(primary.id.clone(), siblings);
     jobs.push(UploadJob::new(
-        primary.message.clone(),
-        primary.path.clone(),
+        primary.id,
+        peer_id.to_string(),
+        batch_id.map(str::to_string),
+        primary.path,
         primary.size,
-        primary.control.clone(),
+        primary.control,
         UploadLane::Small,
     ));
 }
@@ -773,7 +778,7 @@ fn enqueue_stored_files(
         let control = state.register_send_control(&message.id);
         if batch_enabled && size > 0 && size <= SMALL_BATCH_FILE_LIMIT {
             small_group.push(SmallBatchFile {
-                message: message.clone(),
+                id: message.id.clone(),
                 path,
                 size,
                 control,
@@ -782,13 +787,21 @@ fn enqueue_stored_files(
             if small_group.len() >= SMALL_BATCH_MAX_FILES
                 || small_group_bytes >= SMALL_BATCH_MAX_BYTES
             {
-                enqueue_small_batch_group(state, &mut jobs, std::mem::take(&mut small_group));
+                enqueue_small_batch_group(
+                    state,
+                    &mut jobs,
+                    std::mem::take(&mut small_group),
+                    &peer.id,
+                    batch_id.as_deref(),
+                );
                 small_group_bytes = 0;
             }
             continue;
         }
         jobs.push(UploadJob::new(
-            message.clone(),
+            message.id.clone(),
+            message.peer_id.clone(),
+            message.batch_id.clone(),
             path,
             size,
             control,
@@ -796,7 +809,13 @@ fn enqueue_stored_files(
         ));
     }
     if !small_group.is_empty() {
-        enqueue_small_batch_group(state, &mut jobs, small_group);
+        enqueue_small_batch_group(
+            state,
+            &mut jobs,
+            small_group,
+            &peer.id,
+            batch_id.as_deref(),
+        );
     }
     if !jobs.is_empty() {
         let group_id = batch_id.unwrap_or_else(new_group_id);
@@ -944,7 +963,15 @@ pub fn resume_send_file(
     let Some(control) = control else {
         return Ok(());
     };
-    let job = UploadJob::new(message, path, size, control, UploadLane::for_size(size));
+    let job = UploadJob::new(
+        message.id.clone(),
+        message.peer_id.clone(),
+        message.batch_id.clone(),
+        path,
+        size,
+        control,
+        UploadLane::for_size(size),
+    );
     enqueue_upload(app, state, job, true);
     Ok(())
 }

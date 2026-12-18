@@ -81,7 +81,12 @@ pub async fn cancel_receive_batch(
     peer_id: String,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
-    let targets: Vec<ChatMessage> = inner.history.batch_messages(&batch_id, "in");
+    let is_bulk = inner.history.is_bulk_batch(&batch_id);
+    let targets: Vec<ChatMessage> = if is_bulk {
+        inner.history.bulk_preview(&batch_id).unwrap_or_default()
+    } else {
+        inner.history.batch_messages(&batch_id, "in")
+    };
     let ids: Vec<String> = targets.iter().map(|message| message.id.clone()).collect();
     for id in &ids {
         // 标记取消后，对方对已完成分片之外的上传会被直接拒绝
@@ -90,7 +95,11 @@ pub async fn cancel_receive_batch(
         // 删除断点续传的临时文件与会话
         crate::net::server::discard_upload_session(&inner, id).await;
     }
-    inner.history.remove_many(&ids);
+    if is_bulk {
+        inner.history.remove_bulk_batch(&batch_id);
+    } else {
+        inner.history.remove_many(&ids);
+    }
     let _ = app.emit("messages-removed", &ids);
     let _ = app.emit("batch-removed", &batch_id);
     let payload = BatchControlPayload {
@@ -395,7 +404,12 @@ pub async fn retry_receive_batch(
     send_batch_control(&inner, &peer_id, "/api/batch/retry", &payload).await?;
     // 对方已重新开始上传：本地失败文件回到接收中，避免扫描再次判失败
     let mut changed = Vec::new();
-    for mut message in inner.history.batch_messages(&batch_id, "in") {
+    let targets: Vec<ChatMessage> = if inner.history.is_bulk_batch(&batch_id) {
+        inner.history.bulk_preview(&batch_id).unwrap_or_default()
+    } else {
+        inner.history.batch_messages(&batch_id, "in")
+    };
+    for mut message in targets {
         if !matches!(message.status.as_str(), "failed" | "paused") {
             continue;
         }

@@ -1,17 +1,45 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use crate::core::model::ChatMessage;
 
 use super::batch::{build_batch_index, index_add, index_update, BatchStat};
+use super::bulk::{BulkBatch, BulkEntry, BULK_PREVIEW_LIMIT};
 use super::storage::build_id_index;
-use super::{History, TransferClock, FLUSH_HUGE_HISTORY_THRESHOLD};
+use super::{is_bulk_candidate, History, TransferClock, FLUSH_HUGE_HISTORY_THRESHOLD};
+
+/// bulk 预览消息与轻量明细同步：保持不变时跳过写入
+fn sync_preview_message(
+    messages: &mut [ChatMessage],
+    index: &HashMap<String, usize>,
+    message: &ChatMessage,
+) {
+    if let Some(&position) = index.get(&message.id) {
+        if let Some(existing) = messages.get_mut(position) {
+            if existing.id == message.id && is_bulk_candidate(existing) {
+                *existing = message.clone();
+            }
+            return;
+        }
+    }
+    if let Some(existing) = messages.iter_mut().find(|item| item.id == message.id) {
+        if is_bulk_candidate(existing) {
+            *existing = message.clone();
+        }
+    }
+}
 
 impl History {
     /// 同 id 的消息会被覆盖（用于更新传输状态），序号只在首次写入时分配。
     /// 返回实际写入的消息副本（seq 已正确赋值）。
     pub fn upsert(&self, message: ChatMessage) -> ChatMessage {
+        if is_bulk_candidate(&message) {
+            return self
+                .upsert_many_inner(vec![message], true)
+                .pop()
+                .unwrap();
+        }
         let mut messages = self.messages.lock().unwrap();
         let before = messages.len();
         let old_stat = self
@@ -62,13 +90,25 @@ impl History {
         let mut messages = self.messages.lock().unwrap();
         // 复用常驻索引，不再每次 upsert_many 都重建整份 HashMap
         let mut index = self.id_index.lock().unwrap();
+        let mut bulks = self.bulk_batches.lock().unwrap();
         let mut batches = self.batch_index.lock().unwrap();
         // 只有新增消息才可能打乱顺序：纯状态更新不排序，避免整批暂停 / 继续时重排全部历史
         let mut appended = false;
         let mut unordered = false;
         let mut stored_list = Vec::with_capacity(items.len());
+        let mut dirty_peers: HashSet<String> = HashSet::new();
         for message in items {
             let mut stored = if owned { message } else { message.clone() };
+            if is_bulk_candidate(&stored) {
+                let (canonical, changed, peer_id) =
+                    self.upsert_bulk_locked(&mut messages, &mut index, &mut bulks, stored);
+                if changed {
+                    appended = true;
+                }
+                dirty_peers.insert(peer_id);
+                stored_list.push(canonical);
+                continue;
+            }
             match index.get(&stored.id).copied() {
                 Some(position) => {
                     let existing = &mut messages[position];
@@ -102,6 +142,7 @@ impl History {
                     appended = true;
                 }
             }
+            dirty_peers.insert(stored.peer_id.clone());
             stored_list.push(stored);
         }
         if appended && unordered {
@@ -110,9 +151,97 @@ impl History {
             *batches = build_batch_index(&messages);
         }
         drop(batches);
+        drop(bulks);
         drop(index);
-        self.mark_dirty_peers(stored_list.iter().map(|message| message.peer_id.clone()));
+        self.mark_dirty_peers(dirty_peers);
         stored_list
+    }
+
+    /// 写入 / 更新一条 bulk 批次文件：历史只留前 40 条预览，其余只在批次明细表里维护
+    fn upsert_bulk_locked(
+        &self,
+        messages: &mut Vec<ChatMessage>,
+        index: &mut HashMap<String, usize>,
+        bulks: &mut HashMap<String, BulkBatch>,
+        mut stored: ChatMessage,
+    ) -> (ChatMessage, bool, String) {
+        let batch_id = stored.batch_id.clone().unwrap_or_default();
+        if !bulks.contains_key(&batch_id) {
+            bulks.insert(batch_id.clone(), BulkBatch::new(&stored));
+        }
+        let existing = bulks
+            .get(&batch_id)
+            .and_then(|batch| batch.entries.get(&stored.id))
+            .cloned();
+        if let Some(old) = existing {
+            // 已取消是终态：迟到的回写不得改变状态与进度
+            if old.status == "canceled" {
+                stored.status = "canceled".to_string();
+                stored.transferred = old.transferred;
+            }
+            stored.seq = old.seq;
+            self.apply_transfer_clock(&mut stored);
+            stored.duration_ms = stored.duration_ms.max(old.duration_ms);
+            if stored.sender_ts == 0 && old.sender_ts != 0 {
+                stored.sender_ts = old.sender_ts;
+            }
+            let batch = bulks.get_mut(&batch_id).unwrap();
+            // 批次公共字段以批次记录为准，文件名等以最新消息为准
+            if stored.batch_name.is_none() {
+                stored.batch_name = batch.batch_name.clone();
+            }
+            let new_entry = BulkEntry::from_message(&stored);
+            batch.update_entry(&old, &new_entry);
+            batch.entries.insert(stored.id.clone(), new_entry);
+            let canonical = batch
+                .entries
+                .get(&stored.id)
+                .map(|entry| batch.entry_message(entry))
+                .unwrap_or_else(|| stored.clone());
+            let is_preview = batch.is_preview(&stored.id);
+            let peer_id = batch.peer_id.clone();
+            if is_preview {
+                sync_preview_message(messages, index, &canonical);
+            }
+            return (canonical, false, peer_id);
+        }
+        self.assign_seq(&mut stored);
+        self.apply_transfer_clock(&mut stored);
+        let entry = BulkEntry::from_message(&stored);
+        let batch = bulks.get_mut(&batch_id).unwrap();
+        batch.declared_total = batch
+            .declared_total
+            .max(stored.batch_total.unwrap_or(0));
+        batch.add_entry(&entry);
+        batch.entries.insert(stored.id.clone(), entry);
+        let canonical = batch
+            .entries
+            .get(&stored.id)
+            .map(|entry| batch.entry_message(entry))
+            .unwrap_or_else(|| stored.clone());
+        let mut changed = false;
+        if batch.preview_ids.len() < BULK_PREVIEW_LIMIT && !batch.is_preview(&stored.id) {
+            batch.preview_ids.push(stored.id.clone());
+            if !index.contains_key(&stored.id) {
+                if let Some(last) = messages.last() {
+                    if (canonical.seq, canonical.ts) < (last.seq, last.ts) {
+                        let position = messages
+                            .partition_point(|m| (m.seq, m.ts) <= (canonical.seq, canonical.ts));
+                        messages.insert(position, canonical.clone());
+                        *index = build_id_index(messages);
+                    } else {
+                        index.insert(canonical.id.clone(), messages.len());
+                        messages.push(canonical.clone());
+                    }
+                } else {
+                    index.insert(canonical.id.clone(), messages.len());
+                    messages.push(canonical.clone());
+                }
+                changed = true;
+            }
+        }
+        let peer_id = batch.peer_id.clone();
+        (canonical, changed, peer_id)
     }
 
     /// 首次写入时分配序号；带发送时间戳的补齐为本地时间
@@ -159,25 +288,104 @@ impl History {
         stored
     }
 
+    /// 更新单条 bulk 明细（状态 / 进度 / 错误），并同步预览消息
+    fn update_bulk_entry_locked(
+        &self,
+        messages: &mut [ChatMessage],
+        index: &HashMap<String, usize>,
+        bulks: &mut HashMap<String, BulkBatch>,
+        id: &str,
+        status: Option<&str>,
+        transferred: Option<u64>,
+        error_message: Option<Option<String>>,
+    ) -> Option<ChatMessage> {
+        let batch_id = bulks
+            .iter()
+            .find(|(_, batch)| batch.entries.contains_key(id))
+            .map(|(batch_id, _)| batch_id.clone())?;
+        let (stored, peer_id, is_preview) = {
+            let batch = bulks.get_mut(&batch_id)?;
+            let old = batch.entries.get(id)?.clone();
+            if old.status == "canceled" {
+                return Some(batch.entry_message(&old));
+            }
+            let mut new = old.clone();
+            if let Some(status) = status {
+                new.status = status.to_string();
+            }
+            if let Some(value) = transferred {
+                new.transferred = value;
+            }
+            if let Some(error) = error_message {
+                new.error_message = error;
+            }
+            let mut message = batch.entry_message(&new);
+            self.apply_transfer_clock(&mut message);
+            new.duration_ms = message.duration_ms;
+            batch.update_entry(&old, &new);
+            batch.entries.insert(id.to_string(), new);
+            let stored = batch
+                .entries
+                .get(id)
+                .map(|entry| batch.entry_message(entry))?;
+            let is_preview = batch.is_preview(id);
+            (stored, batch.peer_id.clone(), is_preview)
+        };
+        if is_preview {
+            sync_preview_message(messages, index, &stored);
+        }
+        self.mark_dirty_peer(&peer_id);
+        Some(stored)
+    }
+
     /// 更新传输进度与状态（发送过程中节流写入）
     /// 已取消的文件是终态：在途分片的迟到进度回写不能把它覆盖回 sending，
     /// 否则刷新后卡片会以“传输中”复活，而取消标记已被 worker 清理，表现为取消不掉。
-    /// 仅判断消息是否属于 bulk 批次，不克隆整条消息（进度上报高频调用）
     pub fn is_bulk_transfer(&self, id: &str) -> bool {
-        let messages = self.messages.lock().unwrap();
-        let Some(position) = self.find_position_locked(&messages, id) else {
-            return false;
-        };
-        messages[position]
-            .batch_total
-            .map(|total| total as usize > crate::common::util::BULK_BATCH_THRESHOLD)
-            .unwrap_or(false)
+        {
+            let messages = self.messages.lock().unwrap();
+            if let Some(position) = self.find_position_locked(&messages, id) {
+                return is_bulk_candidate(&messages[position]);
+            }
+        }
+        let bulks = self.bulk_batches.lock().unwrap();
+        bulks
+            .values()
+            .any(|batch| batch.entries.contains_key(id))
     }
 
     pub fn update_transfer(&self, id: &str, transferred: u64, status: &str) -> Option<ChatMessage> {
         let mut messages = self.messages.lock().unwrap();
         let large_history = messages.len() >= FLUSH_HUGE_HISTORY_THRESHOLD;
-        let position = self.find_position_locked(&messages, id)?;
+        let position = self.find_position_locked(&messages, id);
+        if let Some(position) = position {
+            if is_bulk_candidate(&messages[position]) {
+                let index = self.id_index.lock().unwrap();
+                let mut bulks = self.bulk_batches.lock().unwrap();
+                return self.update_bulk_entry_locked(
+                    &mut messages,
+                    &index,
+                    &mut bulks,
+                    id,
+                    Some(status),
+                    Some(transferred),
+                    None,
+                );
+            }
+        }
+        let Some(position) = position else {
+            let index = self.id_index.lock().unwrap();
+            let mut bulks = self.bulk_batches.lock().unwrap();
+            return self.update_bulk_entry_locked(
+                &mut messages,
+                &index,
+                &mut bulks,
+                id,
+                Some(status),
+                Some(transferred),
+                None,
+            );
+        };
         let message = &mut messages[position];
         if message.status == "canceled" {
             return Some(message.clone());
@@ -199,8 +407,35 @@ impl History {
     /// 已取消是终态：迟到回写不能把 canceled 改成 failed / paused 等状态
     pub fn set_status(&self, id: &str, status: &str) -> Option<ChatMessage> {
         let mut messages = self.messages.lock().unwrap();
-        let position = self.find_position_locked(&messages, id)?;
-        let message = &mut messages[position];
+        let position = self.find_position_locked(&messages, id);
+        if let Some(position) = position {
+            if is_bulk_candidate(&messages[position]) {
+                let index = self.id_index.lock().unwrap();
+                let mut bulks = self.bulk_batches.lock().unwrap();
+                return self.update_bulk_entry_locked(
+                    &mut messages,
+                    &index,
+                    &mut bulks,
+                    id,
+                    Some(status),
+                    None,
+                    None,
+                );
+            }
+        } else {
+            let index = self.id_index.lock().unwrap();
+            let mut bulks = self.bulk_batches.lock().unwrap();
+            return self.update_bulk_entry_locked(
+                &mut messages,
+                &index,
+                &mut bulks,
+                id,
+                Some(status),
+                None,
+                None,
+            );
+        }
+        let message = &mut messages[position.unwrap()];
         if message.status == "canceled" {
             return Some(message.clone());
         }
@@ -224,8 +459,35 @@ impl History {
         error_message: Option<String>,
     ) -> Option<ChatMessage> {
         let mut messages = self.messages.lock().unwrap();
-        let position = self.find_position_locked(&messages, id)?;
-        let message = &mut messages[position];
+        let position = self.find_position_locked(&messages, id);
+        if let Some(position) = position {
+            if is_bulk_candidate(&messages[position]) {
+                let index = self.id_index.lock().unwrap();
+                let mut bulks = self.bulk_batches.lock().unwrap();
+                return self.update_bulk_entry_locked(
+                    &mut messages,
+                    &index,
+                    &mut bulks,
+                    id,
+                    Some(status),
+                    None,
+                    Some(error_message),
+                );
+            }
+        } else {
+            let index = self.id_index.lock().unwrap();
+            let mut bulks = self.bulk_batches.lock().unwrap();
+            return self.update_bulk_entry_locked(
+                &mut messages,
+                &index,
+                &mut bulks,
+                id,
+                Some(status),
+                None,
+                Some(error_message),
+            );
+        }
+        let message = &mut messages[position.unwrap()];
         if message.status == "canceled" {
             return Some(message.clone());
         }
@@ -252,10 +514,16 @@ impl History {
         }
         let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let mut messages = self.messages.lock().unwrap();
+        let index = self.id_index.lock().unwrap();
+        let mut bulks = self.bulk_batches.lock().unwrap();
         let mut batches = self.batch_index.lock().unwrap();
         let mut changed = Vec::new();
+        let mut dirty_peers: HashSet<String> = HashSet::new();
         for message in messages.iter_mut() {
-            if !wanted.contains(message.id.as_str()) || message.status == status {
+            if is_bulk_candidate(message)
+                || !wanted.contains(message.id.as_str())
+                || message.status == status
+            {
                 continue;
             }
             if !matches!(
@@ -269,11 +537,46 @@ impl History {
             self.apply_transfer_clock(message);
             let stored = message.clone();
             index_update(&mut batches, &stored, &old_stat);
+            dirty_peers.insert(stored.peer_id.clone());
+            changed.push(stored);
+        }
+        // bulk 批次明细：只改动命中 id 的轻量条目，预览中的文件同步回消息表
+        let mut pending: Vec<(String, BulkEntry, BulkEntry)> = Vec::new();
+        for (batch_id, batch) in bulks.iter() {
+            for entry in batch.entries.values() {
+                if !wanted.contains(entry.id.as_str()) || entry.status == status {
+                    continue;
+                }
+                if !matches!(
+                    entry.status.as_str(),
+                    "pending" | "sending" | "receiving" | "paused" | "failed"
+                ) {
+                    continue;
+                }
+                let old = entry.clone();
+                let mut new = entry.clone();
+                new.status = status.to_string();
+                pending.push((batch_id.clone(), old, new));
+            }
+        }
+        for (batch_id, old, new) in pending {
+            let Some(batch) = bulks.get_mut(&batch_id) else {
+                continue;
+            };
+            batch.update_entry(&old, &new);
+            batch.entries.insert(new.id.clone(), new.clone());
+            let stored = batch.entry_message(&new);
+            let is_preview = batch.is_preview(&new.id);
+            let peer_id = batch.peer_id.clone();
+            if is_preview {
+                sync_preview_message(&mut messages, &index, &stored);
+            }
+            dirty_peers.insert(peer_id);
             changed.push(stored);
         }
         drop(batches);
-        if !changed.is_empty() {
-            self.mark_dirty_peers(changed.iter().map(|message| message.peer_id.clone()));
+        if !changed.is_empty() || !dirty_peers.is_empty() {
+            self.mark_dirty_peers(dirty_peers);
         }
         changed
     }
@@ -316,6 +619,27 @@ impl History {
     }
     pub fn set_favorited(&self, id: &str, favorited: bool) -> bool {
         let mut messages = self.messages.lock().unwrap();
+        let index = self.id_index.lock().unwrap();
+        let mut bulks = self.bulk_batches.lock().unwrap();
+        if let Some((batch_id, old)) = find_bulk_entry(&bulks, id) {
+            if old.favorited == favorited {
+                return false;
+            }
+            let mut new = old.clone();
+            new.favorited = favorited;
+            let batch = bulks.get_mut(&batch_id).unwrap();
+            batch.entries.insert(id.to_string(), new);
+            let stored = batch.entry_message(batch.entries.get(id).unwrap());
+            let is_preview = batch.is_preview(id);
+            let peer_id = batch.peer_id.clone();
+            if is_preview {
+                sync_preview_message(&mut messages, &index, &stored);
+            }
+            drop(bulks);
+            drop(index);
+            self.mark_dirty_peer(&peer_id);
+            return true;
+        }
         let Some(position) = self.find_position_locked(&messages, id) else {
             return false;
         };
@@ -336,16 +660,48 @@ impl History {
         }
         let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let mut messages = self.messages.lock().unwrap();
+        let index = self.id_index.lock().unwrap();
+        let mut bulks = self.bulk_batches.lock().unwrap();
         let mut changed = Vec::new();
+        let mut dirty_peers: HashSet<String> = HashSet::new();
         for message in messages.iter_mut() {
-            if message.favorited == favorited || !wanted.contains(message.id.as_str()) {
+            if is_bulk_candidate(message)
+                || message.favorited == favorited
+                || !wanted.contains(message.id.as_str())
+            {
                 continue;
             }
             message.favorited = favorited;
+            dirty_peers.insert(message.peer_id.clone());
             changed.push(message.clone());
         }
+        let mut bulk_changes: Vec<(String, BulkEntry)> = Vec::new();
+        for (batch_id, batch) in bulks.iter() {
+            for entry in batch.entries.values() {
+                if entry.favorited != favorited && wanted.contains(entry.id.as_str()) {
+                    let mut new = entry.clone();
+                    new.favorited = favorited;
+                    bulk_changes.push((batch_id.clone(), new));
+                }
+            }
+        }
+        for (batch_id, new) in bulk_changes {
+            let Some(batch) = bulks.get_mut(&batch_id) else {
+                continue;
+            };
+            batch.entries.insert(new.id.clone(), new.clone());
+            let stored = batch.entry_message(&new);
+            let is_preview = batch.is_preview(&new.id);
+            dirty_peers.insert(batch.peer_id.clone());
+            if is_preview {
+                sync_preview_message(&mut messages, &index, &stored);
+            }
+            changed.push(stored);
+        }
+        drop(bulks);
+        drop(index);
         if !changed.is_empty() {
-            self.mark_dirty_peers(changed.iter().map(|message| message.peer_id.clone()));
+            self.mark_dirty_peers(dirty_peers);
         }
         changed
     }
@@ -354,65 +710,56 @@ impl History {
         if items.is_empty() {
             return Vec::new();
         }
+        let restored = self.upsert_many_inner(items, true);
         let mut messages = self.messages.lock().unwrap();
-        let restored: Vec<ChatMessage> = items
-            .into_iter()
-            .map(|message| self.upsert_locked(&mut messages, message))
-            .collect();
         messages.sort_by_key(|message| (message.seq, message.ts));
         *self.id_index.lock().unwrap() = build_id_index(&messages);
         *self.batch_index.lock().unwrap() = build_batch_index(&messages);
-        self.mark_dirty_peers(restored.iter().map(|message| message.peer_id.clone()));
         restored
     }
 
-    pub fn remove(&self, id: &str) {
+    /// 删除整个 bulk 批次（含未持久化明细），返回预览消息供回收站 / 事件使用
+    pub fn remove_bulk_batch(&self, batch_id: &str) -> Vec<ChatMessage> {
         let mut messages = self.messages.lock().unwrap();
-        let Some(position) = self.find_position_locked(&messages, id) else {
-            return;
-        };
-        let removed = messages[position].clone();
-        let peer_id = removed.peer_id.clone();
-        messages.remove(position);
         let mut index = self.id_index.lock().unwrap();
-        index.remove(id);
-        for (offset, message) in messages[position..].iter().enumerate() {
-            if let Some(slot) = index.get_mut(message.id.as_str()) {
-                *slot = position + offset;
-            }
-        }
-        if let Some(batch_id) = removed.batch_id.as_deref() {
-            let stat = BatchStat::from_message(&removed);
-            let mut batches = self.batch_index.lock().unwrap();
-            let mut touched = Vec::new();
-            if let Some(entry) = batches.get_mut(batch_id) {
-                entry.remove(id, &stat);
-                entry.refill_preview(&messages, &index);
-                if entry.is_empty() {
-                    touched.push(batch_id.to_string());
-                }
-            }
-            for empty in touched {
-                batches.remove(&empty);
-            }
+        let mut bulks = self.bulk_batches.lock().unwrap();
+        let Some(batch) = bulks.remove(batch_id) else {
+            return Vec::new();
+        };
+        let preview_ids: HashSet<String> = batch.preview_ids.iter().cloned().collect();
+        let previews = batch.preview_messages();
+        let peer_id = batch.peer_id.clone();
+        let before = messages.len();
+        messages.retain(|message| !preview_ids.contains(&message.id));
+        if messages.len() != before {
+            *index = build_id_index(&messages);
         }
         drop(index);
+        drop(bulks);
         self.mark_dirty_peer(&peer_id);
+        previews
+    }
+
+    pub fn remove(&self, id: &str) {
+        self.remove_many(&[id.to_string()]);
     }
 
     /// 一次移除多条消息，避免批量删除时逐条加锁重写
-    pub fn remove_many(&self, ids: &[String]) {
+    pub fn remove_many(&self, ids: &[String]) -> Vec<ChatMessage> {
         if ids.is_empty() {
-            return;
+            return Vec::new();
         }
         let removed: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let mut messages = self.messages.lock().unwrap();
         let mut index = self.id_index.lock().unwrap();
+        let mut bulks = self.bulk_batches.lock().unwrap();
+        let mut batches = self.batch_index.lock().unwrap();
         let before = messages.len();
         let mut first_removed: Option<usize> = None;
         let mut removed_peers: HashSet<String> = HashSet::new();
         let mut removed_batches: HashSet<String> = HashSet::new();
         let mut removed_items: Vec<(String, Option<String>, BatchStat)> = Vec::new();
+        let mut removed_messages: Vec<ChatMessage> = Vec::new();
         let mut keep: Vec<ChatMessage> = Vec::with_capacity(before);
         for message in messages.drain(..) {
             if removed.contains(message.id.as_str()) {
@@ -420,27 +767,74 @@ impl History {
                     first_removed = Some(keep.len());
                 }
                 removed_peers.insert(message.peer_id.clone());
-                if let Some(batch_id) = message.batch_id.clone() {
-                    removed_batches.insert(batch_id.clone());
-                    removed_items.push((message.id.clone(), Some(batch_id), BatchStat::from_message(&message)));
+                if !is_bulk_candidate(&message) {
+                    if let Some(batch_id) = message.batch_id.clone() {
+                        removed_batches.insert(batch_id.clone());
+                        removed_items.push((
+                            message.id.clone(),
+                            Some(batch_id),
+                            BatchStat::from_message(&message),
+                        ));
+                    }
                 }
-                index.remove(message.id.as_str());
+                removed_messages.push(message);
             } else {
                 keep.push(message);
             }
         }
-        let Some(start) = first_removed else {
-            *messages = keep;
-            return;
+        // 处理 bulk 批次：移除命中条目；被移除的是预览时按 seq 补齐预览
+        let bulk_removed: Vec<(String, Vec<BulkEntry>)> = {
+            let mut list = Vec::new();
+            for (batch_id, batch) in bulks.iter() {
+                let entries: Vec<BulkEntry> = batch
+                    .entries
+                    .values()
+                    .filter(|entry| removed.contains(entry.id.as_str()))
+                    .cloned()
+                    .collect();
+                if !entries.is_empty() {
+                    list.push((batch_id.clone(), entries));
+                }
+            }
+            list
         };
-        for (position, message) in keep.iter().enumerate().skip(start) {
-            if let Some(slot) = index.get_mut(message.id.as_str()) {
-                *slot = position;
+        let mut new_preview_messages: Vec<ChatMessage> = Vec::new();
+        for (batch_id, entries) in bulk_removed {
+            let Some(batch) = bulks.get_mut(&batch_id) else {
+                continue;
+            };
+            for entry in entries {
+                if batch.entries.remove(&entry.id).is_none() {
+                    continue;
+                }
+                batch.remove_entry(&entry);
+                let was_preview = batch.is_preview(&entry.id);
+                batch.preview_ids.retain(|id| id != &entry.id);
+                if was_preview {
+                    if let Some(next) = batch.next_preview_entry() {
+                        batch.preview_ids.push(next.id.clone());
+                        new_preview_messages.push(batch.entry_message(&next));
+                    }
+                }
+                removed_peers.insert(batch.peer_id.clone());
+            }
+            if batch.live_count == 0 {
+                bulks.remove(&batch_id);
             }
         }
-        *messages = keep;
+        if first_removed.is_some() || !new_preview_messages.is_empty() {
+            messages.clear();
+            messages.append(&mut keep);
+            for message in new_preview_messages {
+                let position = messages
+                    .partition_point(|m| (m.seq, m.ts) <= (message.seq, message.ts));
+                messages.insert(position, message);
+            }
+            *index = build_id_index(&messages);
+        } else {
+            *messages = keep;
+        }
         if !removed_batches.is_empty() {
-            let mut batches = self.batch_index.lock().unwrap();
             for (id, batch_id, stat) in &removed_items {
                 if let Some(batch_id) = batch_id {
                     if let Some(entry) = batches.get_mut(batch_id) {
@@ -460,13 +854,19 @@ impl History {
                 }
             }
         }
+        drop(batches);
+        drop(bulks);
         drop(index);
-        self.mark_dirty_peers(removed_peers);
+        if first_removed.is_some() || !removed_peers.is_empty() {
+            self.mark_dirty_peers(removed_peers);
+        }
+        removed_messages
     }
 
     /// 清空指定设备的聊天记录；keep_favorite 为 true 时保留已收藏的文件与收藏批次
     pub fn clear_peer(&self, peer_id: &str, keep_favorite: bool, keep_batches: &HashSet<String>) {
         let mut messages = self.messages.lock().unwrap();
+        let mut bulks = self.bulk_batches.lock().unwrap();
         let before = messages.len();
         messages.retain(|message| {
             message.peer_id != peer_id
@@ -478,10 +878,35 @@ impl History {
                             .map(|batch_id| keep_batches.contains(batch_id))
                             .unwrap_or(false)))
         });
-        if messages.len() != before {
+        let bulk_removed = bulks.len();
+        bulks.retain(|batch_id, batch| {
+            if batch.peer_id != peer_id {
+                return true;
+            }
+            if !keep_favorite {
+                return false;
+            }
+            if keep_batches.contains(batch_id) {
+                return true;
+            }
+            batch.entries.values().any(|entry| entry.favorited)
+        });
+        if messages.len() != before || bulks.len() != bulk_removed {
             *self.id_index.lock().unwrap() = build_id_index(&messages);
             *self.batch_index.lock().unwrap() = build_batch_index(&messages);
             self.mark_dirty_peer(peer_id);
         }
     }
+}
+
+fn find_bulk_entry(
+    bulks: &HashMap<String, BulkBatch>,
+    id: &str,
+) -> Option<(String, BulkEntry)> {
+    for (batch_id, batch) in bulks {
+        if let Some(entry) = batch.entries.get(id) {
+            return Some((batch_id.clone(), entry.clone()));
+        }
+    }
+    None
 }

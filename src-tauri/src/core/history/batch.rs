@@ -231,6 +231,9 @@ impl BatchIndex {
 pub(super) fn build_batch_index(messages: &[ChatMessage]) -> HashMap<String, BatchIndex> {
     let mut index: HashMap<String, BatchIndex> = HashMap::new();
     for message in messages {
+        if crate::core::history::is_bulk_candidate(message) {
+            continue;
+        }
         let Some(batch_id) = message.batch_id.as_deref() else {
             continue;
         };
@@ -241,6 +244,9 @@ pub(super) fn build_batch_index(messages: &[ChatMessage]) -> HashMap<String, Bat
 
 /// 新消息加入批次索引
 pub(super) fn index_add(index: &mut HashMap<String, BatchIndex>, message: &ChatMessage) {
+    if crate::core::history::is_bulk_candidate(message) {
+        return;
+    }
     if let Some(batch_id) = message.batch_id.as_deref() {
         index.entry(batch_id.to_string()).or_default().add(message);
     }
@@ -252,6 +258,9 @@ pub(super) fn index_update(
     message: &ChatMessage,
     old: &BatchStat,
 ) {
+    if crate::core::history::is_bulk_candidate(message) {
+        return;
+    }
     match (old.batch_id.as_deref(), message.batch_id.as_deref()) {
         (Some(old_id), Some(new_id)) if old_id == new_id => {
             if let Some(entry) = index.get_mut(new_id) {
@@ -274,6 +283,12 @@ pub(super) fn index_update(
 impl History {
     /// 指定方向与批次的文件消息：优先走批次索引，缺失时回退全表过滤
     pub fn batch_messages(&self, batch_id: &str, direction: &str) -> Vec<ChatMessage> {
+        {
+            let bulks = self.bulk_batches.lock().unwrap();
+            if let Some(batch) = bulks.get(batch_id) {
+                return batch.messages(direction);
+            }
+        }
         let messages = self.messages.lock().unwrap();
         let id_index = self.id_index.lock().unwrap();
         let batches = self.batch_index.lock().unwrap();
@@ -335,8 +350,23 @@ impl History {
         let mut results: Vec<Option<BatchSummary>> = vec![None; batch_ids.len()];
         let mut missing: Vec<usize> = Vec::new();
         {
-            let batches = self.batch_index.lock().unwrap();
+            let bulks = self.bulk_batches.lock().unwrap();
             for (slot, batch_id) in batch_ids.iter().enumerate() {
+                if let Some(batch) = bulks.get(batch_id) {
+                    results[slot] = batch.to_summary(self.is_batch_retrying(batch_id));
+                } else {
+                    missing.push(slot);
+                }
+            }
+        }
+        if missing.is_empty() {
+            return results.into_iter().flatten().collect();
+        }
+        {
+            let batches = self.batch_index.lock().unwrap();
+            let pending_slots = std::mem::take(&mut missing);
+            for slot in pending_slots {
+                let batch_id = &batch_ids[slot];
                 match batches.get(batch_id) {
                     Some(entry) => {
                         results[slot] = entry.to_summary(batch_id, self.is_batch_retrying(batch_id));
@@ -379,6 +409,12 @@ impl History {
     ) -> Option<BatchSummary> {
         let retrying = self.is_batch_retrying(batch_id);
         {
+            let bulks = self.bulk_batches.lock().unwrap();
+            if let Some(batch) = bulks.get(batch_id) {
+                return batch.to_summary(retrying);
+            }
+        }
+        {
             let batches = self.batch_index.lock().unwrap();
             if let Some(entry) = batches.get(batch_id) {
                 return entry.to_summary(batch_id, retrying);
@@ -396,8 +432,25 @@ impl History {
         Some(summary)
     }
 
+    /// 是否 bulk 轻量批次（完整明细只在内存，历史仅保留摘要 + 40 条预览）
+    pub fn is_bulk_batch(&self, batch_id: &str) -> bool {
+        self.bulk_batches.lock().unwrap().contains_key(batch_id)
+    }
+
+    /// bulk 批次的前 40 条预览消息；非 bulk 返回 None
+    pub fn bulk_preview(&self, batch_id: &str) -> Option<Vec<ChatMessage>> {
+        let bulks = self.bulk_batches.lock().unwrap();
+        bulks.get(batch_id).map(|batch| batch.preview_messages())
+    }
+
     /// 批次是否已有消息：接收端据此判断 bulk 批次的首条占位消息是否已下发
     pub fn batch_exists(&self, batch_id: &str) -> bool {
+        {
+            let bulks = self.bulk_batches.lock().unwrap();
+            if let Some(batch) = bulks.get(batch_id) {
+                return batch.live_count > 0 || !batch.entries.is_empty();
+            }
+        }
         let batches = self.batch_index.lock().unwrap();
         batches
             .get(batch_id)
@@ -407,6 +460,12 @@ impl History {
 
     /// 批次是否已无在途传输：用于摘要事件节流窗口内判断是否需要立即补发
     pub fn batch_is_settled(&self, batch_id: &str) -> bool {
+        {
+            let bulks = self.bulk_batches.lock().unwrap();
+            if let Some(batch) = bulks.get(batch_id) {
+                return batch.counts.active == 0;
+            }
+        }
         let batches = self.batch_index.lock().unwrap();
         batches
             .get(batch_id)
@@ -416,6 +475,13 @@ impl History {
 
     /// 按批次分页读取文件，并附带当前页文件是否存在
     pub fn batch_page(&self, batch_id: &str, offset: usize, limit: usize) -> BatchFilesPage {
+        {
+            let bulks = self.bulk_batches.lock().unwrap();
+            if let Some(batch) = bulks.get(batch_id) {
+                // bulk 历史只保留前 40 条预览，分页也只提供预览范围
+                return batch.page(offset, limit);
+            }
+        }
         let messages = self.messages.lock().unwrap();
         let id_index = self.id_index.lock().unwrap();
         let cached = {

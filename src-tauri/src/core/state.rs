@@ -11,7 +11,7 @@ use crate::net::access::{
 };
 use crate::core::batch_favorites::BatchFavorites;
 use crate::core::history::History;
-use crate::core::model::{ChatMessage, Peer};
+use crate::core::model::Peer;
 use crate::core::notes::Notes;
 use crate::platform::shell_menu::PendingShare;
 use crate::core::trust::{IncomingTrustRequest, OutgoingTrustRequest, TrustStore};
@@ -23,7 +23,7 @@ use crate::common::util::Config;
 /// 随主任务一起打包发送的小文件：主任务只占一个调度槽，
 /// 其余文件不单独入队，避免重复派发。
 pub struct SmallBatchFile {
-    pub message: ChatMessage,
+    pub id: String,
     pub path: PathBuf,
     pub size: u64,
     pub control: Arc<SendControl>,

@@ -3,7 +3,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize, Serializer};
 
+use crate::common::util::BULK_BATCH_THRESHOLD;
 use crate::core::model::ChatMessage;
+
+use super::bulk::{BulkBatch, BulkCounts};
 
 /// 构建 id → 数组下标索引；数组结构变化（push / retain / sort）后必须同步重建
 pub(super) fn build_id_index(messages: &[ChatMessage]) -> HashMap<String, usize> {
@@ -127,9 +130,38 @@ struct StoredBatchFileRef<'a> {
     retry_count: u32,
 }
 
+/// bulk 批次落盘记录：只写批次摘要 + 前 40 条预览文件
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct StoredBulkRecord {
+    #[serde(rename = "recordType")]
+    pub record_type: String,
+    pub batch_id: String,
+    pub peer_id: String,
+    pub peer_name: String,
+    pub direction: String,
+    pub kind: String,
+    #[serde(default)]
+    pub batch_name: Option<String>,
+    #[serde(default)]
+    pub batch_total: Option<u32>,
+    pub total: u32,
+    #[serde(default)]
+    pub total_bytes: u64,
+    #[serde(default)]
+    pub transferred: u64,
+    #[serde(default)]
+    pub counts: BulkCounts,
+    pub ts: i64,
+    pub seq: i64,
+    #[serde(default)]
+    pub files: Vec<ChatMessage>,
+}
+
 enum StoredRecordRef<'a> {
     Message(&'a ChatMessage),
     Batch(StoredBatchRef<'a>),
+    Bulk(StoredBulkRecord),
 }
 
 impl Serialize for StoredRecordRef<'_> {
@@ -137,6 +169,7 @@ impl Serialize for StoredRecordRef<'_> {
         match self {
             Self::Message(message) => message.serialize(serializer),
             Self::Batch(batch) => batch.serialize(serializer),
+            Self::Bulk(bulk) => bulk.serialize(serializer),
         }
     }
 }
@@ -192,23 +225,70 @@ struct StoredBatchFile {
     retry_count: u32,
 }
 
-/// 把内存消息编码为落盘 JSON：同 batchId 合并成一条批次记录，其余保持单条消息
-fn encode_messages(messages: &[ChatMessage]) -> Option<String> {
-    serde_json::to_string(&build_records(messages)).ok()
+fn is_bulk_stored_message(message: &ChatMessage) -> bool {
+    message
+        .batch_total
+        .map(|total| total as usize > BULK_BATCH_THRESHOLD)
+        .unwrap_or(false)
+        && message
+            .batch_id
+            .as_deref()
+            .map(|value| !value.is_empty())
+            .unwrap_or(false)
+}
+
+/// bulk 批次转为落盘记录：只带摘要与前 40 条预览
+pub(super) fn bulk_record(batch: &BulkBatch) -> StoredBulkRecord {
+    StoredBulkRecord {
+        record_type: "bulk".to_string(),
+        batch_id: batch.batch_id.clone(),
+        peer_id: batch.peer_id.clone(),
+        peer_name: batch.peer_name.clone(),
+        direction: batch.direction.clone(),
+        kind: "file".to_string(),
+        batch_name: batch.batch_name.clone(),
+        batch_total: if batch.declared_total > 0 {
+            Some(batch.declared_total)
+        } else {
+            None
+        },
+        total: batch.live_count,
+        total_bytes: batch.total_bytes,
+        transferred: batch.transferred,
+        counts: batch.counts.clone(),
+        ts: batch.ts,
+        seq: batch.seq,
+        files: batch.preview_messages(),
+    }
+}
+
+/// 把内存消息编码为落盘 JSON：同 batchId 合并成一条批次记录，bulk 批次只写摘要 + 40 条预览
+fn encode_messages(
+    messages: &[ChatMessage],
+    bulks: &[StoredBulkRecord],
+) -> Option<String> {
+    serde_json::to_string(&build_records(messages, bulks)).ok()
 }
 
 /// 编码为 JSON 值数组，供回收站等内嵌消息列表复用同一压缩格式
 pub(crate) fn encode_message_values(messages: &[ChatMessage]) -> Option<Vec<serde_json::Value>> {
-    let records = build_records(messages);
+    let records = build_records(messages, &[]);
     serde_json::to_value(&records)
         .ok()
         .and_then(|value| value.as_array().cloned())
 }
 
-fn build_records(messages: &[ChatMessage]) -> Vec<StoredRecordRef<'_>> {
+fn build_records<'a>(
+    messages: &'a [ChatMessage],
+    bulks: &[StoredBulkRecord],
+) -> Vec<StoredRecordRef<'a>> {
     let mut records: Vec<StoredRecordRef<'_>> = Vec::new();
     let mut batch_slots: HashMap<&str, usize> = HashMap::new();
     for message in messages {
+        // bulk 批次由 Bulk 记录统一落盘（摘要 + 40 条预览），这里跳过预览消息避免重复写
+        if is_bulk_stored_message(message) {
+            continue;
+        }
         let batch_id = message
             .batch_id
             .as_deref()
@@ -258,6 +338,9 @@ fn build_records(messages: &[ChatMessage]) -> Vec<StoredRecordRef<'_>> {
             None => records.push(StoredRecordRef::Message(message)),
         }
     }
+    for bulk in bulks {
+        records.push(StoredRecordRef::Bulk(bulk.clone()));
+    }
     records
 }
 
@@ -269,9 +352,29 @@ pub(crate) fn parse_messages_json(raw: &str) -> Option<Vec<ChatMessage>> {
 
 /// 把已解析的 JSON 值数组展开为逐条 ChatMessage
 pub(crate) fn decode_message_values(values: Vec<serde_json::Value>) -> Vec<ChatMessage> {
+    decode_values_with_bulk(values).0
+}
+
+/// 解析并同时返回 bulk 批次摘要记录（供 History 恢复轻量批次状态）
+pub(super) fn decode_values_with_bulk(
+    values: Vec<serde_json::Value>,
+) -> (Vec<ChatMessage>, Vec<StoredBulkRecord>) {
     let mut out = Vec::new();
+    let mut bulks = Vec::new();
     for value in values {
-        if value.get("recordType").and_then(|item| item.as_str()) == Some("batch") {
+        let record_type = value
+            .get("recordType")
+            .and_then(|item| item.as_str())
+            .unwrap_or_default();
+        if record_type == "bulk" {
+            let Ok(bulk) = serde_json::from_value::<StoredBulkRecord>(value) else {
+                continue;
+            };
+            out.extend(bulk.files.clone());
+            bulks.push(bulk);
+            continue;
+        }
+        if record_type == "batch" {
             let Ok(batch) = serde_json::from_value::<StoredBatch>(value) else {
                 continue;
             };
@@ -322,7 +425,7 @@ pub(crate) fn decode_message_values(values: Vec<serde_json::Value>) -> Vec<ChatM
             out.push(message);
         }
     }
-    out
+    (out, bulks)
 }
 
 /// 统计历史文件中的消息条数（批次记录按 files 数量计）
@@ -336,7 +439,8 @@ pub(crate) fn count_messages_file(path: &Path) -> usize {
     values
         .iter()
         .map(|value| {
-            if value.get("recordType").and_then(|item| item.as_str()) == Some("batch") {
+            let record_type = value.get("recordType").and_then(|item| item.as_str());
+            if matches!(record_type, Some("batch" | "bulk")) {
                 value
                     .get("files")
                     .and_then(|item| item.as_array())
@@ -349,13 +453,23 @@ pub(crate) fn count_messages_file(path: &Path) -> usize {
         .sum()
 }
 
-/// 写入单个设备的历史文件；消息为空时移除该设备文件
+/// 写入单个设备的历史文件；消息与 bulk 批次都为空时移除该设备文件
+#[allow(dead_code)]
 pub(super) fn write_peer_file(dir: &Path, peer_id: &str, messages: &[ChatMessage]) -> bool {
+    write_peer_file_with_bulk(dir, peer_id, messages, &[])
+}
+
+pub(super) fn write_peer_file_with_bulk(
+    dir: &Path,
+    peer_id: &str,
+    messages: &[ChatMessage],
+    bulks: &[StoredBulkRecord],
+) -> bool {
     let path = peer_history_path(dir, peer_id);
     let Some(parent) = path.parent() else {
         return false;
     };
-    if messages.is_empty() {
+    if messages.is_empty() && bulks.is_empty() {
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_dir(parent);
         return true;
@@ -363,7 +477,7 @@ pub(super) fn write_peer_file(dir: &Path, peer_id: &str, messages: &[ChatMessage
     if std::fs::create_dir_all(parent).is_err() {
         return false;
     }
-    let Some(raw) = encode_messages(messages) else {
+    let Some(raw) = encode_messages(messages, bulks) else {
         return false;
     };
     let tmp = path.with_extension("json.tmp");
@@ -400,10 +514,17 @@ pub fn peer_history_files(dir: &Path) -> Vec<(String, PathBuf)> {
 }
 
 /// 读取目录下所有设备历史文件
+#[allow(dead_code)]
 pub(super) fn load_peer_messages(dir: &Path) -> Vec<ChatMessage> {
+    load_peer_state(dir).0
+}
+
+/// 读取目录下所有设备历史文件，并一并取出 bulk 批次摘要记录
+pub(super) fn load_peer_state(dir: &Path) -> (Vec<ChatMessage>, Vec<StoredBulkRecord>) {
     let mut out = Vec::new();
+    let mut bulks = Vec::new();
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return out;
+        return (out, bulks);
     };
     for entry in entries.flatten() {
         let peer_dir = entry.path();
@@ -414,9 +535,11 @@ pub(super) fn load_peer_messages(dir: &Path) -> Vec<ChatMessage> {
         let Ok(raw) = std::fs::read_to_string(&file) else {
             continue;
         };
-        if let Some(list) = parse_messages_json(&raw) {
-            out.extend(list);
+        if let Ok(values) = serde_json::from_str::<Vec<serde_json::Value>>(&raw) {
+            let (messages, records) = decode_values_with_bulk(values);
+            out.extend(messages);
+            bulks.extend(records);
         }
     }
-    out
+    (out, bulks)
 }

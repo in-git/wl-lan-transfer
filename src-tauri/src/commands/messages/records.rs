@@ -121,11 +121,26 @@ pub async fn delete_batch(
     if inner.batch_favorites.is_favorited(&batch_id) {
         return Err(t!("backend.commands.favoritedCannotDelete"));
     }
-    let mut batch: Vec<ChatMessage> = inner.history.batch_messages(&batch_id, "out");
-    batch.extend(inner.history.batch_messages(&batch_id, "in"));
-    if batch.is_empty() {
-        return Ok(());
-    }
+    let is_bulk = inner.history.is_bulk_batch(&batch_id);
+    let batch: Vec<ChatMessage> = if is_bulk {
+        // bulk 历史只保留前 40 条预览，按预览删除整个批次
+        match inner.history.bulk_preview(&batch_id) {
+            Some(preview) if !preview.is_empty() => preview,
+            _ => {
+                inner.history.remove_bulk_batch(&batch_id);
+                let _ = app.emit("batch-removed", &batch_id);
+                clear_batch_retry(&app, &inner, &batch_id);
+                return Ok(());
+            }
+        }
+    } else {
+        let mut batch: Vec<ChatMessage> = inner.history.batch_messages(&batch_id, "out");
+        batch.extend(inner.history.batch_messages(&batch_id, "in"));
+        if batch.is_empty() {
+            return Ok(());
+        }
+        batch
+    };
     if batch.iter().any(|message| message.favorited) {
         return Err(t!("backend.commands.favoritedCannotDelete"));
     }
@@ -137,7 +152,11 @@ pub async fn delete_batch(
     let peer_id = batch[0].peer_id.clone();
     let ids: Vec<String> = batch.iter().map(|message| message.id.clone()).collect();
     // 先删本地、先广播，让卡片立即消失；对端通知放后台，一次请求整批撤回
-    inner.history.remove_many(&ids);
+    if is_bulk {
+        inner.history.remove_bulk_batch(&batch_id);
+    } else {
+        inner.history.remove_many(&ids);
+    }
     let _ = app.emit("messages-removed", &ids);
     let _ = app.emit("batch-removed", &batch_id);
     inner.trash.add(batch, "manual");

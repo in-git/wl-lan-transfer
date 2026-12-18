@@ -111,9 +111,9 @@ pub async fn cancel_receive(
     // 取消发送：不删除消息，标记为已取消并回执前端
     if inner
         .history
-        .all()
-        .into_iter()
-        .any(|message| message.id == id && message.direction == "out")
+        .get(&id)
+        .map(|message| message.direction == "out")
+        .unwrap_or(false)
     {
         if let Some(updated) = inner.history.set_status(&id, "canceled") {
             let _ = app.emit(
@@ -449,9 +449,7 @@ pub async fn retry_send(
     let inner = state.inner().clone();
     let mut message = inner
         .history
-        .all()
-        .into_iter()
-        .find(|message| message.id == id)
+        .get(&id)
         .ok_or_else(|| t!("backend.commands.sendTaskMissing"))?;
     if message.direction != "out" || message.kind == "text" {
         return Err(t!("backend.commands.notFileTask"));
@@ -595,9 +593,7 @@ pub async fn retry_receive(
     let inner = state.inner().clone();
     let mut message = inner
         .history
-        .all()
-        .into_iter()
-        .find(|message| message.id == id)
+        .get(&id)
         .ok_or_else(|| t!("backend.commands.sendTaskMissing"))?;
     if message.direction != "in" || message.kind == "text" {
         return Err(t!("backend.commands.notFileTask"));
@@ -665,9 +661,7 @@ pub async fn set_receive_paused(
     let inner = state.inner().clone();
     let mut message = inner
         .history
-        .all()
-        .into_iter()
-        .find(|message| message.id == id)
+        .get(&id)
         .ok_or_else(|| t!("backend.commands.sendTaskMissing"))?;
     if message.direction != "in" || message.kind == "text" {
         return Err(t!("backend.commands.notFileTask"));
@@ -724,11 +718,7 @@ pub fn cancel_send(
     id: String,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
-    let message = inner
-        .history
-        .all()
-        .into_iter()
-        .find(|message| message.id == id);
+    let message = inner.history.get(&id);
     inner.mark_upload_cancelled(&id);
     inner.upload_scheduler.cancel_ids(&app, &[id.clone()]);
     if let Some(control) = inner.send_control(&id) {
@@ -762,9 +752,7 @@ pub fn set_send_paused(
     let inner = state.inner().clone();
     let mut message = inner
         .history
-        .all()
-        .into_iter()
-        .find(|message| message.id == id)
+        .get(&id)
         .ok_or_else(|| t!("backend.commands.sendTaskMissing"))?;
     if message.direction != "out" || message.kind == "text" {
         return Err(t!("backend.commands.notFileTask"));

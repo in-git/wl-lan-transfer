@@ -458,13 +458,24 @@ pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(ac
     // 批次取消：清理自动重传标记，避免残留“重传中”状态卡住任一端卡片
     crate::commands::messages::clear_batch_retry(&ctx.app, &ctx.state, &action.batch_id);
     // 发送方取消：本端存在该批次的入站消息，直接清理接收卡片
-    let inbound: Vec<ChatMessage> = ctx
-        .state
-        .history
-        .batch_messages(&action.batch_id, "in")
-        .into_iter()
-        .filter(|message| action.from.is_empty() || message.peer_id == action.from)
-        .collect();
+    let is_bulk_inbound = ctx.state.history.is_bulk_batch(&action.batch_id);
+    let inbound: Vec<ChatMessage> = if is_bulk_inbound {
+        ctx.state
+            .history
+            .bulk_preview(&action.batch_id)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|message| message.direction == "in")
+            .filter(|message| action.from.is_empty() || message.peer_id == action.from)
+            .collect()
+    } else {
+        ctx.state
+            .history
+            .batch_messages(&action.batch_id, "in")
+            .into_iter()
+            .filter(|message| action.from.is_empty() || message.peer_id == action.from)
+            .collect()
+    };
     if !inbound.is_empty() {
         let ids: Vec<String> = inbound.iter().map(|message| message.id.clone()).collect();
         for id in &ids {
@@ -477,7 +488,11 @@ pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(ac
                 let _ = tokio::fs::remove_file(&session.temp_path).await;
             }
         }
-        ctx.state.history.remove_many(&ids);
+        if is_bulk_inbound {
+            ctx.state.history.remove_bulk_batch(&action.batch_id);
+        } else {
+            ctx.state.history.remove_many(&ids);
+        }
         let _ = ctx.app.emit("messages-removed", &ids);
         let _ = ctx.app.emit("batch-removed", &action.batch_id);
         return Json(json!({ "ok": true }));

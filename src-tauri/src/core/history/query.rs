@@ -21,13 +21,31 @@ impl History {
             return Vec::new();
         }
         let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
-        self.messages
+        let mut found: Vec<ChatMessage> = self
+            .messages
             .lock()
             .unwrap()
             .iter()
             .filter(|message| wanted.contains(message.id.as_str()))
             .cloned()
-            .collect()
+            .collect();
+        let found_ids: HashSet<String> = found.iter().map(|message| message.id.clone()).collect();
+        let remaining: Vec<&str> = wanted
+            .iter()
+            .filter(|id| !found_ids.contains(**id))
+            .copied()
+            .collect();
+        if !remaining.is_empty() {
+            let bulks = self.bulk_batches.lock().unwrap();
+            for batch in bulks.values() {
+                for id in &remaining {
+                    if let Some(entry) = batch.entries.get(*id) {
+                        found.push(batch.entry_message(entry));
+                    }
+                }
+            }
+        }
+        found
     }
 
     /// 每个设备仅返回最新一条，用于会话列表预览，避免一次性加载全部记录
@@ -127,6 +145,7 @@ impl History {
     /// 指定设备待自动上传的离线排队文件，按写入顺序升序
     pub fn pending_files(&self, peer_id: &str) -> Vec<ChatMessage> {
         let messages = self.messages.lock().unwrap();
+        let mut seen: HashSet<String> = HashSet::new();
         let mut list: Vec<ChatMessage> = messages
             .iter()
             .filter(|message| {
@@ -137,24 +156,59 @@ impl History {
             })
             .cloned()
             .collect();
+        for message in &list {
+            seen.insert(message.id.clone());
+        }
+        let bulks = self.bulk_batches.lock().unwrap();
+        for batch in bulks.values() {
+            if batch.peer_id != peer_id || batch.direction != "out" {
+                continue;
+            }
+            for entry in batch.entries.values() {
+                if entry.status == "pending" && !seen.contains(&entry.id) {
+                    list.push(batch.entry_message(entry));
+                }
+            }
+        }
         list.sort_by_key(|message| (message.seq, message.ts));
         list
     }
 
     /// 设备是否有待补发的消息（文本或离线排队的文件）
     pub fn has_pending(&self, peer_id: &str) -> bool {
-        self.messages.lock().unwrap().iter().any(|message| {
+        if self.messages.lock().unwrap().iter().any(|message| {
             message.peer_id == peer_id
                 && message.direction == "out"
                 && message.status == "pending"
+        }) {
+            return true;
+        }
+        let bulks = self.bulk_batches.lock().unwrap();
+        bulks.values().any(|batch| {
+            batch.peer_id == peer_id
+                && batch.direction == "out"
+                && batch
+                    .entries
+                    .values()
+                    .any(|entry| entry.status == "pending")
         })
     }
 
     /// 按 id 取单条消息的轻量快照
     pub fn get(&self, id: &str) -> Option<ChatMessage> {
-        let messages = self.messages.lock().unwrap();
-        let position = self.find_position_locked(&messages, id)?;
-        messages.get(position).cloned()
+        {
+            let messages = self.messages.lock().unwrap();
+            if let Some(position) = self.find_position_locked(&messages, id) {
+                return messages.get(position).cloned();
+            }
+        }
+        let bulks = self.bulk_batches.lock().unwrap();
+        for batch in bulks.values() {
+            if let Some(entry) = batch.entries.get(id) {
+                return Some(batch.entry_message(entry));
+            }
+        }
+        None
     }
 
     /// 设备是否有因断线自动暂停的发送文件
@@ -191,13 +245,23 @@ impl History {
 
     /// 从历史记录中取该设备最近使用的昵称，离线发消息时用于展示
     pub fn peer_name(&self, peer_id: &str) -> Option<String> {
-        self.messages
+        if let Some(name) = self
+            .messages
             .lock()
             .unwrap()
             .iter()
             .rev()
             .find(|message| message.peer_id == peer_id)
             .map(|message| message.peer_name.clone())
+        {
+            return Some(name);
+        }
+        let bulks = self.bulk_batches.lock().unwrap();
+        bulks
+            .values()
+            .filter(|batch| batch.peer_id == peer_id)
+            .max_by_key(|batch| batch.seq)
+            .map(|batch| batch.peer_name.clone())
     }
 
     /// 全部已收藏的消息（文本与文件），按本机写入顺序倒序

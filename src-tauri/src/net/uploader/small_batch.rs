@@ -37,18 +37,23 @@ pub(super) async fn upload_small_batch(
     app: &AppHandle,
     state: &Arc<AppState>,
     peer: &Peer,
-    primary: &UploadJob,
+    primary_message: &ChatMessage,
+    primary_path: &PathBuf,
+    primary_size: u64,
     siblings: &[SmallBatchFile],
 ) -> Result<(), String> {
     let mut metas = Vec::with_capacity(siblings.len() + 1);
-    metas.push(build_upload_meta(state, &primary.message, primary.size));
+    metas.push(build_upload_meta(state, primary_message, primary_size));
     for file in siblings {
-        metas.push(build_upload_meta(state, &file.message, file.size));
+        let Some(message) = state.history.get(&file.id) else {
+            return Err(t!("common.transferEnded"));
+        };
+        metas.push(build_upload_meta(state, &message, file.size));
     }
     let raw = serde_json::to_vec(&metas).map_err(|err| err.to_string())?;
     let encoded = base64::engine::general_purpose::STANDARD.encode(raw);
     let total: u64 = metas.iter().map(|meta| meta.size).sum();
-    let files: Vec<PathBuf> = std::iter::once(primary.path.clone())
+    let files: Vec<PathBuf> = std::iter::once(primary_path.clone())
         .chain(siblings.iter().map(|file| file.path.clone()))
         .collect();
 
@@ -113,7 +118,7 @@ pub(super) async fn upload_small_batch(
 
 pub(super) fn finish_small_batch_success(app: &AppHandle, state: &Arc<AppState>, siblings: Vec<SmallBatchFile>) {
     for file in siblings {
-        let id = file.message.id.clone();
+        let id = file.id.clone();
         if state.is_upload_cancelled(&id) {
             state.clear_upload_cancel(&id);
             clear_progress_throttle(&id);
@@ -123,15 +128,18 @@ pub(super) fn finish_small_batch_success(app: &AppHandle, state: &Arc<AppState>,
         state.remove_send_control_if(&id, &file.control);
         state.take_resumed_wakeup(&id);
         clear_progress_throttle(&id);
-        let mut message = file.message.clone();
         let stored = state
             .history
             .update_transfer(&id, file.size, "done")
-            .unwrap_or_else(|| {
+            .or_else(|| {
+                let mut message = state.history.get(&id)?;
                 message.status = "done".to_string();
                 message.transferred = file.size;
-                state.history.upsert(message)
+                Some(state.history.upsert(message))
             });
+        let Some(stored) = stored else {
+            continue;
+        };
         queue_completion(
             app,
             state,
@@ -159,7 +167,7 @@ fn settle_small_batch_file(
     status: &str,
     apply: impl FnOnce(&mut ChatMessage),
 ) -> Option<ChatMessage> {
-    let id = file.message.id.clone();
+    let id = file.id.clone();
     file.control.finish();
     state.remove_send_control_if(&id, &file.control);
     state.take_resumed_wakeup(&id);
@@ -169,7 +177,7 @@ fn settle_small_batch_file(
         return None;
     }
     clear_progress_throttle(&id);
-    let mut message = state.history.get(&id).unwrap_or(file.message.clone());
+    let mut message = state.history.get(&id)?;
     if message.status == "canceled" {
         return None;
     }
@@ -230,14 +238,17 @@ pub(super) fn requeue_small_batch(
 ) {
     let jobs: Vec<UploadJob> = siblings
         .into_iter()
-        .map(|file| {
-            UploadJob::new(
-                file.message,
+        .filter_map(|file| {
+            let message = state.history.get(&file.id)?;
+            Some(UploadJob::new(
+                file.id,
+                message.peer_id,
+                message.batch_id,
                 file.path,
                 file.size,
                 file.control,
                 UploadLane::Small,
-            )
+            ))
         })
         .collect();
     if jobs.is_empty() {
