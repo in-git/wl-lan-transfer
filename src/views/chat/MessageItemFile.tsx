@@ -8,12 +8,14 @@ import {
   Play,
   RotateCcw,
   Star,
+  Trash2,
 } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import FileActions, { type FileAction } from '../../components/file/FileActions'
 import FileCard from '../../components/file/FileCard'
 import RichNoteCard from '../../components/file/RichNoteCard'
 import TextFileCard from '../../components/file/TextFileCard'
+import CardBusyOverlay from '../../components/ui/card-busy-overlay'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -64,12 +66,14 @@ interface MessageItemFileProps {
   onCopyImage: (path: string) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
   onToggleFavorite: (id: string) => void
-  onDelete: (id: string, peerId: string, recall: boolean) => void
+  onDelete: (id: string, peerId: string, recall: boolean) => void | Promise<void>
   onCancelReceive: (id: string, peerId: string) => void
   onSetSendPaused: (id: string, paused: boolean) => void
   onSetReceivePaused: (id: string, paused: boolean) => void
   onSend: (message: ChatMessage) => void
   onRetrySend: (id: string) => void
+  /** 正在删除 / 撤回：卡片显示全卡 loading */
+  deleting?: boolean
 }
 
 /** 文件消息卡片 */
@@ -98,6 +102,7 @@ export default function MessageItemFile({
   onSetReceivePaused,
   onSend,
   onRetrySend,
+  deleting = false,
 }: MessageItemFileProps) {
   const t = useT()
   const [imageLoadFailed, setImageLoadFailed] = useState(false)
@@ -261,8 +266,21 @@ export default function MessageItemFile({
           },
         ]
       : []
+  // 接收方统一提供删除入口，文件已失效时也允许清理消息
+  const receiverDeleteActions: FileAction[] =
+    !isOut && !inProgress && !message.favorited && message.status !== 'confirm'
+      ? [
+          {
+            icon: Trash2,
+            label: t('common.delete'),
+            tooltip: t('common.delete'),
+            onClick: () => onDelete(message.id, message.peerId, false),
+            className: 'destructive',
+          },
+        ]
+      : []
   // 统一操作数据源：大文件渲染在底部栏，小 / 中文件渲染在页脚
-  const cardActions: FileAction[] = [...sharedActions]
+  const cardActions: FileAction[] = [...sharedActions, ...receiverDeleteActions]
   if (inProgress && !isOut && !isLargeCard) {
     cardActions.push({
       icon: CircleStop,
@@ -356,10 +374,10 @@ export default function MessageItemFile({
           ]}
         />
       )}
-      {sharedActions.length > 0 && (
+      {(sharedActions.length > 0 || receiverDeleteActions.length > 0) && (
         <FileActions
           className={isRichNote ? 'rich-note-actions' : undefined}
-          actions={sharedActions}
+          actions={[...sharedActions, ...receiverDeleteActions]}
         />
       )}
     </>
@@ -460,6 +478,7 @@ export default function MessageItemFile({
                   onCancelReceive={onCancelReceive}
                   onSetReceivePaused={onSetReceivePaused}
                   onNativeDrag={onNativeDrag}
+                  onDelete={onDelete}
                 />
               ) : isTextPreview ? (
                 <TextFileCard
@@ -533,11 +552,12 @@ export default function MessageItemFile({
                   }}
                 />
               )}
+              <CardBusyOverlay active={deleting} />
             </div>
           </div>
         </div>
       </ContextMenuTrigger>
-      {menu}
+      {!deleting && menu}
       {pendingConfirm && (
         <AlertDialog
           open

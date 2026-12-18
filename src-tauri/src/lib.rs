@@ -69,7 +69,7 @@ pub fn run() {
             let screenshot_hotkey = config.screenshot_hotkey.clone();
             let screenshot_enabled = config.screenshot_enabled;
 
-            let history = History::load(data_dir.join("history.json"));
+            let history = History::load(crate::core::history::history_dir(&data_dir));
             let notes = crate::core::notes::Notes::load(data_dir.join("notes.json"));
             let batch_favorites = crate::core::batch_favorites::BatchFavorites::load(
                 data_dir.join("batch_favorites.json"),

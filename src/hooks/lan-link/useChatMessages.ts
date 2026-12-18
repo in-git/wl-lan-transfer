@@ -58,8 +58,15 @@ function hasIncomingFile(messages: ChatMessage[]): boolean {
 export function useChatMessages({ showToast, clearNotices, setDropRequest }: ChatMessagesDeps) {
   const [byPeer, setByPeer] = useState<Record<string, ChatMessage[]>>({})
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
+  /** 分页加载的历史消息只写入 chatMessages，不进 byPeer；删除确认需要从这里补查 */
+  const chatMessagesRef = useRef<ChatMessage[]>([])
+  chatMessagesRef.current = chatMessages
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  /** 正在删除 / 撤回的消息与批次：卡片据此显示全卡 loading */
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set())
+  const [deletingBatchIds, setDeletingBatchIds] = useState<Set<string>>(() => new Set())
   const [favoriteFiles, setFavoriteFiles] = useState<ChatMessage[]>([])
   /** 批次级收藏：一批文件只对应一条记录，列表只在收藏页可见时拉取 */
   const [batchFavorites, setBatchFavorites] = useState<BatchFavorite[]>([])
@@ -124,6 +131,12 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const loadingPageRef = useRef(false)
   /** 已在本次会话加载过初始页的设备：重复进入同一设备时不再重复请求 get_history_page */
   const initialLoadedPeerRef = useRef<string | null>(null)
+  /** 被并发请求挡下的首页加载：当前请求结束后补发，避免切设备后首页丢失 */
+  const pendingInitialRef = useRef<string | null>(null)
+  /** 自引用：请求 finally 中补发首页时复用最新回调 */
+  const loadPageRef = useRef<((peerId: string, beforeId: string | null, more: boolean) => void) | null>(
+    null,
+  )
   /** 实时上传/接收时按 batchId 累积消息，用于生成 file-grid 摘要 */
   const batchMessagesRef = useRef(new Map<string, Map<string, ChatMessage>>())
   /** 每个批次按 seq/ts 排好序的 id 缓存；仅当消息集合新增/删除时失效，状态更新直接复用 */
@@ -819,6 +832,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       if (activeRef.current === peerId) {
         setChatMessages(messages)
         setHasMore(false)
+        setLoadFailed(false)
       }
       refreshFavorites()
     },
@@ -828,12 +842,18 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   const loadPage = useCallback(
     async (peerId: string, beforeId: string | null, more: boolean) => {
       if (isShadowPeer(peerId)) return
-      if (loadingPageRef.current || pagePeerRef.current !== peerId) return
+      if (pagePeerRef.current !== peerId) return
       // 初始页幂等：同一设备的首页只请求一次；重复触发（重复进入 / 事件竞态）直接忽略。
       // 翻页（more=true）带不同 beforeId，不受此限制。
       if (!more && initialLoadedPeerRef.current === peerId) return
+      // 上一条请求未结束时记下被挡下的首页，结束后补发，避免切设备后首页丢失。
+      if (loadingPageRef.current) {
+        if (!more) pendingInitialRef.current = peerId
+        return
+      }
       loadingPageRef.current = true
       setLoadingMore(true)
+      setLoadFailed(false)
       try {
         const page = await api.getHistoryPage(peerId, beforeId, PAGE_SIZE)
         if (pagePeerRef.current !== peerId) return
@@ -876,38 +896,52 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
             return next
           })
         }
-        setChatMessages((prev) => {
-          if (!more) return pageMessages
-          const merged = [...prev]
-          const ids = new Set(merged.map((message) => message.id))
-          for (const message of pageMessages) {
-            if (!ids.has(message.id)) merged.push(message)
-          }
-          merged.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
-          return merged
-        })
+        // 首页也按 id 合并：请求在途期间到达的实时消息不能被整表替换掉。
+        setChatMessages((prev) => mergeMessages(prev, pageMessages))
         setHasMore(page.hasMore)
+        setLoadFailed(false)
         if (!more) initialLoadedPeerRef.current = peerId
       } catch (err) {
-        showToast(String(err))
+        if (pagePeerRef.current === peerId) {
+          setLoadFailed(true)
+          showToast(String(err))
+        }
       } finally {
         loadingPageRef.current = false
         setLoadingMore(false)
+        const pending = pendingInitialRef.current
+        pendingInitialRef.current = null
+        if (pending && pending === pagePeerRef.current && initialLoadedPeerRef.current !== pending) {
+          loadPageRef.current?.(pending, null, false)
+        }
       }
     },
     [showToast],
   )
+  useEffect(() => {
+    loadPageRef.current = (peerId, beforeId, more) => {
+      void loadPage(peerId, beforeId, more)
+    }
+  }, [loadPage])
 
-  const loadMoreMessages = useCallback(() => {
+  const loadMoreMessages = useCallback((): boolean => {
     const peerId = activeRef.current
-    if (!peerId || !hasMore || loadingPageRef.current) return
+    if (!peerId || loadingPageRef.current) return false
+    if (!hasMore) {
+      // 首页失败后由按钮承担重试入口，即使期间已经收到实时消息也要补拉历史。
+      if (!loadFailed) return false
+      initialLoadedPeerRef.current = null
+      void loadPage(peerId, null, false)
+      return true
+    }
     const oldest = chatMessages[0]
-    if (!oldest) return
+    if (!oldest) return false
     // file-grid 的预览文件已由摘要提供，用该批次最早的预览文件做游标，跳过整张宫格
     const batch = oldest.batchId ? batchFiles[oldest.batchId] : undefined
     const beforeId = batch && batch.previewFiles.length > 0 ? batch.previewFiles[0].id : oldest.id
     void loadPage(peerId, beforeId, true)
-  }, [batchFiles, chatMessages, hasMore, loadPage])
+    return true
+  }, [batchFiles, chatMessages, hasMore, loadFailed, loadPage])
 
   const openChat = useCallback(
     (peerId: string) => {
@@ -918,6 +952,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       activeRef.current = peerId
       setActivePeerId(peerId)
       pagePeerRef.current = peerId
+      // 侧边栏切换不经过 closeChat，这里必须重置首页幂等标记，否则二次进入同一设备会被跳过。
+      initialLoadedPeerRef.current = null
+      pendingInitialRef.current = null
+      setLoadFailed(false)
       setDropRequest(null)
       batchMessagesRef.current.clear()
       batchOrderCacheRef.current.clear()
@@ -938,6 +976,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     activeRef.current = null
     pagePeerRef.current = null
     initialLoadedPeerRef.current = null
+    pendingInitialRef.current = null
+    setLoadFailed(false)
     setActivePeerId(null)
     setChatMessages([])
     setHasMore(false)
@@ -946,11 +986,36 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     setBatchFiles({})
   }, [setDropRequest])
 
+  const markDeleting = useCallback((ids: string[], deleting: boolean) => {
+    if (ids.length === 0) return
+    setDeletingIds((prev) => {
+      const next = new Set(prev)
+      for (const id of ids) {
+        if (deleting) next.add(id)
+        else next.delete(id)
+      }
+      return next
+    })
+  }, [])
+
+  const markBatchDeleting = useCallback((batchId: string, deleting: boolean) => {
+    setDeletingBatchIds((prev) => {
+      const next = new Set(prev)
+      if (deleting) next.add(batchId)
+      else next.delete(batchId)
+      return next
+    })
+  }, [])
+
   /** 接收端删除文件前统一确认；recall（发送端撤回）与无接收文件时直接放行 */
   const confirmIncomingDelete = useCallback(
-    async (messages: ChatMessage[], recall: boolean): Promise<boolean> => {
-      if (recall || !hasIncomingFile(messages)) return true
-      return requestDeleteConfirm(t('ui.confirmDelete'))
+    async (
+      messages: ChatMessage[],
+      recall: boolean,
+    ): Promise<{ proceed: boolean; deleteFile: boolean }> => {
+      if (recall || !hasIncomingFile(messages)) return { proceed: true, deleteFile: false }
+      const result = await requestDeleteConfirm(t('ui.confirmDelete'), { showDeleteFile: true })
+      return { proceed: result.confirmed, deleteFile: result.deleteFile }
     },
     [],
   )
@@ -965,18 +1030,25 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         handleRemoved(id)
         return
       }
-      const target = (byPeerRef.current[peerId] ?? []).find((message) => message.id === id)
-      if (!(await confirmIncomingDelete(target ? [target] : [], recall))) return
+      const target =
+        (byPeerRef.current[peerId] ?? []).find((message) => message.id === id) ??
+        chatMessagesRef.current.find((message) => message.id === id)
+      const decision = await confirmIncomingDelete(target ? [target] : [], recall)
+      if (!decision.proceed) return
+      markDeleting([id], true)
       try {
-        // 后端会广播 message-removed，UI 由事件统一更新，避免重复刷新收藏
-        await api.deleteMessage(id, peerId, recall)
+        await api.deleteMessage(id, peerId, recall, decision.deleteFile)
+        // 事件可能晚于命令返回，这里兜底清理卡片，保证操作完成后卡片立即消失
+        handleRemoved(id)
         // 回收站计数随之变化，只刷新标量摘要
         void refreshSummary()
       } catch (err) {
         showToast(String(err))
+      } finally {
+        markDeleting([id], false)
       }
     },
-    [confirmIncomingDelete, handleRemoved, refreshSummary, showToast],
+    [confirmIncomingDelete, handleRemoved, markDeleting, refreshSummary, showToast],
   )
 
   const deleteMessages = useCallback(
@@ -991,23 +1063,25 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         handleRemovedMany(ids)
         return
       }
-      // 先从界面移除，再交给后端；后端拒绝（如文件已收藏）时把消息放回
       const idSet = new Set(ids)
-      const removed = (byPeerRef.current[peerId] ?? []).filter((message) =>
-        idSet.has(message.id),
+      const removed = [...(byPeerRef.current[peerId] ?? []), ...chatMessagesRef.current].filter(
+        (message) => idSet.has(message.id),
       )
-      if (!(await confirmIncomingDelete(removed, recall))) return
-      handleRemovedMany(ids)
+      const decision = await confirmIncomingDelete(removed, recall)
+      if (!decision.proceed) return
+      markDeleting(ids, true)
       try {
-        // 后端一次广播 messages-removed，前端只刷新一次
-        await api.deleteMessages(ids, peerId, recall)
+        await api.deleteMessages(ids, peerId, recall, decision.deleteFile)
+        // 事件可能晚于命令返回，这里兜底清理卡片
+        handleRemovedMany(ids)
         void refreshSummary()
       } catch (err) {
-        if (removed.length > 0) upsertSnapshots(removed)
         showToast(String(err))
+      } finally {
+        markDeleting(ids, false)
       }
     },
-    [confirmIncomingDelete, handleRemovedMany, refreshSummary, showToast, upsertSnapshots],
+    [confirmIncomingDelete, handleRemovedMany, markDeleting, refreshSummary, showToast],
   )
 
   /**
@@ -1064,18 +1138,21 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         handleBatchRemoved(batchId)
         return
       }
-      const batchMessages = Array.from(
-        batchMessagesRef.current.get(batchId)?.values() ?? [],
-      ).concat((byPeerRef.current[peerId] ?? []).filter((message) => message.batchId === batchId))
-      if (!(await confirmIncomingDelete(batchMessages, recall))) return
-      // 先把卡片从界面移除，再让后端删除；后端拒绝时恢复
-      const restore = dismissBatch(batchId, peerId)
+      const batchMessages = Array.from(batchMessagesRef.current.get(batchId)?.values() ?? [])
+        .concat((byPeerRef.current[peerId] ?? []).filter((message) => message.batchId === batchId))
+        .concat(chatMessagesRef.current.filter((message) => message.batchId === batchId))
+      const decision = await confirmIncomingDelete(batchMessages, recall)
+      if (!decision.proceed) return
+      markBatchDeleting(batchId, true)
       try {
-        await api.deleteBatch(batchId, recall)
+        await api.deleteBatch(batchId, recall, decision.deleteFile)
+        // 事件可能晚于命令返回，这里兜底移除整批卡片
+        dismissBatch(batchId, peerId)
         void refreshSummary()
       } catch (err) {
-        restore()
         showToast(String(err))
+      } finally {
+        markBatchDeleting(batchId, false)
       }
     },
     [
@@ -1083,6 +1160,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       dismissBatch,
       handleBatchRemoved,
       handleRemovedMany,
+      markBatchDeleting,
       refreshSummary,
       showToast,
     ],
@@ -1167,6 +1245,9 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     chatMessages,
     hasMore,
     loadingMore,
+    loadFailed,
+    deletingIds,
+    deletingBatchIds,
     favoriteFiles,
     batchFavorites,
     favoriteBatchIds,

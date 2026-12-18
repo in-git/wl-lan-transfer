@@ -402,6 +402,56 @@ struct Applied {
     trusted: usize,
 }
 
+/// 读取备份中的历史消息并按设备分组；兼容旧版 data/history.json 与新版 data/history/<peer>/messages.json
+fn read_import_history(temp: &Path) -> Option<Vec<(String, Vec<Value>)>> {
+    let data_root = temp.join("data");
+    let mut found = false;
+    let mut groups: std::collections::BTreeMap<String, Vec<Value>> =
+        std::collections::BTreeMap::new();
+    if let Some(legacy) = read_json_array(data_root.join("history.json")) {
+        found = true;
+        for message in legacy {
+            let peer = message
+                .get("peerId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            groups.entry(peer).or_default().push(message);
+        }
+    }
+    let history_root = data_root.join("history");
+    if let Ok(entries) = std::fs::read_dir(&history_root) {
+        for entry in entries.flatten() {
+            let peer_dir = entry.path();
+            if !peer_dir.is_dir() {
+                continue;
+            }
+            let Some(list) = read_json_array(peer_dir.join("messages.json")) else {
+                continue;
+            };
+            found = true;
+            let folder_peer = peer_dir
+                .file_name()
+                .and_then(|value| value.to_str())
+                .unwrap_or("")
+                .to_string();
+            for message in list {
+                let peer = message
+                    .get("peerId")
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| folder_peer.clone());
+                groups.entry(peer).or_default().push(message);
+            }
+        }
+    }
+    if !found {
+        return None;
+    }
+    Some(groups.into_iter().collect())
+}
+
 fn apply_data(
     state: &AppState,
     temp: &Path,
@@ -425,23 +475,40 @@ fn apply_data(
         write_json(&data_dir.join("config.json"), &config)?;
     }
 
-    if let Some(mut imported) = read_json_array(temp.join("data").join("history.json")) {
-        applied.messages = imported.len();
+    if let Some(mut imported_groups) = read_import_history(temp) {
+        let history_root = crate::core::history::history_dir(&data_dir);
+        if !merge {
+            let _ = std::fs::remove_dir_all(&history_root);
+        }
+        applied.messages = imported_groups
+            .iter()
+            .map(|(_, list)| list.len())
+            .sum::<usize>();
         if let Some(root) = download_root {
             let target = state.download_dir.read().unwrap().to_string_lossy().to_string();
-            for message in imported.iter_mut() {
-                remap_message(message, root, &target);
+            for (_, list) in imported_groups.iter_mut() {
+                for message in list.iter_mut() {
+                    remap_message(message, root, &target);
+                }
             }
         }
-        let list = if merge {
-            merge_messages(
-                read_json_array(data_dir.join("history.json")).unwrap_or_default(),
-                imported,
-            )
-        } else {
-            imported
-        };
-        write_json(&data_dir.join("history.json"), &Value::Array(list))?;
+        for (peer_id, imported) in imported_groups {
+            let peer_id = if peer_id.is_empty() {
+                "unknown".to_string()
+            } else {
+                peer_id
+            };
+            let dir = history_root.join(crate::core::history::sanitize_peer_dir(&peer_id));
+            let path = dir.join("messages.json");
+            let list = if merge {
+                merge_messages(read_json_array(&path).unwrap_or_default(), imported)
+            } else {
+                imported
+            };
+            std::fs::create_dir_all(&dir)
+                .map_err(|err| t!("backend.backup.importFailed", err = err))?;
+            write_json(&path, &Value::Array(list))?;
+        }
     }
 
     if let Some(imported) = read_json_array(temp.join("data").join("notes.json")) {
@@ -572,16 +639,20 @@ pub fn create_backup(
     let file = File::create(&path).map_err(|err| t!("backend.backup.backupFailed", err = err))?;
     let mut zip = ZipWriter::new(BufWriter::new(file));
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    let sources = [
-        ("data/config.json", data_dir.join("config.json")),
-        ("data/history.json", data_dir.join("history.json")),
-        ("data/notes.json", data_dir.join("notes.json")),
-        ("data/trust.json", data_dir.join("trust.json")),
+    let mut sources = vec![
+        ("data/config.json".to_string(), data_dir.join("config.json")),
+        ("data/notes.json".to_string(), data_dir.join("notes.json")),
+        ("data/trust.json".to_string(), data_dir.join("trust.json")),
         (
-            "data/i18n/messages.db",
+            "data/i18n/messages.db".to_string(),
             data_dir.join("i18n").join("messages.db"),
         ),
     ];
+    for (peer, path) in crate::core::history::peer_history_files(
+        &crate::core::history::history_dir(data_dir),
+    ) {
+        sources.push((format!("data/history/{peer}/messages.json"), path));
+    }
     for (name, source) in sources {
         let Ok(bytes) = std::fs::read(&source) else {
             continue;

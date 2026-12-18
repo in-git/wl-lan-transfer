@@ -1,4 +1,5 @@
 import Avatar from '../../../components/Avatar'
+import CardBusyOverlay from '../../../components/ui/card-busy-overlay'
 import CanceledTransferCard from '../CanceledTransferCard'
 import { formatTime } from '../../../lib/format'
 import type { BatchUploadMessage, ChatMessage } from '../../../types'
@@ -8,7 +9,9 @@ interface CanceledBatchRowProps {
   first: ChatMessage
   displayName: string
   busy: boolean
-  onDelete: () => void
+  /** 正在删除 / 撤回：整张卡片显示 loading */
+  deleting?: boolean
+  onDelete: () => void | Promise<void>
 }
 
 export default function CanceledBatchRow({
@@ -16,6 +19,7 @@ export default function CanceledBatchRow({
   first,
   displayName,
   busy,
+  deleting = false,
   onDelete,
 }: CanceledBatchRowProps) {
   return (
@@ -31,6 +35,7 @@ export default function CanceledBatchRow({
             busy={busy}
             onDelete={onDelete}
           />
+          <CardBusyOverlay active={deleting} />
         </div>
       </div>
   )

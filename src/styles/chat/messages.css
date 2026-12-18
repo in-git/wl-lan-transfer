@@ -465,11 +465,28 @@
 }
 
 .msg-body {
+  position: relative;
   max-width: min(560px, 78%);
   min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+}
+
+/* 删除 / 撤回进行中：覆盖整张卡片并拦截点击 */
+.card-busy-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  color: var(--accent);
+  cursor: progress;
 }
 
 .msg-body.is-resizable {

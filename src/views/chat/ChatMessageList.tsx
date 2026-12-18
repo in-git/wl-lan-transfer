@@ -25,6 +25,7 @@ interface ChatMessageListProps {
   noticesCount: number
   hasMore: boolean
   loadingMore: boolean
+  loadFailed: boolean
   searchActive: boolean
   visibleGroups: Array<ChatMessage | BatchUploadMessage>
   streamEntries: ChatStreamEntry[]
@@ -46,6 +47,8 @@ interface ChatMessageListProps {
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onDeleteMany: (ids: string[], peerId: string, recall: boolean) => void
   onDeleteBatch: (batchId: string, peerId: string, recall: boolean) => void
+  deletingIds: Set<string>
+  deletingBatchIds: Set<string>
   onDownload: (path: string) => void
   onSaveAs: (path: string, fileName?: string) => void
   onCopyImage: (path: string) => void
@@ -77,6 +80,7 @@ export default function ChatMessageList({
   noticesCount,
   hasMore,
   loadingMore,
+  loadFailed,
   searchActive,
   visibleGroups,
   streamEntries,
@@ -98,6 +102,8 @@ export default function ChatMessageList({
   onDelete,
   onDeleteMany,
   onDeleteBatch,
+  deletingIds,
+  deletingBatchIds,
   onDownload,
   onSaveAs,
   onCopyImage,
@@ -176,7 +182,7 @@ export default function ChatMessageList({
         aria-label={t('chat.chatWith', { name: peer.name })}
         onScroll={onScroll}
       >
-        {(hasMore || loadingMore) && (
+        {(hasMore || loadingMore || loadFailed) && (
           <div className="chat-load-more">
             <button
               type="button"
@@ -219,6 +225,10 @@ export default function ChatMessageList({
                 onDelete={onDelete}
                 onDeleteMany={onDeleteMany}
                 onDeleteBatch={onDeleteBatch}
+                deleting={
+                  Boolean(entry.group.batchId && deletingBatchIds.has(entry.group.batchId)) ||
+                  entry.group.previewFiles.some((file) => deletingIds.has(file.id))
+                }
                 onToggleFavorite={onToggleFavorite}
                 batchFavorited={
                   entry.group.batchId ? favoriteBatchIds.has(entry.group.batchId) : false
@@ -250,6 +260,7 @@ export default function ChatMessageList({
                 onReveal={onReveal}
                 onOpenUrl={onOpenUrl}
                 onDelete={onDelete}
+                deleting={deletingIds.has(entry.group.id)}
                 onDownload={onDownload}
                 onSaveAs={onSaveAs}
                 onCopyImage={onCopyImage}

@@ -30,6 +30,8 @@ interface MessageItemProps {
   onSetReceivePaused: (id: string, paused: boolean) => void
   onSend: (message: ChatMessage) => void
   onRetrySend: (id: string) => void
+  /** 正在删除 / 撤回：卡片显示全卡 loading */
+  deleting?: boolean
 }
 
 export default function MessageItem({
@@ -53,6 +55,7 @@ export default function MessageItem({
   onSetReceivePaused,
   onSend,
   onRetrySend,
+  deleting = false,
 }: MessageItemProps) {
   const t = useT()
   const isOut = message.direction === 'out'
@@ -111,6 +114,7 @@ export default function MessageItem({
           onSetReceivePaused={onSetReceivePaused}
           onSend={onSend}
           onRetrySend={onRetrySend}
+          deleting={deleting}
         />
       ) : (
         <MessageItemText
@@ -125,6 +129,7 @@ export default function MessageItem({
           onSend={onSend}
           onToggleFavorite={onToggleFavorite}
           onDelete={onDelete}
+          deleting={deleting}
         />
       )}
       <QrCodeModal

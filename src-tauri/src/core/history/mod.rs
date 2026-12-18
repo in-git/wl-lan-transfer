@@ -1,0 +1,273 @@
+mod batch;
+mod messages;
+mod query;
+mod storage;
+#[cfg(test)]
+mod tests;
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use crate::core::model::ChatMessage;
+
+pub use storage::{history_dir, peer_history_files, sanitize_peer_dir};
+use storage::{build_id_index, group_by_peers, load_peer_messages, write_peer_file};
+
+/// 传输计时：累计传输中的时间段，暂停时间不计入
+pub(super) struct TransferClock {
+    pub(super) last: Option<Instant>,
+    pub(super) acc: Duration,
+}
+
+/// 批次自动重传标记的兜底有效期：对端异常退出时避免接收端永久停在传输态
+pub(super) const BATCH_RETRY_TTL_SECS: u64 = 300;
+/// 历史较小时保持较快落盘，较大时全量序列化成本高，拉长合并窗口
+const FLUSH_INTERVAL_SMALL_MS: u64 = 400;
+const FLUSH_INTERVAL_LARGE_MS: u64 = 1500;
+const FLUSH_LARGE_HISTORY_THRESHOLD: usize = 2000;
+
+/// 聊天记录：内存中维护全部消息，落盘时按设备拆到 history/<peerId>/messages.json
+pub struct History {
+    /// 历史根目录 data_dir/history
+    dir: PathBuf,
+    messages: Arc<Mutex<Vec<ChatMessage>>>,
+    /// id → messages 下标：几十万文件的批量传输里，逐条 upsert / 进度回写
+    /// 若每次线性扫描会退化成 O(n²)，这里把按 id 查找降到 O(1)。
+    /// 与 messages 用同一把外层锁保护：先锁 messages、再锁本索引，顺序固定避免死锁。
+    id_index: Mutex<HashMap<String, usize>>,
+    /// 本机下一条消息的单调序号，仅存在于内存中
+    next_seq: AtomicI64,
+    /// 各文件消息的传输计时器，仅在传输期间存在
+    clocks: Mutex<HashMap<String, TransferClock>>,
+    /// 正在自动重传失败文件的批次，带过期时间避免对端异常退出后永久停留
+    retrying_batches: Mutex<HashMap<String, Instant>>,
+    /// 有未落盘的修改；后台线程按固定间隔合并写入
+    dirty: Arc<AtomicBool>,
+    /// 有改动的设备 id：只重写这些设备的独立文件
+    dirty_peers: Arc<Mutex<HashSet<String>>>,
+    /// 重置应用时置位：停掉后台合并写，删除数据文件期间不允许重建历史目录
+    stopped: Arc<AtomicBool>,
+}
+
+impl History {
+    pub fn load(dir: PathBuf) -> Self {
+        // 兼容旧版本单文件 data_dir/history.json：首次加载时拆分迁移到各设备目录
+        let legacy_path = dir.parent().map(|parent| parent.join("history.json"));
+        let legacy_messages: Vec<ChatMessage> = legacy_path
+            .as_deref()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|raw| serde_json::from_str::<Vec<ChatMessage>>(&raw).ok())
+            .unwrap_or_default();
+        let legacy_present = legacy_path
+            .as_deref()
+            .map(|path| path.is_file())
+            .unwrap_or(false);
+
+        // 先读已拆分的新文件，再补入旧文件中尚未迁移的消息，避免重复
+        let mut messages: Vec<ChatMessage> = load_peer_messages(&dir);
+        let seen: HashSet<String> = messages.iter().map(|message| message.id.clone()).collect();
+        let mut legacy_added: HashSet<String> = HashSet::new();
+        for message in legacy_messages {
+            if seen.contains(&message.id) {
+                continue;
+            }
+            legacy_added.insert(message.peer_id.clone());
+            messages.push(message);
+        }
+        let mut needs_save = legacy_present;
+        let mut dirty_peers: HashSet<String> = legacy_added;
+        messages.sort_by_key(|message| (message.seq, message.ts));
+        let mut next_seq = 1i64;
+        for (index, message) in messages.iter_mut().enumerate() {
+            let mut changed = false;
+            if message.seq <= 0 {
+                message.seq = index as i64 + 1;
+                changed = true;
+            }
+            if message.sender_ts == 0 {
+                message.sender_ts = message.ts;
+                changed = true;
+            }
+            // 上次退出时正在补发的文本消息恢复为待发，等对方上线后重试
+            if message.direction == "out"
+                && message.kind == "text"
+                && message.status == "sending"
+            {
+                message.status = "pending".to_string();
+                changed = true;
+            }
+            // 上次退出时仍在发送、或排队等待上线的文件：统一标记为失败并保留 transferred 断点，
+            // 由用户在消息卡片上手动点“继续发送 / 重新发送”，不再等上线自动发送。
+            if message.direction == "out"
+                && message.kind == "file"
+                && (message.status == "sending" || message.status == "pending")
+            {
+                message.status = "failed".to_string();
+                message.error_message = Some(crate::common::i18n::tr("common.transferInterrupted"));
+                changed = true;
+            }
+            // 断线暂停（含旧版本无暂停原因）同样转为失败，以露出手动续传按钮；
+            // 用户主动暂停 pause_reason=user 保持 paused，由用户自行点继续。
+            if message.direction == "out"
+                && message.kind == "file"
+                && message.status == "paused"
+                && (message.pause_reason.is_none()
+                    || message.pause_reason.as_deref() == Some("network"))
+            {
+                message.status = "failed".to_string();
+                message.pause_reason = None;
+                message.error_message = Some(crate::common::i18n::tr("common.transferInterrupted"));
+                changed = true;
+            }
+            if changed {
+                needs_save = true;
+                dirty_peers.insert(message.peer_id.clone());
+            }
+            next_seq = next_seq.max(message.seq + 1);
+        }
+        let id_index = build_id_index(&messages);
+        let history = Self {
+            dir,
+            messages: Arc::new(Mutex::new(messages)),
+            id_index: Mutex::new(id_index),
+            next_seq: AtomicI64::new(next_seq),
+            clocks: Mutex::new(HashMap::new()),
+            retrying_batches: Mutex::new(HashMap::new()),
+            dirty: Arc::new(AtomicBool::new(false)),
+            dirty_peers: Arc::new(Mutex::new(dirty_peers)),
+            stopped: Arc::new(AtomicBool::new(false)),
+        };
+        if needs_save {
+            history.mark_dirty();
+            if history.persist_now() {
+                // 拆分迁移成功后再删除旧单文件，避免中途失败丢数据
+                if legacy_present {
+                    if let Some(path) = legacy_path.as_deref() {
+                        let _ = std::fs::remove_file(path);
+                    }
+                }
+            }
+        }
+        history.spawn_flush_worker();
+        history
+    }
+
+    /// 后台合并写：只重写有改动的设备文件，按规模拉长合并窗口
+    fn spawn_flush_worker(&self) {
+        let messages = self.messages.clone();
+        let dir = self.dir.clone();
+        let dirty = self.dirty.clone();
+        let dirty_peers = self.dirty_peers.clone();
+        let stopped = self.stopped.clone();
+        std::thread::spawn(move || loop {
+            let interval = {
+                let count = messages.lock().unwrap().len();
+                if count >= FLUSH_LARGE_HISTORY_THRESHOLD {
+                    FLUSH_INTERVAL_LARGE_MS
+                } else {
+                    FLUSH_INTERVAL_SMALL_MS
+                }
+            };
+            std::thread::sleep(Duration::from_millis(interval));
+            if stopped.load(Ordering::SeqCst) {
+                return;
+            }
+            if !dirty.swap(false, Ordering::SeqCst) {
+                continue;
+            }
+            let peers: HashSet<String> = {
+                let mut set = dirty_peers.lock().unwrap();
+                std::mem::take(&mut *set)
+            };
+            if peers.is_empty() {
+                continue;
+            }
+            // 锁内只克隆有改动设备的消息，立即放锁后再序列化写盘
+            let grouped = {
+                let messages = messages.lock().unwrap();
+                group_by_peers(&messages, &peers)
+            };
+            for (peer_id, list) in grouped {
+                if stopped.load(Ordering::SeqCst) {
+                    return;
+                }
+                if !write_peer_file(&dir, &peer_id, &list) {
+                    dirty_peers.lock().unwrap().insert(peer_id);
+                    dirty.store(true, Ordering::SeqCst);
+                }
+            }
+        });
+    }
+
+    /// 重置应用前停写并锁住消息表：删除数据文件期间后台线程无法重建历史目录
+    pub fn lock_for_reset(&self) -> std::sync::MutexGuard<'_, Vec<ChatMessage>> {
+        self.stopped.store(true, Ordering::SeqCst);
+        self.dirty.store(false, Ordering::SeqCst);
+        self.dirty_peers.lock().unwrap().clear();
+        self.messages.lock().unwrap()
+    }
+
+    fn mark_dirty(&self) {
+        self.dirty.store(true, Ordering::SeqCst);
+    }
+
+    fn mark_dirty_peer(&self, peer_id: &str) {
+        self.dirty_peers.lock().unwrap().insert(peer_id.to_string());
+        self.dirty.store(true, Ordering::SeqCst);
+    }
+
+    fn mark_dirty_peers(&self, peers: impl IntoIterator<Item = String>) {
+        let mut set = self.dirty_peers.lock().unwrap();
+        let mut added = false;
+        for peer_id in peers {
+            added = set.insert(peer_id) || added;
+        }
+        if added {
+            self.dirty.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// 按 id 定位下标。正常走索引 O(1)；索引与数组不同步时退回线性查找，
+    /// 宁可偶发慢一次也不能让越界下标导致 panic 或写错消息。
+    /// 调用方须已持有 messages 锁，锁顺序固定为 messages → id_index。
+    fn find_position_locked(&self, messages: &[ChatMessage], id: &str) -> Option<usize> {
+        let indexed = self.id_index.lock().unwrap().get(id).copied();
+        if let Some(position) = indexed {
+            if messages.get(position).map(|message| message.id.as_str()) == Some(id) {
+                return Some(position);
+            }
+        }
+        messages.iter().position(|message| message.id == id)
+    }
+
+    /// 立即把内存中的历史按设备全部落盘（退出前或加载修正时使用）
+    pub fn persist_now(&self) -> bool {
+        // 先清脏再取快照：快照之后的新修改会重新标脏，下次继续写，避免丢更新
+        self.dirty.store(false, Ordering::SeqCst);
+        let peers: HashSet<String> = {
+            let mut set = self.dirty_peers.lock().unwrap();
+            std::mem::take(&mut *set)
+        };
+        let grouped = {
+            let messages = self.messages.lock().unwrap();
+            // 全部消息涉及的设备都写；已清空的设备（在 peers 里但已无消息）也要写空/删文件
+            let mut all: HashSet<String> = peers;
+            all.extend(messages.iter().map(|message| message.peer_id.clone()));
+            group_by_peers(&messages, &all)
+        };
+        let mut ok = true;
+        for (peer_id, list) in grouped {
+            if !write_peer_file(&self.dir, &peer_id, &list) {
+                ok = false;
+                self.dirty_peers.lock().unwrap().insert(peer_id);
+            }
+        }
+        if !ok {
+            self.dirty.store(true, Ordering::SeqCst);
+        }
+        ok
+    }
+}

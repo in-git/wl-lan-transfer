@@ -1,4 +1,4 @@
-import { CircleStop, ExternalLink, FolderOpen, Pause, Play, Star } from 'lucide-react'
+import { CircleStop, ExternalLink, FolderOpen, Pause, Play, Star, Trash2 } from 'lucide-react'
 import FileActions, { type FileAction } from '../../components/file/FileActions'
 import { FilePreviewTile } from '../../components/file/FilePreview'
 import { fileExt, formatSize } from '../../lib/format'
@@ -16,6 +16,7 @@ interface AudioMessageCardProps {
   onCancelReceive: (id: string, peerId: string) => void
   onSetReceivePaused: (id: string, paused: boolean) => void
   onNativeDrag: (path: string, shiftKey: boolean) => void
+  onDelete: (id: string, peerId: string, recall: boolean) => void | Promise<void>
 }
 
 /** 音频消息：预览瓦片 + 进度覆盖层 + 悬浮操作 */
@@ -30,6 +31,7 @@ export default function AudioMessageCard({
   onCancelReceive,
   onSetReceivePaused,
   onNativeDrag,
+  onDelete,
 }: AudioMessageCardProps) {
   const t = useT()
   const size = message.fileSize ?? 0
@@ -120,6 +122,17 @@ export default function AudioMessageCard({
                 onClick: () => onToggleFavorite(message.id),
                 className: message.favorited ? 'starred' : '',
               },
+              ...(!isOut && !message.favorited
+                ? [
+                    {
+                      icon: Trash2,
+                      label: t('common.delete'),
+                      tooltip: t('common.delete'),
+                      onClick: () => onDelete(message.id, message.peerId, false),
+                      className: 'destructive',
+                    },
+                  ]
+                : []),
             ]}
           />
         )}

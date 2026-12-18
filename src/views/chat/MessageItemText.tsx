@@ -4,6 +4,7 @@ import Avatar from '../../components/Avatar'
 import NotePreview from '../../components/file/NotePreview'
 import FileActions from '../../components/file/FileActions'
 import IconActionBar from '../../components/ui/icon-action-bar'
+import CardBusyOverlay from '../../components/ui/card-busy-overlay'
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -65,6 +66,8 @@ interface MessageItemTextProps {
   onSend: (message: ChatMessage) => void
   onToggleFavorite: (id: string) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
+  /** 正在删除 / 撤回：卡片显示全卡 loading */
+  deleting?: boolean
 }
 
 /** 文本消息气泡 */
@@ -80,6 +83,7 @@ export default function MessageItemText({
   onSend,
   onToggleFavorite,
   onDelete,
+  deleting = false,
 }: MessageItemTextProps) {
   const t = useT()
   const [textHeight, setTextHeight] = useState(0)
@@ -494,11 +498,12 @@ export default function MessageItemText({
                   <span className="msg-text-footer-meta">{textFooterMeta}</span>
                 </div>
               )}
+              <CardBusyOverlay active={deleting} />
             </div>
           </div>
         </div>
       </ContextMenuTrigger>
-      {menu}
+      {!deleting && menu}
       <NotePreview
         note={previewOpen ? message : null}
         open={previewOpen}

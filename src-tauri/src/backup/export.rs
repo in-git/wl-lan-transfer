@@ -11,6 +11,7 @@ use zip::{CompressionMethod, ZipWriter};
 
 use super::manifest::*;
 use crate::common::util;
+use crate::core::history::{history_dir, peer_history_files};
 use crate::core::state::AppState;
 use crate::t;
 
@@ -85,16 +86,37 @@ pub fn walk_files(root: &Path) -> Vec<(String, PathBuf, u64)> {
     out
 }
 
+/// 各设备历史文件的路径列表
+fn history_files(data_dir: &Path) -> Vec<(String, PathBuf)> {
+    peer_history_files(&history_dir(data_dir))
+        .into_iter()
+        .map(|(peer, path)| (format!("data/history/{peer}/messages.json"), path))
+        .collect()
+}
+
+fn count_history(data_dir: &Path) -> usize {
+    peer_history_files(&history_dir(data_dir))
+        .iter()
+        .map(|(_, path)| count_json(path))
+        .sum()
+}
+
 pub fn usage(state: &AppState) -> DataUsage {
     let data_dir = &state.data_dir;
-    let messages = count_json(&data_dir.join("history.json"));
+    let messages = count_history(data_dir);
     let notes = count_json(&data_dir.join("notes.json"));
     let trusted = count_json(&data_dir.join("trust.json"));
-    let data_bytes = ["config.json", "history.json", "notes.json", "trust.json"]
+    let history_bytes: u64 = peer_history_files(&history_dir(data_dir))
+        .iter()
+        .filter_map(|(_, path)| std::fs::metadata(path).ok())
+        .map(|meta| meta.len())
+        .sum();
+    let data_bytes = ["config.json", "notes.json", "trust.json"]
         .iter()
         .filter_map(|name| std::fs::metadata(data_dir.join(name)).ok())
         .map(|meta| meta.len())
         .sum::<u64>()
+        + history_bytes
         + std::fs::metadata(data_dir.join("i18n").join("messages.db"))
             .map(|meta| meta.len())
             .unwrap_or(0);
@@ -140,7 +162,7 @@ pub fn export_data(
     let mut sources: Vec<(String, PathBuf)> =
         vec![("data/config.json".to_string(), data_dir.join("config.json"))];
     if options.include_history {
-        sources.push(("data/history.json".to_string(), data_dir.join("history.json")));
+        sources.extend(history_files(&data_dir));
     }
     if options.include_notes {
         sources.push(("data/notes.json".to_string(), data_dir.join("notes.json")));
@@ -164,7 +186,7 @@ pub fn export_data(
     };
 
     let messages = if options.include_history {
-        count_json(&data_dir.join("history.json"))
+        count_history(&data_dir)
     } else {
         0
     };

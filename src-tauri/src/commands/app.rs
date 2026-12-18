@@ -204,6 +204,7 @@ pub fn prepare_file_share(
 pub fn exit_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
     // 退出前把合并写还没落盘的修改刷入磁盘
     state.history.persist_now();
+    state.trash.persist_now();
     app.exit(0);
 }
 
@@ -241,8 +242,9 @@ pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>, delete_files: 
         }
     }
 
-    // 停掉历史后台合并写并锁住消息表：删除数据文件期间不允许重建 history.json
+    // 停掉历史 / 回收站后台合并写并锁住数据表：删除数据文件期间不允许重建 json
     let history_guard = inner.history.lock_for_reset();
+    let trash_guard = inner.trash.lock_for_reset();
 
     for name in [
         "config.json",
@@ -266,11 +268,13 @@ pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>, delete_files: 
     }
     let _ = std::fs::remove_dir_all(data_dir.join("share"));
     let _ = std::fs::remove_dir_all(data_dir.join("long-text"));
+    let _ = std::fs::remove_dir_all(data_dir.join("history"));
     if delete_files {
         for path in received_files {
             let _ = std::fs::remove_file(path);
         }
     }
+    drop(trash_guard);
     drop(history_guard);
     app.restart();
 }

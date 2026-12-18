@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Star } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import QrCodeModal from '../../components/QrCodeModal'
+import CardBusyOverlay from '../../components/ui/card-busy-overlay'
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -24,6 +25,7 @@ export default function FileGroupItem(props: FileGroupItemProps) {
   const {
     batch,
     selfName,
+    deleting = false,
     missingFiles,
     onOpen,
     onOpenImage,
@@ -83,13 +85,12 @@ export default function FileGroupItem(props: FileGroupItemProps) {
     )
   }
 
-  const deleteAll = () => {
-    void lock.run(lockKey('delete'), () =>
+  const deleteAll = () =>
+    lock.run(lockKey('delete'), () =>
       batch.cluster
         ? onDeleteMany(files.map((file) => file.id), first.peerId, false)
         : onDeleteBatch(batch.batchId, first.peerId, false),
     )
-  }
 
   if (view.canceledMode) {
     return (
@@ -98,6 +99,7 @@ export default function FileGroupItem(props: FileGroupItemProps) {
         first={first}
         displayName={displayName}
         busy={lock.busy}
+        deleting={deleting}
         onDelete={deleteAll}
       />
     )
@@ -254,10 +256,11 @@ export default function FileGroupItem(props: FileGroupItemProps) {
                 onRetryBatch={onRetryBatch}
                 onSend={onSend}
               />
+              <CardBusyOverlay active={deleting} />
             </div>
           </div>
         </ContextMenuTrigger>
-        {menu}
+        {!deleting && menu}
       </ContextMenu>
 
       {detailsDialog}

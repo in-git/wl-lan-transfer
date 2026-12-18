@@ -68,12 +68,12 @@ export const api = {
     invoke<void>('set_screenshot_hotkey_recording', { recording }),
   openImages: (paths: string[], start: string) => invoke<void>('open_images', { paths, start }),
   takePendingShare: () => invoke<ShareRequest | null>('take_pending_share'),
-  deleteMessage: (id: string, peerId: string, recall: boolean) =>
-    invoke<void>('delete_message', { id, peerId, recall }),
-  deleteMessages: (ids: string[], peerId: string, recall: boolean) =>
-    invoke<void>('delete_messages', { ids, peerId, recall }),
-  deleteBatch: (batchId: string, recall: boolean) =>
-    invoke<void>('delete_batch', { batchId, recall }),
+  deleteMessage: (id: string, peerId: string, recall: boolean, deleteFile = false) =>
+    invoke<void>('delete_message', { id, peerId, recall, deleteFile }),
+  deleteMessages: (ids: string[], peerId: string, recall: boolean, deleteFile = false) =>
+    invoke<void>('delete_messages', { ids, peerId, recall, deleteFile }),
+  deleteBatch: (batchId: string, recall: boolean, deleteFile = false) =>
+    invoke<void>('delete_batch', { batchId, recall, deleteFile }),
   getBatchFilesPage: (batchId: string, offset: number, limit: number) =>
     invoke<BatchFilesPage>('get_batch_files_page', { batchId, offset, limit }),
   clearMessages: (peerId: string, keepFavorite: boolean, intoTrash: boolean) =>

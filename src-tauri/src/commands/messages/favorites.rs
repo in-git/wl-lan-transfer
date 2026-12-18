@@ -16,7 +16,7 @@ pub fn set_message_favorite(
     if !inner.history.set_favorited(&id, favorited) {
         return None;
     }
-    inner.history.all().into_iter().find(|item| item.id == id)
+    inner.history.get(&id)
 }
 
 /// 批量收藏或取消收藏消息；收藏页文件夹整体取消收藏时使用

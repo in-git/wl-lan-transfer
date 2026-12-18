@@ -88,21 +88,33 @@ pub async fn get_app_summary(state: State<'_, Arc<AppState>>) -> Result<AppSumma
     tauri::async_runtime::spawn_blocking(move || {
         // 旧数据先迁移成批次收藏，避免逐条与整批重复计数
         inner.batch_favorites.migrate(&inner.history);
-        let messages = inner.history.all();
-        let mut favorite_files = 0;
-        let mut favorite_items = 0;
-        let mut stale_transfers = 0;
-        for message in &messages {
-            if message.favorited {
-                favorite_items += 1;
-                if message.kind != "text" && !is_rich_text_file(message.file_name.as_deref()) {
-                    favorite_files += 1;
+        let (mut favorite_files, mut favorite_items, transfer_candidates) =
+            inner.history.with_all(|messages| {
+                let mut favorite_files = 0;
+                let mut favorite_items = 0;
+                let mut candidates: Vec<ChatMessage> = Vec::new();
+                for message in messages {
+                    if message.favorited {
+                        favorite_items += 1;
+                        if message.kind != "text"
+                            && !is_rich_text_file(message.file_name.as_deref())
+                        {
+                            favorite_files += 1;
+                        }
+                    }
+                    // 只克隆在途传输，避免持历史锁时再去拿传输状态锁
+                    if message.kind == "file"
+                        && matches!(message.status.as_str(), "receiving" | "paused" | "sending")
+                    {
+                        candidates.push(message.clone());
+                    }
                 }
-            }
-            if is_stale(inner.as_ref(), message) {
-                stale_transfers += 1;
-            }
-        }
+                (favorite_files, favorite_items, candidates)
+            });
+        let stale_transfers = transfer_candidates
+            .iter()
+            .filter(|message| is_stale(inner.as_ref(), message))
+            .count();
         // 批次收藏按一个收藏项计入，文件数按批次总数计入
         for batch in inner.batch_favorites.all() {
             favorite_items += 1;

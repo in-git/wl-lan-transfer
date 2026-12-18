@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { Copy, FolderOpen, QrCode, Save, Star, Undo2 } from 'lucide-react'
+import { Copy, FolderOpen, QrCode, Save, Star, Trash2, Undo2 } from 'lucide-react'
 import IconActionBar from '../../components/ui/icon-action-bar'
 import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
@@ -119,6 +119,17 @@ export default function ImageMessageCard({
                   label: t('chat.recall'),
                   tooltip: t('chat.recall'),
                   onClick: () => onDelete(message.id, message.peerId, true),
+                },
+              ]
+            : []),
+          ...(message.direction !== 'out' && !message.favorited
+            ? [
+                {
+                  icon: Trash2,
+                  label: t('common.delete'),
+                  tooltip: t('common.delete'),
+                  onClick: () => onDelete(message.id, message.peerId, false),
+                  className: 'destructive',
                 },
               ]
             : []),

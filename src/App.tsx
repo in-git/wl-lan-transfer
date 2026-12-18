@@ -336,6 +336,7 @@ export default function App() {
           batchFiles={lan.batchFiles}
           hasMore={lan.hasMore}
           loadingMore={lan.loadingMore}
+          loadFailed={lan.loadFailed}
           onLoadMore={lan.loadMoreMessages}
           dragging={lan.dragging}
           dropOverComposer={lan.dragOverComposer}
@@ -371,6 +372,8 @@ export default function App() {
           onDelete={lan.deleteMessage}
           onDeleteMany={lan.deleteMessages}
           onDeleteBatch={lan.deleteBatch}
+          deletingIds={lan.deletingIds}
+          deletingBatchIds={lan.deletingBatchIds}
           onDownload={lan.downloadFile}
           onSaveAs={lan.saveAs}
           onCopyImage={lan.copyImage}

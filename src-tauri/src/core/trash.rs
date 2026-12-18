@@ -1,18 +1,52 @@
 use std::collections::HashMap;
+use std::io::BufWriter;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use crate::common::util;
 use crate::core::model::{ChatMessage, TrashItem, TrashItemsPage, TrashItemSummary};
 
 /// 回收站最多保留的条目数：超出后丢弃最早删除的记录，避免 trash.json 无限增长
 const MAX_ITEMS: usize = 500;
+/// 回收站总消息数上限：大批量删除时仅限制条目数仍会让 trash.json 膨胀到 GB 级
+const MAX_MESSAGES: usize = 5_000;
+/// 合并写盘延迟：连续删除时只落盘一次，避免每次删除都重写整份 trash.json
+const FLUSH_INTERVAL_MS: u64 = 300;
 
 /// 回收站：保存本机删除的消息，持久化到 app_data/trash.json
 pub struct Trash {
     path: PathBuf,
     /// 最新的条目在最前，同一批删除保持原消息顺序
-    items: Mutex<Vec<TrashItem>>,
+    items: Arc<Mutex<Vec<TrashItem>>>,
+    dirty: Arc<AtomicBool>,
+    /// 重置应用时置位：停掉后台合并写，删除数据文件期间不允许重建 trash.json
+    stopped: Arc<AtomicBool>,
+}
+
+/// 把超限的旧条目裁掉；单个超大批次只保留最近的 MAX_MESSAGES 条
+fn trim_items(items: &mut Vec<TrashItem>) -> bool {
+    let mut total = 0usize;
+    let mut keep = 0usize;
+    let mut changed = false;
+    for (index, item) in items.iter_mut().enumerate() {
+        if total >= MAX_MESSAGES {
+            break;
+        }
+        let remaining = MAX_MESSAGES - total;
+        if item.messages.len() > remaining {
+            item.messages.truncate(remaining);
+            changed = true;
+        }
+        total += item.messages.len();
+        keep = index + 1;
+    }
+    if keep < items.len() {
+        items.truncate(keep);
+        changed = true;
+    }
+    changed
 }
 
 impl Trash {
@@ -70,15 +104,59 @@ impl Trash {
             items.truncate(MAX_ITEMS);
             needs_save = true;
         }
+        if trim_items(&mut items) {
+            needs_save = true;
+        }
         let store = Self {
             path,
-            items: Mutex::new(items),
+            items: Arc::new(Mutex::new(items)),
+            dirty: Arc::new(AtomicBool::new(false)),
+            stopped: Arc::new(AtomicBool::new(false)),
         };
         if needs_save {
-            let items = store.items.lock().unwrap();
-            store.save(&items);
+            store.persist_now();
         }
+        store.spawn_flush_worker();
         store
+    }
+
+    fn mark_dirty(&self) {
+        self.dirty.store(true, Ordering::SeqCst);
+    }
+
+    /// 后台合并写：连续删除时合并成一次写盘，避免每次删除都同步重写整份 trash.json
+    fn spawn_flush_worker(&self) {
+        let items = self.items.clone();
+        let path = self.path.clone();
+        let dirty = self.dirty.clone();
+        let stopped = self.stopped.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_millis(FLUSH_INTERVAL_MS));
+            if stopped.load(Ordering::SeqCst) {
+                return;
+            }
+            if !dirty.swap(false, Ordering::SeqCst) {
+                continue;
+            }
+            let guard = items.lock().unwrap();
+            if !write_items(&path, &guard) {
+                dirty.store(true, Ordering::SeqCst);
+            }
+        });
+    }
+
+    /// 立即落盘当前回收站内容（退出前或加载裁剪后使用）
+    pub fn persist_now(&self) {
+        self.dirty.store(false, Ordering::SeqCst);
+        let guard = self.items.lock().unwrap();
+        let _ = write_items(&self.path, &guard);
+    }
+
+    /// 重置应用前停写并锁住条目表：删除数据文件期间后台线程无法重建 trash.json
+    pub fn lock_for_reset(&self) -> std::sync::MutexGuard<'_, Vec<TrashItem>> {
+        self.stopped.store(true, Ordering::SeqCst);
+        self.dirty.store(false, Ordering::SeqCst);
+        self.items.lock().unwrap()
     }
 
     /// 把刚被删除的消息放进回收站；source 区分手动删除与清空聊天记录
@@ -142,8 +220,10 @@ impl Trash {
         if fresh.len() > MAX_ITEMS {
             fresh.truncate(MAX_ITEMS);
         }
-        self.save(&fresh);
+        trim_items(&mut fresh);
         *items = fresh;
+        drop(items);
+        self.mark_dirty();
     }
 
     /// 分页读取列表摘要：只返回首条消息与总数/总大小，批量文件不整批克隆，避免列表页拉取全量消息。
@@ -211,8 +291,9 @@ impl Trash {
             *items = rest;
             return taken;
         }
-        self.save(&rest);
         *items = rest;
+        drop(items);
+        self.mark_dirty();
         taken
     }
 
@@ -237,8 +318,9 @@ impl Trash {
             *items = rest;
             return (0, Vec::new());
         }
-        self.save(&rest);
         *items = rest;
+        drop(items);
+        self.mark_dirty();
         (removed, taken)
     }
 
@@ -246,22 +328,30 @@ impl Trash {
     pub fn drain(&self) -> Vec<TrashItem> {
         let mut items = self.items.lock().unwrap();
         let drained = std::mem::take(&mut *items);
-        if !drained.is_empty() {
-            // 清空后的空列表落盘，避免下次启动恢复出旧数据
-            self.save(&[]);
-        }
+        drop(items);
+        // 清空回收站时立即把空列表写盘，确保 trash.json 同步清空而不是等后台合并写
+        self.dirty.store(false, Ordering::SeqCst);
+        let _ = write_items(&self.path, &[]);
         drained
     }
+}
 
-    fn save(&self, items: &[TrashItem]) {
-        let Ok(raw) = serde_json::to_string(items) else {
-            return;
-        };
-        let tmp = self.path.with_extension("json.tmp");
-        if std::fs::write(&tmp, raw).is_ok() {
-            let _ = std::fs::rename(&tmp, &self.path);
-        }
+/// 流式写出回收站 JSON：避免先拼出 GB 级字符串再写盘
+fn write_items(path: &PathBuf, items: &[TrashItem]) -> bool {
+    let tmp = path.with_extension("json.tmp");
+    let Ok(file) = std::fs::File::create(&tmp) else {
+        return false;
+    };
+    let mut writer = BufWriter::new(file);
+    if serde_json::to_writer(&mut writer, items).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
     }
+    if std::io::Write::flush(&mut writer).is_err() {
+        return false;
+    }
+    drop(writer);
+    std::fs::rename(&tmp, path).is_ok()
 }
 
 #[cfg(test)]
@@ -303,7 +393,9 @@ mod tests {
     fn store(items: Vec<TrashItem>) -> Trash {
         Trash {
             path: std::path::PathBuf::from("unused.json"),
-            items: Mutex::new(items),
+            items: Arc::new(Mutex::new(items)),
+            dirty: Arc::new(AtomicBool::new(false)),
+            stopped: Arc::new(AtomicBool::new(false)),
         }
     }
 

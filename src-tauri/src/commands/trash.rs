@@ -56,7 +56,7 @@ pub async fn restore_trash_items(
 }
 
 /// 收集已接收文件的去重路径；只处理接收文件，发送方本机原文件不受影响
-fn received_file_paths(messages: &[ChatMessage]) -> Vec<PathBuf> {
+pub(crate) fn received_file_paths(messages: &[ChatMessage]) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
     messages
         .iter()

@@ -49,7 +49,8 @@ interface ChatViewProps {
   batchFiles: Record<string, BatchSummary>
   hasMore: boolean
   loadingMore: boolean
-  onLoadMore: () => void
+  loadFailed: boolean
+  onLoadMore: () => boolean
   dragging: boolean
   /** 外部文件是否悬停在输入框（composer）拖放区域 */
   dropOverComposer: boolean
@@ -72,9 +73,12 @@ interface ChatViewProps {
   onOpenFolder: (path: string) => void
   onOpenPeerFolder: (peerId: string, peerName: string) => void
   onOpenUrl: (url: string) => void
-  onDelete: (id: string, peerId: string, recall: boolean) => void
+  onDelete: (id: string, peerId: string, recall: boolean) => void | Promise<void>
   onDeleteMany: (ids: string[], peerId: string, recall: boolean) => void
   onDeleteBatch: (batchId: string, peerId: string, recall: boolean) => void
+  /** 正在删除 / 撤回的消息与批次：对应卡片显示全卡 loading */
+  deletingIds: Set<string>
+  deletingBatchIds: Set<string>
   onDownload: (path: string) => void
   onSaveAs: (path: string, fileName?: string) => void
   onCopyImage: (path: string) => void
@@ -125,6 +129,7 @@ export default function ChatView({
   batchFiles,
   hasMore,
   loadingMore,
+  loadFailed,
   onLoadMore,
   dragging,
   dropOverComposer,
@@ -143,6 +148,8 @@ export default function ChatView({
   onDelete,
   onDeleteMany,
   onDeleteBatch,
+  deletingIds,
+  deletingBatchIds,
   onDownload,
   onSaveAs,
   onCopyImage,
@@ -326,8 +333,9 @@ export default function ChatView({
       if ((node && isNodeVisible(node)) || atBottomRef.current) clearUnread()
     }
     if (!hasMore || loadingMore || el.scrollTop > 60 || !scrolledUp) return
-    restoreRef.current = { top: el.scrollTop, height: el.scrollHeight }
-    onLoadMore()
+    if (onLoadMore()) {
+      restoreRef.current = { top: el.scrollTop, height: el.scrollHeight }
+    }
   }
 
   const jumpToNewMessage = () => {
@@ -346,8 +354,9 @@ export default function ChatView({
   const handleLoadClick = () => {
     const el = scrollRef.current
     if (!el) return
-    restoreRef.current = { top: el.scrollTop, height: el.scrollHeight }
-    onLoadMore()
+    const restore = { top: el.scrollTop, height: el.scrollHeight }
+    if (!onLoadMore()) return
+    restoreRef.current = restore
   }
 
   const messageGroups = useMemo(
@@ -435,7 +444,7 @@ export default function ChatView({
         })
       }
     }
-    onDelete(id, peerId, recall)
+    return onDelete(id, peerId, recall)
   }
 
   const sendToDevice = async (items: ChatMessage[]) => {
@@ -502,6 +511,7 @@ export default function ChatView({
         noticesCount={notices.length}
         hasMore={hasMore}
         loadingMore={loadingMore}
+        loadFailed={loadFailed}
         searchActive={searchActive}
         visibleGroups={visibleGroups}
         streamEntries={streamEntries}
@@ -523,6 +533,8 @@ export default function ChatView({
         onDelete={handleDelete}
         onDeleteMany={onDeleteMany}
         onDeleteBatch={onDeleteBatch}
+        deletingIds={deletingIds}
+        deletingBatchIds={deletingBatchIds}
         onDownload={onDownload}
         onSaveAs={onSaveAs}
         onCopyImage={onCopyImage}

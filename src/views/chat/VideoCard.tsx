@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { CircleStop, FolderOpen, Pause, Play, QrCode, Save, Star, Undo2 } from 'lucide-react'
+import { CircleStop, FolderOpen, Pause, Play, QrCode, Save, Star, Trash2, Undo2 } from 'lucide-react'
 import FileTypeIcon from '../../components/file/FileTypeIcon'
 import IconActionBar, { type IconAction } from '../../components/ui/icon-action-bar'
 import { fileExt, formatSize } from '../../lib/format'
@@ -122,6 +122,17 @@ export default function VideoCard({
                 label: t('chat.recall'),
                 tooltip: t('chat.recall'),
                 onClick: () => onDelete(message.id, message.peerId, true),
+              },
+            ]
+          : []),
+        ...(!isOut && !message.favorited
+          ? [
+              {
+                icon: Trash2,
+                label: t('common.delete'),
+                tooltip: t('common.delete'),
+                onClick: () => onDelete(message.id, message.peerId, false),
+                className: 'destructive',
               },
             ]
           : []),
