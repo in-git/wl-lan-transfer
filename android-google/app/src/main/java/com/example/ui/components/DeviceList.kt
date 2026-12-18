@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,8 +57,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.SpanStyle
@@ -209,7 +214,7 @@ private fun ConversationSections(
             .fillMaxSize()
             .background(MiuixTheme.colorScheme.background),
     ) {
-        TrustTabBar(
+        TrustDeviceTabs(
             selectedLevel = selectedLevel,
             onSelect = { selectedLevel = it },
         )
@@ -256,23 +261,63 @@ private fun ConversationSections(
 }
 
 @Composable
-private fun TrustTabBar(
+private fun TrustDeviceTabs(
     selectedLevel: Int,
     onSelect: (Int) -> Unit,
 ) {
     val tabs = listOf(
-        -1 to R.string.label_all_devices,
-        2 to R.string.label_full_trust,
-        1 to R.string.label_trusted_devices,
-        0 to R.string.label_stranger_devices,
+        TrustTab(-1, R.drawable.all_devices, R.string.label_all_devices),
+        TrustTab(2, R.drawable.full_trust, R.string.label_full_trust),
+        TrustTab(1, R.drawable.basic_trust, R.string.label_trusted_devices),
+        TrustTab(0, R.drawable.unknown_device, R.string.label_stranger_devices),
     )
-    HigTabBar(
-        tabs = tabs.map { AppStrings.get(it.second) },
-        selectedIndex = tabs.indexOfFirst { it.first == selectedLevel },
-        onSelect = { index -> onSelect(tabs[index].first) },
-        evenlyDistributed = true,
-    )
+    val grayFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        tabs.forEach { tab ->
+            val selected = tab.level == selectedLevel
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onSelect(tab.level) }
+                    .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(
+                    painter = painterResource(tab.imageRes),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .alpha(if (selected) 1f else 0.55f),
+                    colorFilter = if (selected) null else grayFilter,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = AppStrings.get(tab.labelRes),
+                    fontSize = 12.5.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) {
+                        MiuixTheme.colorScheme.onSurface
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
+                    maxLines = 1,
+                )
+            }
+        }
+    }
 }
+
+private data class TrustTab(
+    val level: Int,
+    val imageRes: Int,
+    val labelRes: Int,
+)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

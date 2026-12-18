@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -233,9 +233,9 @@ internal fun ChatInputBar(
             BasicTextField(
                 value = inputText,
                 onValueChange = onInputTextChange,
-                singleLine = true,
                 textStyle = TextStyle(
                     fontSize = 15.5.sp,
+                    lineHeight = 21.sp,
                     color = MiuixTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
@@ -243,15 +243,15 @@ internal fun ChatInputBar(
                     .weight(1f)
                     .focusRequester(inputFocusRequester)
                     .onFocusChanged { if (it.isFocused) onInputFocused() }
-                    .height(44.dp)
+                    .heightIn(min = 44.dp, max = 120.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(MiuixTheme.colorScheme.surface)
                     .border(0.5.dp, BorderColor, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 14.dp)
+                    .padding(horizontal = 14.dp, vertical = 11.dp)
                     .testTag("chat_message_input"),
                 decorationBox = { innerTextField ->
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (inputText.isEmpty()) {
