@@ -12,6 +12,7 @@ interface BatchProgressCardProps {
   first: ChatMessage
   isOut: boolean
   displayName: string
+  peerOnline: boolean
   state: BatchRecvState
   doneFiles: number
   failed: number
@@ -31,6 +32,7 @@ export default function BatchProgressCard({
   first,
   isOut,
   displayName,
+  peerOnline,
   state,
   doneFiles,
   failed,
@@ -74,7 +76,7 @@ export default function BatchProgressCard({
             {displayName}
           </div>
           <div
-            className={`batch-receiving-card${isOut ? ' is-clickable' : ''}`}
+            className={`flex w-[320px] max-w-full flex-col gap-2 rounded-xl border border-[color:var(--separator)] bg-[var(--panel)] p-3${isOut ? ' cursor-pointer transition-[border-color] duration-150 hover:border-[color:var(--accent)]' : ''}`}
             role={isOut ? 'button' : undefined}
             tabIndex={isOut ? 0 : undefined}
             title={isOut ? t('chat.batchViewProgress') : undefined}
@@ -99,9 +101,15 @@ export default function BatchProgressCard({
                 : undefined
             }
           >
-            <div className="batch-receiving-head">
+            <div className="flex items-center gap-2">
               <span
-                className={`batch-receiving-anim${batchStateError ? ' is-error' : batchStatePartial ? ' is-partial' : ''}`}
+                className={`inline-flex size-8 flex-none items-center justify-center rounded-lg bg-[var(--fill)] ${
+                  batchStateError
+                    ? 'text-[var(--red)]'
+                    : batchStatePartial
+                      ? 'text-[var(--system-orange)]'
+                      : 'text-[var(--accent)]'
+                }`}
                 aria-hidden="true"
               >
                 {batchRecvState === 'receiving' || batchRecvState === 'waiting' ? (
@@ -114,121 +122,136 @@ export default function BatchProgressCard({
                   <AlertCircle size={18} />
                 )}
               </span>
-              <div className="batch-receiving-text">
-                <div className={`batch-receiving-title${batchStatePartial ? ' is-partial' : ''}`}>{batchStateText[batchRecvState]}</div>
+              <div className="min-w-0 flex-1">
                 {batch.batchName?.trim() ? (
-                  <div className="batch-receiving-sub">{batch.batchName}</div>
+                  <div className="truncate text-[13px] font-semibold text-[var(--label)]">{batch.batchName}</div>
                 ) : null}
+                <div className={`text-xs ${batchStatePartial ? 'text-[var(--system-orange)]' : 'text-[var(--label-2)]'}`}>{batchStateText[batchRecvState]}</div>
               </div>
+              {batchRecvState !== 'done' && (
+                <div
+                  className="flex flex-none items-center gap-2"
+                  onClick={(event) => {
+                    if ((event.target as HTMLElement).closest('button')) {
+                      event.stopPropagation()
+                    }
+                  }}
+                >
+                  {batchRecvState === 'paused' ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={resumeLabel}
+                          disabled={busy || !peerOnline}
+                          loading={pending === lockKey('pause')}
+                          onClick={() =>
+                            void run(lockKey('pause'), () =>
+                              isOut
+                                ? onSetSendBatchPaused(batch.batchId, false)
+                                : onSetReceiveBatchPaused(batch.batchId, first.peerId, false),
+                            )
+                          }
+                        >
+                          <Play size={14} />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom">{resumeLabel}</TooltipContent>
+                    </Tooltip>
+                  ) : batchRecvState === 'receiving' || batchRecvState === 'waiting' ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={pauseLabel}
+                          disabled={busy || !peerOnline}
+                          loading={pending === lockKey('pause')}
+                          onClick={() =>
+                            void run(lockKey('pause'), () =>
+                              isOut
+                                ? onSetSendBatchPaused(batch.batchId, true)
+                                : onSetReceiveBatchPaused(batch.batchId, first.peerId, true),
+                            )
+                          }
+                        >
+                          <Pause size={14} />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom">{pauseLabel}</TooltipContent>
+                    </Tooltip>
+                  ) : null}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="destructive"
+                        aria-label={cancelLabel}
+                        disabled={busy}
+                        loading={pending === lockKey('cancel')}
+                        onClick={() =>
+                          void run(lockKey('cancel'), () =>
+                            isOut
+                              ? onCancelSendBatch(batch.batchId, first.peerId)
+                              : onCancelReceiveBatch(batch.batchId, first.peerId),
+                          )
+                        }
+                      >
+                        <X size={14} />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">{cancelLabel}</TooltipContent>
+                  </Tooltip>
+                </div>
+              )}
             </div>
-            <div className={`batch-receiving-track${batchStateError ? ' is-error' : batchStatePartial ? ' is-partial' : ''}`}>
-              <span style={{ width: `${percent}%` }} />
+            <div className="h-1 overflow-hidden rounded-full bg-[var(--fill)]">
+              <span
+                className={`block h-full rounded-full transition-[width] duration-200 ease-out ${
+                  batchStateError
+                    ? 'bg-[var(--red)]'
+                    : batchStatePartial
+                      ? 'bg-[var(--system-orange)]'
+                      : 'bg-[var(--accent)]'
+                }`}
+                style={{ width: `${percent}%` }}
+              />
             </div>
-            <div className="batch-receiving-meta">
+            <div className="flex justify-between font-[family-name:var(--font-mono)] text-xs text-[var(--label-2)]">
               <span>
                 {doneFiles} / {batch.total}
+                {sizeTotal > 0 && <> · {formatSize(sizeTotal)}</>}
               </span>
-              {sizeTotal > 0 && <span>{formatSize(sizeTotal)}</span>}
               <span>{percent}%</span>
             </div>
-            {batchRecvState !== 'done' && (
+            {(batchRecvState === 'partial' || batchRecvState === 'failed') && (
               <div
-                className="batch-receiving-actions"
+                className="flex justify-end"
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest('button')) {
                     event.stopPropagation()
                   }
                 }}
               >
-                {(batchRecvState === 'receiving' ||
-                  batchRecvState === 'waiting') && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={pauseLabel}
-                        disabled={busy}
-                        loading={pending === lockKey('pause')}
-                        onClick={() =>
-                          void run(lockKey('pause'), () =>
-                            isOut
-                              ? onSetSendBatchPaused(batch.batchId, true)
-                              : onSetReceiveBatchPaused(batch.batchId, first.peerId, true),
-                          )
-                        }
-                      >
-                        <Pause size={14} />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">{pauseLabel}</TooltipContent>
-                  </Tooltip>
-                )}
-                {batchRecvState === 'paused' && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={resumeLabel}
-                        disabled={busy}
-                        loading={pending === lockKey('pause')}
-                        onClick={() =>
-                          void run(lockKey('pause'), () =>
-                            isOut
-                              ? onSetSendBatchPaused(batch.batchId, false)
-                              : onSetReceiveBatchPaused(batch.batchId, first.peerId, false),
-                          )
-                        }
-                      >
-                        <Play size={14} />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">{resumeLabel}</TooltipContent>
-                  </Tooltip>
-                )}
-                {(batchRecvState === 'partial' || batchRecvState === 'failed') && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t('chat.batchRetryFailed')}
-                        disabled={busy}
-                        loading={pending === lockKey('retry')}
-                        onClick={() =>
-                          void run(lockKey('retry'), () =>
-                            onRetryBatch(batch.batchId, first.peerId, isOut ? 'out' : 'in'),
-                          )
-                        }
-                      >
-                        <RotateCcw size={14} />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">{t('chat.batchRetryFailed')}</TooltipContent>
-                  </Tooltip>
-                )}
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
                       size="icon-sm"
-                      variant="destructive"
-                      className="batch-receiving-cancel"
-                      aria-label={cancelLabel}
+                      variant="ghost"
+                      aria-label={t('chat.batchRetryFailed')}
                       disabled={busy}
-                      loading={pending === lockKey('cancel')}
+                      loading={pending === lockKey('retry')}
                       onClick={() =>
-                        void run(lockKey('cancel'), () =>
-                          isOut
-                            ? onCancelSendBatch(batch.batchId, first.peerId)
-                            : onCancelReceiveBatch(batch.batchId, first.peerId),
+                        void run(lockKey('retry'), () =>
+                          onRetryBatch(batch.batchId, first.peerId, isOut ? 'out' : 'in'),
                         )
                       }
                     >
-                      <X size={14} />
+                      <RotateCcw size={14} />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent side="bottom">{cancelLabel}</TooltipContent>
+                  <TooltipContent side="bottom">{t('chat.batchRetryFailed')}</TooltipContent>
                 </Tooltip>
               </div>
             )}

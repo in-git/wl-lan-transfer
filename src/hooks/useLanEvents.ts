@@ -432,9 +432,6 @@ export function useLanEvents({
           setDragging(false)
           handlers.current.onNativeDragEnd?.()
           break
-        case 'native-drag-log':
-          handlers.current.onNotice(`[drag] ${value}`)
-          break
       }
     }
 

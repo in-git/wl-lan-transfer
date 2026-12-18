@@ -4,7 +4,6 @@ import { Button } from './ui/button'
 import { cn } from '../lib/utils'
 import TransferFlow from './file/TransferFlow'
 import { formatSize, formatSpeedFixed } from '../lib/format'
-import { BULK_BATCH_THRESHOLD } from '../hooks/lan-link/constants'
 import { useTransferSpeed } from '../hooks/useTransferSpeed'
 import { useTransferActionLock } from '../hooks/useTransferActionLock'
 import { useT } from '../i18n'
@@ -167,8 +166,7 @@ function BatchProgressPanel({
   }, [])
 
   const speedText = active && percent < 100 ? formatSpeedFixed(speed) : ''
-  const bulk = total > BULK_BATCH_THRESHOLD || Boolean(batch?.scanning)
-  const canPause = Boolean(state.batchId) && !state.preparing && !finished && !bulk
+  const canPause = Boolean(state.batchId) && !state.preparing && !finished
   const label = queueLabel(group, stats, t)
 
   return (
@@ -240,24 +238,22 @@ function BatchProgressPanel({
         )}
       </div>
       <div className="mt-2 flex items-center justify-center gap-2">
-        {!bulk && (
-          <Button
-            variant="outline"
-            className="h-8 min-w-24"
-            disabled={!canPause || busy}
-            loading={pending === `pause:${state.sessionId}`}
-            onClick={() => {
-              if (state.batchId) {
-                void run(`pause:${state.sessionId}`, () =>
-                  onSetPaused(state.batchId!, !resumeAvailable),
-                )
-              }
-            }}
-          >
-            {resumeAvailable ? <Play size={14} /> : <Pause size={14} />}
-            {t(resumeAvailable ? 'ui.batchResume' : 'ui.batchPause')}
-          </Button>
-        )}
+        <Button
+          variant="outline"
+          className="h-8 min-w-24"
+          disabled={!canPause || busy}
+          loading={pending === `pause:${state.sessionId}`}
+          onClick={() => {
+            if (state.batchId) {
+              void run(`pause:${state.sessionId}`, () =>
+                onSetPaused(state.batchId!, !resumeAvailable),
+              )
+            }
+          }}
+        >
+          {resumeAvailable ? <Play size={14} /> : <Pause size={14} />}
+          {t(resumeAvailable ? 'ui.batchResume' : 'ui.batchPause')}
+        </Button>
         <Button
           variant="destructive"
           className="h-8 min-w-24 modal-danger-btn"

@@ -33,61 +33,49 @@ pub(super) async fn peer_reachable(state: &AppState, peer: &Peer) -> bool {
 
 /// 对端离线时立即暂停发往该设备的全部传输任务（不限文件大小）
 pub(crate) fn pause_outgoing_to_peer(app: &AppHandle, state: &Arc<AppState>, peer_id: &str) {
-    // 整组冻结：后续排队任务不再取槽、不再逐文件发起注定失败的请求
-    state.upload_scheduler.peer_blocked(app, peer_id);
-    let pending: Vec<ChatMessage> = state
-        .history
-        .all()
+    state.mark_peer_unreachable(peer_id);
+    // 先落状态：在途分片收尾时会读取这里写入的 network 原因，避免被降级成失败
+    let pending: Vec<ChatMessage> = state.history.outgoing_active_files(peer_id);
+    let changed: Vec<ChatMessage> = pending
         .into_iter()
-        .filter(|message| {
-            message.direction == "out"
-                && message.kind == "file"
-                && message.status == "sending"
-                && message.peer_id == peer_id
+        .map(|mut message| {
+            message.status = "paused".to_string();
+            message.pause_reason = Some("network".to_string());
+            message.error_message = Some(t!("common.transferInterrupted"));
+            message
         })
         .collect();
-    let mut changed = Vec::new();
-    for mut message in pending {
-        let Some(control) = state.send_control(&message.id) else {
-            continue;
-        };
-        if control.set_paused(true).is_err() {
-            continue;
-        }
-        message.status = "paused".to_string();
-        message.pause_reason = Some("network".to_string());
-        message.error_message = Some(t!("common.transferInterrupted"));
-        changed.push(message);
-    }
-    if changed.is_empty() {
-        return;
-    }
-    // 批量文件一次写回，事件分片下发，避免断线瞬间上万条一次性打给前端
     let stored = state.history.upsert_many(changed);
-    emit_messages(app, &stored);
-    // bulk 批次不逐条下发：压缩为摘要事件
-    let mut summary_batches: Vec<String> = Vec::new();
-    let events: Vec<TransferEvent> = stored
-        .iter()
-        .filter(|message| !crate::net::sender::is_bulk_message(message))
-        .map(|message| TransferEvent {
-            id: message.id.clone(),
-            peer_id: message.peer_id.clone(),
-            direction: message.direction.clone(),
-            file_name: message.file_name.clone().unwrap_or_default(),
-            size: message.file_size.unwrap_or(0),
-            transferred: message.transferred,
-            status: "paused".to_string(),
-        })
-        .collect();
-    if !events.is_empty() {
-        let _ = app.emit("transfers", &events);
-    }
-    for message in &stored {
-        if crate::net::sender::is_bulk_message(message) {
-            if let Some(batch_id) = message.batch_id.as_deref() {
-                if !summary_batches.iter().any(|item| item == batch_id) {
-                    summary_batches.push(batch_id.to_string());
+    // bulk 里没有轻量明细的小文件只存在于批次计数中，需单独转成暂停
+    let mut summary_batches = state.history.bulk_pause_network_untracked(peer_id);
+    // 在途控制句柄同步暂停，排队任务移到暂停集合并冻结整组，防止继续取槽重试
+    state.upload_scheduler.pause_peer(app, peer_id);
+
+    if !stored.is_empty() {
+        emit_messages(app, &stored);
+        // bulk 批次不逐条下发：压缩为摘要事件
+        let events: Vec<TransferEvent> = stored
+            .iter()
+            .filter(|message| !crate::net::sender::is_bulk_message(message))
+            .map(|message| TransferEvent {
+                id: message.id.clone(),
+                peer_id: message.peer_id.clone(),
+                direction: message.direction.clone(),
+                file_name: message.file_name.clone().unwrap_or_default(),
+                size: message.file_size.unwrap_or(0),
+                transferred: message.transferred,
+                status: "paused".to_string(),
+            })
+            .collect();
+        if !events.is_empty() {
+            let _ = app.emit("transfers", &events);
+        }
+        for message in &stored {
+            if crate::net::sender::is_bulk_message(message) {
+                if let Some(batch_id) = message.batch_id.as_deref() {
+                    if !summary_batches.iter().any(|item| item == batch_id) {
+                        summary_batches.push(batch_id.to_string());
+                    }
                 }
             }
         }

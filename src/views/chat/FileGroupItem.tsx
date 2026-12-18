@@ -25,6 +25,7 @@ export default function FileGroupItem(props: FileGroupItemProps) {
   const {
     batch,
     selfName,
+    peerOnline,
     deleting = false,
     missingFiles,
     onOpen,
@@ -55,7 +56,14 @@ export default function FileGroupItem(props: FileGroupItemProps) {
   const files = batch.previewFiles
   const [modalOpen, setModalOpen] = useState(false)
   const [qrPath, setQrPath] = useState<string | null>(null)
-  const view = getFileGroupView({ batch, files, selfName, missingFiles, batchFavorited })
+  const view = getFileGroupView({
+    batch,
+    files,
+    selfName,
+    missingFiles,
+    batchFavorited,
+    peerOnline,
+  })
   const { gridWidth, resizing, resizeHandlers } = useGridResize(view.isOut)
   const { first, lockKey, isOut, displayName } = view
 
@@ -112,6 +120,7 @@ export default function FileGroupItem(props: FileGroupItemProps) {
         first={first}
         isOut={isOut}
         displayName={displayName}
+        peerOnline={peerOnline ?? true}
         state={view.batchRecvState}
         doneFiles={view.doneFiles}
         failed={view.failed}

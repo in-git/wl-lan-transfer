@@ -51,7 +51,6 @@ pub(in crate::net::server) async fn receive_file(
         Ok(dir) => dir,
         Err(err) => {
             let error = t!("backend.commands.createReceiveDirFailed", err = err);
-            eprintln!("[lanlink] 创建接收目录失败：{error}");
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "ok": false, "error": error })),
@@ -62,7 +61,6 @@ pub(in crate::net::server) async fn receive_file(
     let (target_dir, temp_path) = match receive_paths(&device_dir, &meta, &file_name).await {
         Ok(paths) => paths,
         Err(error) => {
-            eprintln!("[lanlink] 创建接收目录失败：{error}");
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "ok": false, "error": error })),
@@ -229,7 +227,6 @@ pub(in crate::net::server) async fn receive_file(
         if message.batch_id.as_deref().unwrap_or_default().is_empty() {
             let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
         }
-        eprintln!("[lanlink] 接收中断，已保留进度：{err}");
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "ok": false, "error": err })),

@@ -216,6 +216,7 @@ export default function ChatMessageList({
                 key={entry.key}
                 batch={entry.group}
                 selfName={selfName}
+                peerOnline={peer.online}
                 missingFiles={missingFiles}
                 onOpen={onOpen}
                 onOpenImage={onOpenImage}

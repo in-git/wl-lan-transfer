@@ -63,22 +63,6 @@ pub(crate) fn transfer_error(key: &str, err: reqwest::Error) -> String {
     message
 }
 
-/// 上传调试日志：仅转发前端 devtools 控制台。
-/// 默认关闭——批量发送上万文件时每次上传会打出约 6 条事件，全部经 IPC 序列化推给 webview，
-/// 会把界面事件队列打爆；需要排查时设置 LAN_TRANSFER_UPLOAD_LOG=1 再启用。
-pub(crate) fn upload_log(app: &AppHandle, message: String) {
-    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let enabled = *ENABLED.get_or_init(|| {
-        std::env::var("LAN_TRANSFER_UPLOAD_LOG")
-            .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
-            .unwrap_or(false)
-    });
-    if !enabled {
-        return;
-    }
-    let _ = app.emit("upload-log", format!("[upload] {message}"));
-}
-
 /// 完成事件聚合：每个文件完成不再单独发 chat-message + transfer 两条事件，
 /// 而是攒进缓冲按 200ms 批量下发，避免上万文件产生数万条 IPC。
 static COMPLETION_BUF: Mutex<Vec<(ChatMessage, TransferEvent)>> = Mutex::new(Vec::new());

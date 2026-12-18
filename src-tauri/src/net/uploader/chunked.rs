@@ -10,9 +10,7 @@ use crate::core::model::{ChatMessage, Peer, TransferEvent, UploadMeta};
 use crate::core::state::{AppState, SendControl};
 use crate::t;
 
-use super::{
-    emit_progress, encode_header_value, transfer_error, upload_log, CHUNK_SIZE, UploadOutcome,
-};
+use super::{emit_progress, encode_header_value, transfer_error, CHUNK_SIZE, UploadOutcome};
 
 const MIN_NEGOTIATED_CHUNK: usize = 1024 * 1024;
 const MAX_NEGOTIATED_CHUNK: usize = 32 * 1024 * 1024;
@@ -103,7 +101,6 @@ pub(super) async fn chunked_upload(
         rel_path: message.rel_path.clone(),
     };
 
-    let init_started = std::time::Instant::now();
     // 协商只走 HTTP 头和响应 JSON 的可选字段：旧端与 Android 忽略这些头/字段即可。
     let init = state
         .transfer_client
@@ -115,16 +112,6 @@ pub(super) async fn chunked_upload(
         .send()
         .await
         .map_err(|err| t!("backend.sender.initChunkUploadFailed", err = err))?;
-    upload_log(
-        &app,
-        format!(
-            "chunked id={} init -> {}/init resp={} in {}ms",
-            message.id,
-            base,
-            init.status(),
-            init_started.elapsed().as_millis()
-        ),
-    );
     if !init.status().is_success() {
         return Err(t!("backend.sender.receiverRejectedStatus", status = init.status()));
     }
@@ -139,10 +126,6 @@ pub(super) async fn chunked_upload(
         .and_then(|value| value.as_bool())
         .unwrap_or(false)
     {
-        upload_log(
-            &app,
-            format!("chunked id={} receiver already completed", message.id),
-        );
         return Ok(UploadOutcome::Done);
     }
     let chunk_size = negotiated_chunk_size(
@@ -161,13 +144,6 @@ pub(super) async fn chunked_upload(
         .and_then(|value| value.as_u64())
         .and_then(|value| u32::try_from(value).ok())
         .unwrap_or_else(|| (received / chunk_size as u64) as u32);
-    upload_log(
-        &app,
-        format!(
-            "chunked id={} resume received={} expected_index={} chunk_size={} window={}",
-            message.id, received, index, chunk_size, window
-        ),
-    );
 
     let mut file = tokio::fs::File::open(path)
         .await
@@ -179,10 +155,6 @@ pub(super) async fn chunked_upload(
         file.seek(std::io::SeekFrom::Start(seek_offset))
             .await
             .map_err(|err| t!("backend.sender.seekResumeFailed", err = err))?;
-        upload_log(
-            &app,
-            format!("chunked id={} seek file to {}", message.id, seek_offset),
-        );
     }
     if received > 0 {
         emit_progress(
@@ -251,13 +223,6 @@ pub(super) async fn chunked_upload(
                         status: "sending".to_string(),
                     },
                 );
-                upload_log(
-                    &app,
-                    format!(
-                        "chunked id={} batch ok chunks={} sent={}/{} window={}",
-                        message.id, batch_len, sent, size, window
-                    ),
-                );
                 if sent >= size {
                     break;
                 }
@@ -321,14 +286,6 @@ pub(super) async fn chunked_upload(
                 .send()
                 .await
                 .map_err(|err| t!("backend.sender.finishUploadFailed", err = err))?;
-            upload_log(
-                &app,
-                format!(
-                    "chunked id={} complete resp={}",
-                    message.id,
-                    complete.status()
-                ),
-            );
             if !complete.status().is_success() {
                 return Err(t!("backend.sender.receiverConfirmFailed", status = complete.status()));
             }
@@ -341,10 +298,6 @@ pub(super) async fn chunked_upload(
 
     if result.is_err() && !state.is_upload_cancelled(&message.id) {
         // 网络中断时保留接收方已落盘分片；只有用户显式取消才清理。
-        upload_log(
-            &app,
-            format!("chunked id={} abort reason=interrupted", message.id),
-        );
         let _ = state
             .transfer_client
             .post(format!("{base}/abort"))

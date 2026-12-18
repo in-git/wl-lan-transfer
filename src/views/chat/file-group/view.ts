@@ -7,6 +7,7 @@ interface FileGroupViewArgs {
   selfName: string
   missingFiles: Set<string>
   batchFavorited: boolean
+  peerOnline?: boolean
 }
 
 export function getFileGroupView({
@@ -15,6 +16,7 @@ export function getFileGroupView({
   selfName,
   missingFiles,
   batchFavorited,
+  peerOnline = true,
 }: FileGroupViewArgs) {
   const first = files[0] ?? batch
   /** 本卡片的操作锁 key：同一批内所有按钮共用锁，避免并发触发 */
@@ -73,7 +75,7 @@ export function getFileGroupView({
     files.filter((file) => file.status === 'paused' && file.pauseReason === 'network').length
   /** 接收卡片状态：进行中优先于失败统计，避免传输途中误报 */
   const batchPaused = pausedFiles > 0 && !receivingNow
-  const batchRecvState: BatchRecvState = receivingNow
+  const baseRecvState: BatchRecvState = receivingNow
     ? 'receiving'
     : batchPaused
       ? 'paused'
@@ -92,6 +94,11 @@ export function getFileGroupView({
                 : // 预览只截取前 40 个文件：预览全部完成但整批尚未收齐时，
                   // 剩余文件的状态不在预览里，不能据此误报“传输失败”
                   'receiving'
+  // 对方已掉线：收发双方进行中的批次（传输中 / 等待 / 断线暂停）都按暂停态展示
+  const batchRecvState: BatchRecvState =
+    !peerOnline && (baseRecvState === 'receiving' || baseRecvState === 'waiting')
+      ? 'paused'
+      : baseRecvState
   return {
     first,
     lockKey,

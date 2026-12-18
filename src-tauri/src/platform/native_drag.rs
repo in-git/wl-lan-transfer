@@ -376,9 +376,7 @@ pub fn start_native_drag(app: tauri::AppHandle, paths: Vec<PathBuf>) -> Result<(
 
     use tauri::Emitter;
     unsafe {
-        let _ = app.emit("native-drag-log", format!("thread started, paths={:?}", paths));
-        let ole_hr = OleInitialize(None);
-        let _ = app.emit("native-drag-log", format!("OleInitialize hr={:?}", ole_hr));
+        let _ = OleInitialize(None);
 
         let png_format = RegisterClipboardFormatW(windows::core::w!("PNG")) as u16;
         let mut formats = vec![CF_HDROP];
@@ -387,22 +385,17 @@ pub fn start_native_drag(app: tauri::AppHandle, paths: Vec<PathBuf>) -> Result<(
         let mut dibv5 = None;
 
         if let Ok(path) = paths.first().ok_or_else(|| t!("backend.drag.noFiles")) {
-            let _ = app.emit("native-drag-log", format!("decode_image: {:?}", path));
             match decode_image(path) {
                 Ok((png_bytes, dib_bytes, dibv5_bytes)) => {
-                    let _ = app.emit("native-drag-log", format!("image decoded, png={}B", png_bytes.len()));
                     png = hglobal_from_bytes(&png_bytes).ok();
                     dib = hglobal_from_bytes(&dib_bytes).ok();
                     dibv5 = hglobal_from_bytes(&dibv5_bytes).ok();
                     formats.extend_from_slice(&[png_format, CF_DIB, CF_DIBV5]);
                 }
-                Err(err) => {
-                    let _ = app.emit("native-drag-log", format!("decode_image failed: {err}"));
-                }
+                Err(_) => {}
             }
         }
 
-        let _ = app.emit("native-drag-log", "build_hdrop...".to_string());
         if let Ok(hdrop) = build_hdrop(&paths) {
             let data = DragData {
                 hdrop,
@@ -419,9 +412,7 @@ pub fn start_native_drag(app: tauri::AppHandle, paths: Vec<PathBuf>) -> Result<(
             .into();
             let source: IDropSource = FileDropSource.into();
             let mut effect = DROPEFFECT_NONE;
-            let _ = app.emit("native-drag-log", "DoDragDrop start".to_string());
-            let hr = DoDragDrop(&object, &source, DROPEFFECT_COPY, &mut effect);
-            let _ = app.emit("native-drag-log", format!("DoDragDrop returned, hr={:?}, effect={:?}", hr, effect));
+            let _ = DoDragDrop(&object, &source, DROPEFFECT_COPY, &mut effect);
             data.free();
         }
 

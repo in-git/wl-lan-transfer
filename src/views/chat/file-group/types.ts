@@ -5,6 +5,8 @@ export type BatchRecvState = 'waiting' | 'receiving' | 'paused' | 'partial' | 'f
 export interface FileGroupItemProps {
   batch: BatchUploadMessage
   selfName: string
+  /** 对方是否在线，接收端据此把掉线的进行中批次切到暂停态 */
+  peerOnline?: boolean
   /** 正在删除 / 撤回：整张卡片显示 loading */
   deleting?: boolean
   /** 列表层统一批量检测出的失效文件路径，避免每个分组各发一次 IPC */

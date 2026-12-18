@@ -512,6 +512,25 @@ impl History {
         self.mark_dirty_peer(&peer_id);
     }
 
+    /// 对端掉线：把该设备 bulk 批次里没有轻量明细的待发 / 在途计数转为网络暂停
+    pub fn bulk_pause_network_untracked(&self, peer_id: &str) -> Vec<String> {
+        let mut touched = Vec::new();
+        let mut bulks = self.bulk_batches.lock().unwrap();
+        for batch in bulks.values_mut() {
+            if batch.peer_id != peer_id || batch.direction != "out" || batch.canceled {
+                continue;
+            }
+            if batch.pause_untracked_for_network() {
+                touched.push(batch.batch_id.clone());
+            }
+        }
+        drop(bulks);
+        if !touched.is_empty() {
+            self.mark_dirty_peer(peer_id);
+        }
+        touched
+    }
+
     /// bulk 批次当前在内存中的明细 id（预览 + 大文件）：取消时用于标记在途任务
     pub fn bulk_entry_ids(&self, batch_id: &str) -> Vec<String> {
         let bulks = self.bulk_batches.lock().unwrap();

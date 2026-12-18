@@ -66,9 +66,7 @@ pub(crate) fn spawn_transfer_control(state: &Arc<AppState>, peer: &Peer, action:
     let action = action.to_string();
     let id = id.to_string();
     tauri::async_runtime::spawn(async move {
-        if let Err(err) = notify_transfer_control(&state, &ip, port, &action, &id).await {
-            eprintln!("[lanlink] 传输控制推送失败 action={action} id={id}: {err}");
-        }
+        let _ = notify_transfer_control(&state, &ip, port, &action, &id).await;
     });
 }
 

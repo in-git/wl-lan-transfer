@@ -359,6 +359,8 @@ impl History {
         if batch.canceled {
             return;
         }
+        // 掉线暂停过的无明细小文件重新入队：先把计数放回在途，避免批次卡在暂停态
+        batch.resume_untracked_network();
         let mut untracked = 0u32;
         let mut preview_updates: Vec<ChatMessage> = Vec::new();
         for id in ids {

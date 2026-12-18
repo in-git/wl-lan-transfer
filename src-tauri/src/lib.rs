@@ -45,9 +45,7 @@ pub fn run() {
                 .app_data_dir()
                 .expect(&crate::common::i18n::tr("backend.app.dataDirMissing"));
             std::fs::create_dir_all(&data_dir)?;
-            if let Err(err) = crate::common::i18n::initialize(&data_dir) {
-                eprintln!("初始化翻译数据库失败：{err}");
-            }
+            let _ = crate::common::i18n::initialize(&data_dir);
 
             let mut config = util::load_config(&data_dir);
             let fallback_dir = dirs::download_dir()
@@ -59,8 +57,7 @@ pub fn run() {
                 .filter(|path| !path.trim().is_empty())
                 .map(PathBuf::from)
                 .unwrap_or_else(|| fallback_dir.clone());
-            if let Err(err) = std::fs::create_dir_all(&download_dir) {
-                eprintln!("配置的接收目录不可用 {:?}：{}", download_dir, err);
+            if std::fs::create_dir_all(&download_dir).is_err() {
                 download_dir = fallback_dir;
             }
             std::fs::create_dir_all(&download_dir)?;
@@ -328,8 +325,7 @@ fn publish_update_files(data_dir: &std::path::Path) {
     }
 
     let share_dir = data_dir.join("share");
-    if let Err(err) = std::fs::create_dir_all(&share_dir) {
-        eprintln!("[lanlink] 创建 share 目录失败: {err}");
+    if std::fs::create_dir_all(&share_dir).is_err() {
         return;
     }
 
@@ -340,14 +336,10 @@ fn publish_update_files(data_dir: &std::path::Path) {
         manifest_version(&manifest_dst),
     ) {
         if crate::common::updater::is_newer(&dst_version, &src_version) {
-            eprintln!(
-                "[lanlink] share 中已有更新版本 {dst_version}，跳过发布 {src_version}"
-            );
             return;
         }
     }
-    if let Err(err) = std::fs::copy(&manifest_src, &manifest_dst) {
-        eprintln!("[lanlink] 发布 pc-update.json 失败: {err}");
+    if std::fs::copy(&manifest_src, &manifest_dst).is_err() {
         return;
     }
 
@@ -365,17 +357,10 @@ fn publish_update_files(data_dir: &std::path::Path) {
     };
     let exe_src = exe_dir.join(exe_name);
     if !exe_src.is_file() {
-        eprintln!("[lanlink] 发布清单已就位，但 exe 不存在: {}", exe_src.display());
         return;
     }
     let exe_dst = share_dir.join(exe_name);
-    if let Err(err) = std::fs::copy(&exe_src, &exe_dst) {
-        eprintln!("[lanlink] 发布 exe 失败: {err}");
+    if std::fs::copy(&exe_src, &exe_dst).is_err() {
         return;
     }
-    eprintln!(
-        "[lanlink] 更新清单已发布: {} + {}",
-        manifest_dst.display(),
-        exe_dst.display()
-    );
 }

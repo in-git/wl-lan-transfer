@@ -31,21 +31,24 @@ export default function CanceledTransferCard({
     }
   }
   return (
-    <div className="batch-receiving-card">
-      <div className="batch-receiving-head">
-        <span className="batch-receiving-anim" aria-hidden="true">
+    <div className="flex w-[320px] max-w-full flex-col gap-2 rounded-xl border border-[color:var(--separator)] bg-[var(--panel)] p-3">
+      <div className="flex items-center gap-2">
+        <span
+          className="inline-flex size-8 flex-none items-center justify-center rounded-lg bg-[var(--fill)] text-[var(--accent)]"
+          aria-hidden="true"
+        >
           <Ban size={18} />
         </span>
-        <div className="batch-receiving-text">
-          <div className="batch-receiving-title">{t('ui.canceled')}</div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-semibold text-[var(--label)]">{t('ui.canceled')}</div>
           {subtitle ? (
-            <div className="batch-receiving-sub" title={subtitle}>
+            <div className="text-xs text-[var(--label-2)]" title={subtitle}>
               {subtitle}
             </div>
           ) : null}
         </div>
       </div>
-      <div className="batch-receiving-actions">
+      <div className="flex justify-end gap-2">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

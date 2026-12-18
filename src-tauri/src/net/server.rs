@@ -71,19 +71,14 @@ pub async fn start(app: AppHandle, state: Arc<AppState>) -> Result<u16, String> 
     let router = build_router(ctx);
     // axum::serve 默认不设置 TCP_NODELAY；流式小包（分片 ACK / 进度）会被 Nagle 拖慢。
     let listener = listener.tap_io(|stream| {
-        if let Err(err) = stream.set_nodelay(true) {
-            eprintln!("[lanlink] 设置 TCP_NODELAY 失败: {err}");
-        }
+        let _ = stream.set_nodelay(true);
     });
     tokio::spawn(async move {
-        if let Err(err) = axum::serve(
+        let _ = axum::serve(
             listener,
             router.into_make_service_with_connect_info::<SocketAddr>(),
         )
-        .await
-        {
-            eprintln!("[lanlink] HTTP 服务异常: {err}");
-        }
+        .await;
     });
 
     Ok(port)

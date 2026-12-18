@@ -14,10 +14,7 @@ use crate::common::util::{broadcast_addrs, now_ms, primary_ip};
 pub async fn start(app: AppHandle, state: Arc<AppState>) {
     let socket = match UdpSocket::bind(("0.0.0.0", state.udp_port)).await {
         Ok(socket) => Arc::new(socket),
-        Err(err) => {
-            eprintln!("[lanlink] UDP 端口 {} 监听失败: {err}", state.udp_port);
-            return;
-        }
+        Err(_) => return,
     };
     let _ = socket.set_broadcast(true);
 

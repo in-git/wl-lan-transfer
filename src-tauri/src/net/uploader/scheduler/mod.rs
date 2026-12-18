@@ -1,249 +1,20 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::core::state::{AppState, SendControl};
+use crate::core::state::AppState;
 
-/// 小文件通道并发槽：单个文件开销远大于 payload，提高并发才能跑满局域网
-const SMALL_SLOTS: usize = 32;
-/// 大文件通道并发槽：分片上传，按量子让出槽位，避免长期独占
-const LARGE_SLOTS: usize = 2;
-/// 队列快照事件最小间隔，避免上万文件逐个结束时打爆 WebView
-const EVENT_INTERVAL: Duration = Duration::from_millis(300);
-/// 对端冻结后的自动重试间隔：与 AppState 的不可达标记（10s）对齐，
-/// 广播丢失导致 peer_online 未到达时也能恢复传输
-const FREEZE_RETRY_INTERVAL: Duration = Duration::from_secs(10);
+mod model;
+mod state;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum UploadLane {
-    Small,
-    Large,
-}
-
-impl UploadLane {
-    pub fn for_size(size: u64) -> Self {
-        if size >= super::SINGLE_UPLOAD_LIMIT {
-            Self::Large
-        } else {
-            Self::Small
-        }
-    }
-
-    fn index(self) -> usize {
-        match self {
-            Self::Small => 0,
-            Self::Large => 1,
-        }
-    }
-
-    fn slots(self) -> usize {
-        match self {
-            Self::Small => SMALL_SLOTS,
-            Self::Large => LARGE_SLOTS,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum JobState {
-    Queued,
-    Running,
-    Paused,
-    Canceled,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum WorkerOutcomeKind {
-    /// 终态：释放槽位并移除队列项
-    Finished,
-    /// 大文件传完一个分片量子：让出槽位，放回队尾继续
-    Requeue,
-}
-
-/// bulk 小文件组内的单个文件：不依赖历史明细，直接参与合批上传
-#[derive(Clone)]
-pub(crate) struct UploadFileItem {
-    pub id: String,
-    pub path: PathBuf,
-    pub size: u64,
-    pub file_name: String,
-    pub rel_path: Option<String>,
-}
-
-#[derive(Clone)]
-pub(crate) struct UploadJob {
-    pub message_id: String,
-    pub group_id: String,
-    pub peer_id: String,
-    pub batch_id: Option<String>,
-    pub path: PathBuf,
-    pub size: u64,
-    pub lane: UploadLane,
-    pub control: Arc<SendControl>,
-    /// Some 表示 bulk 小文件组任务：调度器不再查历史，worker 直接用组内文件构造请求
-    pub group_files: Option<Vec<UploadFileItem>>,
-}
-
-impl UploadJob {
-    pub fn new(
-        message_id: String,
-        peer_id: String,
-        batch_id: Option<String>,
-        path: PathBuf,
-        size: u64,
-        control: Arc<SendControl>,
-        lane: UploadLane,
-    ) -> Self {
-        Self {
-            group_id: batch_id.clone().unwrap_or_else(new_group_id),
-            message_id,
-            peer_id,
-            batch_id,
-            path,
-            size,
-            lane,
-            control,
-            group_files: None,
-        }
-    }
-
-    pub fn new_group(
-        peer_id: String,
-        batch_id: String,
-        files: Vec<UploadFileItem>,
-        control: Arc<SendControl>,
-    ) -> Self {
-        let first = &files[0];
-        Self {
-            group_id: batch_id.clone(),
-            message_id: first.id.clone(),
-            peer_id,
-            batch_id: Some(batch_id),
-            path: first.path.clone(),
-            size: first.size,
-            lane: UploadLane::Small,
-            control,
-            group_files: Some(files),
-        }
-    }
-
-    pub fn file_count(&self) -> usize {
-        self.group_files
-            .as_ref()
-            .map(|files| files.len())
-            .unwrap_or(1)
-    }
-}
-
-pub(crate) fn new_group_id() -> String {
-    uuid::Uuid::new_v4().to_string()
-}
-
-struct Job {
-    group_id: String,
-    lane: UploadLane,
-    state: JobState,
-    control: Arc<SendControl>,
-}
-
-struct Group {
-    peer_id: String,
-    batch_id: Option<String>,
-    small: VecDeque<String>,
-    large: VecDeque<String>,
-    paused: HashSet<String>,
-    frozen: bool,
-    /// 冻结时刻，用于对端广播丢失后超时自动解冻重试
-    frozen_at: Option<Instant>,
-}
-
-impl Group {
-    fn lane_mut(&mut self, lane: UploadLane) -> &mut VecDeque<String> {
-        match lane {
-            UploadLane::Small => &mut self.small,
-            UploadLane::Large => &mut self.large,
-        }
-    }
-
-    /// 冻结是否已超过自动重试间隔（对端广播丢失时恢复）
-    fn freeze_expired(&self, now: Instant) -> bool {
-        self.frozen
-            && self
-                .frozen_at
-                .map(|at| now.duration_since(at) >= FREEZE_RETRY_INTERVAL)
-                .unwrap_or(false)
-    }
-}
-
-#[derive(Default)]
-struct Inner {
-    groups: HashMap<String, Group>,
-    /// 提交顺序，组间轮询的固定序列
-    order: Vec<String>,
-    jobs: HashMap<String, Job>,
-    /// 在途任务（含已暂停但仍占槽的单个大文件）
-    running: HashSet<String>,
-    /// 派发用的完整任务参数，与轻量队列状态分离
-    payloads: HashMap<String, UploadJob>,
-    free: [usize; 2],
-    /// 各通道的轮询游标
-    cursor: [usize; 2],
-    last_event: Option<Instant>,
-}
-
-impl Inner {
-    fn gc(&mut self) {
-        // 一次遍历收集仍有任务的组，替代此前对每个组都扫描全部 jobs 的 O(组×任务)
-        let active_groups: HashSet<&str> = self.jobs.values().map(|job| job.group_id.as_str()).collect();
-        self.order.retain(|id| {
-            let queue_empty = self
-                .groups
-                .get(id)
-                .map(|group| group.small.is_empty() && group.large.is_empty() && group.paused.is_empty())
-                .unwrap_or(false);
-            // 在途任务已从 deque 移出，仍要保留组直到 worker 收尾
-            !queue_empty || active_groups.contains(id.as_str())
-        });
-        let keep: HashSet<&str> = self.order.iter().map(|id| id.as_str()).collect();
-        self.groups.retain(|id, _| keep.contains(id.as_str()));
-        if self.order.is_empty() {
-            self.cursor = [0, 0];
-        } else {
-            self.cursor[0] %= self.order.len();
-            self.cursor[1] %= self.order.len();
-        }
-    }
-}
-
-/// 上传队列快照：按批聚合，避免逐文件 IPC
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UploadQueueGroup {
-    pub group_id: String,
-    pub batch_id: Option<String>,
-    pub peer_id: String,
-    pub frozen: bool,
-    pub running: usize,
-    pub queued: usize,
-    pub paused: usize,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UploadQueueSnapshot {
-    pub groups: Vec<UploadQueueGroup>,
-    pub small_slots: usize,
-    pub small_used: usize,
-    pub large_slots: usize,
-    pub large_used: usize,
-    pub queued_files: usize,
-    pub running_files: usize,
-}
+pub(crate) use model::{
+    new_group_id, UploadFileItem, UploadJob, UploadLane, UploadQueueGroup, UploadQueueSnapshot,
+    WorkerOutcomeKind,
+};
+use model::{EVENT_INTERVAL, JobState, LARGE_SLOTS, SMALL_SLOTS};
+use state::{pick_next, Group, Inner, Job};
 
 /// 全局上传调度器：队列是唯一事实来源，worker 数量受槽位限制。
 /// 所有入队/暂停/取消/恢复都经由这里，不再为每个文件预建 tokio task。
@@ -488,6 +259,27 @@ impl UploadScheduler {
         self.cancel_ids(app, &ids);
     }
 
+    /// 对端掉线：先暂停该设备全部在途 / 排队任务，再冻结整组阻止后续取槽
+    pub fn pause_peer(&self, app: &AppHandle, peer_id: &str) {
+        let ids: Vec<String> = {
+            let inner = self.lock_inner();
+            let groups: HashSet<String> = inner
+                .groups
+                .iter()
+                .filter(|(_, group)| group.peer_id == peer_id)
+                .map(|(id, _)| id.clone())
+                .collect();
+            inner
+                .jobs
+                .iter()
+                .filter(|(_, job)| groups.contains(&job.group_id))
+                .map(|(id, _)| id.clone())
+                .collect()
+        };
+        self.pause_ids(app, &ids);
+        self.peer_blocked(app, peer_id);
+    }
+
     /// 对端不可达：整组冻结，不占槽、不发起请求
     pub fn peer_blocked(&self, app: &AppHandle, peer_id: &str) {
         {
@@ -604,7 +396,12 @@ impl UploadScheduler {
             .enumerate()
             .map(|(index, id)| (id.as_str(), index))
             .collect();
-        groups.sort_by_key(|group| order_pos.get(group.group_id.as_str()).copied().unwrap_or(usize::MAX));
+        groups.sort_by_key(|group| {
+            order_pos
+                .get(group.group_id.as_str())
+                .copied()
+                .unwrap_or(usize::MAX)
+        });
         UploadQueueSnapshot {
             groups,
             small_slots: SMALL_SLOTS,
@@ -724,38 +521,16 @@ impl UploadScheduler {
     }
 }
 
-/// 组间轮询：每个通道独立游标，保证新批次不会被先提交的大批任务饿死。
-fn pick_next(inner: &mut Inner, lane: UploadLane) -> Option<(String, String)> {
-    let total = inner.order.len();
-    if total == 0 {
-        return None;
-    }
-    for step in 0..total {
-        let index = (inner.cursor[lane.index()] + step) % total;
-        let group_id = inner.order[index].clone();
-        let Some(group) = inner.groups.get_mut(&group_id) else { continue };
-        if group.frozen {
-            continue;
-        }
-        let deque = group.lane_mut(lane);
-        while let Some(id) = deque.pop_front() {
-            let active = inner
-                .jobs
-                .get(&id)
-                .map(|job| job.state == JobState::Queued)
-                .unwrap_or(false);
-            if active {
-                inner.cursor[lane.index()] = (index + 1) % total;
-                return Some((group_id, id));
-            }
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::collections::{HashSet, VecDeque};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use super::model::{FREEZE_RETRY_INTERVAL, JobState, LARGE_SLOTS, SMALL_SLOTS};
+    use super::state::{pick_next, Group, Inner, Job};
+    use super::{UploadLane, UploadScheduler};
+    use crate::core::state::SendControl;
 
     fn state(id: &str, lane: UploadLane) -> (String, Job) {
         (
@@ -784,24 +559,30 @@ mod tests {
         ] {
             inner.jobs.insert(id, job);
         }
-        inner.groups.insert("a".into(), Group {
-            peer_id: "p".into(),
-            batch_id: None,
-            small: VecDeque::from(vec!["a1".into(), "a2".into()]),
-            large: VecDeque::new(),
-            paused: HashSet::new(),
-            frozen: false,
-            frozen_at: None,
-        });
-        inner.groups.insert("b".into(), Group {
-            peer_id: "p".into(),
-            batch_id: None,
-            small: VecDeque::from(vec!["b1".into(), "b2".into()]),
-            large: VecDeque::new(),
-            paused: HashSet::new(),
-            frozen: false,
-            frozen_at: None,
-        });
+        inner.groups.insert(
+            "a".into(),
+            Group {
+                peer_id: "p".into(),
+                batch_id: None,
+                small: VecDeque::from(vec!["a1".into(), "a2".into()]),
+                large: VecDeque::new(),
+                paused: HashSet::new(),
+                frozen: false,
+                frozen_at: None,
+            },
+        );
+        inner.groups.insert(
+            "b".into(),
+            Group {
+                peer_id: "p".into(),
+                batch_id: None,
+                small: VecDeque::from(vec!["b1".into(), "b2".into()]),
+                large: VecDeque::new(),
+                paused: HashSet::new(),
+                frozen: false,
+                frozen_at: None,
+            },
+        );
         let mut order = Vec::new();
         for _ in 0..4 {
             if let Some((_, id)) = pick_next(&mut inner, UploadLane::Small) {
@@ -820,18 +601,36 @@ mod tests {
         inner.order = vec!["a".into()];
         let (paused_id, paused_job) = state("paused", UploadLane::Small);
         let (queued_id, queued_job) = state("queued", UploadLane::Small);
-        inner.jobs.insert(paused_id.clone(), Job { state: JobState::Paused, ..paused_job });
-        inner.jobs.insert(queued_id.clone(), Job { state: JobState::Queued, ..queued_job });
-        inner.groups.insert("a".into(), Group {
-            peer_id: "p".into(),
-            batch_id: None,
-            small: VecDeque::from(vec![paused_id, queued_id.clone()]),
-            large: VecDeque::new(),
-            paused: HashSet::new(),
-            frozen: false,
-            frozen_at: None,
-        });
-        assert_eq!(pick_next(&mut inner, UploadLane::Small).map(|(_, id)| id), Some(queued_id));
+        inner.jobs.insert(
+            paused_id.clone(),
+            Job {
+                state: JobState::Paused,
+                ..paused_job
+            },
+        );
+        inner.jobs.insert(
+            queued_id.clone(),
+            Job {
+                state: JobState::Queued,
+                ..queued_job
+            },
+        );
+        inner.groups.insert(
+            "a".into(),
+            Group {
+                peer_id: "p".into(),
+                batch_id: None,
+                small: VecDeque::from(vec![paused_id, queued_id.clone()]),
+                large: VecDeque::new(),
+                paused: HashSet::new(),
+                frozen: false,
+                frozen_at: None,
+            },
+        );
+        assert_eq!(
+            pick_next(&mut inner, UploadLane::Small).map(|(_, id)| id),
+            Some(queued_id)
+        );
         assert!(pick_next(&mut inner, UploadLane::Small).is_none());
     }
 
@@ -844,17 +643,26 @@ mod tests {
         inner.order = vec!["a".into()];
         inner.jobs.insert("small".into(), state("small", UploadLane::Small).1);
         inner.jobs.insert("large".into(), state("large", UploadLane::Large).1);
-        inner.groups.insert("a".into(), Group {
-            peer_id: "p".into(),
-            batch_id: None,
-            small: VecDeque::from(vec!["small".into()]),
-            large: VecDeque::from(vec!["large".into()]),
-            paused: HashSet::new(),
-            frozen: false,
-            frozen_at: None,
-        });
-        assert_eq!(pick_next(&mut inner, UploadLane::Small).map(|(_, id)| id), Some("small".into()));
-        assert_eq!(pick_next(&mut inner, UploadLane::Large).map(|(_, id)| id), Some("large".into()));
+        inner.groups.insert(
+            "a".into(),
+            Group {
+                peer_id: "p".into(),
+                batch_id: None,
+                small: VecDeque::from(vec!["small".into()]),
+                large: VecDeque::from(vec!["large".into()]),
+                paused: HashSet::new(),
+                frozen: false,
+                frozen_at: None,
+            },
+        );
+        assert_eq!(
+            pick_next(&mut inner, UploadLane::Small).map(|(_, id)| id),
+            Some("small".into())
+        );
+        assert_eq!(
+            pick_next(&mut inner, UploadLane::Large).map(|(_, id)| id),
+            Some("large".into())
+        );
     }
 
     #[test]
@@ -866,25 +674,34 @@ mod tests {
         inner.order = vec!["a".into(), "b".into()];
         inner.jobs.insert("a1".into(), state("a1", UploadLane::Small).1);
         inner.jobs.insert("b1".into(), state("b1", UploadLane::Small).1);
-        inner.groups.insert("a".into(), Group {
-            peer_id: "p".into(),
-            batch_id: None,
-            small: VecDeque::from(vec!["a1".into()]),
-            large: VecDeque::new(),
-            paused: HashSet::new(),
-            frozen: true,
-            frozen_at: None,
-        });
-        inner.groups.insert("b".into(), Group {
-            peer_id: "p".into(),
-            batch_id: None,
-            small: VecDeque::from(vec!["b1".into()]),
-            large: VecDeque::new(),
-            paused: HashSet::new(),
-            frozen: false,
-            frozen_at: None,
-        });
-        assert_eq!(pick_next(&mut inner, UploadLane::Small).map(|(_, id)| id), Some("b1".into()));
+        inner.groups.insert(
+            "a".into(),
+            Group {
+                peer_id: "p".into(),
+                batch_id: None,
+                small: VecDeque::from(vec!["a1".into()]),
+                large: VecDeque::new(),
+                paused: HashSet::new(),
+                frozen: true,
+                frozen_at: None,
+            },
+        );
+        inner.groups.insert(
+            "b".into(),
+            Group {
+                peer_id: "p".into(),
+                batch_id: None,
+                small: VecDeque::from(vec!["b1".into()]),
+                large: VecDeque::new(),
+                paused: HashSet::new(),
+                frozen: false,
+                frozen_at: None,
+            },
+        );
+        assert_eq!(
+            pick_next(&mut inner, UploadLane::Small).map(|(_, id)| id),
+            Some("b1".into())
+        );
     }
 
     #[test]
@@ -916,7 +733,9 @@ mod tests {
         };
         // 刚冻结时不超时；未冻结的组永不超时
         assert!(!group.freeze_expired(now));
-        assert!(!group.freeze_expired(now + FREEZE_RETRY_INTERVAL - Duration::from_millis(1)));
+        assert!(!group.freeze_expired(
+            now + FREEZE_RETRY_INTERVAL - Duration::from_millis(1)
+        ));
         assert!(group.freeze_expired(now + FREEZE_RETRY_INTERVAL));
         group.frozen = false;
         assert!(!group.freeze_expired(now + FREEZE_RETRY_INTERVAL * 2));

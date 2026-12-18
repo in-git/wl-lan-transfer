@@ -649,8 +649,7 @@ fn windows_open(path: &str) {
         nShow: SW_SHOWNORMAL.0,
         ..Default::default()
     };
-    if let Err(err) = unsafe { ShellExecuteExW(&mut info) } {
-        eprintln!("无法打开文件 {path}：{err}");
+    if unsafe { ShellExecuteExW(&mut info) }.is_err() {
         return;
     }
     if info.hProcess.is_invalid() {

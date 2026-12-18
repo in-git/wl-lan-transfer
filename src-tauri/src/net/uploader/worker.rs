@@ -10,7 +10,7 @@ use crate::t;
 
 use super::chunked::chunked_upload;
 use super::common::{
-    clear_progress_throttle, emit_file_update, emit_transfer, large_chunk_quantum, queue_completion, upload_log,
+    clear_progress_throttle, emit_file_update, emit_transfer, large_chunk_quantum, queue_completion,
     SINGLE_UPLOAD_LIMIT, UploadOutcome,
 };
 use super::peer::{pause_outgoing_to_peer, peer_reachable};
@@ -32,21 +32,6 @@ pub(crate) fn spawn_upload(
 ) {
     let lane = job.lane;
     let message_id = job.message_id.clone();
-    let size = job.size;
-    let display_name = job
-        .group_files
-        .as_ref()
-        .and_then(|files| files.first())
-        .map(|file| file.file_name.clone())
-        .or_else(|| message.as_ref().and_then(|item| item.file_name.clone()))
-        .unwrap_or_default();
-    upload_log(
-        &app,
-        format!(
-            "dispatch id={} lane={:?} file={} size={}",
-            message_id, lane, display_name, size
-        ),
-    );
     tauri::async_runtime::spawn(async move {
         // watchguard：即使 run_upload 内部 panic（tokio task panic 会跳过其后的语句），
         // Drop 仍会归还槽位并重新入队，避免单个任务泄漏槽位导致整个队列卡死。
@@ -196,28 +181,37 @@ async fn run_bulk_group(
         return WorkerOutcomeKind::Finished;
     }
     let ids: Vec<String> = files.iter().map(|file| file.id.clone()).collect();
-    state.history.bulk_group_started(&batch_id, &ids);
     let pairs: Vec<(String, u64)> = files
         .iter()
         .map(|file| (file.id.clone(), file.size))
         .collect();
+    // 掉线暂停在调度器里已把整组置为暂停；这里不再发起请求，也不把计数结算成失败
+    if control.is_paused() && state.is_peer_unreachable(&peer.id) {
+        control.finish();
+        crate::core::events::notify_batch_summary(&app, &state, &batch_id);
+        return WorkerOutcomeKind::Finished;
+    }
+    state.history.bulk_group_started(&batch_id, &ids);
     let result = upload_bulk_group(&state, &peer, &batch_id, files).await;
+    if result.is_err()
+        && !state.is_peer_unreachable(&peer.id)
+        && !peer_reachable(&state, &peer).await
+    {
+        state.mark_peer_unreachable(&peer.id);
+        pause_outgoing_to_peer(&app, &state, &peer.id);
+        control.finish();
+        crate::core::events::notify_batch_summary(&app, &state, &batch_id);
+        return WorkerOutcomeKind::Finished;
+    }
     control.finish();
-    if state.history.is_bulk_canceled(&batch_id) {
+    if state.history.is_bulk_canceled(&batch_id)
+        || (result.is_err() && state.is_peer_unreachable(&peer.id))
+    {
         return WorkerOutcomeKind::Finished;
     }
     match result {
         Ok(()) => state.history.bulk_group_settled(&batch_id, &pairs, "done"),
-        Err(err) => {
-            upload_log(
-                &app,
-                format!(
-                    "bulk group failed batch={} files={} err={}",
-                    batch_id,
-                    files.len(),
-                    err
-                ),
-            );
+        Err(_) => {
             state.history.bulk_group_settled(&batch_id, &pairs, "failed");
         }
     }
@@ -292,15 +286,6 @@ async fn run_upload(
         Ok(UploadOutcome::Requeue) => unreachable!("已提前返回"),
         Ok(UploadOutcome::Done) => {
             state.take_resumed_wakeup(&message.id);
-            upload_log(
-                &app,
-                format!(
-                    "done id={} file={} size={}",
-                    message.id,
-                    message.file_name.clone().unwrap_or_default(),
-                    size
-                ),
-            );
             let stored = state
                 .history
                 .update_transfer(&message.id, size, "done")
@@ -355,17 +340,6 @@ async fn run_upload(
             clear_progress_throttle(&message.id);
         }
         Err(err) => {
-            upload_log(
-                &app,
-                format!(
-                    "failed id={} file={} cancelled={} paused={} err={}",
-                    message.id,
-                    message.file_name.clone().unwrap_or_default(),
-                    state.is_upload_cancelled(&message.id),
-                    paused,
-                    err
-                ),
-            );
             // 用户主动取消：卡片已删除，不再写回状态
             if state.is_upload_cancelled(&message.id) {
                 state.take_resumed_wakeup(&message.id);
@@ -476,19 +450,9 @@ async fn upload(
     control: Arc<SendControl>,
 ) -> Result<UploadOutcome, String> {
     if state.is_upload_cancelled(&message.id) {
-        upload_log(&app, format!("id={} cancelled before start", message.id));
         return Err(t!("common.receiverCancelled"));
     }
     let chunked = size >= SINGLE_UPLOAD_LIMIT;
-    upload_log(
-        &app,
-        format!(
-            "id={} start mode={} size={}",
-            message.id,
-            if chunked { "chunked" } else { "single" },
-            size
-        ),
-    );
     if chunked {
         chunked_upload(
             app,

@@ -36,12 +36,6 @@ pub(in crate::net::server) async fn receive_batch_file(
 
     let metas = parse_batch_metas(req.headers(), &addr.ip().to_string());
     if metas.is_empty() || metas.len() > MAX_BATCH_FILES {
-        eprintln!(
-            "[receive_batch] invalid meta: count={} max={} has_header={}",
-            metas.len(),
-            MAX_BATCH_FILES,
-            req.headers().contains_key("x-lan-batch-meta")
-        );
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "ok": false, "error": "invalid batch meta" })),
@@ -81,10 +75,6 @@ pub(in crate::net::server) async fn receive_batch_file(
 
     for meta in metas {
         if meta.id.is_empty() || meta.size == 0 || meta.size > MAX_BATCH_FILE_SIZE {
-            eprintln!(
-                "[receive_batch] invalid file: id={} name={:?} size={} max={}",
-                meta.id, meta.file_name, meta.size, MAX_BATCH_FILE_SIZE
-            );
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "ok": false, "error": "invalid batch file" })),
@@ -122,27 +112,18 @@ pub(in crate::net::server) async fn receive_batch_file(
         let device_dir = match ensure_peer_subdirs(&download_root, &meta.from_name, &meta.from) {
             Ok(dir) => dir,
             Err(err) => {
-                eprintln!(
-                    "[receive_batch] ensure_peer_subdirs: root={:?} name={:?} from={:?} err={err}",
-                    download_root, meta.from_name, meta.from
-                );
                 return batch_error_response("ensure_peer_subdirs", &err.to_string());
             }
         };
         let (target_dir, temp_path) = match receive_paths(&device_dir, &meta, &meta.file_name).await {
             Ok(paths) => paths,
             Err(err) => {
-                eprintln!(
-                    "[receive_batch] receive_paths: device_dir={:?} name={:?} rel_path={:?} err={err}",
-                    device_dir, meta.file_name, meta.rel_path
-                );
                 return batch_error_response("receive_paths", &err);
             }
         };
         let mut file = match tokio::fs::File::create(&temp_path).await {
             Ok(file) => file,
             Err(err) => {
-                eprintln!("[receive_batch] create temp: path={:?} err={err}", temp_path);
                 return batch_error_response("create_temp", &err.to_string());
             }
         };
@@ -192,10 +173,6 @@ pub(in crate::net::server) async fn receive_batch_file(
             Ok(path) => path,
             Err(err) => {
                 let _ = tokio::fs::remove_file(&temp_path).await;
-                eprintln!(
-                    "[receive_batch] commit failed: target_dir={:?} temp={:?} name={:?} err={err}",
-                    target_dir, temp_path, meta.file_name
-                );
                 return batch_error_response("commit", &err);
             }
         };
@@ -325,7 +302,6 @@ pub(in crate::net::server) async fn receive_batch_file(
 }
 
 fn batch_error_response(step: &str, err: &str) -> Response {
-    eprintln!("[receive_batch] failed at {step}: {err}");
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Json(json!({ "ok": false, "error": format!("{step}: {err}") })),

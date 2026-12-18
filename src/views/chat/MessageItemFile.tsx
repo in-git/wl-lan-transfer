@@ -130,11 +130,17 @@ export default function MessageItemFile({
   const inProgress = message.status === 'sending' || message.status === 'receiving' || message.status === 'paused'
   /** 点击暂停后立即生效，不等后端回执，保证传输动画马上停下 */
   const pausedNow = pendingPaused ?? message.status === 'paused'
+  const isLargeCard = tier === 'large'
+  // 对方离线时，收发双方进行中的大文件都按暂停态展示：冻结动画、圆环显示暂停图标、不显示传输进度
+  const offlineLargePaused =
+    isLargeCard && !peerOnline && (inProgress || message.status === 'pending')
+  // 合并真实暂停与离线暂停，对方恢复或收到后端回执后自动回到真实状态
+  const displayPaused = pausedNow || offlineLargePaused
   const requestConfirm = (kind: 'retry' | 'cancel', run: () => void) =>
     setPendingConfirm({ kind, run })
   // 进度到 100% 后隐藏进度条与进度文本（状态可能尚未切到 done）
   const progressComplete = percent >= 100
-  const showProgress = inProgress && !progressComplete
+  const showProgress = inProgress && !displayPaused && !progressComplete
   const showStatusText = !(inProgress && progressComplete)
   const statusText = (() => {
     if (missing || message.status === 'missing') return t('chat.fileExpired')
@@ -144,7 +150,7 @@ export default function MessageItemFile({
     if (message.status === 'failed') {
       return isOut ? t('chat.sendFailed') : t('chat.receiveFailed')
     }
-    if (pausedNow) return `${message.errorMessage || t('chat.paused')} · ${percent}%`
+    if (displayPaused) return `${message.errorMessage || t('chat.paused')} · ${percent}%`
     if (message.status === 'pending') return t('chat.waitingForPeer')
     return ''
   })()
@@ -175,12 +181,8 @@ export default function MessageItemFile({
       <span style={{ width: `${percent}%` }} />
     </div>
   ) : null
-  const isLargeCard = tier === 'large'
   /** 传输被取消（发送方取消 / 接收方取消）：收发双方统一渲染「已取消」卡片，只保留删除入口 */
   const canceledFile = message.status === 'canceled'
-  // 对方离线时，发送中的大文件按暂停态展示圆环，不显示传输进度
-  const offlineLargeSend =
-    isOut && isLargeCard && !peerOnline && (inProgress || message.status === 'pending')
   // 接收方在传输中 / 暂停时可控制暂停与继续；资源已失效时不显示继续
   const canPauseReceive =
     !isOut && (message.status === 'receiving' || (message.status === 'paused' && !missing))
@@ -194,7 +196,7 @@ export default function MessageItemFile({
   // 分片上传（≥100MB）中断后已落盘断点，重试即从断点继续
   const canResumeSend =
     canRetry && size >= LARGE_FILE_THRESHOLD && transferred > 0 && transferred < size
-  const largePauseLabel = pausedNow
+  const largePauseLabel = displayPaused
     ? isOut
       ? t('chat.resumeSend')
       : t('task.resume')
@@ -322,7 +324,7 @@ export default function MessageItemFile({
             ? []
             : [
                 {
-                  icon: pausedNow ? Play : Pause,
+                  icon: displayPaused ? Play : Pause,
                   label: largePauseLabel,
                   tooltip: largePauseLabel,
                   disabled: !peerOnline,
@@ -527,9 +529,9 @@ export default function MessageItemFile({
                   statusClassName={message.status}
                   transferred={transferred}
                   durationMs={message.durationMs}
-                  active={inProgress && !pausedNow}
-                  paused={pausedNow}
-                  offlinePaused={offlineLargeSend}
+                  active={inProgress && !displayPaused}
+                  paused={displayPaused}
+                  offlinePaused={offlineLargePaused}
                   isOut={isOut}
                   peerPlatform={peerPlatform}
                   actions={cardActions}

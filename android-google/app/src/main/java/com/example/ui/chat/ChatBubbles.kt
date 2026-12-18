@@ -290,22 +290,47 @@ internal fun TextBubble(
     onToggleImportant: () -> Unit,
     onForward: () -> Unit,
 ) {
+    val context = LocalContext.current
     val linkColor = MiuixTheme.colorScheme.primary
     val videoLinks = remember(message.textContent, isOutgoing) {
         if (isOutgoing) {
             emptyList()
         } else {
-            findLinks(message.textContent).filter(::isVideoLinkUrl)
+            findLinks(message.textContent).filter(::isVideoLinkUrl).distinct()
         }
     }
-    val visibleText = remember(message.textContent, videoLinks) {
-        videoLinks.fold(message.textContent) { text, link -> removeLinkFromText(text, link) }
+
+    // 只有拿到标题或封面资源的视频链接才转成媒体卡片；没有资源的链接保留为普通文本。
+    // null 表示尚未加载完成，此时先按全部视频链接占位（卡片显示加载态）。
+    var videoPreviews by remember(message.messageId) {
+        mutableStateOf<Map<String, LinkPreview>?>(null)
+    }
+    LaunchedEffect(message.textContent, isOutgoing) {
+        if (isOutgoing || videoLinks.isEmpty()) {
+            videoPreviews = emptyMap()
+            return@LaunchedEffect
+        }
+        val loaded = mutableMapOf<String, LinkPreview>()
+        videoLinks.forEach { link ->
+            val preview = LinkPreviewRepository.load(context.applicationContext, link)
+            if (preview != null && (preview.title.isNotBlank() || !preview.coverUrl.isNullOrBlank())) {
+                loaded[link] = preview
+            }
+        }
+        videoPreviews = loaded
+    }
+
+    val mediaLinks = remember(videoLinks, videoPreviews) {
+        videoPreviews?.let { previews -> videoLinks.filter { it in previews } } ?: videoLinks
+    }
+    val visibleText = remember(message.textContent, mediaLinks) {
+        mediaLinks.fold(message.textContent) { text, link -> removeLinkFromText(text, link) }
     }
     val linkedText = remember(visibleText, linkColor) {
         buildLinkedText(visibleText, linkColor)
     }
     val previewLink = remember(visibleText) { firstPreviewLink(visibleText) }
-    val mediaOnly = videoLinks.isNotEmpty() && visibleText.isBlank()
+    val mediaOnly = mediaLinks.isNotEmpty() && visibleText.isBlank()
     val standaloneMediaCard = mediaOnly && !message.isImportant
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
@@ -369,11 +394,12 @@ internal fun TextBubble(
                             .padding(vertical = 2.dp, horizontal = 2.dp),
                     )
                 }
-                videoLinks.forEach { link ->
+                mediaLinks.forEach { link ->
                     LinkPreviewCard(
                         link = link,
                         media = true,
                         standalone = mediaOnly,
+                        loadedPreview = videoPreviews?.get(link),
                         onLongPress = { menuExpanded = true },
                         onPressPosition = { menuOffset = with(density) { toMenuOffset(it) } },
                         onSecondaryClick = { pos ->
@@ -438,6 +464,7 @@ private fun LinkPreviewCard(
     link: String,
     media: Boolean = false,
     standalone: Boolean = false,
+    loadedPreview: LinkPreview? = null,
     onLongPress: () -> Unit,
     onPressPosition: (Offset) -> Unit,
     onSecondaryClick: (Offset) -> Unit,
@@ -445,14 +472,15 @@ private fun LinkPreviewCard(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var preview by remember(link) { mutableStateOf<LinkPreview?>(null) }
-    var loading by remember(link) { mutableStateOf(true) }
+    var loading by remember(link) { mutableStateOf(loadedPreview == null) }
     LaunchedEffect(link) {
+        if (loadedPreview != null) return@LaunchedEffect
         loading = true
         preview = LinkPreviewRepository.load(context.applicationContext, link)
         loading = false
     }
-    val data = preview
-    if (data == null && !media) return
+    val data = loadedPreview ?: preview
+    if (data == null) return
     val host = remember(link) {
         runCatching { java.net.URI(normalizeLink(link)).host.orEmpty() }.getOrDefault("")
     }

@@ -174,6 +174,40 @@ impl History {
         list
     }
 
+    /// 指定设备尚未结束的发送文件（含 bulk 明细），用于掉线时整批暂停
+    pub fn outgoing_active_files(&self, peer_id: &str) -> Vec<ChatMessage> {
+        let mut list: Vec<ChatMessage> = self
+            .messages
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|message| {
+                message.peer_id == peer_id
+                    && message.direction == "out"
+                    && message.kind == "file"
+                    && matches!(message.status.as_str(), "sending" | "pending")
+            })
+            .cloned()
+            .collect();
+        let mut seen: HashSet<String> = list.iter().map(|message| message.id.clone()).collect();
+        let bulks = self.bulk_batches.lock().unwrap();
+        for batch in bulks.values() {
+            if batch.peer_id != peer_id || batch.direction != "out" {
+                continue;
+            }
+            for entry in batch.entries.values() {
+                if !matches!(entry.status.as_str(), "sending" | "pending") {
+                    continue;
+                }
+                if seen.insert(entry.id.clone()) {
+                    list.push(batch.entry_message(entry));
+                }
+            }
+        }
+        list.sort_by_key(|message| (message.seq, message.ts));
+        list
+    }
+
     /// 设备是否有待补发的消息（文本或离线排队的文件）
     pub fn has_pending(&self, peer_id: &str) -> bool {
         if self.messages.lock().unwrap().iter().any(|message| {

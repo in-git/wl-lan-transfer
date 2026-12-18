@@ -41,7 +41,6 @@ const LAN_EVENTS: &[&str] = &[
     "external-drop-started",
     "external-drop",
     "native-drag-end",
-    "native-drag-log",
     "context-share-pick",
 ];
 

@@ -10,7 +10,7 @@ use crate::core::model::{ChatMessage, Peer, TransferEvent, UploadMeta};
 use crate::core::state::{AppState, SendControl};
 use crate::t;
 
-use super::{emit_progress, encode_header_value, transfer_error, upload_log};
+use super::{emit_progress, encode_header_value, transfer_error};
 
 pub(super) async fn single_upload(
     app: AppHandle,
@@ -94,10 +94,6 @@ pub(super) async fn single_upload(
     };
 
     let url = format!("http://{}:{}/api/upload", peer.ip, peer.port);
-    upload_log(
-        &app,
-        format!("single id={} size={} -> {}", message.id, size, url),
-    );
     let resp = state
         .transfer_client
         .post(url)
@@ -120,18 +116,9 @@ pub(super) async fn single_upload(
         .send()
         .await
         .map_err(|err| transfer_error("backend.sender.uploadInterrupted", err))?;
-    upload_log(
-        &app,
-        format!("single id={} resp={}", message.id, resp.status()),
-    );
-
     let status = resp.status();
     if !status.is_success() {
-        let body = resp.text().await.unwrap_or_default();
-        eprintln!(
-            "[upload_single] receiver rejected: id={} name={:?} status={status} body={body}",
-            message.id, message.file_name
-        );
+        let _ = resp.text().await;
         return Err(t!("backend.sender.receiverFailedStatus", status = status));
     }
     Ok(())

@@ -235,6 +235,45 @@ impl BulkBatch {
         );
     }
 
+    /// 掉线暂停：没有轻量明细的小文件只计入批次计数，需单独从待发 / 在途移入网络暂停
+    pub(super) fn pause_untracked_for_network(&mut self) -> bool {
+        let tracked_pending = self
+            .entries
+            .values()
+            .filter(|entry| entry.status == "pending")
+            .count() as u32;
+        let tracked_active = self
+            .entries
+            .values()
+            .filter(|entry| {
+                matches!(entry.status.as_str(), "sending" | "receiving" | "confirm")
+            })
+            .count() as u32;
+        let pending = self.counts.pending.saturating_sub(tracked_pending);
+        let active = self.counts.active.saturating_sub(tracked_active);
+        self.counts.pending = self.counts.pending.saturating_sub(pending);
+        self.counts.active = self.counts.active.saturating_sub(active);
+        self.counts.network_paused = self
+            .counts
+            .network_paused
+            .saturating_add(pending.saturating_add(active));
+        pending > 0 || active > 0
+    }
+
+    /// 小文件组重新入队：把此前掉线暂停且无明细的计数放回在途
+    pub(super) fn resume_untracked_network(&mut self) {
+        let tracked = self
+            .entries
+            .values()
+            .filter(|entry| {
+                entry.status == "paused" && entry.pause_reason.as_deref() == Some("network")
+            })
+            .count() as u32;
+        let untracked = self.counts.network_paused.saturating_sub(tracked);
+        self.counts.network_paused = self.counts.network_paused.saturating_sub(untracked);
+        self.counts.active = self.counts.active.saturating_add(untracked);
+    }
+
     pub(super) fn is_preview(&self, id: &str) -> bool {
         self.preview_ids.iter().any(|item| item == id)
     }
