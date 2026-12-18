@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use crate::core::model::ChatMessage;
 
 pub use storage::{history_dir, peer_history_files, sanitize_peer_dir};
+pub(crate) use storage::{count_messages_file, parse_messages_json};
 use storage::{build_id_index, group_by_peers, load_peer_messages, write_peer_file};
 
 /// 传输计时：累计传输中的时间段，暂停时间不计入
@@ -59,7 +60,7 @@ impl History {
         let legacy_messages: Vec<ChatMessage> = legacy_path
             .as_deref()
             .and_then(|path| std::fs::read_to_string(path).ok())
-            .and_then(|raw| serde_json::from_str::<Vec<ChatMessage>>(&raw).ok())
+            .and_then(|raw| parse_messages_json(&raw))
             .unwrap_or_default();
         let legacy_present = legacy_path
             .as_deref()

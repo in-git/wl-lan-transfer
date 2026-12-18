@@ -11,7 +11,7 @@ use zip::{CompressionMethod, ZipWriter};
 
 use super::manifest::*;
 use crate::common::util;
-use crate::core::history::{history_dir, peer_history_files};
+use crate::core::history::{count_messages_file, history_dir, peer_history_files};
 use crate::core::state::AppState;
 use crate::t;
 
@@ -97,7 +97,7 @@ fn history_files(data_dir: &Path) -> Vec<(String, PathBuf)> {
 fn count_history(data_dir: &Path) -> usize {
     peer_history_files(&history_dir(data_dir))
         .iter()
-        .map(|(_, path)| count_json(path))
+        .map(|(_, path)| count_messages_file(path))
         .sum()
 }
 

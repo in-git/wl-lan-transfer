@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize, Serializer};
+
 use crate::core::model::ChatMessage;
 
 /// 构建 id → 数组下标索引；数组结构变化（push / retain / sort）后必须同步重建
@@ -59,6 +61,277 @@ pub(super) fn peer_history_path(dir: &Path, peer_id: &str) -> PathBuf {
         .join("messages.json")
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
+}
+
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
+}
+
+fn is_zero_i64(value: &i64) -> bool {
+    *value == 0
+}
+
+/// 落盘用的批次记录：同一 batchId 的文件合并为一条，公共字段只存一份
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredBatchRef<'a> {
+    record_type: &'static str,
+    batch_id: &'a str,
+    peer_id: &'a str,
+    peer_name: &'a str,
+    direction: &'a str,
+    kind: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    batch_name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    batch_total: Option<u32>,
+    files: Vec<StoredBatchFileRef<'a>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredBatchFileRef<'a> {
+    id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file_name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file_size: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file_path: Option<&'a str>,
+    status: &'a str,
+    ts: i64,
+    seq: i64,
+    #[serde(skip_serializing_if = "is_zero_i64")]
+    sender_ts: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error_message: Option<&'a str>,
+    #[serde(skip_serializing_if = "is_false")]
+    favorited: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    rich: bool,
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    transferred: u64,
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    duration_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rel_path: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pause_reason: Option<&'a str>,
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    retry_count: u32,
+}
+
+enum StoredRecordRef<'a> {
+    Message(&'a ChatMessage),
+    Batch(StoredBatchRef<'a>),
+}
+
+impl Serialize for StoredRecordRef<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Message(message) => message.serialize(serializer),
+            Self::Batch(batch) => batch.serialize(serializer),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredBatch {
+    #[serde(rename = "recordType", default)]
+    _record_type: String,
+    batch_id: String,
+    peer_id: String,
+    peer_name: String,
+    direction: String,
+    kind: String,
+    #[serde(default)]
+    batch_name: Option<String>,
+    #[serde(default)]
+    batch_total: Option<u32>,
+    files: Vec<StoredBatchFile>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredBatchFile {
+    id: String,
+    #[serde(default)]
+    file_name: Option<String>,
+    #[serde(default)]
+    file_size: Option<u64>,
+    #[serde(default)]
+    file_path: Option<String>,
+    status: String,
+    ts: i64,
+    #[serde(default)]
+    seq: i64,
+    #[serde(default)]
+    sender_ts: i64,
+    #[serde(default)]
+    error_message: Option<String>,
+    #[serde(default)]
+    favorited: bool,
+    #[serde(default)]
+    rich: bool,
+    #[serde(default)]
+    transferred: u64,
+    #[serde(default)]
+    duration_ms: u64,
+    #[serde(default)]
+    rel_path: Option<String>,
+    #[serde(default)]
+    pause_reason: Option<String>,
+    #[serde(default)]
+    retry_count: u32,
+}
+
+/// 把内存消息编码为落盘 JSON：同 batchId 合并成一条批次记录，其余保持单条消息
+fn encode_messages(messages: &[ChatMessage]) -> Option<String> {
+    let mut records: Vec<StoredRecordRef<'_>> = Vec::new();
+    let mut batch_slots: HashMap<&str, usize> = HashMap::new();
+    for message in messages {
+        let batch_id = message
+            .batch_id
+            .as_deref()
+            .filter(|value| !value.is_empty());
+        match batch_id {
+            Some(batch_id) => {
+                let slot = match batch_slots.get(batch_id) {
+                    Some(&slot) => slot,
+                    None => {
+                        let slot = records.len();
+                        batch_slots.insert(batch_id, slot);
+                        records.push(StoredRecordRef::Batch(StoredBatchRef {
+                            record_type: "batch",
+                            batch_id,
+                            peer_id: &message.peer_id,
+                            peer_name: &message.peer_name,
+                            direction: &message.direction,
+                            kind: &message.kind,
+                            batch_name: message.batch_name.as_deref(),
+                            batch_total: message.batch_total,
+                            files: Vec::new(),
+                        }));
+                        slot
+                    }
+                };
+                if let Some(StoredRecordRef::Batch(batch)) = records.get_mut(slot) {
+                    batch.files.push(StoredBatchFileRef {
+                        id: &message.id,
+                        file_name: message.file_name.as_deref(),
+                        file_size: message.file_size,
+                        file_path: message.file_path.as_deref(),
+                        status: &message.status,
+                        ts: message.ts,
+                        seq: message.seq,
+                        sender_ts: message.sender_ts,
+                        error_message: message.error_message.as_deref(),
+                        favorited: message.favorited,
+                        rich: message.rich,
+                        transferred: message.transferred,
+                        duration_ms: message.duration_ms,
+                        rel_path: message.rel_path.as_deref(),
+                        pause_reason: message.pause_reason.as_deref(),
+                        retry_count: message.retry_count,
+                    });
+                }
+            }
+            None => records.push(StoredRecordRef::Message(message)),
+        }
+    }
+    serde_json::to_string(&records).ok()
+}
+
+/// 解析落盘 JSON：兼容逐条消息旧格式与批次合并新格式，统一展开为逐条 ChatMessage
+pub(crate) fn parse_messages_json(raw: &str) -> Option<Vec<ChatMessage>> {
+    let values: Vec<serde_json::Value> = serde_json::from_str(raw).ok()?;
+    let mut out = Vec::new();
+    for value in values {
+        if value.get("recordType").and_then(|item| item.as_str()) == Some("batch") {
+            let Ok(batch) = serde_json::from_value::<StoredBatch>(value) else {
+                continue;
+            };
+            let StoredBatch {
+                batch_id,
+                peer_id,
+                peer_name,
+                direction,
+                kind,
+                batch_name,
+                batch_total,
+                files,
+                ..
+            } = batch;
+            for file in files {
+                out.push(ChatMessage {
+                    id: file.id,
+                    peer_id: peer_id.clone(),
+                    peer_name: peer_name.clone(),
+                    direction: direction.clone(),
+                    kind: kind.clone(),
+                    text: None,
+                    file_name: file.file_name,
+                    file_size: file.file_size,
+                    file_path: file.file_path,
+                    status: file.status,
+                    ts: file.ts,
+                    seq: file.seq,
+                    sender_ts: if file.sender_ts == 0 {
+                        file.ts
+                    } else {
+                        file.sender_ts
+                    },
+                    error_message: file.error_message,
+                    favorited: file.favorited,
+                    rich: file.rich,
+                    transferred: file.transferred,
+                    duration_ms: file.duration_ms,
+                    batch_id: Some(batch_id.clone()),
+                    batch_name: batch_name.clone(),
+                    batch_total,
+                    rel_path: file.rel_path,
+                    pause_reason: file.pause_reason,
+                    retry_count: file.retry_count,
+                });
+            }
+        } else if let Ok(message) = serde_json::from_value::<ChatMessage>(value) {
+            out.push(message);
+        }
+    }
+    Some(out)
+}
+
+/// 统计历史文件中的消息条数（批次记录按 files 数量计）
+pub(crate) fn count_messages_file(path: &Path) -> usize {
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return 0;
+    };
+    let Ok(values) = serde_json::from_str::<Vec<serde_json::Value>>(&raw) else {
+        return 0;
+    };
+    values
+        .iter()
+        .map(|value| {
+            if value.get("recordType").and_then(|item| item.as_str()) == Some("batch") {
+                value
+                    .get("files")
+                    .and_then(|item| item.as_array())
+                    .map(|list| list.len())
+                    .unwrap_or(0)
+            } else {
+                1
+            }
+        })
+        .sum()
+}
+
 /// 写入单个设备的历史文件；消息为空时移除该设备文件
 pub(super) fn write_peer_file(dir: &Path, peer_id: &str, messages: &[ChatMessage]) -> bool {
     let path = peer_history_path(dir, peer_id);
@@ -73,7 +346,7 @@ pub(super) fn write_peer_file(dir: &Path, peer_id: &str, messages: &[ChatMessage
     if std::fs::create_dir_all(parent).is_err() {
         return false;
     }
-    let Ok(raw) = serde_json::to_string(messages) else {
+    let Some(raw) = encode_messages(messages) else {
         return false;
     };
     let tmp = path.with_extension("json.tmp");
@@ -124,7 +397,7 @@ pub(super) fn load_peer_messages(dir: &Path) -> Vec<ChatMessage> {
         let Ok(raw) = std::fs::read_to_string(&file) else {
             continue;
         };
-        if let Ok(list) = serde_json::from_str::<Vec<ChatMessage>>(&raw) {
+        if let Some(list) = parse_messages_json(&raw) {
             out.extend(list);
         }
     }

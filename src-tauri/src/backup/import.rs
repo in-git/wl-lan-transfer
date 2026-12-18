@@ -402,13 +402,25 @@ struct Applied {
     trusted: usize,
 }
 
+/// 读取历史文件并展开为逐条消息 Value，兼容逐条旧格式与批次合并新格式
+fn read_history_messages(path: impl AsRef<Path>) -> Option<Vec<Value>> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    let messages = crate::core::history::parse_messages_json(&raw)?;
+    Some(
+        messages
+            .into_iter()
+            .filter_map(|message| serde_json::to_value(message).ok())
+            .collect(),
+    )
+}
+
 /// 读取备份中的历史消息并按设备分组；兼容旧版 data/history.json 与新版 data/history/<peer>/messages.json
 fn read_import_history(temp: &Path) -> Option<Vec<(String, Vec<Value>)>> {
     let data_root = temp.join("data");
     let mut found = false;
     let mut groups: std::collections::BTreeMap<String, Vec<Value>> =
         std::collections::BTreeMap::new();
-    if let Some(legacy) = read_json_array(data_root.join("history.json")) {
+    if let Some(legacy) = read_history_messages(data_root.join("history.json")) {
         found = true;
         for message in legacy {
             let peer = message
@@ -426,7 +438,7 @@ fn read_import_history(temp: &Path) -> Option<Vec<(String, Vec<Value>)>> {
             if !peer_dir.is_dir() {
                 continue;
             }
-            let Some(list) = read_json_array(peer_dir.join("messages.json")) else {
+            let Some(list) = read_history_messages(peer_dir.join("messages.json")) else {
                 continue;
             };
             found = true;

@@ -132,3 +132,25 @@
         assert_eq!(stored.status, "canceled");
         assert_eq!(history.get("canceled-one").unwrap().status, "canceled");
     }
+
+    #[test]
+    fn batch_messages_persist_as_one_record_and_expand_back() {
+        use super::storage::{load_peer_messages, write_peer_file};
+        let root = std::env::temp_dir().join(format!(
+            "lanlink_history_batch_test_{}_{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        let dir = root.join("history");
+        let messages = vec![out_file("a", "done"), out_file("b", "canceled")];
+        assert!(write_peer_file(&dir, "peer", &messages));
+        let raw = std::fs::read_to_string(dir.join("peer").join("messages.json")).unwrap();
+        // 同一批次落盘为一条批次记录
+        assert_eq!(raw.matches("\"recordType\":\"batch\"").count(), 1);
+        let loaded = load_peer_messages(&dir);
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded[0].id, "a");
+        assert_eq!(loaded[1].id, "b");
+        assert_eq!(loaded[1].batch_id.as_deref(), Some("batch-1"));
+        assert_eq!(loaded[0].peer_id, "peer");
+    }
