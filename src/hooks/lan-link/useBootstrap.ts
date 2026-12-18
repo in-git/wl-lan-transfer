@@ -124,6 +124,18 @@ export function useBootstrap({
     api.openPath(self.downloadDir).catch(() => showToast(t('status.receiveDirMissing')))
   }, [self, showToast])
 
+  const openPeerFolder = useCallback(
+    async (peerId: string, peerName: string) => {
+      try {
+        const path = (await api.peerFolderInfo(peerId)) ?? (await api.ensurePeerFolder(peerId, peerName))
+        await api.openPath(path)
+      } catch {
+        showToast(t('status.receiveDirMissing'))
+      }
+    },
+    [showToast],
+  )
+
   const setDownloadDir = useCallback(
     async (path: string) => {
       const info = await api.setDownloadDir(path)
@@ -154,6 +166,7 @@ export function useBootstrap({
     start,
     refreshPeers,
     openDownloadDir,
+    openPeerFolder,
     setDownloadDir,
     setNickname,
     resetApp,

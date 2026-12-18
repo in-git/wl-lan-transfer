@@ -499,6 +499,7 @@ export function useLanLink() {
     revealFile: fileActions.revealFile,
     openFolder: fileActions.openFolder,
     openDownloadDir: bootstrap.openDownloadDir,
+    openPeerFolder: bootstrap.openPeerFolder,
     setDownloadDir: bootstrap.setDownloadDir,
     setNickname: bootstrap.setNickname,
     resetApp: bootstrap.resetApp,

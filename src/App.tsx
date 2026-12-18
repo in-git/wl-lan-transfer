@@ -365,7 +365,7 @@ export default function App() {
           onFileOpening={markFileOpening}
           onReveal={lan.revealFile}
           onOpenFolder={lan.openFolder}
-          onOpenDownloadDir={lan.openDownloadDir}
+          onOpenPeerFolder={lan.openPeerFolder}
           onOpenUrl={lan.openUrl}
           onDelete={lan.deleteMessage}
           onDeleteMany={lan.deleteMessages}

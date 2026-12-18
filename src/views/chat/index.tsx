@@ -69,7 +69,7 @@ interface ChatViewProps {
   onFileOpening?: () => void
   onReveal: (path: string) => void
   onOpenFolder: (path: string) => void
-  onOpenDownloadDir: () => void
+  onOpenPeerFolder: (peerId: string, peerName: string) => void
   onOpenUrl: (url: string) => void
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onDeleteMany: (ids: string[], peerId: string, recall: boolean) => void
@@ -137,7 +137,7 @@ export default function ChatView({
   onFileOpening,
   onReveal,
   onOpenFolder,
-  onOpenDownloadDir,
+  onOpenPeerFolder,
   onOpenUrl,
   onDelete,
   onDeleteMany,
@@ -488,7 +488,7 @@ export default function ChatView({
         onSearchQueryChange={setSearchQuery}
         onCloseSearch={closeSearch}
         onRequestClear={() => setClearOpen(true)}
-        onOpenDownloadDir={onOpenDownloadDir}
+        onOpenPeerFolder={onOpenPeerFolder}
         onOpenRemoteFiles={onOpenRemoteFiles}
         onStopRemoteAccess={onStopRemoteAccess}
         onOpenSharedAccess={onOpenSharedAccess}

@@ -52,7 +52,7 @@ interface ChatHeaderProps {  peer: ConversationTarget
   onSearchQueryChange: (value: string) => void
   onCloseSearch: () => void
   onRequestClear: () => void
-  onOpenDownloadDir: () => void
+  onOpenPeerFolder: (peerId: string, peerName: string) => void
   onOpenRemoteFiles: (peerId: string) => void
   onStopRemoteAccess: (peerId: string) => void
   onOpenSharedAccess: (peerId: string) => void
@@ -74,7 +74,7 @@ export default function ChatHeader({
   onSearchQueryChange,
   onCloseSearch,
   onRequestClear,
-  onOpenDownloadDir,
+  onOpenPeerFolder,
   onOpenRemoteFiles,
   onStopRemoteAccess,
   onOpenSharedAccess,
@@ -214,7 +214,7 @@ export default function ChatHeader({
                   variant="ghost"
                   size="icon"
                   aria-label={t('remote.openFolder')}
-                  onClick={onOpenDownloadDir}
+                  onClick={() => onOpenPeerFolder(peer.id, peer.name)}
                 >
                   <FolderOpen size={17} />
                 </Button>
@@ -355,7 +355,7 @@ export default function ChatHeader({
                       className="chat-app-tile-open"
                       onClick={() => {
                         setAppCenterOpen(false)
-                        onOpenDownloadDir()
+                        onOpenPeerFolder(peer.id, peer.name)
                       }}
                     >
                       <span className="chat-app-tile-icon">
