@@ -391,6 +391,9 @@ pub struct BatchSummary {
     /// 批次正在自动重传失败文件：两端据此继续显示批次卡片，重传结束再落九宫格
     #[serde(default)]
     pub retrying: bool,
+    /// 后台仍在扫描/加入文件：扫描结束前不能判定整批完成
+    #[serde(default)]
+    pub scanning: bool,
     pub preview_files: Vec<ChatMessage>,
 }
 

@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
@@ -323,120 +322,64 @@ pub async fn send_drop_batch(
     if matches!(&peer, Some(item) if item.port == 0) {
         return Err(t!("common.peerPortPending"));
     }
+    let Some((paths, rels)) = inner.take_dropped_batch(&token) else {
+        return Err(t!("common.transferEnded"));
+    };
+    if paths.is_empty() {
+        return Err(t!("backend.sender.filesOnly"));
+    }
+    let declared_total = paths.len() as u32;
+    let batch_id = uuid::Uuid::new_v4().to_string();
+    let peer_name = peer
+        .as_ref()
+        .map(|item| item.nickname.clone())
+        .unwrap_or_else(|| {
+            inner
+                .history
+                .peer_name(&peer_id)
+                .unwrap_or_else(|| peer_id.clone())
+        });
+    let batch_name = util::bulk_batch_name(&paths, &rels);
+    inner.history.bulk_begin(
+        &batch_id,
+        &peer_id,
+        &peer_name,
+        "out",
+        batch_name.clone(),
+        declared_total,
+    );
+    let summary = inner
+        .history
+        .batch_summaries(&[batch_id.clone()])
+        .into_iter()
+        .next();
+    let online = peer.as_ref().map(|item| item.port > 0).unwrap_or(false);
     let app_task = app.clone();
     let inner_task = inner.clone();
-    let peer_id_task = peer_id.clone();
-    let batch_id = uuid::Uuid::new_v4().to_string();
-    let batch_id_task = batch_id.clone();
-    let token_task = token.clone();
-    // 几十万文件的 stat / 建消息 / 写历史全部放到阻塞线程
+    let request = sender::BulkScanRequest {
+        batch_id: batch_id.clone(),
+        peer_id: peer_id.clone(),
+        peer,
+        peer_name,
+        batch_name,
+        paths,
+        rels,
+        token: token.clone(),
+        declared_total,
+    };
+    // 扫描 / 建预览 / 小文件分组全部在后台进行，命令立即返回让前端切换为扫描态
     tauri::async_runtime::spawn_blocking(move || {
-        let Some((paths, rels)) = inner_task.take_dropped_batch(&token_task) else {
-            return Err(t!("common.transferEnded"));
-        };
-        let total_input = paths.len();
-        let sources: Vec<(PathBuf, Option<String>)> = paths
-            .into_iter()
-            .enumerate()
-            .map(|(index, path)| {
-                let rel = rels
-                    .get(index)
-                    .cloned()
-                    .filter(|value| !value.trim().is_empty());
-                (PathBuf::from(path), rel)
-            })
-            .collect();
-        // 准备进度按 100ms 节流上报，几千次 IPC 合并成每秒最多 10 次
-        let last_emitted = Arc::new(AtomicU64::new(0));
-        let progress_app = app_task.clone();
-        let progress_peer = peer_id_task.clone();
-        let progress_batch = batch_id_task.clone();
-        let progress = move |processed: usize, total: usize, bytes: u64| {
-            if processed != total {
-                let now = util::now_ms().max(0) as u64;
-                let previous = last_emitted.load(Ordering::Relaxed);
-                if now.saturating_sub(previous) < 100 {
-                    return;
-                }
-                last_emitted.store(now, Ordering::Relaxed);
-            } else {
-                last_emitted.store(util::now_ms().max(0) as u64, Ordering::Relaxed);
-            }
-            let _ = progress_app.emit(
-                "upload-prepare",
-                UploadPrepareEvent {
-                    batch_id: progress_batch.clone(),
-                    peer_id: progress_peer.clone(),
-                    processed,
-                    total,
-                    bytes,
-                },
-            );
-        };
-        let cancel_state = inner_task.clone();
-        let cancel_token = token_task.clone();
-        let cancelled = move || cancel_state.is_drop_cancelled(&cancel_token);
-        let sized = match sender::valid_sources_cancellable(
-            sources,
-            Some(&progress),
-            &cancelled,
-        ) {
-            Ok(sized) => sized,
-            Err(()) => {
-                inner_task.clear_drop_cancel(&token_task);
-                return Err("__drop_cancelled__".to_string());
-            }
-        };
-        let invalid_count = total_input.saturating_sub(sized.len());
-        if sized.is_empty() {
-            inner_task.clear_drop_cancel(&token_task);
-            return Err(t!("backend.sender.filesOnly"));
-        }
-        let stored = match sender::start_send_prepared(
-            &app_task,
-            &inner_task,
-            peer.as_ref(),
-            &peer_id_task,
-            sized,
-            Some(batch_id_task.clone()),
-            Some(&progress),
-            Some(&cancelled),
-        ) {
-            Ok(stored) => stored,
-            Err(err) => {
-                inner_task.clear_drop_cancel(&token_task);
-                return Err(err);
-            }
-        };
-        inner_task.clear_drop_cancel(&token_task);
-        let total = stored.len();
-        let total_bytes = stored
-            .iter()
-            .map(|message| message.file_size.unwrap_or(0))
-            .sum();
-        let queued = !stored.is_empty() && stored.iter().all(|message| message.status == "pending");
-        let used_batch = stored
-            .first()
-            .and_then(|message| message.batch_id.clone())
-            .unwrap_or(batch_id_task);
-        let summary = inner_task
-            .history
-            .batch_summaries(&[used_batch.clone()])
-            .into_iter()
-            .next();
-        let preview: Vec<ChatMessage> = stored.iter().take(SEND_RESULT_PREVIEW).cloned().collect();
-        Ok(BulkSendResult {
-            batch_id: stored.first().and_then(|message| message.batch_id.clone()),
-            total,
-            total_bytes,
-            queued,
-            invalid_count,
-            summary,
-            preview,
-        })
+        sender::run_bulk_scan(&app_task, &inner_task, request);
+    });
+    Ok(BulkSendResult {
+        batch_id: Some(batch_id),
+        total: declared_total as usize,
+        total_bytes: 0,
+        queued: !online,
+        invalid_count: 0,
+        summary,
+        preview: Vec::new(),
     })
-    .await
-    .map_err(|err| err.to_string())?
 }
 
 /// 重新发送失败的文件：复用原消息卡片，从已传断点继续上传

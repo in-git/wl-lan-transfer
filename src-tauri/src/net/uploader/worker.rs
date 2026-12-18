@@ -14,12 +14,12 @@ use super::common::{
     SINGLE_UPLOAD_LIMIT, UploadOutcome,
 };
 use super::peer::{pause_outgoing_to_peer, peer_reachable};
-use super::scheduler::UploadLane;
+use super::scheduler::{UploadJob, UploadLane};
 use super::WorkerOutcomeKind;
 use super::single::single_upload;
 use super::small_batch::{
     finish_small_batch_error, finish_small_batch_paused, finish_small_batch_success,
-    requeue_small_batch, upload_small_batch, BATCH_UNSUPPORTED,
+    requeue_small_batch, upload_bulk_group, upload_small_batch, BATCH_UNSUPPORTED,
 };
 
 /// 由调度器派发一个上传 worker：同时在途的任务数等于通道槽位数。
@@ -27,21 +27,24 @@ pub(crate) fn spawn_upload(
     app: AppHandle,
     state: Arc<AppState>,
     peer: Peer,
-    path: PathBuf,
-    message: ChatMessage,
-    size: u64,
-    control: Arc<SendControl>,
+    job: UploadJob,
+    message: Option<ChatMessage>,
 ) {
-    let lane = UploadLane::for_size(size);
-    let message_id = message.id.clone();
+    let lane = job.lane;
+    let message_id = job.message_id.clone();
+    let size = job.size;
+    let display_name = job
+        .group_files
+        .as_ref()
+        .and_then(|files| files.first())
+        .map(|file| file.file_name.clone())
+        .or_else(|| message.as_ref().and_then(|item| item.file_name.clone()))
+        .unwrap_or_default();
     upload_log(
         &app,
         format!(
             "dispatch id={} lane={:?} file={} size={}",
-            message_id,
-            lane,
-            message.file_name.clone().unwrap_or_default(),
-            size
+            message_id, lane, display_name, size
         ),
     );
     tauri::async_runtime::spawn(async move {
@@ -54,8 +57,7 @@ pub(crate) fn spawn_upload(
             lane,
             done: false,
         };
-        let outcome =
-            run_upload(app.clone(), state.clone(), peer, path, message, size, control).await;
+        let outcome = run_upload(app.clone(), state.clone(), peer, job, message).await;
         guard.finish(outcome);
     });
 }
@@ -173,15 +175,70 @@ pub(crate) fn settle_orphan_small_batch(app: &AppHandle, state: &Arc<AppState>, 
     }
 }
 
+/// bulk 小文件组上传：按组上传并一次性结算历史计数，不逐文件写进度/事件
+async fn run_bulk_group(
+    app: AppHandle,
+    state: Arc<AppState>,
+    peer: Peer,
+    job: &UploadJob,
+) -> WorkerOutcomeKind {
+    let Some(files) = job.group_files.as_ref() else {
+        return WorkerOutcomeKind::Finished;
+    };
+    let batch_id = job.batch_id.clone().unwrap_or_default();
+    let control = job.control.clone();
+    if batch_id.is_empty() || files.is_empty() {
+        control.finish();
+        return WorkerOutcomeKind::Finished;
+    }
+    if state.history.is_bulk_canceled(&batch_id) {
+        control.finish();
+        return WorkerOutcomeKind::Finished;
+    }
+    let ids: Vec<String> = files.iter().map(|file| file.id.clone()).collect();
+    state.history.bulk_group_started(&batch_id, &ids);
+    let pairs: Vec<(String, u64)> = files
+        .iter()
+        .map(|file| (file.id.clone(), file.size))
+        .collect();
+    let result = upload_bulk_group(&state, &peer, &batch_id, files).await;
+    control.finish();
+    if state.history.is_bulk_canceled(&batch_id) {
+        return WorkerOutcomeKind::Finished;
+    }
+    match result {
+        Ok(()) => state.history.bulk_group_settled(&batch_id, &pairs, "done"),
+        Err(err) => {
+            upload_log(
+                &app,
+                format!(
+                    "bulk group failed batch={} files={} err={}",
+                    batch_id,
+                    files.len(),
+                    err
+                ),
+            );
+            state.history.bulk_group_settled(&batch_id, &pairs, "failed");
+        }
+    }
+    crate::core::events::notify_batch_summary(&app, &state, &batch_id);
+    WorkerOutcomeKind::Finished
+}
+
 async fn run_upload(
     app: AppHandle,
     state: Arc<AppState>,
     peer: Peer,
-    path: PathBuf,
-    mut message: ChatMessage,
-    size: u64,
-    control: Arc<SendControl>,
+    job: UploadJob,
+    message: Option<ChatMessage>,
 ) -> WorkerOutcomeKind {
+    if job.group_files.is_some() {
+        return run_bulk_group(app, state, peer, &job).await;
+    }
+    let path = job.path.clone();
+    let size = job.size;
+    let control = job.control.clone();
+    let mut message = message.expect("single upload job is missing history message");
     let siblings = state.take_small_batch(&message.id);
     let mut batch_unsupported = false;
     let result = if siblings.is_empty() {

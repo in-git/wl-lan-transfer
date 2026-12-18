@@ -246,6 +246,56 @@ pub const BATCH_FILE_COUNT_THRESHOLD: usize = 5;
 /// 与前端 `BULK_BATCH_THRESHOLD` 保持一致
 pub const BULK_BATCH_THRESHOLD: usize = 2000;
 
+/// bulk 大批次快速计算批次名：不访问文件系统，全部相对路径首段一致时取文件夹名，
+/// 混合来源时取「首个文件名等 N 个文件」
+pub fn bulk_batch_name(paths: &[String], rels: &[String]) -> Option<String> {
+    if paths.len() <= 1 {
+        return None;
+    }
+    let mut folder: Option<&str> = None;
+    let mut all_folder = true;
+    for rel in rels {
+        let Some((first, rest)) = rel.split_once('/') else {
+            all_folder = false;
+            break;
+        };
+        if rest.is_empty() || first.is_empty() {
+            all_folder = false;
+            break;
+        }
+        match folder {
+            Some(name) if name != first => {
+                all_folder = false;
+                break;
+            }
+            Some(_) => {}
+            None => folder = Some(first),
+        }
+    }
+    if all_folder {
+        if let Some(folder) = folder {
+            return Some(sanitize_file_name(folder).chars().take(80).collect());
+        }
+    }
+    let first = Path::new(paths.first()?);
+    let stem = first
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("")
+        .trim();
+    if stem.is_empty() {
+        return None;
+    }
+    let raw = crate::common::i18n::trf(
+        "backend.sender.batchFolderName",
+        &[
+            ("name", stem.to_string()),
+            ("count", paths.len().to_string()),
+        ],
+    );
+    Some(sanitize_file_name(&raw).chars().take(80).collect())
+}
+
 /// 批次内文件是否全部来自同一拖入文件夹：相对路径均 ≥2 段且首段一致时返回首段文件夹名
 fn single_folder_name(rels: &[Option<String>], indices: &[usize]) -> Option<String> {
     let mut folder: Option<String> = None;
@@ -325,6 +375,20 @@ pub fn expand_paths_with_rels(paths: Vec<PathBuf>) -> Vec<(PathBuf, String)> {
     files
 }
 
+/// 顶层全是文件的海量拖入：跳过逐项 symlink_metadata，直接按文件名生成相对路径
+pub fn expand_files_with_rels(paths: Vec<PathBuf>) -> Vec<(PathBuf, String)> {
+    paths
+        .into_iter()
+        .map(|path| {
+            let rel = path
+                .file_name()
+                .map(|name| name.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_default();
+            (path, rel)
+        })
+        .collect()
+}
+
 fn collect_dir_paths(
     dir: &Path,
     rel_dir: &str,
@@ -339,7 +403,7 @@ fn collect_dir_paths(
     };
     // 用 DirEntry 自带的类型判断目录 / 文件，去掉每项的 symlink_metadata 系统调用；
     // 符号链接直接跳过，避免目录环导致无限递归
-    let mut entries: Vec<(PathBuf, bool)> = entries
+    let entries: Vec<(PathBuf, bool)> = entries
         .flatten()
         .filter_map(|entry| {
             let file_type = entry.file_type().ok()?;
@@ -354,7 +418,6 @@ fn collect_dir_paths(
             }
         })
         .collect();
-    entries.sort_by(|a, b| a.0.cmp(&b.0));
     for (path, is_dir) in entries {
         let name = path
             .file_name()

@@ -250,3 +250,157 @@
         assert!(reloaded.get("f-500").is_none());
         let _ = std::fs::remove_dir_all(root);
     }
+
+    fn bulk_preview_message(batch_id: &str, id: &str, total: u32, size: u64) -> ChatMessage {
+        serde_json::from_value(json!({
+            "id": id,
+            "peerId": "peer",
+            "peerName": "设备",
+            "direction": "out",
+            "kind": "file",
+            "fileName": id,
+            "fileSize": size,
+            "filePath": "/tmp/x",
+            "status": "pending",
+            "ts": 1,
+            "batchId": batch_id,
+            "batchTotal": total,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn bulk_streaming_scan_aggregates_groups_and_cancel() {
+        let root = std::env::temp_dir().join(format!(
+            "lanlink_history_stream_test_{}_{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        let history = History::load(root.join("history"));
+        history.bulk_begin("b1", "peer", "设备", "out", Some("big".into()), 3000);
+        let summary = history
+            .batch_summaries(&["b1".to_string()])
+            .remove(0);
+        assert!(summary.scanning);
+        assert_eq!(summary.total, 3000);
+        assert_eq!(summary.done, 0);
+
+        history.bulk_add_scan_progress("b1", 5, 500);
+        let summary = history
+            .batch_summaries(&["b1".to_string()])
+            .remove(0);
+        assert_eq!(summary.total, 3000);
+        assert_eq!(summary.total_bytes, 500);
+        assert_eq!(summary.pending, 5);
+
+        // 预览文件进入明细，同时不在小文件进度里重复计数
+        let previews = vec![
+            bulk_preview_message("b1", "b1-0", 3000, 100),
+            bulk_preview_message("b1", "b1-1", 3000, 100),
+        ];
+        history.upsert_many_owned(previews);
+        let ids = vec![
+            "b1-0".to_string(),
+            "b1-1".to_string(),
+            "b1-2".to_string(),
+            "b1-3".to_string(),
+        ];
+        history.bulk_group_started("b1", &ids);
+        let summary = history
+            .batch_summaries(&["b1".to_string()])
+            .remove(0);
+        assert_eq!(summary.total, 3000);
+        assert_eq!(summary.pending, 3);
+        assert_eq!(summary.total_bytes, 700);
+
+        history.bulk_group_settled(
+            "b1",
+            &[
+                ("b1-0".to_string(), 100),
+                ("b1-1".to_string(), 100),
+                ("b1-2".to_string(), 150),
+                ("b1-3".to_string(), 90),
+            ],
+            "done",
+        );
+        let summary = history
+            .batch_summaries(&["b1".to_string()])
+            .remove(0);
+        assert_eq!(summary.done, 4);
+        assert_eq!(summary.pending, 3);
+        assert_eq!(summary.transferred, 440);
+        assert_eq!(summary.total_bytes, 700);
+        assert!(summary
+            .preview_files
+            .iter()
+            .all(|message| message.status == "done"));
+
+        history.bulk_finish_scan("b1");
+        let summary = history
+            .batch_summaries(&["b1".to_string()])
+            .remove(0);
+        assert!(!summary.scanning);
+        assert_eq!(summary.total, 7);
+
+        let previews = history.bulk_cancel("b1");
+        assert_eq!(previews.len(), 2);
+        let summary = history
+            .batch_summaries(&["b1".to_string()])
+            .remove(0);
+        assert_eq!(summary.done, 4);
+        assert_eq!(summary.canceled, 3);
+        assert_eq!(summary.pending, 0);
+        assert!(history.is_bulk_canceled("b1"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn bulk_receive_append_keeps_only_40_previews() {
+        let root = std::env::temp_dir().join(format!(
+            "lanlink_history_recv_test_{}_{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        let history = History::load(root.join("history"));
+        let mut previews = Vec::new();
+        for index in 0..2 {
+            let mut message = bulk_preview_message("rb1", &format!("r-{index}"), 3000, 10);
+            message.direction = "in".to_string();
+            message.status = "done".to_string();
+            message.transferred = 10;
+            previews.push(message);
+        }
+        let fresh = history.bulk_receive_append(
+            "rb1",
+            "peer",
+            "设备",
+            Some("big".into()),
+            3000,
+            128,
+            1280,
+            previews,
+        );
+        assert!(fresh);
+        let summary = history
+            .batch_summaries(&["rb1".to_string()])
+            .remove(0);
+        assert_eq!(summary.total, 3000);
+        assert_eq!(summary.done, 128);
+        assert_eq!(summary.total_bytes, 1280);
+        assert_eq!(summary.preview_files.len(), 2);
+
+        let mut more = Vec::new();
+        for index in 2..60 {
+            let mut message = bulk_preview_message("rb1", &format!("r-{index}"), 3000, 10);
+            message.direction = "in".to_string();
+            more.push(message);
+        }
+        history.bulk_receive_append("rb1", "peer", "设备", None, 3000, 50, 500, more);
+        let summary = history
+            .batch_summaries(&["rb1".to_string()])
+            .remove(0);
+        assert_eq!(summary.done, 178);
+        assert_eq!(summary.preview_files.len(), 40);
+        assert_eq!(history.all().len(), 40);
+        let _ = std::fs::remove_dir_all(root);
+    }

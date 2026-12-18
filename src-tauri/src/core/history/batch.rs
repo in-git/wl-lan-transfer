@@ -222,6 +222,7 @@ impl BatchIndex {
             total_bytes: self.total_bytes,
             pending: self.pending,
             retrying,
+            scanning: false,
             preview_files: self.preview.clone(),
         })
     }
@@ -437,6 +438,125 @@ impl History {
         self.bulk_batches.lock().unwrap().contains_key(batch_id)
     }
 
+    /// 流式扫描开始前先建摘要，让前端立刻看到批次而不是等待全量 stat / 入库
+    pub fn bulk_begin(
+        &self,
+        batch_id: &str,
+        peer_id: &str,
+        peer_name: &str,
+        direction: &str,
+        batch_name: Option<String>,
+        declared_total: u32,
+    ) {
+        let mut bulks = self.bulk_batches.lock().unwrap();
+        if bulks.contains_key(batch_id) {
+            return;
+        }
+        bulks.insert(
+            batch_id.to_string(),
+            super::bulk::BulkBatch {
+                batch_id: batch_id.to_string(),
+                peer_id: peer_id.to_string(),
+                peer_name: peer_name.to_string(),
+                direction: direction.to_string(),
+                batch_name,
+                ts: crate::common::util::now_ms(),
+                seq: 0,
+                live_count: 0,
+                declared_total,
+                total_bytes: 0,
+                transferred: 0,
+                counts: super::bulk::BulkCounts::default(),
+                scanning: true,
+                canceled: false,
+                preview_ids: Vec::new(),
+                entries: HashMap::new(),
+            },
+        );
+        drop(bulks);
+        self.mark_dirty_peer(peer_id);
+    }
+
+    /// 追加不保留明细的小文件计数：这些文件只参与批次汇总，不创建 BulkEntry
+    pub fn bulk_add_scan_progress(&self, batch_id: &str, file_count: u32, total_bytes: u64) {
+        if file_count == 0 && total_bytes == 0 {
+            return;
+        }
+        let mut bulks = self.bulk_batches.lock().unwrap();
+        let Some(batch) = bulks.get_mut(batch_id) else {
+            return;
+        };
+        if batch.canceled {
+            return;
+        }
+        batch.live_count = batch.live_count.saturating_add(file_count);
+        batch.total_bytes = batch.total_bytes.saturating_add(total_bytes);
+        batch.counts.pending = batch.counts.pending.saturating_add(file_count);
+        if batch.ts == 0 {
+            batch.ts = crate::common::util::now_ms();
+        }
+        let peer_id = batch.peer_id.clone();
+        drop(bulks);
+        self.mark_dirty_peer(&peer_id);
+    }
+
+    /// 扫描/入队结束：后续摘要按实际文件数展示，允许批次进入完成判定
+    pub fn bulk_finish_scan(&self, batch_id: &str) {
+        let mut bulks = self.bulk_batches.lock().unwrap();
+        let Some(batch) = bulks.get_mut(batch_id) else {
+            return;
+        };
+        batch.scanning = false;
+        let peer_id = batch.peer_id.clone();
+        drop(bulks);
+        self.mark_dirty_peer(&peer_id);
+    }
+
+    /// bulk 批次当前在内存中的明细 id（预览 + 大文件）：取消时用于标记在途任务
+    pub fn bulk_entry_ids(&self, batch_id: &str) -> Vec<String> {
+        let bulks = self.bulk_batches.lock().unwrap();
+        bulks
+            .get(batch_id)
+            .map(|batch| batch.entries.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// bulk 批次是否已取消：扫描线程与分组 worker 据此停止入队 / 结算
+    pub fn is_bulk_canceled(&self, batch_id: &str) -> bool {
+        self.bulk_batches
+            .lock()
+            .unwrap()
+            .get(batch_id)
+            .map(|batch| batch.canceled)
+            .unwrap_or(false)
+    }
+
+    /// 分组上传需要的批次公共元信息：(peer_name, batch_name, batch_total, ts)
+    pub fn bulk_batch_meta(&self, batch_id: &str) -> Option<(String, Option<String>, Option<u32>, i64)> {
+        let bulks = self.bulk_batches.lock().unwrap();
+        let batch = bulks.get(batch_id)?;
+        let batch_total = if batch.declared_total > 0 {
+            Some(batch.declared_total)
+        } else {
+            None
+        };
+        Some((
+            batch.peer_name.clone(),
+            batch.batch_name.clone(),
+            batch_total,
+            batch.ts,
+        ))
+    }
+
+    /// 接收端还需补充多少条预览消息（最多 40 条）
+    pub fn bulk_preview_slots(&self, batch_id: &str) -> usize {
+        let bulks = self.bulk_batches.lock().unwrap();
+        match bulks.get(batch_id) {
+            Some(batch) => super::bulk::BULK_PREVIEW_LIMIT.saturating_sub(batch.preview_ids.len()),
+            None => super::bulk::BULK_PREVIEW_LIMIT,
+        }
+    }
+
     /// bulk 批次的前 40 条预览消息；非 bulk 返回 None
     pub fn bulk_preview(&self, batch_id: &str) -> Option<Vec<ChatMessage>> {
         let bulks = self.bulk_batches.lock().unwrap();
@@ -448,7 +568,7 @@ impl History {
         {
             let bulks = self.bulk_batches.lock().unwrap();
             if let Some(batch) = bulks.get(batch_id) {
-                return batch.live_count > 0 || !batch.entries.is_empty();
+                return batch.live_count > 0 || !batch.entries.is_empty() || batch.scanning;
             }
         }
         let batches = self.batch_index.lock().unwrap();
@@ -463,7 +583,7 @@ impl History {
         {
             let bulks = self.bulk_batches.lock().unwrap();
             if let Some(batch) = bulks.get(batch_id) {
-                return batch.counts.active == 0;
+                return batch.counts.active == 0 && !batch.scanning;
             }
         }
         let batches = self.batch_index.lock().unwrap();
@@ -634,6 +754,7 @@ pub(super) fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: 
         total_bytes,
         pending,
         retrying,
+        scanning: false,
         preview_files,
     })
 }

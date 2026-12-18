@@ -169,6 +169,13 @@ impl History {
         if !bulks.contains_key(&batch_id) {
             bulks.insert(batch_id.clone(), BulkBatch::new(&stored));
         }
+        let canceled_peer = bulks
+            .get(&batch_id)
+            .filter(|batch| batch.canceled)
+            .map(|batch| batch.peer_id.clone());
+        if let Some(peer_id) = canceled_peer {
+            return (stored, false, peer_id);
+        }
         let existing = bulks
             .get(&batch_id)
             .and_then(|batch| batch.entries.get(&stored.id))
@@ -336,6 +343,251 @@ impl History {
         }
         self.mark_dirty_peer(&peer_id);
         Some(stored)
+    }
+
+    /// 小文件组开始上传：组内文件从 pending 转为 active；预览/大文件明细同步状态
+    pub fn bulk_group_started(&self, batch_id: &str, ids: &[String]) {
+        if ids.is_empty() {
+            return;
+        }
+        let mut messages = self.messages.lock().unwrap();
+        let index = self.id_index.lock().unwrap();
+        let mut bulks = self.bulk_batches.lock().unwrap();
+        let Some(batch) = bulks.get_mut(batch_id) else {
+            return;
+        };
+        if batch.canceled {
+            return;
+        }
+        let mut untracked = 0u32;
+        let mut preview_updates: Vec<ChatMessage> = Vec::new();
+        for id in ids {
+            if let Some(old) = batch.entries.get(id).cloned() {
+                if old.status == "canceled" || old.status == "done" {
+                    continue;
+                }
+                let mut new = old.clone();
+                new.status = "sending".to_string();
+                let mut message = batch.entry_message(&new);
+                self.apply_transfer_clock(&mut message);
+                new.duration_ms = message.duration_ms;
+                batch.update_entry(&old, &new);
+                batch.entries.insert(id.clone(), new);
+                if batch.is_preview(id) {
+                    if let Some(entry) = batch.entries.get(id) {
+                        preview_updates.push(batch.entry_message(entry));
+                    }
+                }
+            } else {
+                untracked = untracked.saturating_add(1);
+            }
+        }
+        if untracked > 0 {
+            batch.counts.pending = batch.counts.pending.saturating_sub(untracked);
+            batch.counts.active = batch.counts.active.saturating_add(untracked);
+        }
+        let peer_id = batch.peer_id.clone();
+        for message in &preview_updates {
+            sync_preview_message(&mut messages, &index, message);
+        }
+        drop(bulks);
+        drop(index);
+        drop(messages);
+        self.mark_dirty_peer(&peer_id);
+    }
+
+    /// 小文件组上传结算：一次调用更新整组计数，仅预览 / 大文件明细做状态同步
+    pub fn bulk_group_settled(&self, batch_id: &str, files: &[(String, u64)], status: &str) {
+        if files.is_empty() {
+            return;
+        }
+        let mut messages = self.messages.lock().unwrap();
+        let index = self.id_index.lock().unwrap();
+        let mut bulks = self.bulk_batches.lock().unwrap();
+        let Some(batch) = bulks.get_mut(batch_id) else {
+            return;
+        };
+        if batch.canceled {
+            return;
+        }
+        let mut untracked_count = 0u32;
+        let mut untracked_bytes = 0u64;
+        let mut preview_updates: Vec<ChatMessage> = Vec::new();
+        for (id, size) in files {
+            if let Some(old) = batch.entries.get(id).cloned() {
+                if old.status == "canceled" || old.status == "done" {
+                    continue;
+                }
+                let mut new = old.clone();
+                new.status = status.to_string();
+                if status == "done" {
+                    new.transferred = *size;
+                    new.error_message = None;
+                }
+                let mut message = batch.entry_message(&new);
+                self.apply_transfer_clock(&mut message);
+                new.duration_ms = message.duration_ms;
+                batch.update_entry(&old, &new);
+                batch.entries.insert(id.clone(), new);
+                if batch.is_preview(id) {
+                    if let Some(entry) = batch.entries.get(id) {
+                        preview_updates.push(batch.entry_message(entry));
+                    }
+                }
+            } else {
+                untracked_count = untracked_count.saturating_add(1);
+                untracked_bytes = untracked_bytes.saturating_add(*size);
+            }
+        }
+        if untracked_count > 0 {
+            batch.counts.active = batch.counts.active.saturating_sub(untracked_count);
+            match status {
+                "done" => {
+                    batch.counts.done = batch.counts.done.saturating_add(untracked_count);
+                    batch.transferred = batch.transferred.saturating_add(untracked_bytes);
+                }
+                "failed" => {
+                    batch.counts.failed = batch.counts.failed.saturating_add(untracked_count);
+                }
+                "canceled" => {
+                    batch.counts.canceled = batch.counts.canceled.saturating_add(untracked_count);
+                }
+                _ => {}
+            }
+        }
+        let peer_id = batch.peer_id.clone();
+        for message in &preview_updates {
+            sync_preview_message(&mut messages, &index, message);
+        }
+        drop(bulks);
+        drop(index);
+        drop(messages);
+        self.mark_dirty_peer(&peer_id);
+    }
+
+    /// 整批取消 bulk：停止扫描，把未完成计数统一归为 canceled，并同步预览状态
+    pub fn bulk_cancel(&self, batch_id: &str) -> Vec<ChatMessage> {
+        let mut messages = self.messages.lock().unwrap();
+        let index = self.id_index.lock().unwrap();
+        let mut bulks = self.bulk_batches.lock().unwrap();
+        let Some(batch) = bulks.get_mut(batch_id) else {
+            return Vec::new();
+        };
+        batch.scanning = false;
+        if batch.canceled {
+            return batch.preview_messages();
+        }
+        batch.canceled = true;
+        let moved = batch
+            .counts
+            .pending
+            .saturating_add(batch.counts.active)
+            .saturating_add(batch.counts.paused)
+            .saturating_add(batch.counts.network_paused)
+            .saturating_add(batch.counts.failed);
+        batch.counts.canceled = batch.counts.canceled.saturating_add(moved);
+        batch.counts.pending = 0;
+        batch.counts.active = 0;
+        batch.counts.paused = 0;
+        batch.counts.network_paused = 0;
+        batch.counts.failed = 0;
+        for entry in batch.entries.values_mut() {
+            if matches!(
+                entry.status.as_str(),
+                "pending" | "sending" | "receiving" | "confirm" | "paused" | "failed"
+            ) {
+                entry.status = "canceled".to_string();
+                entry.pause_reason = None;
+            }
+        }
+        let previews = batch.preview_messages();
+        let peer_id = batch.peer_id.clone();
+        for message in &previews {
+            sync_preview_message(&mut messages, &index, message);
+        }
+        drop(bulks);
+        drop(index);
+        drop(messages);
+        self.mark_dirty_peer(&peer_id);
+        previews
+    }
+
+    /// 接收端 bulk 批次聚合落库：一次锁更新整批计数，仅前 40 条文件保留预览消息
+    pub fn bulk_receive_append(
+        &self,
+        batch_id: &str,
+        peer_id: &str,
+        peer_name: &str,
+        batch_name: Option<String>,
+        declared_total: u32,
+        file_count: u32,
+        total_bytes: u64,
+        previews: Vec<ChatMessage>,
+    ) -> bool {
+        let mut messages = self.messages.lock().unwrap();
+        let mut index = self.id_index.lock().unwrap();
+        let mut bulks = self.bulk_batches.lock().unwrap();
+        let mut fresh = false;
+        if !bulks.contains_key(batch_id) {
+            fresh = true;
+            bulks.insert(
+                batch_id.to_string(),
+                BulkBatch {
+                    batch_id: batch_id.to_string(),
+                    peer_id: peer_id.to_string(),
+                    peer_name: peer_name.to_string(),
+                    direction: "in".to_string(),
+                    batch_name: batch_name.clone(),
+                    ts: crate::common::util::now_ms(),
+                    seq: 0,
+                    live_count: 0,
+                    declared_total,
+                    total_bytes: 0,
+                    transferred: 0,
+                    counts: Default::default(),
+                    scanning: false,
+                    canceled: false,
+                    preview_ids: Vec::new(),
+                    entries: HashMap::new(),
+                },
+            );
+        }
+        let batch = bulks.get_mut(batch_id).unwrap();
+        batch.declared_total = batch.declared_total.max(declared_total);
+        batch.live_count = batch.live_count.saturating_add(file_count);
+        batch.counts.done = batch.counts.done.saturating_add(file_count);
+        batch.total_bytes = batch.total_bytes.saturating_add(total_bytes);
+        batch.transferred = batch.transferred.saturating_add(total_bytes);
+        if batch.batch_name.is_none() {
+            batch.batch_name = batch_name;
+        }
+        for mut message in previews {
+            if batch.preview_ids.len() >= BULK_PREVIEW_LIMIT {
+                break;
+            }
+            if batch.entries.contains_key(&message.id) || batch.is_preview(&message.id) {
+                continue;
+            }
+            message.status = "done".to_string();
+            message.transferred = message.file_size.unwrap_or(0);
+            self.assign_seq(&mut message);
+            if message.sender_ts == 0 {
+                message.sender_ts = message.ts;
+            }
+            let entry = BulkEntry::from_message(&message);
+            batch.preview_ids.push(entry.id.clone());
+            batch.entries.insert(entry.id.clone(), entry);
+            if !index.contains_key(&message.id) {
+                index.insert(message.id.clone(), messages.len());
+                messages.push(message);
+            }
+        }
+        let peer_id = peer_id.to_string();
+        drop(bulks);
+        drop(index);
+        drop(messages);
+        self.mark_dirty_peer(&peer_id);
+        fresh
     }
 
     /// 更新传输进度与状态（发送过程中节流写入）

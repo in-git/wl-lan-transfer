@@ -65,6 +65,16 @@ pub(crate) enum WorkerOutcomeKind {
     Requeue,
 }
 
+/// bulk 小文件组内的单个文件：不依赖历史明细，直接参与合批上传
+#[derive(Clone)]
+pub(crate) struct UploadFileItem {
+    pub id: String,
+    pub path: PathBuf,
+    pub size: u64,
+    pub file_name: String,
+    pub rel_path: Option<String>,
+}
+
 #[derive(Clone)]
 pub(crate) struct UploadJob {
     pub message_id: String,
@@ -75,6 +85,8 @@ pub(crate) struct UploadJob {
     pub size: u64,
     pub lane: UploadLane,
     pub control: Arc<SendControl>,
+    /// Some 表示 bulk 小文件组任务：调度器不再查历史，worker 直接用组内文件构造请求
+    pub group_files: Option<Vec<UploadFileItem>>,
 }
 
 impl UploadJob {
@@ -96,7 +108,35 @@ impl UploadJob {
             size,
             lane,
             control,
+            group_files: None,
         }
+    }
+
+    pub fn new_group(
+        peer_id: String,
+        batch_id: String,
+        files: Vec<UploadFileItem>,
+        control: Arc<SendControl>,
+    ) -> Self {
+        let first = &files[0];
+        Self {
+            group_id: batch_id.clone(),
+            message_id: first.id.clone(),
+            peer_id,
+            batch_id: Some(batch_id),
+            path: first.path.clone(),
+            size: first.size,
+            lane: UploadLane::Small,
+            control,
+            group_files: Some(files),
+        }
+    }
+
+    pub fn file_count(&self) -> usize {
+        self.group_files
+            .as_ref()
+            .map(|files| files.len())
+            .unwrap_or(1)
     }
 }
 
@@ -519,22 +559,34 @@ impl UploadScheduler {
 
     pub fn snapshot(&self) -> UploadQueueSnapshot {
         let inner = self.lock_inner();
+        let file_count = |id: &String| -> usize {
+            inner
+                .payloads
+                .get(id)
+                .map(|job| job.file_count())
+                .unwrap_or(1)
+        };
         let mut running_by_group: HashMap<String, usize> = HashMap::new();
+        let mut running_files = 0usize;
         for id in &inner.running {
             if let Some(job) = inner.jobs.get(id) {
                 *running_by_group.entry(job.group_id.clone()).or_insert(0) += 1;
+                running_files += file_count(id);
             }
         }
         let mut groups = Vec::new();
         let mut queued_files = 0usize;
-        let mut running_files = 0usize;
         for (id, group) in &inner.groups {
             // 队列与暂停集合始终与 jobs 同步：直接读长度，避免每次快照遍历整组排队任务
             let queued = group.small.len() + group.large.len();
             let paused = group.paused.len();
             let running = running_by_group.get(id).copied().unwrap_or(0);
-            queued_files += queued;
-            running_files += running;
+            queued_files += group
+                .small
+                .iter()
+                .chain(group.large.iter())
+                .map(file_count)
+                .sum::<usize>();
             groups.push(UploadQueueGroup {
                 group_id: id.clone(),
                 batch_id: group.batch_id.clone(),
@@ -618,15 +670,22 @@ impl UploadScheduler {
                         inner.payloads.insert(message_id, payload);
                         continue;
                     };
-                    // 调度队列只保存轻量字段，派发时再从历史取单条消息，
-                    // 避免 bulk 批次几十万文件常驻整份 ChatMessage
-                    let Some(message) = state.history.get(&message_id) else {
-                        inner.jobs.remove(&message_id);
-                        inner.payloads.remove(&message_id);
-                        if let Some(group) = inner.groups.get_mut(&group_id) {
-                            group.paused.remove(&message_id);
+                    // bulk 小文件组任务自带文件列表，不需要查历史；
+                    // 单文件任务派发时从历史取消息，避免几十万文件常驻整份 ChatMessage
+                    let message = if payload.group_files.is_some() {
+                        None
+                    } else {
+                        match state.history.get(&message_id) {
+                            Some(message) => Some(message),
+                            None => {
+                                inner.jobs.remove(&message_id);
+                                inner.payloads.remove(&message_id);
+                                if let Some(group) = inner.groups.get_mut(&group_id) {
+                                    group.paused.remove(&message_id);
+                                }
+                                continue;
+                            }
                         }
-                        continue;
                     };
                     if let Some(job) = inner.jobs.get_mut(&message_id) {
                         job.state = JobState::Running;
@@ -639,15 +698,7 @@ impl UploadScheduler {
         }
         // 状态已提交，实际 spawn 放到锁外，避免持锁做 IPC/调度。
         for (peer, payload, message) in dispatch {
-            crate::net::uploader::spawn_upload(
-                app.clone(),
-                state.clone(),
-                peer,
-                payload.path,
-                message,
-                payload.size,
-                payload.control,
-            );
+            crate::net::uploader::spawn_upload(app.clone(), state.clone(), peer, payload, message);
         }
     }
 

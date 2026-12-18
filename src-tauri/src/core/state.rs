@@ -236,6 +236,21 @@ impl SharedDownloadTask {
 }
 
 impl AppState {
+    /// 标记接收端已移除的 bulk 批次，避免在途请求重新写回历史
+    pub fn mark_receive_batch_cancelled(&self, batch_id: &str) {
+        let now = Instant::now();
+        let mut map = self.receive_batch_cancels.lock().unwrap();
+        map.retain(|_, at| now.duration_since(*at) < Duration::from_secs(600));
+        map.insert(batch_id.to_string(), now);
+    }
+
+    pub fn is_receive_batch_cancelled(&self, batch_id: &str) -> bool {
+        let now = Instant::now();
+        let mut map = self.receive_batch_cancels.lock().unwrap();
+        map.retain(|_, at| now.duration_since(*at) < Duration::from_secs(600));
+        map.contains_key(batch_id)
+    }
+
     /// 取出随主任务一起发送的小文件；取出后由主任务负责收尾，避免重复入队
     pub fn take_small_batch(&self, primary_id: &str) -> Vec<SmallBatchFile> {
         self.small_batches
@@ -273,6 +288,8 @@ pub struct AppState {
     pub batch_summary_sent: Mutex<HashMap<String, Instant>>,
     /// 节流窗口内仍需补发的批次，避免终态摘要被窗口吞掉
     pub batch_summary_pending: Mutex<HashSet<String>>,
+    /// 接收端已取消/移除的 bulk 批次：拦截在途批量请求重新建卡（带过期时间）
+    receive_batch_cancels: Mutex<HashMap<String, Instant>>,
     /// 小文件批量发送：主任务 id → 随行文件，发送时一次请求带完
     pub small_batches: Mutex<HashMap<String, Vec<SmallBatchFile>>>,
     pub history: History,
@@ -381,6 +398,7 @@ impl AppState {
             drop_cancels: Mutex::new(HashSet::new()),
             batch_summary_sent: Mutex::new(HashMap::new()),
             batch_summary_pending: Mutex::new(HashSet::new()),
+            receive_batch_cancels: Mutex::new(HashMap::new()),
             small_batches: Mutex::new(HashMap::new()),
             history,
             notes,

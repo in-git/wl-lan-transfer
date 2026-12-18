@@ -538,6 +538,8 @@ export interface BatchSummary {
   pending?: number
   /** 正在自动重传失败文件：两端据此保持批次卡片，重传结束再展示九宫格 */
   retrying?: boolean
+  /** 后台仍在扫描 / 加入文件：扫描结束前不能判定整批完成 */
+  scanning?: boolean
   previewFiles: ChatMessage[]
 }
 

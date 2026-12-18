@@ -96,6 +96,7 @@ pub async fn cancel_receive_batch(
         crate::net::server::discard_upload_session(&inner, id).await;
     }
     if is_bulk {
+        inner.mark_receive_batch_cancelled(&batch_id);
         inner.history.remove_bulk_batch(&batch_id);
     } else {
         inner.history.remove_many(&ids);
@@ -264,6 +265,35 @@ pub async fn cancel_send_batch(
     peer_id: String,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
+    if inner.history.is_bulk_batch(&batch_id) {
+        // bulk 批次：停止后台扫描与队列，把未完成计数统一归为 canceled
+        inner.upload_scheduler.cancel_group(&app, &batch_id);
+        let entry_ids = inner.history.bulk_entry_ids(&batch_id);
+        for id in &entry_ids {
+            inner.mark_upload_cancelled(id);
+            if let Some(control) = inner.send_control(id) {
+                let _ = control.set_paused(false);
+                control.wake();
+            }
+        }
+        let previews = inner.history.bulk_cancel(&batch_id);
+        for message in &previews {
+            inner.mark_upload_cancelled(&message.id);
+        }
+        inner.history.persist_now();
+        crate::core::events::emit_batch_summary_now(&app, &inner, &batch_id);
+        clear_batch_retry(&app, &inner, &batch_id);
+        let payload = BatchControlPayload {
+            batch_id: batch_id.clone(),
+            paused: false,
+            from: inner.self_id.clone(),
+        };
+        if let Err(err) = send_batch_control(&inner, &peer_id, "/api/batch/cancel", &payload).await
+        {
+            let _ = app.emit("notice", err);
+        }
+        return Ok(());
+    }
     let out_msgs = inner.history.batch_messages(&batch_id, "out");
     let in_count = inner.history.batch_messages(&batch_id, "in").len();
     let mut status_counts: HashMap<&str, usize> = HashMap::new();

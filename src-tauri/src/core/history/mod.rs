@@ -18,7 +18,8 @@ pub use storage::{history_dir, peer_history_files, sanitize_peer_dir};
 pub(crate) use storage::{
     count_messages_file, decode_message_values, encode_message_values, parse_messages_json,
 };
-use bulk::{BulkBatch, BulkEntry, BULK_PREVIEW_LIMIT};
+pub(crate) use bulk::BULK_PREVIEW_LIMIT;
+use bulk::{BulkBatch, BulkEntry};
 use storage::{
     build_id_index, bulk_record, group_by_peers, load_peer_state, write_peer_file_with_bulk,
     StoredBulkRecord,
@@ -184,6 +185,8 @@ impl History {
                 total_bytes: record.total_bytes,
                 transferred: record.transferred,
                 counts: record.counts.clone(),
+                scanning: false,
+                canceled: false,
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
             };

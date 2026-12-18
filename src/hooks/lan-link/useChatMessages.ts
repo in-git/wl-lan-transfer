@@ -873,6 +873,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         (current.transferred ?? 0) === (nextSummary.transferred ?? 0) &&
         (current.totalBytes ?? 0) === (nextSummary.totalBytes ?? 0) &&
         Boolean(current.retrying) === retrying &&
+        Boolean(current.scanning) === Boolean(nextSummary.scanning) &&
         current.previewFiles.length === nextSummary.previewFiles.length &&
         current.previewFiles.every((file, index) => {
           const fresh = nextSummary.previewFiles[index]

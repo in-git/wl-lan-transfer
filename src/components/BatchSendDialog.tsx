@@ -4,6 +4,7 @@ import { Button } from './ui/button'
 import { cn } from '../lib/utils'
 import TransferFlow from './file/TransferFlow'
 import { formatSize, formatSpeedFixed } from '../lib/format'
+import { BULK_BATCH_THRESHOLD } from '../hooks/lan-link/constants'
 import { useTransferSpeed } from '../hooks/useTransferSpeed'
 import { useTransferActionLock } from '../hooks/useTransferActionLock'
 import { useT } from '../i18n'
@@ -58,7 +59,7 @@ function computeBatchStats(batch: BatchSummary | undefined, state: BatchSendStat
     known: total,
     active:
       Boolean(batch?.retrying) || total > settled + pending + paused + networkPaused,
-    finished: total > 0 && settled >= total && !batch?.retrying,
+    finished: !batch?.scanning && total > 0 && settled >= total && !batch?.retrying,
   }
 }
 
@@ -166,7 +167,8 @@ function BatchProgressPanel({
   }, [])
 
   const speedText = active && percent < 100 ? formatSpeedFixed(speed) : ''
-  const canPause = Boolean(state.batchId) && !state.preparing && !finished
+  const bulk = total > BULK_BATCH_THRESHOLD || Boolean(batch?.scanning)
+  const canPause = Boolean(state.batchId) && !state.preparing && !finished && !bulk
   const label = queueLabel(group, stats, t)
 
   return (
@@ -192,7 +194,13 @@ function BatchProgressPanel({
         {' · '}
         {t('ui.batchFileCount', { count: total })}
       </p>
-      <p className="m-0 text-xs text-warning">{state.preparing ? t('ui.batchPreparing') : label}</p>
+      <p className="m-0 text-xs text-warning">
+        {state.preparing
+          ? t('ui.batchPreparing')
+          : batch?.scanning
+            ? t('ui.batchScanning')
+            : label}
+      </p>
       <div
         className="flex items-baseline gap-0.5 font-mono text-[48px] leading-[1.05] font-semibold tabular-nums text-foreground"
         aria-live="polite"
@@ -232,22 +240,24 @@ function BatchProgressPanel({
         )}
       </div>
       <div className="mt-2 flex items-center justify-center gap-2">
-        <Button
-          variant="outline"
-          className="h-8 min-w-24"
-          disabled={!canPause || busy}
-          loading={pending === `pause:${state.sessionId}`}
-          onClick={() => {
-            if (state.batchId) {
-              void run(`pause:${state.sessionId}`, () =>
-                onSetPaused(state.batchId!, !resumeAvailable),
-              )
-            }
-          }}
-        >
-          {resumeAvailable ? <Play size={14} /> : <Pause size={14} />}
-          {t(resumeAvailable ? 'ui.batchResume' : 'ui.batchPause')}
-        </Button>
+        {!bulk && (
+          <Button
+            variant="outline"
+            className="h-8 min-w-24"
+            disabled={!canPause || busy}
+            loading={pending === `pause:${state.sessionId}`}
+            onClick={() => {
+              if (state.batchId) {
+                void run(`pause:${state.sessionId}`, () =>
+                  onSetPaused(state.batchId!, !resumeAvailable),
+                )
+              }
+            }}
+          >
+            {resumeAvailable ? <Play size={14} /> : <Pause size={14} />}
+            {t(resumeAvailable ? 'ui.batchResume' : 'ui.batchPause')}
+          </Button>
+        )}
         <Button
           variant="destructive"
           className="h-8 min-w-24 modal-danger-btn"
@@ -276,6 +286,22 @@ export default function BatchSendDialog({
   const t = useT()
   const { busy, pending, run } = useTransferActionLock()
   const visible = sessions.filter((session) => !session.dismissed)
+  // 批次任务全部结算（完成 / 失败 / 缺失 / 取消）后自动关闭对应模态框
+  useEffect(() => {
+    for (const session of visible) {
+      if (session.preparing) continue
+      const summary = session.batchId ? summaries[session.batchId] : undefined
+      if (summary?.scanning) continue
+      // 批次在扫描/准备阶段因无有效文件被后端移除时直接关闭模态框
+      if (session.batchId && !summary) {
+        onClose(session.sessionId)
+        continue
+      }
+      if (computeBatchStats(summary, session).finished) {
+        onClose(session.sessionId)
+      }
+    }
+  }, [visible, summaries, onClose])
   if (visible.length === 0) return null
   const active = visible.find((session) => session.sessionId === activeId) ?? visible[0]
   const group = queue?.groups.find((item) => item.batchId === active.batchId)

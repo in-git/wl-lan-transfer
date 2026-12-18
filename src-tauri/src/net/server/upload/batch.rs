@@ -49,6 +49,29 @@ pub(in crate::net::server) async fn receive_batch_file(
             .into_response();
     }
 
+    let bulk_batch_id = bulk_batch_of(&metas);
+    if let Some(batch_id) = bulk_batch_id.as_deref() {
+        if ctx.state.is_receive_batch_cancelled(batch_id) {
+            return (
+                StatusCode::GONE,
+                Json(json!({ "ok": false, "error": "batch cancelled" })),
+            )
+                .into_response();
+        }
+    }
+    let bulk_declared_total = metas.first().and_then(|meta| meta.batch_total).unwrap_or(0);
+    let bulk_batch_name = metas.first().and_then(|meta| meta.batch_name.clone());
+    let bulk_from = metas
+        .first()
+        .map(|meta| (meta.from.clone(), meta.from_name.clone()))
+        .unwrap_or_default();
+    let mut preview_slots = bulk_batch_id
+        .as_deref()
+        .map(|batch_id| ctx.state.history.bulk_preview_slots(batch_id))
+        .unwrap_or(0);
+    let mut written_count = 0u32;
+    let mut written_bytes = 0u64;
+
     let mut stream = req.into_body().into_data_stream();
     let mut carry: Option<Bytes> = None;
     let mut messages = Vec::with_capacity(metas.len());
@@ -178,6 +201,41 @@ pub(in crate::net::server) async fn receive_batch_file(
         };
 
         let ts = now_ms();
+        written_count = written_count.saturating_add(1);
+        written_bytes = written_bytes.saturating_add(meta.size);
+        if bulk_batch_id.is_some() {
+            // bulk 批次只保留前 40 条预览消息，其余文件只累计计数
+            if preview_slots > 0 {
+                preview_slots -= 1;
+                messages.push(ChatMessage {
+                    id: meta.id.clone(),
+                    peer_id: meta.from.clone(),
+                    peer_name: meta.from_name.clone(),
+                    direction: "in".to_string(),
+                    kind: "file".to_string(),
+                    text: None,
+                    file_name: Some(meta.file_name.clone()),
+                    file_size: Some(meta.size),
+                    file_path: Some(target.to_string_lossy().to_string()),
+                    status: "done".to_string(),
+                    ts,
+                    seq: 0,
+                    sender_ts: if meta.ts > 0 { meta.ts } else { ts },
+                    error_message: None,
+                    favorited: false,
+                    rich: false,
+                    transferred: meta.size,
+                    duration_ms: 0,
+                    batch_id: meta.batch_id.clone(),
+                    batch_name: meta.batch_name.clone(),
+                    batch_total: meta.batch_total,
+                    rel_path: meta.rel_path.clone(),
+                    pause_reason: None,
+                    retry_count: 0,
+                });
+            }
+            continue;
+        }
         messages.push(ChatMessage {
             id: meta.id.clone(),
             peer_id: meta.from.clone(),
@@ -224,6 +282,31 @@ pub(in crate::net::server) async fn receive_batch_file(
         }
     }
 
+    if let Some(batch_id) = bulk_batch_id.as_deref() {
+        if written_count > 0
+            && !ctx.state.is_receive_batch_cancelled(batch_id)
+            && !ctx.state.history.is_bulk_canceled(batch_id)
+        {
+            let (from_id, from_name) = bulk_from;
+            ctx.state.history.bulk_receive_append(
+                batch_id,
+                &from_id,
+                &from_name,
+                bulk_batch_name,
+                bulk_declared_total,
+                written_count,
+                written_bytes,
+                messages,
+            );
+            crate::core::events::notify_batch_summary(&ctx.app, &ctx.state, batch_id);
+        }
+        return (
+            StatusCode::OK,
+            Json(json!({ "ok": true, "count": written_count })),
+        )
+            .into_response();
+    }
+
     let stored = ctx.state.history.upsert_many_owned(messages);
     let count = stored.len();
     // bulk 批次只在首次出现时下发一条占位消息，随后靠 batch-summary 更新卡片
@@ -248,6 +331,23 @@ fn batch_error_response(step: &str, err: &str) -> Response {
         Json(json!({ "ok": false, "error": format!("{step}: {err}") })),
     )
         .into_response()
+}
+
+/// 整批元数据属于同一个 bulk 批次时返回批次号
+fn bulk_batch_of(metas: &[UploadMeta]) -> Option<String> {
+    let first = metas.first()?;
+    if !is_bulk_total(first.batch_total) {
+        return None;
+    }
+    let batch_id = first.batch_id.as_deref().filter(|id| !id.is_empty())?;
+    if metas
+        .iter()
+        .all(|meta| meta.batch_id.as_deref() == Some(batch_id))
+    {
+        Some(batch_id.to_string())
+    } else {
+        None
+    }
 }
 
 fn parse_batch_metas(headers: &HeaderMap, remote_ip: &str) -> Vec<UploadMeta> {
@@ -457,6 +557,10 @@ pub(in crate::net::server) async fn batch_retrying(
 pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
     // 批次取消：清理自动重传标记，避免残留“重传中”状态卡住任一端卡片
     crate::commands::messages::clear_batch_retry(&ctx.app, &ctx.state, &action.batch_id);
+    // 标记已取消的批次号：后续在途 bulk 批量请求不得再重建接收卡片
+    if !action.batch_id.is_empty() {
+        ctx.state.mark_receive_batch_cancelled(&action.batch_id);
+    }
     // 发送方取消：本端存在该批次的入站消息，直接清理接收卡片
     let is_bulk_inbound = ctx.state.history.is_bulk_batch(&action.batch_id);
     let inbound: Vec<ChatMessage> = if is_bulk_inbound {
@@ -489,6 +593,7 @@ pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(ac
             }
         }
         if is_bulk_inbound {
+            ctx.state.mark_receive_batch_cancelled(&action.batch_id);
             ctx.state.history.remove_bulk_batch(&action.batch_id);
         } else {
             ctx.state.history.remove_many(&ids);
@@ -496,6 +601,50 @@ pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(ac
         let _ = ctx.app.emit("messages-removed", &ids);
         let _ = ctx.app.emit("batch-removed", &action.batch_id);
         return Json(json!({ "ok": true }));
+    }
+    if ctx.state.history.is_bulk_batch(&action.batch_id) {
+        let previews = ctx
+            .state
+            .history
+            .bulk_preview(&action.batch_id)
+            .unwrap_or_default();
+        if previews.iter().any(|message| message.direction == "out") {
+            ctx.state.upload_scheduler.cancel_group(&ctx.app, &action.batch_id);
+            let entry_ids = ctx.state.history.bulk_entry_ids(&action.batch_id);
+            for id in &entry_ids {
+                ctx.state.mark_upload_cancelled(id);
+                if let Some(control) = ctx.state.send_control(id) {
+                    let _ = control.set_paused(false);
+                    control.wake();
+                }
+            }
+            ctx.state.history.bulk_cancel(&action.batch_id);
+            ctx.state.history.persist_now();
+            crate::core::events::emit_batch_summary_now(&ctx.app, &ctx.state, &action.batch_id);
+            let total = ctx
+                .state
+                .history
+                .batch_summaries(&[action.batch_id.clone()])
+                .first()
+                .map(|summary| summary.total as u32)
+                .unwrap_or(0);
+            if total > 0 {
+                if let Some(first) = previews.first() {
+                    let _ = ctx.app.emit(
+                        "peer-cancel-receive",
+                        PeerCancelReceiveEvent {
+                            peer_id: first.peer_id.clone(),
+                            peer_name: first.peer_name.clone(),
+                            file_name: None,
+                            batch_id: Some(action.batch_id.clone()),
+                            batch_name: first.batch_name.clone(),
+                            count: total,
+                        },
+                    );
+                }
+            }
+            return Json(json!({ "ok": true }));
+        }
     }
     let targets: Vec<ChatMessage> = ctx
         .state

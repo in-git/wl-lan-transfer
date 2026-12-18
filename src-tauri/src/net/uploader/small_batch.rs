@@ -32,30 +32,50 @@ fn build_upload_meta(state: &AppState, message: &ChatMessage, size: u64) -> Uplo
     }
 }
 
-/// PC→PC 小文件批量请求：元数据随请求头发送，body 按顺序拼接各文件内容
-pub(super) async fn upload_small_batch(
-    app: &AppHandle,
+/// bulk 小文件组：直接用组内文件元数据构造请求，不依赖历史明细
+pub(super) async fn upload_bulk_group(
     state: &Arc<AppState>,
     peer: &Peer,
-    primary_message: &ChatMessage,
-    primary_path: &PathBuf,
-    primary_size: u64,
-    siblings: &[SmallBatchFile],
+    batch_id: &str,
+    files: &[super::scheduler::UploadFileItem],
 ) -> Result<(), String> {
-    let mut metas = Vec::with_capacity(siblings.len() + 1);
-    metas.push(build_upload_meta(state, primary_message, primary_size));
-    for file in siblings {
-        let Some(message) = state.history.get(&file.id) else {
-            return Err(t!("common.transferEnded"));
-        };
-        metas.push(build_upload_meta(state, &message, file.size));
+    let Some((_peer_name, batch_name, batch_total, ts)) = state.history.bulk_batch_meta(batch_id)
+    else {
+        return Err(t!("common.transferEnded"));
+    };
+    let from_name = state.nickname();
+    let from_ip = crate::common::util::primary_ip();
+    let mut metas = Vec::with_capacity(files.len());
+    let mut paths = Vec::with_capacity(files.len());
+    for file in files {
+        metas.push(UploadMeta {
+            id: file.id.clone(),
+            file_name: file.file_name.clone(),
+            size: file.size,
+            from: state.self_id.clone(),
+            from_name: from_name.clone(),
+            from_ip: from_ip.clone(),
+            ts,
+            batch_id: Some(batch_id.to_string()),
+            batch_name: batch_name.clone(),
+            batch_total,
+            rel_path: file.rel_path.clone(),
+        });
+        paths.push(file.path.clone());
     }
+    post_batch_files(state, peer, metas, paths).await
+}
+
+/// 把已构造好的元数据与文件按序拼接成一个批量请求发送
+async fn post_batch_files(
+    state: &Arc<AppState>,
+    peer: &Peer,
+    metas: Vec<UploadMeta>,
+    files: Vec<PathBuf>,
+) -> Result<(), String> {
     let raw = serde_json::to_vec(&metas).map_err(|err| err.to_string())?;
     let encoded = base64::engine::general_purpose::STANDARD.encode(raw);
     let total: u64 = metas.iter().map(|meta| meta.size).sum();
-    let files: Vec<PathBuf> = std::iter::once(primary_path.clone())
-        .chain(siblings.iter().map(|file| file.path.clone()))
-        .collect();
 
     let stream = async_stream::stream! {
         for path in files {
@@ -112,8 +132,32 @@ pub(super) async fn upload_small_batch(
         eprintln!("[upload_small_batch] receiver rejected: status={status} body={body}");
         return Err(t!("backend.sender.receiverFailedStatus", status = status));
     }
-    let _ = app;
     Ok(())
+}
+
+/// PC→PC 小文件批量请求：元数据随请求头发送，body 按顺序拼接各文件内容
+pub(super) async fn upload_small_batch(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    peer: &Peer,
+    primary_message: &ChatMessage,
+    primary_path: &PathBuf,
+    primary_size: u64,
+    siblings: &[SmallBatchFile],
+) -> Result<(), String> {
+    let mut metas = Vec::with_capacity(siblings.len() + 1);
+    metas.push(build_upload_meta(state, primary_message, primary_size));
+    for file in siblings {
+        let Some(message) = state.history.get(&file.id) else {
+            return Err(t!("common.transferEnded"));
+        };
+        metas.push(build_upload_meta(state, &message, file.size));
+    }
+    let files: Vec<PathBuf> = std::iter::once(primary_path.clone())
+        .chain(siblings.iter().map(|file| file.path.clone()))
+        .collect();
+    let _ = app;
+    post_batch_files(state, peer, metas, files).await
 }
 
 pub(super) fn finish_small_batch_success(app: &AppHandle, state: &Arc<AppState>, siblings: Vec<SmallBatchFile>) {

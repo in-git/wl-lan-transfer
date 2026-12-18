@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::model::{BatchFilesPage, BatchPageMeta, BatchSummary, ChatMessage};
 
 /// bulk 批次仅保留前 40 条文件作为预览，其余明细不写入历史
-pub(super) const BULK_PREVIEW_LIMIT: usize = 40;
+pub(crate) const BULK_PREVIEW_LIMIT: usize = 40;
 
 /// 批次内单个文件的轻量记录：不含公共批次字段，避免为几十万文件生成完整 ChatMessage
 #[derive(Clone)]
@@ -90,6 +90,10 @@ pub(super) struct BulkBatch {
     pub total_bytes: u64,
     pub transferred: u64,
     pub counts: BulkCounts,
+    /// 后台扫描/入队尚未结束
+    pub scanning: bool,
+    /// 批次已取消：后续分组结算不再改动计数
+    pub canceled: bool,
     /// 前 40 条预览文件 id，按写入顺序
     pub preview_ids: Vec<String>,
     pub entries: HashMap<String, BulkEntry>,
@@ -111,6 +115,8 @@ impl BulkBatch {
             total_bytes: 0,
             transferred: 0,
             counts: BulkCounts::default(),
+            scanning: false,
+            canceled: false,
             preview_ids: Vec::new(),
             entries: HashMap::new(),
         }
@@ -265,7 +271,8 @@ impl BulkBatch {
     }
 
     pub(super) fn to_summary(&self, retrying: bool) -> Option<BatchSummary> {
-        let announced = if self.direction == "in" || self.counts.active > 0 || retrying {
+        // 扫描中 / 入站 / 重传期间用声明的批次总数撑住分母；扫描结束后发送端按实际文件数显示
+        let announced = if self.direction == "in" || retrying || self.scanning {
             self.declared_total as usize
         } else {
             0
@@ -289,6 +296,7 @@ impl BulkBatch {
             total_bytes: self.total_bytes,
             pending: self.counts.pending as usize,
             retrying,
+            scanning: self.scanning,
             preview_files: self.preview_messages(),
         })
     }

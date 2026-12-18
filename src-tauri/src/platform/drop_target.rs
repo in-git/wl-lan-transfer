@@ -169,9 +169,10 @@ impl IDropTarget_Impl for DropTarget_Impl {
                         },
                     );
                     let app = self.app.clone();
+                    let all_files = !has_dir;
                     std::thread::spawn(move || {
                         let paths = parse_hdrop_wide(&bytes[header.p_files..], usize::MAX);
-                        run_drop(app, paths, x, y);
+                        run_drop(app, paths, x, y, all_files);
                     });
                     handled = true;
                 } else {
@@ -189,7 +190,7 @@ impl IDropTarget_Impl for DropTarget_Impl {
                             },
                         );
                         let app = self.app.clone();
-                        std::thread::spawn(move || run_drop(app, paths, x, y));
+                        std::thread::spawn(move || run_drop(app, paths, x, y, false));
                         handled = true;
                     }
                 }
@@ -213,15 +214,19 @@ impl IDropTarget_Impl for DropTarget_Impl {
                 None => Vec::new(),
             };
             let app = self.app.clone();
-            std::thread::spawn(move || run_drop(app, paths, x, y));
+            std::thread::spawn(move || run_drop(app, paths, x, y, false));
         }
         Ok(())
     }
 }
 
-/// 后台展开拖入路径并通知前端
-fn run_drop(app: AppHandle, paths: Vec<PathBuf>, x: i32, y: i32) {
-    let expanded = crate::common::util::expand_paths_with_rels(paths);
+/// 后台展开拖入路径并通知前端；all_files 表示顶层全是文件，跳过逐项 stat
+fn run_drop(app: AppHandle, paths: Vec<PathBuf>, x: i32, y: i32, all_files: bool) {
+    let expanded = if all_files {
+        crate::common::util::expand_files_with_rels(paths)
+    } else {
+        crate::common::util::expand_paths_with_rels(paths)
+    };
     if expanded.is_empty() {
         let _ = app.emit("notice", crate::common::i18n::tr("backend.drag.dropUnsupported"));
     } else {

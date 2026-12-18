@@ -651,10 +651,8 @@ export function useSending({
                   ...item,
                   batchId: result.batchId,
                   preparing: false,
-                  total: result.total,
-                  totalBytes: result.totalBytes,
-                  prepared: result.total,
-                  preparedBytes: result.totalBytes,
+                  total: result.summary?.total ?? result.total,
+                  totalBytes: result.summary?.totalBytes ?? result.totalBytes ?? item.totalBytes ?? 0,
                 }
               : item,
           ),
