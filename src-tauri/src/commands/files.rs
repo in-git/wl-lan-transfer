@@ -69,7 +69,7 @@ pub fn peer_folder_info(state: State<'_, Arc<AppState>>, peer_id: String) -> Opt
         .map(|path| path.to_string_lossy().to_string())
 }
 
-/// 确保设备专属接收文件夹存在，用于影分身等本机虚拟设备
+/// 确保设备专属文件夹及其 received/shared/cache 三个子目录存在
 #[tauri::command]
 pub fn ensure_peer_folder(
     state: State<'_, Arc<AppState>>,
@@ -77,30 +77,44 @@ pub fn ensure_peer_folder(
     name: String,
 ) -> Result<String, String> {
     let root = state.download_dir.read().unwrap().clone();
-    let dir = util::device_download_dir(&root, &name, &peer_id);
-    std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+    let dir = util::ensure_peer_subdirs(&root, &name, &peer_id).map_err(|err| err.to_string())?;
     Ok(dir.to_string_lossy().to_string())
 }
 
-/// 清空设备对应的接收文件夹内容，保留根文件夹本身
+fn clear_dir_contents(dir: &std::path::Path) -> Result<(), String> {
+    if !dir.exists() {
+        return Ok(());
+    }
+    for entry in std::fs::read_dir(dir).map_err(|err| err.to_string())?.flatten() {
+        let path = entry.path();
+        let _ = if path.is_dir() {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+    }
+    Ok(())
+}
+
+/// 按勾选项清空设备专属文件夹下对应的子目录，子目录本身保留
 #[tauri::command]
-pub fn delete_peer_folder(state: State<'_, Arc<AppState>>, peer_id: String) -> Result<(), String> {
+pub fn delete_peer_folder(
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    clear_received: bool,
+    clear_shared: bool,
+    clear_cache: bool,
+) -> Result<(), String> {
     let root = state.download_dir.read().unwrap().clone();
     if let Some(dir) = util::find_device_download_dir(&root, &peer_id) {
-        if !dir.exists() {
-            return Ok(());
+        if clear_received {
+            clear_dir_contents(&dir.join(util::PEER_SUBDIR_RECEIVED))?;
         }
-        // 只删除文件夹下的所有条目（含子文件夹），根文件夹保留
-        for entry in std::fs::read_dir(&dir)
-            .map_err(|err| err.to_string())?
-            .flatten()
-        {
-            let path = entry.path();
-            let _ = if path.is_dir() {
-                std::fs::remove_dir_all(&path)
-            } else {
-                std::fs::remove_file(&path)
-            };
+        if clear_shared {
+            clear_dir_contents(&dir.join(util::PEER_SUBDIR_SHARED))?;
+        }
+        if clear_cache {
+            clear_dir_contents(&dir.join(util::PEER_SUBDIR_CACHE))?;
         }
     }
     Ok(())
@@ -333,6 +347,8 @@ pub fn copy_files_to_clipboard(paths: Vec<String>) -> Result<(), String> {
 #[tauri::command]
 pub fn save_clipboard_image(
     data_url: String,
+    peer_id: String,
+    peer_name: String,
     state: State<'_, Arc<AppState>>,
 ) -> Result<String, String> {
     use base64::Engine;
@@ -360,7 +376,10 @@ pub fn save_clipboard_image(
         return Err(t!("backend.commands.imageEmpty"));
     }
 
-    let dir = state.data_dir.join("paste");
+    let root = state.download_dir.read().unwrap().clone();
+    let device_dir = util::ensure_peer_subdirs(&root, &peer_name, &peer_id)
+        .map_err(|err| t!("backend.commands.createImageDirFailed", err = err))?;
+    let dir = util::peer_subdir_time_dir(&device_dir, util::PEER_SUBDIR_SHARED, util::now_ms());
     std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createImageDirFailed", err = err))?;
     let file_name = format!("paste-{}.{}", util::now_ms(), ext);
     let target = util::unique_path(&dir, &file_name);

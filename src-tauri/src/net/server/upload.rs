@@ -17,8 +17,8 @@ use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 
 use crate::common::util::{
-    date_folder_name, device_download_dir, notify_incoming, now_ms, sanitize_file_name,
-    unique_dir_name, unique_path,
+    ensure_peer_subdirs, notify_incoming, now_ms, peer_subdir_time_dir, sanitize_file_name,
+    unique_path, PEER_SUBDIR_CACHE, PEER_SUBDIR_RECEIVED,
 };
 use crate::core::state::AppState;
 use crate::core::model::{
@@ -232,96 +232,31 @@ fn batch_receive_key(meta: &UploadMeta, batch_name: &str, batch_id: Option<&str>
     }
 }
 
-/// 批量文件的接收目录：<设备目录>/<批量文件名>（重名时取新名字）；无批次时按发送日期归档到日期文件夹
-async fn batch_download_dir(ctx: &Ctx, base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
-    let batch_name = meta
-        .batch_name
-        .as_deref()
-        .map(str::trim)
-        .filter(|name| !name.is_empty());
-    let batch_id = meta
-        .batch_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|id| !id.is_empty());
-    let (raw, cache_key) = match (batch_name, batch_id) {
-        (Some(name), _) => {
-            (
-                name.to_string(),
-                Some(batch_receive_key(meta, name, batch_id)),
-            )
-        }
-        // 有批次 ID 但没有名称：用 ID 生成稳定的默认文件夹名
-        (None, Some(batch_id)) => {
-            let short: String = batch_id
-                .chars()
-                .filter(|ch| ch.is_ascii_alphanumeric())
-                .take(8)
-                .collect();
-            (
-                crate::common::i18n::trf("backend.sender.batchFolderFallback", &[("id", short)]),
-                Some(format!("id:{batch_id}")),
-            )
-        }
-        // 单文件：按发送日期建文件夹（中文 年_月_日，英文 月_日_年）
-        (None, None) => (
-            date_folder_name(if meta.ts > 0 { meta.ts } else { now_ms() }),
-            None,
-        ),
-    };
-
-    // 同批后续文件复用已分配的目录，否则每个文件会各自再建一个带后缀的文件夹
-    if let Some(key) = &cache_key {
-        if let Some(dir) = ctx.state.batch_receive_dir(key) {
-            tokio::fs::create_dir_all(&dir)
-                .await
-                .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
-            return Ok(dir);
-        }
-    }
-
-    let name = match &cache_key {
-        Some(_) => unique_dir_name(base, &raw),
-        None => sanitize_file_name(&raw),
-    };
-    let dir = base.join(name);
+/// 接收文件的正式目录：<设备目录>/received/<时间目录>，统一按时间归档，不再按批次名
+async fn received_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
+    let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
+    let dir = peer_subdir_time_dir(base, PEER_SUBDIR_RECEIVED, ts);
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
-    if let Some(key) = cache_key {
-        ctx.state.remember_batch_receive_dir(key, dir.clone());
-    }
     Ok(dir)
 }
 
-/// 按发送方相对路径在批次目录下镜像子目录；只取文件名之前的目录段，出现 .. 退回平铺
-async fn rel_download_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
-    let Some(rel) = meta
-        .rel_path
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    else {
-        return Ok(base.to_path_buf());
-    };
-    let comps: Vec<&str> = rel
-        .split(['/', '\\'])
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .collect();
-    // 最后一段是文件名，目录段最多 16 层；. / .. 段直接跳过，避免路径穿越又不整体丢结构
-    let dir_count = comps.len().saturating_sub(1);
-    let mut dir = base.to_path_buf();
-    for comp in comps[..dir_count].iter().take(16) {
-        if *comp == ".." || *comp == "." {
-            continue;
-        }
-        dir = dir.join(sanitize_file_name(comp));
-    }
+/// 断点续传临时文件：<设备目录>/cache/<时间目录>/<文件名>.part
+async fn cache_part_path(base: &Path, ts_ms: i64, file_name: &str) -> Result<PathBuf, String> {
+    let dir = peer_subdir_time_dir(base, PEER_SUBDIR_CACHE, ts_ms);
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
-    Ok(dir)
+    Ok(unique_path(&dir, &format!("{file_name}.part")))
+}
+
+/// 接收文件的 (正式路径, 续传临时路径)：正式文件落 received/<时间目录>，临时文件落 cache/<时间目录>
+async fn receive_paths(base: &Path, meta: &UploadMeta, file_name: &str) -> Result<(PathBuf, PathBuf), String> {
+    let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
+    let target = unique_path(&received_dir(base, meta).await?, file_name);
+    let temp = cache_part_path(base, ts, file_name).await?;
+    Ok((target, temp))
 }
 
 pub(super) async fn save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSession) {
@@ -491,30 +426,22 @@ pub(super) async fn receive_file(
 
     let file_name = meta.file_name.clone();
     let download_root = ctx.state.download_dir.read().unwrap().clone();
-    let device_dir = device_download_dir(&download_root, &meta.from_name, &meta.from);
-    if let Err(err) = tokio::fs::create_dir_all(&device_dir).await {
-        let error = t!("backend.commands.createReceiveDirFailed", err = err);
-        eprintln!("[lanlink] 创建接收目录失败：{error}");
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({ "ok": false, "error": error })),
-        )
-            .into_response();
-    }
-    let target = match batch_download_dir(&ctx, &device_dir, &meta).await {
-        Ok(dir) => match rel_download_dir(&dir, &meta).await {
-            Ok(dir) => unique_path(&dir, &file_name),
-            Err(error) => {
-                eprintln!("[lanlink] 创建接收子目录失败：{error}");
-                return (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(json!({ "ok": false, "error": error })),
-                )
-                    .into_response();
-            }
-        },
+    let device_dir = match ensure_peer_subdirs(&download_root, &meta.from_name, &meta.from) {
+        Ok(dir) => dir,
+        Err(err) => {
+            let error = t!("backend.commands.createReceiveDirFailed", err = err);
+            eprintln!("[lanlink] 创建接收目录失败：{error}");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "ok": false, "error": error })),
+            )
+                .into_response();
+        }
+    };
+    let (target, temp_path) = match receive_paths(&device_dir, &meta, &file_name).await {
+        Ok(paths) => paths,
         Err(error) => {
-            eprintln!("[lanlink] 创建批量接收目录失败：{error}");
+            eprintln!("[lanlink] 创建接收目录失败：{error}");
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "ok": false, "error": error })),
@@ -524,9 +451,7 @@ pub(super) async fn receive_file(
     };
     let ts = now_ms();
     let sender_ts = if meta.ts > 0 { meta.ts } else { ts };
-    // 先写 .part，收全后再改名：中断不会留下一个看似完整的同名文件
-    let temp_path = part_path(&target);
-
+    // 先写 .part 到 cache/<时间目录>，收全后再改名落到 received/<时间目录>
     let mut message = ChatMessage {
         id: if meta.id.is_empty() {
             uuid::Uuid::new_v4().to_string()
@@ -776,19 +701,14 @@ pub(super) async fn receive_batch_file(
             continue;
         }
 
-        let device_dir = device_download_dir(&download_root, &meta.from_name, &meta.from);
-        let dir = match batch_download_dir(&ctx, &device_dir, &meta).await {
-            Ok(dir) => match rel_download_dir(&dir, &meta).await {
-                Ok(dir) => dir,
-                Err(err) => return batch_error_response(&err),
-            },
+        let device_dir = match ensure_peer_subdirs(&download_root, &meta.from_name, &meta.from) {
+            Ok(dir) => dir,
+            Err(err) => return batch_error_response(&err.to_string()),
+        };
+        let (target, temp_path) = match receive_paths(&device_dir, &meta, &meta.file_name).await {
+            Ok(paths) => paths,
             Err(err) => return batch_error_response(&err),
         };
-        if let Err(err) = tokio::fs::create_dir_all(&dir).await {
-            return batch_error_response(&err.to_string());
-        }
-        let target = unique_path(&dir, &meta.file_name);
-        let temp_path = part_path(&target);
         let mut file = match tokio::fs::File::create(&temp_path).await {
             Ok(file) => file,
             Err(err) => return batch_error_response(&err.to_string()),
@@ -993,33 +913,20 @@ async fn begin_upload(
         }
     }
 
-    let device_dir = device_download_dir(
+    let device_dir = ensure_peer_subdirs(
         ctx.state.download_dir.read().unwrap().as_path(),
         &meta.from_name,
         &meta.from,
-    );
-    tokio::fs::create_dir_all(&device_dir)
+    )
+    .map_err(|err| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            t!("backend.commands.createReceiveDirFailed", err = err),
+        )
+    })?;
+    let (final_path, temp_path) = receive_paths(&device_dir, &meta, &file_name)
         .await
-        .map_err(|err| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                t!("backend.commands.createReceiveDirFailed", err = err),
-            )
-        })?;
-    let batch_dir = batch_download_dir(ctx, &device_dir, &meta).await.map_err(|err| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            err,
-        )
-    })?;
-    let final_dir = rel_download_dir(&batch_dir, &meta).await.map_err(|err| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            err,
-        )
-    })?;
-    let final_path = unique_path(&final_dir, &file_name);
-    let temp_path = part_path(&final_path);
+        .map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, err))?;
     tokio::fs::File::create(&temp_path)
         .await
         .map_err(|err| {
@@ -2021,12 +1928,6 @@ pub(super) async fn cancel_batch(State(ctx): State<Ctx>, Json(action): Json<Batc
 
 fn notice_id(id: &str) -> String {
     format!("{id}-notice")
-}
-
-fn part_path(final_path: &PathBuf) -> PathBuf {
-    let mut name = final_path.clone().into_os_string();
-    name.push(".part");
-    PathBuf::from(name)
 }
 
 /// 续传前把临时文件截断到已确认接收的字节数，丢弃上次半写分片留下的多余数据

@@ -185,17 +185,17 @@ pub async fn open_remote_access_file(
 
     let file_name = remote_file_name(&path, name.clone());
     let root = inner.download_dir.read().unwrap().clone();
-    let cache_dir = root.join("SharedFolder");
+    let device_dir = util::ensure_peer_subdirs(&root, &session.peer_name, &peer_id)
+        .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
+    let shared_root = device_dir.join(util::PEER_SUBDIR_SHARED);
+    let cache_dir = util::peer_subdir_time_dir(&device_dir, util::PEER_SUBDIR_SHARED, util::now_ms());
     tokio::fs::create_dir_all(&cache_dir)
         .await
         .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
 
-    // 索引按设备分文件，避免不同设备的同名远程路径互相干扰
-    let peer_tag: String = peer_id
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
-        .collect();
-    let index_path = cache_dir.join(format!(".cache-{peer_tag}.json"));
+    // 索引放在设备专属 shared 目录根部，避免不同设备的同名远程路径互相干扰；
+    // 条目记录相对 shared 根的路径，跨时间目录仍能命中缓存
+    let index_path = shared_root.join(".cache-index.json");
     let mut index: HashMap<String, CachedRemoteFile> = tokio::fs::read_to_string(&index_path)
         .await
         .ok()
@@ -206,7 +206,7 @@ pub async fn open_remote_access_file(
     let want_size = size.unwrap_or(0);
     let want_modified = modified.unwrap_or(0);
     if let Some(cached) = index.get(&path) {
-        let local = cache_dir.join(&cached.file);
+        let local = shared_root.join(&cached.file);
         if cached.size == want_size
             && cached.modified == want_modified
             && tokio::fs::metadata(&local).await.is_ok()
@@ -229,18 +229,24 @@ pub async fn open_remote_access_file(
         size,
     )
     .await?;
+    let relative = target
+        .strip_prefix(&shared_root)
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_else(|_| {
+            target
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default()
+        });
     if let Some(old) = index.insert(
         path.clone(),
         CachedRemoteFile {
-            file: target
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default(),
+            file: relative,
             size: want_size,
             modified: want_modified,
         },
     ) {
-        let old_path = cache_dir.join(old.file);
+        let old_path = shared_root.join(old.file);
         if old_path != target {
             let _ = tokio::fs::remove_file(&old_path).await;
         }

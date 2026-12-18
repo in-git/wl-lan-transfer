@@ -21,6 +21,7 @@ import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
 import type {
   BatchSummary,
   ChatMessage,
+  ClearFolders,
   ConversationTarget,
   DropRequest,
   Note,
@@ -96,7 +97,7 @@ interface ChatViewProps {
   onRetrySend: (id: string) => void
   onRetryFile: (file: ChatMessage) => void
   onScanStatuses?: () => void
-  onClear: (peerId: string, deleteFiles: boolean) => void
+  onClear: (peerId: string, folders?: ClearFolders) => void
   onShowToast?: (msg: string) => void
   /** 当前设备信任级别，2 为绝对信任 */
   trustLevel: number
@@ -178,7 +179,7 @@ export default function ChatView({
 }: ChatViewProps) {
   const t = useT()
   const [clearOpen, setClearOpen] = useState(false)
-  const [clearFilesChecked, setClearFilesChecked] = useState(false)
+  const [clearFolders, setClearFolders] = useState<ClearFolders>({ received: false, shared: false, cache: false })
   const [unreadMessage, setUnreadMessage] = useState<{ id: string; count: number } | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -564,7 +565,7 @@ export default function ChatView({
         open={clearOpen}
         onOpenChange={(open) => {
           setClearOpen(open)
-          if (open) setClearFilesChecked(false)
+          if (open) setClearFolders({ received: false, shared: false, cache: false })
         }}
       >
         <AlertDialogContent>
@@ -574,20 +575,30 @@ export default function ChatView({
               {t('chat.clearHistoryDesc', { name: peer.name })}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <label className="delete-folder-option">
-            <input
-              type="checkbox"
-              checked={clearFilesChecked}
-              onChange={(event) => setClearFilesChecked(event.target.checked)}
-            />
-            <span>{t('ui.clearDeleteFiles')}</span>
-          </label>
+          <div className="clear-folders-options">
+            {([
+              ['received', 'ui.clearReceived'],
+              ['shared', 'ui.clearShared'],
+              ['cache', 'ui.clearCache'],
+            ] as const).map(([key, labelKey]) => (
+              <label key={key} className="delete-folder-option">
+                <input
+                  type="checkbox"
+                  checked={clearFolders[key]}
+                  onChange={(event) =>
+                    setClearFolders((prev) => ({ ...prev, [key]: event.target.checked }))
+                  }
+                />
+                <span>{t(labelKey)}</span>
+              </label>
+            ))}
+          </div>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className="modal-danger-btn"
               onClick={() => {
-                onClear(peer.id, clearFilesChecked)
+                onClear(peer.id, clearFolders)
                 setClearOpen(false)
               }}
             >

@@ -446,6 +446,12 @@
   }
 }
 
+.clear-folders-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .delete-folder-option {
   display: flex;
   align-items: flex-start;

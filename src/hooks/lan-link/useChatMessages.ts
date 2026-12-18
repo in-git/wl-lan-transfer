@@ -15,6 +15,7 @@ import type {
   BatchRetryingEvent,
   BatchSummary,
   ChatMessage,
+  ClearFolders,
   DropRequest,
   MessagesClearedEvent,
   TransferEvent,
@@ -1059,7 +1060,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   )
 
   const clearMessages = useCallback(
-    async (peerId: string, deleteFiles = false) => {
+    async (peerId: string, folders?: ClearFolders) => {
       if (isShadowPeer(peerId)) {
         saveShadowMessages(peerId, [])
         handleCleared({ peerId, messages: [] })
@@ -1067,11 +1068,16 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         return
       }
       try {
-        // 勾选「彻底删除对话和文件」：不保留收藏、不放入回收站，并删除该设备的接收文件夹；
-        // 未勾选时维持原行为：保留收藏、删除的记录进回收站
-        const keepFavorite = !deleteFiles
-        const remaining = await api.clearMessages(peerId, keepFavorite, !deleteFiles)
-        if (deleteFiles) await api.deletePeerFolder(peerId)
+        // 清记录逻辑不变：保留收藏、删除的记录进回收站；勾选项只决定额外清哪些文件夹
+        const remaining = await api.clearMessages(peerId, true, true)
+        if (folders?.received || folders?.shared || folders?.cache) {
+          await api.deletePeerFolder(
+            peerId,
+            folders?.received ?? false,
+            folders?.shared ?? false,
+            folders?.cache ?? false,
+          )
+        }
         handleCleared({ peerId, messages: remaining })
         void refreshSummary()
         showToast(t('status.chatCleared'))
@@ -1086,7 +1092,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     async (peerId: string, deleteFolder = false) => {
       try {
         const remaining = await api.clearMessages(peerId, false, true)
-        if (deleteFolder) await api.deletePeerFolder(peerId)
+        if (deleteFolder) await api.deletePeerFolder(peerId, true, true, true)
         handleCleared({ peerId, messages: remaining })
         void refreshSummary()
         if (activeRef.current === peerId) closeChat()

@@ -96,7 +96,7 @@ export function useShadowDevices({
       if (shadowPeers.length <= 1) return
       if (activeRef.current === peerId) closeChat()
       setShadowPeers((prev) => removeShadowPeer(prev, peerId))
-      if (deleteFolder) void api.deletePeerFolder(peerId).catch(() => {})
+      if (deleteFolder) void api.deletePeerFolder(peerId, true, true, true).catch(() => {})
     },
     [activeRef, closeChat, shadowPeers.length],
   )

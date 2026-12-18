@@ -367,6 +367,7 @@ export default function ChatComposer({
     const handled = handlePasteFiles({
       clipboard: transfer,
       expectedPeerId: peer.id,
+      expectedPeerName: peer.name,
       beginPaste,
       endPaste,
       buildPending,
@@ -444,6 +445,7 @@ export default function ChatComposer({
       const handled = handlePasteFiles({
         clipboard,
         expectedPeerId: peer.id,
+        expectedPeerName: peer.name,
         beginPaste,
         endPaste,
         buildPending,
@@ -696,6 +698,7 @@ export default function ChatComposer({
     const handled = handlePasteFiles({
       clipboard: event.clipboardData,
       expectedPeerId: peer.id,
+      expectedPeerName: peer.name,
       beginPaste,
       endPaste,
       buildPending,

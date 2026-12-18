@@ -104,7 +104,13 @@ export const api = {
   peerFolderInfo: (peerId: string) => invoke<string | null>('peer_folder_info', { peerId }),
   ensurePeerFolder: (peerId: string, name: string) =>
     invoke<string>('ensure_peer_folder', { peerId, name }),
-  deletePeerFolder: (peerId: string) => invoke<void>('delete_peer_folder', { peerId }),
+  deletePeerFolder: (
+    peerId: string,
+    clearReceived: boolean,
+    clearShared: boolean,
+    clearCache: boolean,
+  ) =>
+    invoke<void>('delete_peer_folder', { peerId, clearReceived, clearShared, clearCache }),
   getNotes: () => invoke<Note[]>('get_notes'),
   createNote: (input: {
     title: string
@@ -230,8 +236,8 @@ export const api = {
   downloadFile: (path: string) => invoke<string>('download_file', { path }),
   saveFileAs: (source: string, target: string) =>
     invoke<string>('save_file_as', { source, target }),
-  saveClipboardImage: (dataUrl: string) =>
-    invoke<string>('save_clipboard_image', { dataUrl }),
+  saveClipboardImage: (dataUrl: string, peerId: string, peerName: string) =>
+    invoke<string>('save_clipboard_image', { dataUrl, peerId, peerName }),
   startScreenshot: () =>
     invoke<{ path: string; width: number; height: number }>('start_screenshot'),
   screenshotCapture: () =>

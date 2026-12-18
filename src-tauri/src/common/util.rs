@@ -346,6 +346,38 @@ fn collect_dir_paths(
     }
 }
 
+/// 设备专属文件夹下的三个固定子目录
+pub const PEER_SUBDIR_RECEIVED: &str = "received";
+pub const PEER_SUBDIR_SHARED: &str = "shared";
+pub const PEER_SUBDIR_CACHE: &str = "cache";
+
+/// 新结构的时间目录名：固定英文格式 月_日_年（如 12_18_2026）
+pub fn peer_time_dir_name(ts_ms: i64) -> String {
+    let date = if ts_ms > 0 {
+        chrono::DateTime::from_timestamp_millis(ts_ms)
+            .map(|dt| dt.with_timezone(&chrono::Local))
+            .unwrap_or_else(chrono::Local::now)
+    } else {
+        chrono::Local::now()
+    };
+    date.format("%m_%d_%Y").to_string()
+}
+
+/// <设备目录>/<子目录>/<时间目录>，不负责创建
+pub fn peer_subdir_time_dir(device_dir: &Path, subdir: &str, ts_ms: i64) -> PathBuf {
+    device_dir.join(subdir).join(peer_time_dir_name(ts_ms))
+}
+
+/// 幂等创建设备目录下的三个固定子目录；设备目录不存在时按名字新建
+pub fn ensure_peer_subdirs(root: &Path, peer_name: &str, peer_id: &str) -> std::io::Result<PathBuf> {
+    let dir = find_device_download_dir(root, peer_id)
+        .unwrap_or_else(|| device_download_dir(root, peer_name, peer_id));
+    for sub in [PEER_SUBDIR_RECEIVED, PEER_SUBDIR_SHARED, PEER_SUBDIR_CACHE] {
+        std::fs::create_dir_all(dir.join(sub))?;
+    }
+    Ok(dir)
+}
+
 /// 单文件接收的日期文件夹名：中文环境按 年_月_日（如 2026_12_13），英文环境按美式 月_日_年（如 12_13_2026）
 pub fn date_folder_name(ts_ms: i64) -> String {
     let date = if ts_ms > 0 {

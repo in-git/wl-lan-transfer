@@ -684,3 +684,10 @@ export interface AppSummary {
   /** 回收站条目数 */
   trash: number
 }
+
+/** 清空聊天时勾选项：只清对应设备子目录，清记录逻辑不受影响 */
+export interface ClearFolders {
+  received: boolean
+  shared: boolean
+  cache: boolean
+}

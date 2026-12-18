@@ -51,6 +51,7 @@ export interface PendingFile {
 export interface PasteFilesOptions {
   clipboard: DataTransfer | null
   expectedPeerId: string
+  expectedPeerName: string
   beginPaste: () => void
   endPaste: () => void
   buildPending: (paths: string[], viaDrop?: boolean, relPaths?: (string | null)[]) => Promise<PendingFile[]>
@@ -106,7 +107,7 @@ function collectLanlinkPaths(clipboard: DataTransfer): string[] {
  * 返回 true 表示事件已消费，调用方应 preventDefault 且不要再插入纯文本。
  */
 export function handlePasteFiles(options: PasteFilesOptions): boolean {
-  const { clipboard, expectedPeerId, beginPaste, endPaste, buildPending, appendPending, showToast, viaDrop } = options
+  const { clipboard, expectedPeerId, expectedPeerName, beginPaste, endPaste, buildPending, appendPending, showToast, viaDrop } = options
   if (!clipboard) return false
 
   const imageFiles = collectImageFiles(clipboard)
@@ -122,7 +123,7 @@ export function handlePasteFiles(options: PasteFilesOptions): boolean {
         const results = await Promise.allSettled(
           imageFiles.map(async (file) => {
             const dataUrl = normalizeImageDataUrl(await readFileAsDataUrl(file), file)
-            return api.saveClipboardImage(dataUrl)
+            return api.saveClipboardImage(dataUrl, expectedPeerId, expectedPeerName)
           }),
         )
         const saved = results.flatMap((result) =>
