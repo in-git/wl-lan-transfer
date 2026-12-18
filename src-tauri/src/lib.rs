@@ -252,6 +252,7 @@ pub fn run() {
             commands::messages::query::get_upload_queue,
             commands::messages::transfer::send_text,
             commands::messages::transfer::send_files,
+            commands::messages::transfer::check_files_exist,
             commands::messages::transfer::set_send_paused,
             commands::messages::transfer::set_receive_paused,
             commands::messages::transfer::retry_send,

@@ -286,6 +286,8 @@ export const api = {
     invoke<ChatMessage>('send_text', { peerId, text, rich }),
   sendFiles: (peerId: string, paths: string[], relPaths?: (string | null)[]) =>
     invoke<SendFilesResult>('send_files', { peerId, paths, relPaths: relPaths ?? null }),
+  checkFilesExist: (peerId: string, fileNames: string[]) =>
+    invoke<string[]>('check_files_exist', { peerId, fileNames }),
   setSendPaused: (id: string, paused: boolean) =>
     invoke<void>('set_send_paused', { id, paused }),
   retrySend: (id: string) => invoke<ChatMessage>('retry_send', { id }),

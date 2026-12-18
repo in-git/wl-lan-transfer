@@ -415,6 +415,8 @@ export function useLanLink() {
     setTrustLevel: trust.setTrustLevel,
     fileSendConfirm: sending.fileSendConfirm,
     resolveFileSendConfirm: sending.resolveFileSendConfirm,
+    fileExistsConfirm: sending.fileExistsConfirm,
+    resolveFileExistsConfirm: sending.resolveFileExistsConfirm,
     batchSessions: sending.batchSessions,
     uploadQueue: sending.uploadQueue,
     cancelBatchSend: sending.cancelBatchSend,

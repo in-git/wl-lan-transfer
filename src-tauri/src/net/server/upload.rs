@@ -16,9 +16,10 @@ use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 
+use crate::common::util;
 use crate::common::util::{
-    ensure_peer_subdirs, notify_incoming, now_ms, peer_subdir_time_dir, sanitize_file_name,
-    unique_path, PEER_SUBDIR_CACHE, PEER_SUBDIR_RECEIVED,
+    device_download_dir, ensure_peer_subdirs, find_device_download_dir, notify_incoming, now_ms,
+    peer_subdir_time_dir, unique_path, PEER_SUBDIR_CACHE, PEER_SUBDIR_RECEIVED,
 };
 use crate::core::state::AppState;
 use crate::core::model::{
@@ -1011,19 +1012,16 @@ async fn begin_upload(
     Ok(id)
 }
 
-/// 发送前检测：接收目录是否已存在同名文件
+/// 发送前检测：接收端的发送方设备目录是否已存在同名文件
 pub(super) async fn upload_check(
     State(ctx): State<Ctx>,
     Json(payload): Json<UploadCheckRequest>,
 ) -> Json<Value> {
-    let name = payload.file_name.trim();
-    let exists = if name.is_empty() {
-        false
-    } else {
-        let dir = ctx.state.download_dir.read().unwrap().clone();
-        dir.join(sanitize_file_name(name)).exists()
-    };
-    Json(json!({ "ok": true, "exists": exists }))
+    let root = ctx.state.download_dir.read().unwrap().clone();
+    let device_dir = find_device_download_dir(&root, &payload.from)
+        .unwrap_or_else(|| device_download_dir(&root, &payload.from_name, &payload.from));
+    let names = util::find_existing_names(&device_dir, &payload.file_names);
+    Json(json!({ "ok": true, "names": names }))
 }
 
 /// 大文件分片上传：初始化会话（PC 端协议）

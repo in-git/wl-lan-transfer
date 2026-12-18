@@ -586,7 +586,15 @@ pub struct UploadMeta {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UploadCheckRequest {
-    pub file_name: String,
+    /// 待检测的文件名（批量）
+    #[serde(default)]
+    pub file_names: Vec<String>,
+    /// 发送方设备 ID，接收端据此定位发送方的设备文件夹
+    #[serde(default)]
+    pub from: String,
+    /// 发送方昵称，设备文件夹不存在时据此创建定位
+    #[serde(default)]
+    pub from_name: String,
 }
 
 #[derive(Deserialize)]
