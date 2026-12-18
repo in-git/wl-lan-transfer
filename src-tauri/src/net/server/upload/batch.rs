@@ -21,18 +21,6 @@ use super::common::{commit_received_file, queue_receive_completion, receive_path
 use super::super::ctx::Ctx;
 use super::super::peer::ensure_peer;
 
-/// 批次归组键：同批发过来的文件必须落到同一个接收目录。
-/// 大批次有唯一 batch_id；小批次只有批名，按设备+批名+发送分钟归组。
-fn batch_receive_key(meta: &UploadMeta, batch_name: &str, batch_id: Option<&str>) -> String {
-    match batch_id {
-        Some(id) => format!("id:{id}"),
-        None => {
-            let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
-            format!("name:{}:{}:{}", meta.from, batch_name, ts / 60_000)
-        }
-    }
-}
-
 /// PC 小文件批量接收：元数据在 x-lan-batch-meta 里按顺序列出，body 按同样顺序拼接。
 /// 一次请求完成多个小文件的落盘与事件上报，避免两万文件产生两万次 HTTP/IPC 开销。
 pub(in crate::net::server) async fn receive_batch_file(
@@ -45,6 +33,12 @@ pub(in crate::net::server) async fn receive_batch_file(
 
     let metas = parse_batch_metas(req.headers(), &addr.ip().to_string());
     if metas.is_empty() || metas.len() > MAX_BATCH_FILES {
+        eprintln!(
+            "[receive_batch] invalid meta: count={} max={} has_header={}",
+            metas.len(),
+            MAX_BATCH_FILES,
+            req.headers().contains_key("x-lan-batch-meta")
+        );
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "ok": false, "error": "invalid batch meta" })),
@@ -60,6 +54,10 @@ pub(in crate::net::server) async fn receive_batch_file(
 
     for meta in metas {
         if meta.id.is_empty() || meta.size == 0 || meta.size > MAX_BATCH_FILE_SIZE {
+            eprintln!(
+                "[receive_batch] invalid file: id={} name={:?} size={} max={}",
+                meta.id, meta.file_name, meta.size, MAX_BATCH_FILE_SIZE
+            );
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "ok": false, "error": "invalid batch file" })),
@@ -79,11 +77,11 @@ pub(in crate::net::server) async fn receive_batch_file(
             }
             while left > 0 {
                 let Some(chunk) = stream.next().await else {
-                    return batch_error_response("body ended early");
+                    return batch_error_response("cancel_read_body", "body ended early");
                 };
                 let bytes = match chunk {
                     Ok(bytes) => bytes,
-                    Err(err) => return batch_error_response(&err.to_string()),
+                    Err(err) => return batch_error_response("cancel_read_body", &err.to_string()),
                 };
                 let take = left.min(bytes.len() as u64) as usize;
                 left -= take as u64;
@@ -96,22 +94,37 @@ pub(in crate::net::server) async fn receive_batch_file(
 
         let device_dir = match ensure_peer_subdirs(&download_root, &meta.from_name, &meta.from) {
             Ok(dir) => dir,
-            Err(err) => return batch_error_response(&err.to_string()),
+            Err(err) => {
+                eprintln!(
+                    "[receive_batch] ensure_peer_subdirs: root={:?} name={:?} from={:?} err={err}",
+                    download_root, meta.from_name, meta.from
+                );
+                return batch_error_response("ensure_peer_subdirs", &err.to_string());
+            }
         };
         let (target_dir, temp_path) = match receive_paths(&device_dir, &meta, &meta.file_name).await {
             Ok(paths) => paths,
-            Err(err) => return batch_error_response(&err),
+            Err(err) => {
+                eprintln!(
+                    "[receive_batch] receive_paths: device_dir={:?} name={:?} rel_path={:?} err={err}",
+                    device_dir, meta.file_name, meta.rel_path
+                );
+                return batch_error_response("receive_paths", &err);
+            }
         };
         let mut file = match tokio::fs::File::create(&temp_path).await {
             Ok(file) => file,
-            Err(err) => return batch_error_response(&err.to_string()),
+            Err(err) => {
+                eprintln!("[receive_batch] create temp: path={:?} err={err}", temp_path);
+                return batch_error_response("create_temp", &err.to_string());
+            }
         };
         let mut left = meta.size;
         if let Some(bytes) = carry.take() {
             let take = left.min(bytes.len() as u64) as usize;
             if let Err(err) = file.write_all(&bytes[..take]).await {
                 let _ = tokio::fs::remove_file(&temp_path).await;
-                return batch_error_response(&err.to_string());
+                return batch_error_response("write_carry", &err.to_string());
             }
             left -= take as u64;
             if take < bytes.len() {
@@ -121,13 +134,13 @@ pub(in crate::net::server) async fn receive_batch_file(
         while left > 0 {
             let Some(chunk) = stream.next().await else {
                 let _ = tokio::fs::remove_file(&temp_path).await;
-                return batch_error_response("body ended early");
+                return batch_error_response("read_body", "body ended early");
             };
             let bytes = match chunk {
                 Ok(bytes) => bytes,
                 Err(err) => {
                     let _ = tokio::fs::remove_file(&temp_path).await;
-                    return batch_error_response(&err.to_string());
+                    return batch_error_response("read_body", &err.to_string());
                 }
             };
             let take = left.min(bytes.len() as u64) as usize;
@@ -136,7 +149,7 @@ pub(in crate::net::server) async fn receive_batch_file(
             }
             if let Err(err) = file.write_all(&bytes[..take]).await {
                 let _ = tokio::fs::remove_file(&temp_path).await;
-                return batch_error_response(&err.to_string());
+                return batch_error_response("write_body", &err.to_string());
             }
             left -= take as u64;
             if take < bytes.len() {
@@ -145,14 +158,18 @@ pub(in crate::net::server) async fn receive_batch_file(
         }
         if let Err(err) = file.flush().await {
             let _ = tokio::fs::remove_file(&temp_path).await;
-            return batch_error_response(&err.to_string());
+            return batch_error_response("flush", &err.to_string());
         }
         drop(file);
         let target = match commit_received_file(&target_dir, &temp_path, &meta.file_name).await {
             Ok(path) => path,
             Err(err) => {
                 let _ = tokio::fs::remove_file(&temp_path).await;
-                return batch_error_response(&err);
+                eprintln!(
+                    "[receive_batch] commit failed: target_dir={:?} temp={:?} name={:?} err={err}",
+                    target_dir, temp_path, meta.file_name
+                );
+                return batch_error_response("commit", &err);
             }
         };
 
@@ -202,11 +219,11 @@ pub(in crate::net::server) async fn receive_batch_file(
     (StatusCode::OK, Json(json!({ "ok": true, "count": count }))).into_response()
 }
 
-fn batch_error_response(err: &str) -> Response {
-    eprintln!("[receive_batch] failed: {err}");
+fn batch_error_response(step: &str, err: &str) -> Response {
+    eprintln!("[receive_batch] failed at {step}: {err}");
     (
         StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({ "ok": false, "error": err })),
+        Json(json!({ "ok": false, "error": format!("{step}: {err}") })),
     )
         .into_response()
 }
@@ -506,61 +523,4 @@ pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(ac
         );
     }
     Json(json!({ "ok": true }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::batch_receive_key;
-    use crate::core::model::UploadMeta;
-
-    fn meta(peer: &str, ts: i64) -> UploadMeta {
-        UploadMeta {
-            id: String::new(),
-            file_name: "a.txt".to_string(),
-            size: 1,
-            from: peer.to_string(),
-            from_name: "phone".to_string(),
-            from_ip: "127.0.0.1".to_string(),
-            ts,
-            batch_id: None,
-            batch_name: None,
-            batch_total: None,
-            rel_path: None,
-        }
-    }
-
-    #[test]
-    fn batch_id_groups_all_files_of_a_send() {
-        let m = meta("peer-1", 1_000);
-        assert_eq!(batch_receive_key(&m, "Photos", Some("abc")), "id:abc");
-        // 批次 ID 是唯一权威：同批文件即使批名不同也落到同一目录，不同批必须分开
-        assert_eq!(
-            batch_receive_key(&m, "Photos", Some("abc")),
-            batch_receive_key(&m, "Videos", Some("abc"))
-        );
-        assert_ne!(
-            batch_receive_key(&m, "Photos", Some("abc")),
-            batch_receive_key(&m, "Photos", Some("xyz"))
-        );
-    }
-
-    #[test]
-    fn batch_name_groups_small_batches_within_one_minute() {
-        let first = meta("peer-1", 60_000);
-        let same_minute = meta("peer-1", 119_999);
-        assert_eq!(
-            batch_receive_key(&first, "Photos", None),
-            batch_receive_key(&same_minute, "Photos", None)
-        );
-        let next_minute = meta("peer-1", 120_000);
-        assert_ne!(
-            batch_receive_key(&first, "Photos", None),
-            batch_receive_key(&next_minute, "Photos", None)
-        );
-        let other_peer = meta("peer-2", 60_000);
-        assert_ne!(
-            batch_receive_key(&first, "Photos", None),
-            batch_receive_key(&other_peer, "Photos", None)
-        );
-    }
 }

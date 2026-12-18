@@ -125,8 +125,14 @@ pub(super) async fn single_upload(
         format!("single id={} resp={}", message.id, resp.status()),
     );
 
-    if !resp.status().is_success() {
-        return Err(t!("backend.sender.receiverFailedStatus", status = resp.status()));
+    let status = resp.status();
+    if !status.is_success() {
+        let body = resp.text().await.unwrap_or_default();
+        eprintln!(
+            "[upload_single] receiver rejected: id={} name={:?} status={status} body={body}",
+            message.id, message.file_name
+        );
+        return Err(t!("backend.sender.receiverFailedStatus", status = status));
     }
     Ok(())
 }

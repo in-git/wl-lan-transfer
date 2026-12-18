@@ -46,11 +46,6 @@ pub fn set_lang(lang: &str) {
     ensure_dict();
 }
 
-/// 当前是否为英文环境（接收文件按日期归档时用于区分日期格式）
-pub fn is_english() -> bool {
-    LANG_EN.load(Ordering::SeqCst)
-}
-
 /// 后端提示文案翻译：按当前语言返回对应文本，缺失时回退到 key
 pub fn tr(key: &str) -> String {
     ensure_dict();
