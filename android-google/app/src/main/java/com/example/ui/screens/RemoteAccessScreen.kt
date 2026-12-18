@@ -203,6 +203,9 @@ fun RemoteAccessScreen(
     var selectedPaths by remember(peerDeviceCode) { mutableStateOf<Set<String>>(emptySet()) }
     var migrating by remember(peerDeviceCode) { mutableStateOf(false) }
     var migrateStatus by remember(peerDeviceCode) { mutableStateOf("") }
+    var importPickerVisible by remember(peerDeviceCode) { mutableStateOf(false) }
+    var importing by remember(peerDeviceCode) { mutableStateOf(false) }
+    var importStatus by remember(peerDeviceCode) { mutableStateOf("") }
     var sortField by remember(peerDeviceCode) { mutableStateOf(SortField.SYSTEM) }
     var sortAsc by remember(peerDeviceCode) { mutableStateOf(true) }
     var viewMode by remember(peerDeviceCode) { mutableStateOf(RemoteViewMode.LIST) }
@@ -785,6 +788,13 @@ fun RemoteAccessScreen(
                                 onClick = { migrateDirLauncher.launch(null) },
                                 modifier = Modifier.weight(1f),
                             )
+                            RemoteActionButton(
+                                icon = Icons.Outlined.ArrowUpward,
+                                label = AppStrings.get(R.string.action_migrate_in),
+                                enabled = !migrating && !importing,
+                                onClick = { importPickerVisible = true },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                         if (searchActive) {
                             HigSearchField(
@@ -903,6 +913,60 @@ fun RemoteAccessScreen(
                 text = migrateStatus,
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+    }
+
+    if (importing) {
+        OverlayDialog(
+            show = true,
+            title = AppStrings.get(R.string.action_migrate_in),
+            onDismissRequest = {},
+        ) {
+            Text(
+                text = importStatus,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+    }
+
+    if (importPickerVisible) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MiuixTheme.colorScheme.background),
+        ) {
+            LocalFilePickerScreen(
+                peerDeviceCode = peerDeviceCode,
+                viewModel = viewModel,
+                onBack = { importPickerVisible = false },
+                onSent = { importPickerVisible = false },
+                importMode = true,
+                onImport = { uris ->
+                    importing = true
+                    importStatus = AppStrings.get(R.string.status_importing, 0, uris.size)
+                    val targetPath = currentPath
+                    scope.launch {
+                        var success = 0
+                        var failed = 0
+                        uris.forEachIndexed { index, uri ->
+                            val result = viewModel.importRemoteAccessFile(
+                                peerDeviceCode,
+                                targetPath,
+                                uri,
+                            ) { _, _ -> }
+                            if (result.isSuccess) success++ else failed++
+                            importStatus = AppStrings.get(R.string.status_importing, index + 1, uris.size)
+                        }
+                        importing = false
+                        Toast.makeText(
+                            context,
+                            AppStrings.get(R.string.status_imported, success, failed),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
             )
         }
     }

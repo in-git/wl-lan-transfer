@@ -1179,6 +1179,28 @@ class LanEngine(context: Context) {
         return result
     }
 
+    suspend fun importRemoteAccessFile(
+        peerDeviceCode: String,
+        targetPath: String,
+        uri: Uri,
+        onProgress: (sent: Long, total: Long) -> Unit,
+    ): Result<Unit> {
+        val session = transferClient.remoteSession(peerDeviceCode)
+            ?: return Result.failure(IllegalStateException(AppStrings.get(R.string.error_remote_not_authorized)))
+        val meta = FileHelper.queryUriMeta(appContext.contentResolver, uri)
+        val result = transferClient.uploadAccessFile(
+            session,
+            targetPath,
+            uri,
+            meta.displayName,
+            meta.sizeBytes,
+            meta.mimeType,
+            onProgress,
+        )
+        handleRemoteAccessFailure(peerDeviceCode, result)
+        return result
+    }
+
     private fun handleRemoteAccessFailure(peerDeviceCode: String, result: Result<*>) {
         if (result.exceptionOrNull() is RemoteAccessRevokedException) {
             transferClient.clearRemoteSession(peerDeviceCode)

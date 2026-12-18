@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -43,13 +44,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +81,7 @@ import com.example.ui.components.hig.HigToolbar
 import com.example.ui.settings.SettingsCard
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigShapes
+import com.example.ui.theme.QqHeaderBackground
 import com.example.util.FileHelper
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -215,12 +217,16 @@ fun LocalFilePickerScreen(
     viewModel: LanViewModel,
     onBack: () -> Unit,
     onSent: () -> Unit,
+    importMode: Boolean = false,
+    onImport: (List<Uri>) -> Unit = {},
 ) {
     val context = LocalContext.current
     val peer by viewModel.observePeer(peerDeviceCode).collectAsStateWithLifecycle(initialValue = null)
-    var category by remember { mutableStateOf(LocalCategory.ALL) }
-    var query by remember { mutableStateOf("") }
-    var searchActive by remember { mutableStateOf(false) }
+    var category by remember {
+        mutableStateOf(if (importMode) LocalCategory.PHOTO else LocalCategory.ALL)
+    }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
     var items by remember { mutableStateOf<List<LocalFileItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -260,20 +266,55 @@ fun LocalFilePickerScreen(
             .fillMaxSize()
             .background(MiuixTheme.colorScheme.background),
     ) {
-        HigToolbar(
-            title = AppStrings.get(R.string.label_local_files),
-            onBack = onBack,
-            trailing = {
-                HigIconButton(
-                    icon = if (searchActive) Icons.Outlined.Close else Icons.Outlined.Search,
-                    contentDescription = AppStrings.get(R.string.hint_search_files),
-                    onClick = {
-                        searchActive = !searchActive
-                        if (!searchActive) query = ""
-                    },
-                )
-            },
-        )
+        if (searchActive) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(QqHeaderBackground)
+                    .statusBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HigSearchField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = AppStrings.get(R.string.hint_search_files),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = AppStrings.get(R.string.action_cancel),
+                        fontSize = 15.5.sp,
+                        color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                query = ""
+                                searchActive = false
+                            }
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        } else {
+            HigToolbar(
+                title = AppStrings.get(R.string.label_local_files),
+                onBack = onBack,
+                trailing = {
+                    HigIconButton(
+                        icon = Icons.Outlined.Search,
+                        contentDescription = AppStrings.get(R.string.hint_search_files),
+                        onClick = { searchActive = true },
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                },
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -297,7 +338,7 @@ fun LocalFilePickerScreen(
                         LocalCategory.values().forEach { value ->
                             LocalCategoryChip(
                                 text = when (value) {
-                                    LocalCategory.ALL -> AppStrings.get(R.string.label_all_files)
+                                    LocalCategory.ALL -> AppStrings.get(R.string.label_all)
                                     LocalCategory.PHOTO -> AppStrings.get(R.string.label_photos)
                                     LocalCategory.VIDEO -> AppStrings.get(R.string.label_videos)
                                     LocalCategory.AUDIO -> AppStrings.get(R.string.label_audio)
@@ -312,17 +353,6 @@ fun LocalFilePickerScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-
-            if (searchActive) {
-                HigSearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = AppStrings.get(R.string.hint_search_files),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp),
-                )
-            }
 
             when {
                 !hasPermission -> Box(
@@ -430,11 +460,18 @@ fun LocalFilePickerScreen(
                 modifier = Modifier.weight(1f),
             )
             HigButton(
-                text = AppStrings.get(R.string.action_send),
+                text = AppStrings.get(
+                    if (importMode) R.string.action_import_confirm else R.string.action_send,
+                ),
                 onClick = {
                     val target = peer
                     if (target == null || selectedItems.isEmpty()) return@HigButton
-                    viewModel.sendUris(target, selectedItems.map { it.uri })
+                    val uris = selectedItems.map { it.uri }
+                    if (importMode) {
+                        onImport(uris)
+                    } else {
+                        viewModel.sendUris(target, uris)
+                    }
                     onSent()
                 },
                 enabled = peer != null && selectedItems.isNotEmpty(),

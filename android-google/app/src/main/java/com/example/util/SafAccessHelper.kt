@@ -35,7 +35,7 @@ object SafAccessHelper {
     fun takePersistablePermission(context: Context, uri: Uri): Boolean = runCatching {
         context.contentResolver.takePersistableUriPermission(
             uri,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
         )
         true
     }.getOrDefault(false)
@@ -165,6 +165,52 @@ object SafAccessHelper {
             length = if (useKnownMeta) knownSize else meta!!.size,
             stream = stream,
         )
+    }
+
+    fun writeFile(
+        context: Context,
+        roots: List<Uri>,
+        path: String,
+        name: String,
+        mime: String,
+        input: InputStream,
+    ) {
+        val (treeUri, documentUri) = resolveRoot(context, roots, path)
+            ?: throw AccessPathDeniedException()
+        val meta = queryFileMeta(context, documentUri)
+        if (meta?.isDir == true) throw AccessEntryNotFoundException()
+        val rootDocumentUri = treeToDocumentUri(treeUri) ?: throw AccessPathDeniedException()
+        val parent = if (rootDocumentUri == documentUri) {
+            documentUri
+        } else {
+            val documentId = runCatching { DocumentsContract.getDocumentId(documentUri) }
+                .getOrElse { throw AccessPathDeniedException() }
+            val cut = documentId.lastIndexOf('/')
+            val parentId = if (cut > 0) documentId.substring(0, cut) else {
+                DocumentsContract.getTreeDocumentId(treeUri)
+            }
+            val candidate = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId)
+            val inside = runCatching {
+                candidate == rootDocumentUri ||
+                    DocumentsContract.isChildDocument(context.contentResolver, rootDocumentUri, candidate)
+            }.getOrDefault(false)
+            if (!inside) throw AccessPathDeniedException()
+            candidate
+        }
+        val created = try {
+            DocumentsContract.createDocument(context.contentResolver, parent, mime, name)
+        } catch (_: SecurityException) {
+            throw AccessPathDeniedException()
+        } ?: throw AccessEntryNotFoundException()
+        try {
+            val output = context.contentResolver.openOutputStream(created)
+                ?: throw AccessEntryNotFoundException()
+            output.use { input.copyTo(it, 64 * 1024) }
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, created) }
+            if (e is SecurityException) throw AccessPathDeniedException()
+            throw e
+        }
     }
 
     private data class FileMeta(val name: String, val isDir: Boolean, val size: Long?)

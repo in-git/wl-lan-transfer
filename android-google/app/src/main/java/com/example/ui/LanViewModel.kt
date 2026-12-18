@@ -213,6 +213,13 @@ class LanViewModel(application: Application) : AndroidViewModel(application) {
     ): Result<File> =
         engine.downloadRemoteAccessFile(peerDeviceCode, entry, onProgress, preview)
 
+    suspend fun importRemoteAccessFile(
+        peerDeviceCode: String,
+        targetPath: String,
+        uri: Uri,
+        onProgress: (sent: Long, total: Long) -> Unit,
+    ): Result<Unit> = engine.importRemoteAccessFile(peerDeviceCode, targetPath, uri, onProgress)
+
     fun endSharedAccess(peerDeviceCode: String) {
         viewModelScope.launch { engine.endSharedAccess(peerDeviceCode) }
     }

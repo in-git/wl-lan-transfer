@@ -59,6 +59,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -111,6 +112,8 @@ class LanHttpServer(
         val chunkSizes: ConcurrentHashMap<Int, Long> = ConcurrentHashMap(),
         @Volatile var lastChunkAt: Long = System.currentTimeMillis(),
         @Volatile var interrupted: Boolean = false,
+        /** 对端通过 WebSocket 通知的发送方暂停，与本地中断分开，避免被在途分片自动恢复。 */
+        @Volatile var senderPaused: Boolean = false,
         @Volatile var cancelled: Boolean = false,
     )
 
@@ -159,7 +162,7 @@ class LanHttpServer(
                 delay(5_000L)
                 val now = System.currentTimeMillis()
                 chunkSessions.values.forEach { session ->
-                    if (!session.interrupted && now - session.lastChunkAt > 15_000L) {
+                    if (!session.interrupted && !session.senderPaused && now - session.lastChunkAt > 15_000L) {
                         markChunkSessionInterrupted(session)
                     }
                 }
@@ -264,6 +267,12 @@ class LanHttpServer(
             }
 
             when {
+                method == "GET" && path == "/api/socket" &&
+                    headers["upgrade"]?.equals("websocket", ignoreCase = true) == true -> {
+                    sock.soTimeout = 0
+                    handleWebSocket(input, output, headers)
+                }
+
                 method == "GET" && path == "/api/info" -> {
                     val profile = profileProvider()
                     val resp = PeerInfoResponse(
@@ -303,6 +312,10 @@ class LanHttpServer(
                 method == "POST" && (path == "/api/batch/pause" ||
                     path == "/api/batch/cancel" || path == "/api/batch/retry") -> {
                     handleBatchControl(input, output, headers, path)
+                }
+
+                method == "POST" && path == "/api/batch/retrying" -> {
+                    handleBatchRetrying(input, output, headers)
                 }
 
                 method == "POST" && path == "/api/upload/init" -> {
@@ -454,6 +467,10 @@ class LanHttpServer(
 
                 method == "GET" && path == "/api/access/download" -> {
                     handleAccessDownload(output, query)
+                }
+
+                method == "POST" && path == "/api/access/upload" -> {
+                    handleAccessUpload(input, output, query, headers)
                 }
 
                 else -> {
@@ -661,6 +678,26 @@ class LanHttpServer(
             }
         }
         messageDao.setBatchTransferStatus(batchId, status)
+        sendJson(output, 200, ApiAckResponse(true, "ok"))
+    }
+
+    /** 对端通知批次进入 / 退出重传：只重置接收侧失败文件，让卡片重新回到待接收状态。 */
+    private suspend fun handleBatchRetrying(
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+    ) {
+        val raw = readTrustJsonBody(input, headers)
+        val obj = raw?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        val batchId = obj?.stringField("batchId", "batch_id").orEmpty()
+        if (batchId.isBlank()) {
+            sendJson(output, 400, ApiAckResponse(false, "Invalid batch id"))
+            return
+        }
+        val retrying = obj?.booleanField("retrying") ?: false
+        if (retrying) {
+            messageDao.resetFailedIncomingBatchForRetry(batchId)
+        }
         sendJson(output, 200, ApiAckResponse(true, "ok"))
     }
 
@@ -1445,6 +1482,62 @@ class LanHttpServer(
         sendFileStream(output, file)
     }
 
+    private fun handleAccessUpload(
+        input: BufferedInputStream,
+        output: OutputStream,
+        query: Map<String, String>,
+        headers: Map<String, String>,
+    ) {
+        val roots = accessGrantProvider(query["token"].orEmpty())
+        if (roots == null) {
+            sendJson(output, 403, ApiAckResponse(false, "授权已失效"))
+            return
+        }
+        val contentLength = headers["content-length"]?.toLongOrNull()
+        if (contentLength == null || contentLength < 0L) {
+            sendJson(output, 411, ApiAckResponse(false, "Content-Length required"))
+            return
+        }
+        val name = decodeHeader(headers["x-file-name"]).ifBlank { "file_${System.currentTimeMillis()}" }
+        val mime = decodeHeader(headers["x-mime-type"]).ifBlank { FileHelper.guessMimeType(name) }
+        try {
+            AccessRootsHelper.writeFile(
+                context,
+                roots,
+                query["path"].orEmpty(),
+                name,
+                mime,
+                LimitedInputStream(input, contentLength),
+            )
+            sendJson(output, 200, ApiAckResponse(true, "Uploaded", savedFileName = name))
+        } catch (_: AccessPathDeniedException) {
+            sendJson(output, 403, ApiAckResponse(false, AppStrings.get(R.string.error_path_not_authorized)))
+        } catch (_: AccessEntryNotFoundException) {
+            sendJson(output, 404, ApiAckResponse(false, AppStrings.get(R.string.error_file_not_found)))
+        } catch (_: Exception) {
+            sendJson(output, 500, ApiAckResponse(false, "写入文件失败"))
+        }
+    }
+
+    private class LimitedInputStream(
+        private val source: InputStream,
+        private var remaining: Long,
+    ) : InputStream() {
+        override fun read(): Int {
+            if (remaining <= 0L) return -1
+            val value = source.read()
+            if (value >= 0) remaining--
+            return value
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (remaining <= 0L) return -1
+            val count = source.read(buffer, offset, minOf(length.toLong(), remaining).toInt())
+            if (count > 0) remaining -= count
+            return count
+        }
+    }
+
     private fun sendFileStream(output: OutputStream, file: AccessRootsHelper.AccessFile) {
         val safeName = file.name.map { ch ->
             if (ch.code in 32..126 && ch != '"' && ch != '\\') ch else '_'
@@ -1555,5 +1648,178 @@ class LanHttpServer(
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.write(bytes)
         output.flush()
+    }
+
+    // ---------------------------------------------------------------- WebSocket 传输控制
+
+    private data class WsFrame(val opcode: Int, val payload: ByteArray)
+
+    /**
+     * 传输控制 WebSocket：桌面端把在途文件的暂停 / 继续 / 取消实时推过来。
+     * 该连接会一直保持到对端关闭；接收端据此冻结分片会话，避免只能靠看门狗超时感知。
+     */
+    private suspend fun handleWebSocket(
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+    ) {
+        val key = headers["sec-websocket-key"]?.trim().orEmpty()
+        if (key.isBlank()) {
+            sendJson(output, 400, ApiAckResponse(false, "Missing websocket key"))
+            return
+        }
+        val accept = try {
+            val digest = MessageDigest.getInstance("SHA-1")
+                .digest((key + WS_GUID).toByteArray(Charsets.US_ASCII))
+            Base64.encodeToString(digest, Base64.NO_WRAP)
+        } catch (_: Exception) {
+            sendJson(output, 500, ApiAckResponse(false, "WebSocket handshake failed"))
+            return
+        }
+        val handshake = buildString {
+            append("HTTP/1.1 101 Switching Protocols\r\n")
+            append("Upgrade: websocket\r\n")
+            append("Connection: Upgrade\r\n")
+            append("Sec-WebSocket-Accept: $accept\r\n")
+            append("\r\n")
+        }.toByteArray(Charsets.US_ASCII)
+        output.write(handshake)
+        output.flush()
+
+        // 长连接期间不按普通 HTTP 的 60s soTimeout 断开；靠对端心跳与 EOF 退出。
+        while (true) {
+            val frame = runCatching { readWsFrame(input) }.getOrNull() ?: break
+            when (frame.opcode) {
+                WS_OP_TEXT -> applyWsControl(String(frame.payload, Charsets.UTF_8))
+                WS_OP_PING -> writeWsFrame(output, WS_OP_PONG, frame.payload)
+                WS_OP_PONG -> Unit
+                WS_OP_CLOSE -> {
+                    runCatching { writeWsFrame(output, WS_OP_CLOSE, frame.payload) }
+                    break
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    /** 解析客户端帧：桌面端发出的帧都带 mask，需要按 RFC6455 解码。 */
+    private fun readWsFrame(input: InputStream): WsFrame? {
+        val first = input.read()
+        if (first < 0) return null
+        val second = input.read()
+        if (second < 0) return null
+        val opcode = first and 0x0F
+        val masked = (second and 0x80) != 0
+        var length = second and 0x7F
+        if (length == 126) {
+            val ext = readExactBytes(input, 2)
+            if (ext.size < 2) return null
+            length = ((ext[0].toInt() and 0xFF) shl 8) or (ext[1].toInt() and 0xFF)
+        } else if (length == 127) {
+            val ext = readExactBytes(input, 8)
+            if (ext.size < 8) return null
+            // 只取低 32 位，控制消息远小于该上限
+            length = 0
+            for (i in 4 until 8) length = (length shl 8) or (ext[i].toInt() and 0xFF)
+        }
+        if (length < 0 || length > 1024 * 1024) return null
+        val mask = if (masked) readExactBytes(input, 4) else null
+        if (masked && (mask == null || mask.size < 4)) return null
+        val payload = readExactBytes(input, length)
+        if (payload.size < length) return null
+        if (mask != null) {
+            for (i in payload.indices) {
+                payload[i] = (payload[i].toInt() xor (mask[i % 4].toInt() and 0xFF)).toByte()
+            }
+        }
+        return WsFrame(opcode, payload)
+    }
+
+    /** 服务端帧不带 mask。 */
+    private fun writeWsFrame(output: OutputStream, opcode: Int, payload: ByteArray) {
+        val length = payload.size
+        val header: ByteArray
+        when {
+            length < 126 -> {
+                header = ByteArray(2)
+                header[1] = length.toByte()
+            }
+            length <= 0xFFFF -> {
+                header = ByteArray(4)
+                header[1] = 126.toByte()
+                header[2] = (length ushr 8).toByte()
+                header[3] = length.toByte()
+            }
+            else -> {
+                header = ByteArray(10)
+                header[1] = 127.toByte()
+                for (i in 0 until 8) {
+                    header[2 + i] = (length.toLong() ushr (56 - 8 * i)).toByte()
+                }
+            }
+        }
+        header[0] = (0x80 or opcode).toByte()
+        output.write(header)
+        output.write(payload)
+        output.flush()
+    }
+
+    /** 处理桌面端推送的 transfer-control：pause / resume / cancel，目标是接收中的文件。 */
+    private suspend fun applyWsControl(text: String) {
+        val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+        if (obj.stringField("type") != "transfer-control") return
+        val action = obj.stringField("action").orEmpty()
+        val id = obj.stringField("id").orEmpty()
+        if (id.isBlank()) return
+        val message = messageDao.getMessage(id) ?: return
+        when (action) {
+            "pause" -> {
+                chunkSessions[id]?.senderPaused = true
+                if (message.direction == MessageDirection.INCOMING.name &&
+                    message.transferStatus == TransferStatus.RECEIVING.name
+                ) {
+                    messageDao.finishTransfer(
+                        messageId = id,
+                        status = TransferStatus.PAUSED.name,
+                        bytesTransferred = message.bytesTransferred,
+                        completedChunks = message.completedChunks,
+                    )
+                }
+            }
+            "resume" -> {
+                val session = chunkSessions[id]
+                if (session != null) session.senderPaused = false
+                if (message.direction == MessageDirection.INCOMING.name &&
+                    message.transferStatus == TransferStatus.PAUSED.name &&
+                    session?.interrupted != true
+                ) {
+                    messageDao.finishTransfer(
+                        messageId = id,
+                        status = TransferStatus.RECEIVING.name,
+                        bytesTransferred = message.bytesTransferred,
+                        completedChunks = message.completedChunks,
+                    )
+                }
+            }
+            "cancel" -> {
+                cancelledUploads[id] = true
+                val session = chunkSessions.remove(id)
+                session?.let {
+                    it.cancelled = true
+                    it.tempDir.deleteRecursively()
+                }
+                if (message.direction == MessageDirection.INCOMING.name) {
+                    messageDao.deleteMessage(id)
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+        private const val WS_OP_TEXT = 0x1
+        private const val WS_OP_CLOSE = 0x8
+        private const val WS_OP_PING = 0x9
+        private const val WS_OP_PONG = 0xA
     }
 }

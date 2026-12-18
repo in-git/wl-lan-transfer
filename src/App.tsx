@@ -488,6 +488,7 @@ export default function App() {
           }
           onToast={lan.showToast}
           onSaveAs={lan.saveAs}
+          dropActive={lan.dragOverRemote}
           remoteTasks={Object.values(lan.remoteDownloads)}
           onPauseDownload={lan.pauseRemoteDownload}
           onResumeDownload={lan.resumeRemoteDownload}

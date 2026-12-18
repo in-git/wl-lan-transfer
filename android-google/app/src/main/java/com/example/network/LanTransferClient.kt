@@ -595,6 +595,72 @@ class LanTransferClient(
         }
     }
 
+    /** 把本机文件直接写入远程访问授权的目录，不产生聊天消息 */
+    suspend fun uploadAccessFile(
+        session: RemoteAccessSession,
+        targetPath: String,
+        uri: Uri,
+        fileName: String,
+        fileSize: Long,
+        mimeType: String,
+        onProgress: (sent: Long, total: Long) -> Unit,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val url = "http://${session.peerIp}:${session.peerPort}/api/access/upload".toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("token", session.token)
+                .addQueryParameter("path", targetPath)
+                .build()
+            val body = object : RequestBody() {
+                override fun contentType() = "application/octet-stream".toMediaType()
+                override fun contentLength(): Long = fileSize
+
+                override fun writeTo(sink: BufferedSink) {
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException(AppStrings.get(R.string.status_cannot_read_source))
+                    input.use { stream ->
+                        val buffer = ByteArray(TransferConstants.IO_BUFFER_SIZE)
+                        var sent = 0L
+                        var lastTick = 0L
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read == -1) break
+                            sink.write(buffer, 0, read)
+                            sent += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastTick >= 150L || sent >= fileSize) {
+                                lastTick = now
+                                onProgress(sent, fileSize)
+                            }
+                        }
+                        sink.flush()
+                    }
+                }
+            }
+            val request = Request.Builder()
+                .url(url)
+                .header("X-File-Name", encodeHeader(fileName))
+                .header("X-File-Size", fileSize.toString())
+                .header("X-Mime-Type", encodeHeader(mimeType))
+                .post(body)
+                .build()
+            client.newCall(request).execute().use { response ->
+                when {
+                    response.code == 403 -> Result.failure(RemoteAccessRevokedException())
+                    !response.isSuccessful -> Result.failure(
+                        IllegalStateException("HTTP ${response.code}"),
+                    )
+                    else -> {
+                        onProgress(fileSize, fileSize)
+                        Result.success(Unit)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     private fun postTrustJson(url: String, bodyJson: String): Result<Unit> = try {
         val body = bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType())
         val request = Request.Builder().url(url).post(body).build()

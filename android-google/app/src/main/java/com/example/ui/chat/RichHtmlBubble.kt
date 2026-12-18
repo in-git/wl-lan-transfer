@@ -20,7 +20,6 @@ import com.example.data.local.MessageEntity
 import com.example.data.model.TransferStatus
 import com.example.ui.components.RichHtmlMessageView
 import com.example.ui.theme.BorderColor
-import com.example.ui.theme.ChatFileCardColor
 import com.example.ui.theme.HigShapes
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -41,7 +40,7 @@ internal fun RichHtmlBubble(
     Box {
         Surface(
             shape = HigShapes.large,
-            color = ChatFileCardColor,
+            color = messageBubbleColor(isOutgoing, message.isImportant),
             shadowElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(
                 0.5.dp,

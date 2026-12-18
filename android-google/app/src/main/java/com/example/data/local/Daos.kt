@@ -239,4 +239,15 @@ interface MessageDao {
 
     @Query("UPDATE messages SET transferStatus = :status WHERE batchId = :batchId")
     suspend fun setBatchTransferStatus(batchId: String, status: String)
+
+    /** 对端开始重传本批次：把接收侧失败/暂停的文件回到待接收，避免卡片停在失败态。 */
+    @Query(
+        """
+        UPDATE messages
+        SET transferStatus = 'PENDING', errorMessage = NULL
+        WHERE batchId = :batchId AND direction = 'INCOMING'
+          AND transferStatus IN ('FAILED', 'PAUSED')
+        """
+    )
+    suspend fun resetFailedIncomingBatchForRetry(batchId: String)
 }

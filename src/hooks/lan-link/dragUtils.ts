@@ -12,3 +12,9 @@ export function dropPeerAt(element: Element | null): string | null {
   const row = element?.closest<HTMLElement>('[data-drop-peer-id]')
   return row?.dataset.dropPeerId ?? null
 }
+
+/** 返回远程文件模块正在浏览的设备：拖入该文件模块的本地文件直接发给它 */
+export function remoteDropPeerAt(element: Element | null): string | null {
+  const module = element?.closest<HTMLElement>('[data-remote-drop-peer-id]')
+  return module?.dataset.remoteDropPeerId ?? null
+}

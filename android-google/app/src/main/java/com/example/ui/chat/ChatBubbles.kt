@@ -90,6 +90,7 @@ import com.example.ui.theme.BorderColor
 import com.example.ui.theme.ChatFileCardColor
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.HigShapes
+import com.example.ui.theme.QqTabIndicator
 import com.example.util.FileHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -99,11 +100,11 @@ import java.util.Locale
 
 @Composable
 internal fun messageBubbleColor(isOutgoing: Boolean, isImportant: Boolean): Color =
-    ChatFileCardColor
+    if (isOutgoing) QqTabIndicator else ChatFileCardColor
 
 @Composable
 internal fun messageTextColor(isOutgoing: Boolean, isImportant: Boolean): Color =
-    MiuixTheme.colorScheme.onSurface
+    if (isOutgoing) Color.White else MiuixTheme.colorScheme.onSurface
 
 /**
  * 传输进度条（macOS HIG 风格）：2~4dp 圆角细条 + 纯色填充。
@@ -291,7 +292,7 @@ internal fun TextBubble(
     onForward: () -> Unit,
 ) {
     val context = LocalContext.current
-    val linkColor = MiuixTheme.colorScheme.primary
+    val linkColor = if (isOutgoing) Color.White else MiuixTheme.colorScheme.primary
     val videoLinks = remember(message.textContent, isOutgoing) {
         if (isOutgoing) {
             emptyList()
@@ -386,7 +387,7 @@ internal fun TextBubble(
                     Text(
                         text = AppStrings.get(R.string.action_show_more),
                         style = MiuixTheme.textStyles.body1,
-                        color = MiuixTheme.colorScheme.primary,
+                        color = linkColor,
                         modifier = Modifier
                             .padding(top = 4.dp)
                             .clip(HigShapes.small)
@@ -647,7 +648,11 @@ internal fun ImageBubble(
                     Icon(
                         imageVector = Icons.Outlined.PhotoLibrary,
                         contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        tint = if (isOutgoing) {
+                            Color.White.copy(alpha = 0.85f)
+                        } else {
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        },
                         modifier = Modifier.size(36.dp),
                     )
                 }
@@ -878,7 +883,11 @@ private fun ImageGridCell(
             Icon(
                 imageVector = Icons.Outlined.PhotoLibrary,
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                tint = if (isOutgoing) {
+                    Color.White.copy(alpha = 0.85f)
+                } else {
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                },
                 modifier = Modifier.size(26.dp),
             )
         }
@@ -989,7 +998,11 @@ internal fun VideoBubble(
                     Icon(
                         imageVector = Icons.Outlined.Videocam,
                         contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        tint = if (isOutgoing) {
+                            Color.White.copy(alpha = 0.85f)
+                        } else {
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        },
                         modifier = Modifier.size(40.dp),
                     )
                 }
@@ -1082,7 +1095,7 @@ internal fun FileBubble(
     Box {
         Surface(
             shape = HigShapes.large,
-            color = ChatFileCardColor,
+            color = messageBubbleColor(isOutgoing, message.isImportant),
             shadowElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderColor),
             modifier = Modifier
@@ -1120,7 +1133,7 @@ internal fun FileBubble(
                         Text(
                             text = message.fileName.ifBlank { AppStrings.get(R.string.label_unknown_file) },
                             style = MiuixTheme.textStyles.headline2,
-                            color = MiuixTheme.colorScheme.onSurface,
+                            color = messageTextColor(isOutgoing, message.isImportant),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1128,7 +1141,11 @@ internal fun FileBubble(
                         Text(
                             text = metaText,
                             style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            color = if (isOutgoing) {
+                                Color.White.copy(alpha = 0.8f)
+                            } else {
+                                MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            },
                         )
                     }
                     Spacer(Modifier.width(10.dp))

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -72,9 +73,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -84,6 +88,7 @@ import com.example.ui.components.hig.HigAvatar
 import com.example.ui.components.hig.HigToolbar
 import com.example.ui.theme.BorderColor
 import com.example.ui.theme.HigBrown
+import com.example.ui.theme.HigOnlineGreen
 import com.example.ui.theme.HigPurple
 import com.example.ui.theme.HigShapes
 import com.example.util.AccessRootsHelper
@@ -606,50 +611,91 @@ private fun AccessRequestPromptDialog(
 ) {
     Dialog(onDismissRequest = { if (!submitting) onDecline() }) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MiuixTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                HigAvatar(
-                    nickname = name,
-                    platform = "desktop",
-                    isOnline = true,
-                    size = 56.dp,
-                    showStatusDot = false,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(MiuixTheme.colorScheme.surfaceVariant)
+                            .border(0.5.dp, BorderColor, RoundedCornerShape(11.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Computer,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = name,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(HigOnlineGreen),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = buildAnnotatedString {
+                                    withStyle(SpanStyle(color = HigOnlineGreen)) {
+                                        append(AppStrings.get(R.string.status_online))
+                                    }
+                                    if (fromIp.isNotBlank()) {
+                                        withStyle(
+                                            SpanStyle(
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            ),
+                                        ) {
+                                            append(" · ")
+                                            append(fromIp)
+                                        }
+                                    }
+                                },
+                                fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = AppStrings.get(R.string.hint_access_request_title),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = if (fromIp.isBlank()) name else "$name · $fromIp",
                     fontSize = 13.5.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 if (error != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = error,
                         fontSize = 13.5.sp,
                         color = MiuixTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
                     )
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     AccessActionButton(
                         text = AppStrings.get(

@@ -475,6 +475,7 @@ export function useLanLink() {
     starting,
     dragging,
     dragOverComposer: dropZone.dragOverComposer,
+    dragOverRemote: dropZone.dragOverRemote,
     dragOverPeerId: dropZone.dragOverPeerId,
     dragOverSection: dropZone.dragOverSection,
     dragOverSidebar: dropZone.dragOverSidebar,

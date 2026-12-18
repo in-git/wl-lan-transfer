@@ -45,6 +45,7 @@ interface RemoteFilesViewProps {
   onNativeDrag: (paths: string[]) => void
   onToast: (text: string) => void
   onSaveAs: (path: string, fileName?: string) => Promise<void>
+  dropActive?: boolean
   remoteTasks: RemoteDownloadEvent[]
   onPauseDownload: (id: string) => void
   onResumeDownload: (id: string) => void
@@ -74,6 +75,7 @@ export default function RemoteFilesView({
   onNativeDrag,
   onToast,
   onSaveAs,
+  dropActive,
   remoteTasks,
   onPauseDownload,
   onResumeDownload,
@@ -118,7 +120,10 @@ export default function RemoteFilesView({
   }, [])
 
   return (
-    <div className="remote-module">
+    <div
+      className={`remote-module${dropActive ? ' drop-target' : ''}`}
+      data-remote-drop-peer-id={selected?.id ?? undefined}
+    >
       <header className="remote-module-head">
         <div className="remote-module-title">
           <Tooltip>

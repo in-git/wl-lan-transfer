@@ -5,10 +5,12 @@ import com.example.R
 import com.example.AppStrings
 
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.example.data.model.RemoteEntry
@@ -265,6 +267,103 @@ object AccessRootsHelper {
         }
         val file = SafAccessHelper.openFile(context, safRoots(roots), path, knownName, knownSize)
         return AccessFile(file.name, file.length, file.stream)
+    }
+
+    /** 把控制方发来的文件写入已授权目录下当前浏览的位置 */
+    fun writeFile(
+        context: Context,
+        roots: List<String>,
+        path: String,
+        name: String,
+        mime: String,
+        input: InputStream,
+    ) {
+        val safeName = FileHelper.sanitizeFileName(name)
+        val media = mediaRoots.firstOrNull { path == it.path || path.startsWith("${it.path}/") }
+        if (media != null) {
+            if (media.path !in roots) throw AccessPathDeniedException()
+            writeMediaStore(context, media.category, safeName, mime, input)
+            return
+        }
+        if (path == APPS || path.startsWith("$APPS/")) throw AccessPathDeniedException()
+        if (path == ALL_FILES || path.startsWith("$ALL_FILES/")) {
+            if (ALL_FILES !in roots) throw AccessPathDeniedException()
+            val dir = allFilesTarget(path) ?: throw AccessPathDeniedException()
+            if (!dir.isDirectory) throw AccessEntryNotFoundException()
+            val target = FileHelper.allocateUniqueFile(dir, safeName)
+            try {
+                target.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
+            } catch (_: SecurityException) {
+                throw AccessPathDeniedException()
+            }
+            return
+        }
+        if (path.startsWith(MEDIA_SCHEME) || path.startsWith(APPS_SCHEME) || path.startsWith(ALL_FILES_SCHEME)) {
+            throw AccessEntryNotFoundException()
+        }
+        SafAccessHelper.writeFile(context, safRoots(roots), path, safeName, mime, input)
+    }
+
+    private fun writeMediaStore(
+        context: Context,
+        category: MediaCategory,
+        name: String,
+        mime: String,
+        input: InputStream,
+    ) {
+        val collection = when (category) {
+            MediaCategory.IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            MediaCategory.VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            MediaCategory.AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            } else {
+                MediaStore.Files.getContentUri("external")
+            }
+        }
+        val relativePath = when (category) {
+            MediaCategory.IMAGE -> Environment.DIRECTORY_PICTURES
+            MediaCategory.VIDEO -> Environment.DIRECTORY_MOVIES
+            MediaCategory.AUDIO -> Environment.DIRECTORY_MUSIC
+            MediaCategory.APK -> Environment.DIRECTORY_DOWNLOADS
+            else -> Environment.DIRECTORY_DOCUMENTS
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            } else {
+                @Suppress("DEPRECATION")
+                put(
+                    MediaStore.MediaColumns.DATA,
+                    "${Environment.getExternalStorageDirectory().absolutePath}/$relativePath/$name",
+                )
+            }
+        }
+        val uri = try {
+            context.contentResolver.insert(collection, values)
+        } catch (_: SecurityException) {
+            throw AccessPathDeniedException()
+        } ?: throw AccessEntryNotFoundException()
+        try {
+            val output = context.contentResolver.openOutputStream(uri)
+                ?: throw AccessEntryNotFoundException()
+            output.use { input.copyTo(it, 64 * 1024) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                context.contentResolver.update(
+                    uri,
+                    ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                    null,
+                    null,
+                )
+            }
+        } catch (e: Exception) {
+            runCatching { context.contentResolver.delete(uri, null, null) }
+            if (e is SecurityException) throw AccessPathDeniedException()
+            throw e
+        }
     }
 
     private fun listAllFiles(path: String): RemoteListing {

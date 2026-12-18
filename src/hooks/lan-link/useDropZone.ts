@@ -4,7 +4,7 @@ import { getLang, t } from '../../i18n'
 import { api } from '../../lib/api'
 import type { DropRequest } from '../../types'
 import { COMPOSER_DROP_ZONE, DROP_BATCH_PREVIEW_THRESHOLD } from './constants'
-import { dropPeerAt, elementAt } from './dragUtils'
+import { dropPeerAt, elementAt, remoteDropPeerAt } from './dragUtils'
 
 /** 词条存在用户本地库，新增 key 无法即时生效，这里内联保证大批量拖入一定有即时反馈 */
 const dropReceivedText = (count: number) =>
@@ -55,6 +55,8 @@ export function useDropZone({
   dropBatch,
 }: DropZoneDeps) {
   const [dragOverComposer, setDragOverComposer] = useState(false)
+  /** 外部/原生拖拽悬停在远程文件模块上 */
+  const [dragOverRemote, setDragOverRemote] = useState(false)
   /** 外部/原生拖拽悬停的设备，用于侧边栏高亮 */
   const [dragOverPeerId, setDragOverPeerId] = useState<string | null>(null)
   /** 外部/原生拖拽悬停的设备分区，用于自动展开折叠列表 */
@@ -69,6 +71,8 @@ export function useDropZone({
   const dragOverPeerRef = useRef<string | null>(null)
   /** 松手瞬间锁定的落点设备：token 分片拉取是异步的，期间拖拽高亮会被复位，落点不能跟着丢 */
   const dropTargetPeerRef = useRef<string | null>(null)
+  /** 远程文件模块落点正在浏览的设备，优先于侧边栏设备之外解析 */
+  const dropRemotePeerRef = useRef<string | null>(null)
   /** started 事件预建的会话，等 external-drop 到达后挂到 dropRequest 上复用 */
   const pendingSessionRef = useRef<{ sessionId: string; peerId: string } | null>(null)
   /** started 阶段已提示过无目标会话，drop 到达时不再重复提示 */
@@ -126,7 +130,9 @@ export function useDropZone({
         dropTargetPeerRef.current ??
         dragOverPeerRef.current ??
         dropPeerAt(elementAt(screenX, screenY))
+      const remotePeerId = dropRemotePeerRef.current
       dropTargetPeerRef.current = null
+      dropRemotePeerRef.current = null
       if (dropPeerId) {
         // 拖到设备上：打开与该设备的聊天框，再发送文件
         openChat(dropPeerId)
@@ -145,6 +151,12 @@ export function useDropZone({
           // 目标设备变化时由 sendDirect 统一放弃旧会话并新建，调用方不要提前删除
           sendDirect(dropPeerId, paths, relPaths)
         }
+        return
+      }
+
+      // 落在远程文件模块 → 直接发给该模块正在浏览的设备，保持当前页面
+      if (remotePeerId && !selfDragRef.current) {
+        sendDirect(remotePeerId, paths, relPaths)
         return
       }
 
@@ -215,6 +227,14 @@ export function useDropZone({
         void sendDropBatch(dropPeerId, token, count, sessionId)
         return
       }
+      const remotePeerId = dropRemotePeerRef.current
+      dropRemotePeerRef.current = null
+      if (remotePeerId && !selfDragRef.current) {
+        const sessionId = pending?.peerId === remotePeerId ? pending.sessionId : undefined
+        if (pending && !sessionId) dropBatch(pending.sessionId)
+        void sendDropBatch(remotePeerId, token, count, sessionId)
+        return
+      }
       if (selfDragRef.current) {
         void api.discardDropBatch(token).catch(() => {})
         return
@@ -246,7 +266,9 @@ export function useDropZone({
       const dropPeerId =
         dropTargetPeerRef.current ??
         dragOverPeerRef.current ??
-        dropPeerAt(elementAt(screenX, screenY))
+        dropPeerAt(elementAt(screenX, screenY)) ??
+        dropRemotePeerRef.current ??
+        remoteDropPeerAt(elementAt(screenX, screenY))
       const peerId = dropPeerId ?? activeRef.current
       if (!peerId) {
         // 没有目标会话也要立刻反馈，否则用户不知道拖入是否被接收
@@ -266,9 +288,12 @@ export function useDropZone({
     setDragOverComposer(windowBottom - screenY <= COMPOSER_DROP_ZONE)
     const element = elementAt(screenX, screenY)
     const peerId = dropPeerAt(element)
+    const remotePeerId = remoteDropPeerAt(element)
     dragOverPeerRef.current = peerId
     dropTargetPeerRef.current = peerId
+    dropRemotePeerRef.current = remotePeerId
     setDragOverPeerId(peerId)
+    setDragOverRemote(Boolean(remotePeerId))
     setDragOverSection(
       element?.closest<HTMLElement>('[data-drag-section]')?.dataset.dragSection ?? null,
     )
@@ -278,11 +303,13 @@ export function useDropZone({
   const handleNativeDragEnd = useCallback(() => {
     selfDragRef.current = false
     dropTargetPeerRef.current = null
+    dropRemotePeerRef.current = null
   }, [])
 
   /** 拖拽结束后复位所有拖拽高亮状态 */
   const resetDragState = useCallback(() => {
     setDragOverComposer(false)
+    setDragOverRemote(false)
     setDragOverPeerId(null)
     setDragOverSection(null)
     setDragOverSidebar(false)
@@ -291,6 +318,7 @@ export function useDropZone({
 
   return {
     dragOverComposer,
+    dragOverRemote,
     dragOverPeerId,
     dragOverSection,
     dragOverSidebar,
