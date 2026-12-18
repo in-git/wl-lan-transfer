@@ -1,0 +1,71 @@
+use std::sync::Arc;
+
+use tauri::{AppHandle, Emitter};
+
+use crate::core::model::{ChatMessage, Peer, TransferEvent};
+use crate::core::state::AppState;
+use crate::net::sender::emit_messages;
+use crate::t;
+
+/// 探测对端是否仍可连接：掉线时上传会中断，此时应保留暂停状态而非直接失败
+pub(super) async fn peer_reachable(state: &AppState, peer: &Peer) -> bool {
+    if peer.port == 0 {
+        return false;
+    }
+    state
+        .transfer_client
+        .get(format!("http://{}:{}/api/info", peer.ip, peer.port))
+        .timeout(std::time::Duration::from_secs(2))
+        .send()
+        .await
+        .is_ok()
+}
+
+/// 对端离线时立即暂停发往该设备的全部传输任务（不限文件大小）
+pub(crate) fn pause_outgoing_to_peer(app: &AppHandle, state: &Arc<AppState>, peer_id: &str) {
+    // 整组冻结：后续排队任务不再取槽、不再逐文件发起注定失败的请求
+    state.upload_scheduler.peer_blocked(app, peer_id);
+    let pending: Vec<ChatMessage> = state
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "out"
+                && message.kind == "file"
+                && message.status == "sending"
+                && message.peer_id == peer_id
+        })
+        .collect();
+    let mut changed = Vec::new();
+    for mut message in pending {
+        let Some(control) = state.send_control(&message.id) else {
+            continue;
+        };
+        if control.set_paused(true).is_err() {
+            continue;
+        }
+        message.status = "paused".to_string();
+        message.pause_reason = Some("network".to_string());
+        message.error_message = Some(t!("common.transferInterrupted"));
+        changed.push(message);
+    }
+    if changed.is_empty() {
+        return;
+    }
+    // 批量文件一次写回，事件分片下发，避免断线瞬间上万条一次性打给前端
+    let stored = state.history.upsert_many(changed);
+    emit_messages(app, &stored);
+    let events: Vec<TransferEvent> = stored
+        .iter()
+        .map(|message| TransferEvent {
+            id: message.id.clone(),
+            peer_id: message.peer_id.clone(),
+            direction: message.direction.clone(),
+            file_name: message.file_name.clone().unwrap_or_default(),
+            size: message.file_size.unwrap_or(0),
+            transferred: message.transferred,
+            status: "paused".to_string(),
+        })
+        .collect();
+    let _ = app.emit("transfers", &events);
+}

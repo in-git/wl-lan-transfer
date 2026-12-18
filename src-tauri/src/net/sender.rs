@@ -707,7 +707,7 @@ pub fn retry_failed_batch(
     retry_targets(app, state, targets)
 }
 
-/// 自动重传：等其他文件全部结束后，逐个处理 failed 文件。
+/// 重试轮次内重传失败文件：等其他文件全部结束后，逐个处理 failed 文件。
 /// 每个文件最多一次机会：已用过则标记 abandoned；文件不存在标记 missing；
 /// 否则重传并把 retry_count +1。返回本轮实际重启的文件，供批次收尾判断。
 pub(crate) fn retry_failed_files(

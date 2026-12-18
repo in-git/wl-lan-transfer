@@ -6,37 +6,9 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from 'react'
-import { open as pickDirectory } from '@tauri-apps/plugin-dialog'
-import {
-  AlertCircle,
-  Check,
-  CheckCircle2,
-  Download,
-  ExternalLink,
-  Folder,
-  FolderInput,
-  FolderOpen,
-  LayoutGrid,
-  Loader2,
-  Minus,
-  Monitor,
-  Package,
-  QrCode,
-  RotateCw,
-  Save,
-} from 'lucide-react'
-import { Button } from '../../components/ui/button'
-import {
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-} from '../../components/ui/context-menu'
-import { Dialog, DialogContent, DialogTitle } from '../../components/ui/dialog'
 import QrCodeModal from '../../components/QrCodeModal'
-import { TaskDock } from '../../components/TaskDock'
 import { useT } from '../../i18n'
 import { api } from '../../lib/api'
-import { formatSize } from '../../lib/format'
 import type {
   RemoteDownloadEvent,
   RemoteEntry,
@@ -44,6 +16,8 @@ import type {
   RemoteSelectionItem,
 } from '../../types'
 import ExplorerCard from './ExplorerCard'
+import ExplorerContextMenu from './ExplorerContextMenu'
+import ExplorerFooter from './ExplorerFooter'
 import ExplorerRow from './ExplorerRow'
 import ExplorerToolbar from './ExplorerToolbar'
 import ExplorerTree from './ExplorerTree'
@@ -53,6 +27,8 @@ import {
   type Crumb,
   type ExplorerLocation,
 } from './helpers'
+import type { MigrateControl } from './migrateTypes'
+import MigrateDialog from './MigrateDialog'
 import { useDragPrefetch } from './useDragPrefetch'
 import {
   useDirectoryTree,
@@ -60,42 +36,12 @@ import {
   useMediaPreviews,
 } from './useExplorerData'
 import { useMarqueeSelection } from './useMarqueeSelection'
+import { useMigrate } from './useMigrate'
 import { useVirtualRange } from './useVirtualRange'
 
-const safeFileName = (name: string) =>
-  name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'file'
+export type { MigrateControl } from './migrateTypes'
 
-/** 安卓媒体库中的聚合虚拟目录，内容与其他相册重复，迁移时跳过 */
-const VIRTUAL_ALL_IMAGES_PATH = 'media://images/all'
 const LIST_ROW_HEIGHT = 32
-const TREE_ROW_HEIGHT = 38
-
-interface MigrateFile {
-  path: string
-  name: string
-  relDir: string
-  size: number
-  groupKey: string
-  groupName: string
-}
-
-interface MigrateGroup {
-  key: string
-  name: string
-  size: number
-  childCount?: number
-  entryPath?: string
-  files: MigrateFile[]
-}
-
-const migrateGroupKey = (file: MigrateFile) => file.groupKey
-const migrateGroupName = (file: MigrateFile) => file.groupName || '根目录文件'
-
-export interface MigrateControl {
-  trigger: () => void
-  disabled: boolean
-  migrating: boolean
-}
 
 interface RemoteExplorerProps {
   peerId: string
@@ -156,28 +102,17 @@ export default function RemoteExplorer({
   const [zipping, setZipping] = useState(false)
   const [queueing, setQueueing] = useState(false)
   const [savingAs, setSavingAs] = useState(false)
-  const [migrateOpen, setMigrateOpen] = useState(false)
-  const [migrateStage, setMigrateStage] = useState<'confirm' | 'migrating' | 'done'>('confirm')
-  const [migrateGroups, setMigrateGroups] = useState<MigrateGroup[]>([])
-  const [migrateSelected, setMigrateSelected] = useState<Set<string>>(new Set())
-  const [migrateTarget, setMigrateTarget] = useState('')
-  const [migrateProgress, setMigrateProgress] = useState({
-    done: 0,
-    total: 0,
-    bytesDone: 0,
-    bytesTotal: 0,
-    folder: '',
+
+  const migrate = useMigrate({
+    peerId,
+    entries,
+    loading,
+    onToast,
+    onError: (message) => setError(message),
+    onMigrateControl,
+    t,
   })
-  const [migrateResult, setMigrateResult] = useState<{
-    migrated: number
-    failed: MigrateFile[]
-    elapsedMs: number
-  } | null>(null)
-  const [migrateCancelling, setMigrateCancelling] = useState(false)
-  const migrateCancelRef = useRef(false)
-  const migrateRunRef = useRef(0)
-  const migrateTriggerRef = useRef<() => void>(() => {})
-  const migrating = migrateOpen && migrateStage === 'migrating'
+
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
   const [qrTarget, setQrTarget] = useState<{ path: string; title: string } | null>(null)
   /** 通过根目录列表获取真实显示名（安卓为 content URI，需用对方返回的名称） */
@@ -519,264 +454,6 @@ export default function RemoteExplorer({
     }
   }
 
-  /** 弹窗打开时只用当前已加载的目录项生成分组，不发列表请求 */
-  const collectMigrateGroups = (): MigrateGroup[] => {
-    const groups: MigrateGroup[] = []
-    const rootFiles: MigrateFile[] = []
-    const seen = new Set<string>()
-    for (const [index, entry] of entries.entries()) {
-      if (!entry.isDir) {
-        rootFiles.push({
-          path: entry.path,
-          name: entry.name,
-          relDir: '',
-          size: entry.size,
-          groupKey: '',
-          groupName: '根目录文件',
-        })
-        continue
-      }
-      if (entry.path === VIRTUAL_ALL_IMAGES_PATH) continue
-      const key = entry.path || `${safeFileName(entry.name)}#${index}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      groups.push({
-        key,
-        name: entry.name,
-        size: entry.size,
-        childCount: entry.childCount,
-        entryPath: entry.path,
-        files: [],
-      })
-    }
-    if (rootFiles.length > 0) {
-      groups.unshift({
-        key: '',
-        name: '根目录文件',
-        size: rootFiles.reduce((sum, file) => sum + file.size, 0),
-        files: rootFiles,
-      })
-    }
-    return groups
-  }
-
-  /** 确定后一次取回勾选目录的全部待迁移文件 */
-  const collectMigrateFiles = async (groups: MigrateGroup[]): Promise<MigrateFile[]> => {
-    const rootFiles = groups
-      .filter((group) => !group.entryPath)
-      .flatMap((group) => group.files)
-    const dirGroups = groups
-      .filter((group) => group.entryPath)
-      .map((group) => ({
-        key: group.key,
-        name: group.name,
-        path: group.entryPath ?? '',
-      }))
-    const remoteFiles: MigrateFile[] =
-      dirGroups.length > 0
-        ? await api.listRemoteMigrationFiles(peerId, dirGroups)
-        : []
-    return [...rootFiles, ...remoteFiles]
-  }
-
-  /** 一键迁移：展示分组清单供勾选确认 */
-  const requestMigrateFolder = () => {
-    if (migrating) return
-    const groups = collectMigrateGroups()
-    if (groups.length === 0) {
-      onToast(t('ui.folderEmpty'))
-      return
-    }
-    setMigrateGroups(groups)
-    setMigrateSelected(new Set(groups.map((group) => group.key)))
-    setMigrateTarget('')
-    setMigrateResult(null)
-    setMigrateStage('confirm')
-    setMigrateOpen(true)
-  }
-
-  migrateTriggerRef.current = requestMigrateFolder
-
-  useEffect(() => {
-    onMigrateControl?.({
-      trigger: () => migrateTriggerRef.current(),
-      disabled: loading || entries.length === 0,
-      migrating,
-    })
-    return () => onMigrateControl?.(null)
-  }, [onMigrateControl, loading, entries.length, migrating])
-
-  const toggleMigrateGroup = (key: string) => {
-    setMigrateSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }
-
-  const toggleAllMigrateGroups = () => {
-    if (migrateSelected.size === migrateGroups.length) {
-      setMigrateSelected(new Set())
-    } else {
-      setMigrateSelected(new Set(migrateGroups.map((group) => group.key)))
-    }
-  }
-
-  const handleMigrateOpenChange = (open: boolean) => {
-    if (open) return
-    if (migrateStage === 'migrating') return
-    setMigrateOpen(false)
-  }
-
-  const runMigrate = async (
-    files: MigrateFile[],
-    target: string,
-    base: { migrated: number; elapsedMs: number },
-  ) => {
-    const runId = migrateRunRef.current + 1
-    migrateRunRef.current = runId
-    migrateCancelRef.current = false
-    setMigrateCancelling(false)
-    const startedAt = Date.now()
-    const bytesTotal = files.reduce((sum, file) => sum + file.size, 0)
-    setMigrateStage('migrating')
-    setMigrateProgress({
-      done: 0,
-      total: files.length,
-      bytesDone: 0,
-      bytesTotal,
-      folder: files[0] ? migrateGroupName(files[0]) : '',
-    })
-    const sep = target.includes('\\') && !target.includes('/') ? '\\' : '/'
-    let migrated = base.migrated
-    let done = 0
-    let bytesDone = 0
-    let nextIndex = 0
-    const failed: MigrateFile[] = []
-    const processed = new Set<number>()
-    const worker = async () => {
-      while (true) {
-        if (migrateCancelRef.current || migrateRunRef.current !== runId) return
-        const index = nextIndex
-        nextIndex += 1
-        if (index >= files.length) return
-        const file = files[index]
-        try {
-          const dir = [target, ...file.relDir.split('/').filter(Boolean)].join(sep)
-          await api.downloadRemoteAccessFileTo(
-            peerId,
-            file.path,
-            `${dir}${sep}${safeFileName(file.name)}`,
-            file.name,
-            file.size,
-          )
-          migrated += 1
-        } catch {
-          failed.push(file)
-        }
-        processed.add(index)
-        done += 1
-        bytesDone += file.size
-        if (migrateRunRef.current !== runId) return
-        setMigrateProgress({
-          done,
-          total: files.length,
-          bytesDone,
-          bytesTotal,
-          folder: migrateGroupName(file),
-        })
-      }
-    }
-    await Promise.all(
-      Array.from({ length: Math.min(6, files.length) }, () => worker()),
-    )
-    if (migrateRunRef.current !== runId) return
-    files.forEach((file, index) => {
-      if (!processed.has(index)) failed.push(file)
-    })
-    setMigrateCancelling(false)
-    setMigrateResult({
-      migrated,
-      failed,
-      elapsedMs: base.elapsedMs + Math.max(0, Date.now() - startedAt),
-    })
-    setMigrateStage('done')
-  }
-
-  /** 选择输出目标文件夹 */
-  const pickMigrateTarget = async () => {
-    try {
-      const selected = await pickDirectory({
-        directory: true,
-        multiple: false,
-        title: '选择输出目标文件夹',
-      })
-      if (typeof selected !== 'string') return
-      setMigrateTarget(selected.replace(/[\\/]+$/, ''))
-    } catch (err) {
-      onToast(String(err))
-    }
-  }
-
-  /** 确定后把勾选的文件另存到已选目标 */
-  const confirmMigrateFolder = async () => {
-    if (migrating || migrateSelected.size === 0 || !migrateTarget) return
-    const selectedGroups = migrateGroups.filter((group) => migrateSelected.has(group.key))
-    let files: MigrateFile[]
-    try {
-      files = await collectMigrateFiles(selectedGroups)
-    } catch (err) {
-      setError(String(err))
-      return
-    }
-    if (files.length === 0) {
-      onToast(t('ui.folderEmpty'))
-      return
-    }
-    void runMigrate(files, migrateTarget, { migrated: 0, elapsedMs: 0 })
-  }
-
-  const retryMigrateFailed = (groupKey?: string) => {
-    if (!migrateResult || migrateStage === 'migrating' || !migrateTarget) return
-    const files = migrateResult.failed.filter(
-      (file) => groupKey === undefined || migrateGroupKey(file) === groupKey,
-    )
-    if (files.length === 0) return
-    void runMigrate(files, migrateTarget, {
-      migrated: migrateResult.migrated,
-      elapsedMs: migrateResult.elapsedMs,
-    })
-  }
-
-  const cancelMigrate = () => {
-    migrateCancelRef.current = true
-    setMigrateCancelling(true)
-  }
-
-  const migrateSelectedSize = migrateGroups.reduce(
-    (sum, group) => sum + (migrateSelected.has(group.key) ? group.size : 0),
-    0,
-  )
-
-  const failedGroups = (() => {
-    const map = new Map<string, { key: string; name: string; size: number }>()
-    for (const file of migrateResult?.failed ?? []) {
-      const key = migrateGroupKey(file)
-      const group = map.get(key)
-      if (group) group.size += file.size
-      else map.set(key, { key, name: migrateGroupName(file), size: file.size })
-    }
-    return [...map.values()]
-  })()
-
-  const migratePercent =
-    migrateProgress.bytesTotal > 0
-      ? Math.min(100, Math.round((migrateProgress.bytesDone / migrateProgress.bytesTotal) * 100))
-      : migrateProgress.total > 0
-        ? Math.round((migrateProgress.done / migrateProgress.total) * 100)
-        : 0
-
   const prefetchOnPointerDown = (entry: RemoteEntry, event: { button: number; detail: number }) => {
     if (event.button !== 0 || event.detail > 1) return
     prefetchDrag(
@@ -790,30 +467,15 @@ export default function RemoteExplorer({
     const targetItems =
       selectedPaths.has(entry.path) && selectedEntries.length > 1 ? selectedEntries : [entry]
     return (
-      <ContextMenuContent>
-        <ContextMenuItem onSelect={() => void openEntry(entry)}>
-          <ExternalLink size={14} />
-          {entry.isDir ? t('remote.openFolder') : t('common.open')}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => void downloadEntry(entry)}>
-          <Download size={14} />
-          {t('remote.download')}
-        </ContextMenuItem>
-        {!entry.isDir && (
-          <ContextMenuItem onSelect={() => void showQr(entry)}>
-            <QrCode size={14} />
-            {t('remote.shareQr')}
-          </ContextMenuItem>
-        )}
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          disabled={zipping}
-          onSelect={() => void zipEntries(targetItems)}
-        >
-          <Package size={14} />
-          {t('remote.zipDownload')}
-        </ContextMenuItem>
-      </ContextMenuContent>
+      <ExplorerContextMenu
+        entry={entry}
+        targetItems={targetItems}
+        zipping={zipping}
+        onOpen={() => void openEntry(entry)}
+        onDownload={() => void downloadEntry(entry)}
+        onShowQr={() => void showQr(entry)}
+        onZip={() => void zipEntries(targetItems)}
+      />
     )
   }
 
@@ -984,341 +646,30 @@ export default function RemoteExplorer({
         </div>
       </div>
 
-      <div className="explorer-footer">
-        <span className="explorer-count">
-          {hasSelection ? t('remote.itemCount', { count: entries.length }) : t('remote.selectFolderHint')}
-          {hasSelection && totalSize > 0
-            ? ` · ${t('remote.totalSize', { size: formatSize(totalSize) })}`
-            : ''}
-          {selectedPaths.size > 0
-            ? ` · ${t('remote.selectedCount', { count: selectedPaths.size })}`
-            : ''}
-        </span>
-        <div className="explorer-footer-actions">
-          <button
-            type="button"
-            className="explorer-tool"
-            aria-label={t('ui.saveAs')}
-            title={t('ui.saveAs')}
-            disabled={selectedPaths.size === 0 || savingAs || zipping}
-            onClick={() => void saveSelectionAs()}
-          >
-            {savingAs || zipping ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
-          </button>
-          <div className="explorer-queue">
-            <TaskDock
-              remoteTasks={remoteTasks}
-              label={t('task.downloadTasks')}
-              placement="up"
-              onPause={onPauseDownload}
-              onResume={onResumeDownload}
-              onCancel={onCancelDownload}
-              onDismiss={onDismissDownload}
-            />
-          </div>
-          {viewMode === 'grid' && (
-            <label className="explorer-columns" title={t('remote.fileColumns')}>
-              <LayoutGrid size={13} />
-              <input
-                type="range"
-                min={2}
-                max={8}
-                step={1}
-                value={gridColumns}
-                aria-label={t('remote.fileColumns')}
-                onChange={(event) => setGridColumns(Number(event.target.value))}
-              />
-              <span>{gridColumns}</span>
-            </label>
-          )}
-        </div>
-      </div>
+      <ExplorerFooter
+        hasSelection={hasSelection}
+        count={entries.length}
+        totalSize={totalSize}
+        selectedCount={selectedPaths.size}
+        savingAs={savingAs}
+        zipping={zipping}
+        viewMode={viewMode}
+        gridColumns={gridColumns}
+        remoteTasks={remoteTasks}
+        onSaveSelectionAs={() => void saveSelectionAs()}
+        onGridColumnsChange={setGridColumns}
+        onPauseDownload={onPauseDownload}
+        onResumeDownload={onResumeDownload}
+        onCancelDownload={onCancelDownload}
+        onDismissDownload={onDismissDownload}
+      />
 
-      <Dialog open={migrateOpen} onOpenChange={handleMigrateOpenChange}>
-        <DialogContent
-          aria-describedby={undefined}
-          tabIndex={-1}
-          hideClose={migrateStage === 'migrating'}
-          className="migrate-dialog"
-        >
-          {migrateStage === 'confirm' && (
-            <>
-              <header className="migrate-head">
-                <div className="migrate-title">
-                  <span className="migrate-badge blue">
-                    <FolderInput size={20} />
-                  </span>
-                  <DialogTitle className="migrate-title-text">一键迁移</DialogTitle>
-                </div>
-              </header>
-              <div className="migrate-body">
-                <div className="migrate-group">
-                  <div className="migrate-row">
-                    <span className="migrate-label">来源</span>
-                    <div className="migrate-value">
-                      <Monitor size={16} />
-                      <span className="migrate-main">{peerName}</span>
-                      <span className="migrate-slash">/</span>
-                      <span className="migrate-sub">{crumbs[crumbs.length - 1]?.name}</span>
-                    </div>
-                  </div>
-                  <div className="migrate-row">
-                    <span className="migrate-label migrate-label-wide">选择目录</span>
-                    <input
-                      className="migrate-target-input"
-                      value={migrateTarget}
-                      placeholder="未选择"
-                      aria-label="输出目标文件夹"
-                      readOnly
-                    />
-                    <Button
-                      variant="outline"
-                      className="migrate-target-btn"
-                      onClick={() => void pickMigrateTarget()}
-                    >
-                      <FolderOpen size={13} />
-                      选择
-                    </Button>
-                  </div>
-                </div>
-                <div className="migrate-summary">
-                  <span>
-                    已选 {migrateSelected.size} / {migrateGroups.length} 个文件夹
-                  </span>
-                  <i className="migrate-dot" />
-                  <span>{formatSize(migrateSelectedSize)}</span>
-                </div>
-                <div className="migrate-folders">
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={
-                      migrateSelected.size === 0
-                        ? false
-                        : migrateSelected.size === migrateGroups.length
-                          ? true
-                          : 'mixed'
-                    }
-                    className="migrate-folders-head"
-                    onClick={toggleAllMigrateGroups}
-                  >
-                    <span
-                      className={`migrate-check${
-                        migrateSelected.size === migrateGroups.length
-                          ? ' is-checked'
-                          : migrateSelected.size > 0
-                            ? ' is-mixed'
-                            : ''
-                      }`}
-                    >
-                      {migrateSelected.size === migrateGroups.length ? (
-                        <Check size={12} strokeWidth={3} />
-                      ) : migrateSelected.size > 0 ? (
-                        <Minus size={12} strokeWidth={3} />
-                      ) : null}
-                    </span>
-                    <span>全选</span>
-                    <span className="migrate-folders-count">已选 {migrateSelected.size} 项</span>
-                  </button>
-                  <ul>
-                    {migrateGroups.map((group) => {
-                      const checked = migrateSelected.has(group.key)
-                      return (
-                        <li key={group.key}>
-                          <button
-                            type="button"
-                            role="checkbox"
-                            aria-checked={checked}
-                            className="migrate-folder-row"
-                            onClick={() => toggleMigrateGroup(group.key)}
-                          >
-                            <span className={`migrate-check${checked ? ' is-checked' : ''}`}>
-                              {checked && <Check size={12} strokeWidth={3} />}
-                            </span>
-                            <span className="migrate-folder-ic">
-                              <Folder size={13} />
-                            </span>
-                            <span className="migrate-folder-name">{group.name}</span>
-                            <span className="migrate-folder-size">
-                              {group.childCount !== undefined && group.childCount >= 0
-                                ? t('remote.itemCount', { count: group.childCount })
-                                : formatSize(group.size)}
-                            </span>
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-              </div>
-              <footer className="migrate-foot">
-                <Button
-                  variant="outline"
-                  className="migrate-btn"
-                  onClick={() => setMigrateOpen(false)}
-                >
-                  取消
-                </Button>
-                <Button
-                  variant="default"
-                  className="migrate-btn migrate-btn-primary"
-                  disabled={migrateSelected.size === 0 || !migrateTarget}
-                  onClick={() => void confirmMigrateFolder()}
-                >
-                  确定
-                </Button>
-              </footer>
-            </>
-          )}
-
-          {migrateStage === 'migrating' && (
-            <>
-              <header className="migrate-head">
-                <div className="migrate-title">
-                  <span className="migrate-badge blue">
-                    <FolderInput size={20} />
-                  </span>
-                  <DialogTitle className="migrate-title-text">正在迁移</DialogTitle>
-                </div>
-              </header>
-              <div className="migrate-body">
-                <div className="migrate-group">
-                  <div className="migrate-row">
-                    <span className="migrate-label">保存到</span>
-                    <div className="migrate-value">
-                      <Folder size={16} className="migrate-folder-accent" />
-                      <span className="migrate-main">{migrateTarget}</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="migrate-progress">
-                  <div className="migrate-progress-top">
-                    <span className="migrate-progress-label">
-                      第{' '}
-                      <b>
-                        {migrateProgress.done} / {migrateProgress.total}
-                      </b>{' '}
-                      个文件
-                    </span>
-                    <span className="migrate-progress-pct">{migratePercent}%</span>
-                  </div>
-                  <div className="migrate-bar">
-                    <span style={{ width: `${migratePercent}%` }} />
-                  </div>
-                  <div className="migrate-progress-bottom">
-                    <span className="migrate-progress-folder">
-                      <span className="migrate-folder-ic">
-                        <Folder size={11} />
-                      </span>
-                      {migrateProgress.folder}
-                    </span>
-                    <span className="migrate-progress-bytes">
-                      {formatSize(migrateProgress.bytesDone)} /{' '}
-                      {formatSize(migrateProgress.bytesTotal)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <footer className="migrate-foot">
-                <Button
-                  variant="outline"
-                  className="migrate-btn"
-                  disabled={migrateCancelling}
-                  onClick={cancelMigrate}
-                >
-                  {migrateCancelling ? '正在取消…' : '取消迁移'}
-                </Button>
-              </footer>
-            </>
-          )}
-
-          {migrateStage === 'done' && migrateResult && (
-            <>
-              <header className="migrate-head">
-                <div className="migrate-title">
-                  <span className={`migrate-badge ${failedGroups.length > 0 ? 'orange' : 'green'}`}>
-                    {failedGroups.length > 0 ? <AlertCircle size={20} /> : <CheckCircle2 size={20} />}
-                  </span>
-                  <DialogTitle className="migrate-title-text">迁移完成</DialogTitle>
-                </div>
-              </header>
-              <div className="migrate-body">
-                <div className="migrate-summary">
-                  <span className="migrate-stat ok">
-                    <CheckCircle2 size={13} />
-                    已迁移 {migrateResult.migrated} 个
-                  </span>
-                  {migrateResult.failed.length > 0 && (
-                    <>
-                      <i className="migrate-dot" />
-                      <span className="migrate-stat bad">
-                        <AlertCircle size={13} />
-                        失败 {migrateResult.failed.length} 个
-                      </span>
-                    </>
-                  )}
-                  <i className="migrate-dot" />
-                  <span>用时 {Math.max(1, Math.round(migrateResult.elapsedMs / 1000))} 秒</span>
-                </div>
-                <div className="migrate-group">
-                  <div className="migrate-row">
-                    <span className="migrate-label">保存到</span>
-                    <div className="migrate-value">
-                      <Folder size={16} className="migrate-folder-accent" />
-                      <span className="migrate-main">{migrateTarget}</span>
-                    </div>
-                  </div>
-                </div>
-                {failedGroups.length > 0 && (
-                  <div className="migrate-failed">
-                    <div className="migrate-failed-head">
-                      <span>未完成</span>
-                      <span>{failedGroups.length}</span>
-                    </div>
-                    {failedGroups.map((group) => (
-                      <div className="migrate-failed-row" key={group.key}>
-                        <span className="migrate-folder-ic">
-                          <Folder size={13} />
-                        </span>
-                        <span className="migrate-folder-name">{group.name}</span>
-                        <span className="migrate-folder-size">{formatSize(group.size)}</span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="migrate-retry-btn"
-                          onClick={() => retryMigrateFailed(group.key)}
-                        >
-                          <RotateCw size={12} />
-                          重试
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <footer className="migrate-foot">
-                <Button
-                  variant="outline"
-                  className="migrate-btn"
-                  onClick={() =>
-                    void api.openPath(migrateTarget).catch((err) => onToast(String(err)))
-                  }
-                >
-                  <FolderOpen size={14} />
-                  打开文件夹
-                </Button>
-                <Button
-                  variant="default"
-                  className="migrate-btn migrate-btn-primary"
-                  onClick={() => setMigrateOpen(false)}
-                >
-                  完成
-                </Button>
-              </footer>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <MigrateDialog
+        migrate={migrate}
+        peerName={peerName}
+        currentDirName={crumbs[crumbs.length - 1]?.name}
+        onToast={onToast}
+      />
 
       <QrCodeModal
         open={Boolean(qrTarget)}

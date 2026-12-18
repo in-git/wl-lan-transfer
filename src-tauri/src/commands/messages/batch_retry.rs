@@ -11,11 +11,11 @@ use crate::net::sender;
 use super::common::send_batch_control;
 
 /// 批次收尾检查防抖：最后几个文件的完成事件可能挨得很近
-const AUTO_RETRY_CHECK_DELAY_MS: u64 = 600;
+const RETRY_ROUND_CHECK_DELAY_MS: u64 = 600;
 
 #[derive(Default)]
 struct BatchRetryTracker {
-    /// 出现过失败、等待自动重传的批次
+    /// 用户已发起重试轮次、等待收尾检查的批次
     pending: HashSet<String>,
     /// 已排定收尾检查的批次
     scheduled: HashSet<String>,
@@ -41,7 +41,7 @@ struct BatchRetryingPayload {
     from: String,
 }
 
-/// 批次内文件上传完成：若该批出现过失败，继续安排收尾检查
+/// 批次内文件上传完成：若该批处于重试轮次，继续安排收尾检查
 pub(crate) fn note_batch_file_settled(app: &AppHandle, state: &Arc<AppState>, batch_id: &str) {
     let pending = with_batch_retry(|tracker| tracker.pending.contains(batch_id));
     if pending {
@@ -96,7 +96,7 @@ fn schedule_batch_retry_check(app: &AppHandle, state: &Arc<AppState>, batch_id: 
     let state = state.clone();
     let batch_id = batch_id.to_string();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(AUTO_RETRY_CHECK_DELAY_MS)).await;
+        tokio::time::sleep(Duration::from_millis(RETRY_ROUND_CHECK_DELAY_MS)).await;
         with_batch_retry(|tracker| {
             tracker.scheduled.remove(&batch_id);
         });
@@ -111,7 +111,7 @@ fn schedule_batch_retry_check(app: &AppHandle, state: &Arc<AppState>, batch_id: 
     });
 }
 
-/// 本批没有在途 / 暂停文件后检查失败文件：逐个重传，每个文件最多一次机会。
+/// 重试轮次内、本批没有在途 / 暂停文件后检查失败文件：逐个重传，每个文件最多一次机会。
 /// 文件丢失标记 missing，机会用尽仍失败标记 abandoned。
 fn check_batch_retry(app: &AppHandle, state: &Arc<AppState>, batch_id: &str) {
     // 批次可能已被取消失效：迟到的检查任务不能再把文件拉起来

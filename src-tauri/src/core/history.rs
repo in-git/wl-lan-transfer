@@ -508,6 +508,27 @@ impl History {
         Some(stored)
     }
 
+    /// 更新传输状态并写入失败原因，其余语义与 set_status 一致
+    pub fn set_status_with_error(
+        &self,
+        id: &str,
+        status: &str,
+        error_message: Option<String>,
+    ) -> Option<ChatMessage> {
+        let mut messages = self.messages.lock().unwrap();
+        let position = self.find_position_locked(&messages, id)?;
+        let message = &mut messages[position];
+        if message.status == "canceled" {
+            return Some(message.clone());
+        }
+        message.status = status.to_string();
+        message.error_message = error_message;
+        self.apply_transfer_clock(message);
+        let stored = message.clone();
+        self.mark_dirty();
+        Some(stored)
+    }
+
     /// 批量更新传输状态（发送端整批取消用）：一次扫描完成，返回实际发生变化的消息。
     /// 改动仍在传输链路上的文件（pending/sending/receiving/paused）以及失败文件（failed）——
     /// 失败文件必须能被改成 canceled 落盘，否则重启后仍会以 failed 重新出现，且会被自动重传再次拉起。

@@ -1,0 +1,562 @@
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+use axum::body::Bytes;
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use base64::Engine;
+use futures_util::StreamExt;
+use serde_json::{json, Value};
+use tauri::Emitter;
+use tokio::io::AsyncWriteExt;
+
+use crate::common::util::{ensure_peer_subdirs, now_ms};
+use crate::core::model::{ChatMessage, PeerCancelReceiveEvent, TransferEvent, UploadMeta};
+use crate::t;
+
+use super::chunked::remove_upload_meta;
+use super::common::{queue_receive_completion, receive_paths};
+use super::super::ctx::Ctx;
+use super::super::peer::ensure_peer;
+
+/// 批次归组键：同批发过来的文件必须落到同一个接收目录。
+/// 大批次有唯一 batch_id；小批次只有批名，按设备+批名+发送分钟归组。
+fn batch_receive_key(meta: &UploadMeta, batch_name: &str, batch_id: Option<&str>) -> String {
+    match batch_id {
+        Some(id) => format!("id:{id}"),
+        None => {
+            let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
+            format!("name:{}:{}:{}", meta.from, batch_name, ts / 60_000)
+        }
+    }
+}
+
+/// PC 小文件批量接收：元数据在 x-lan-batch-meta 里按顺序列出，body 按同样顺序拼接。
+/// 一次请求完成多个小文件的落盘与事件上报，避免两万文件产生两万次 HTTP/IPC 开销。
+pub(in crate::net::server) async fn receive_batch_file(
+    State(ctx): State<Ctx>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    req: Request,
+) -> Response {
+    const MAX_BATCH_FILES: usize = 256;
+    const MAX_BATCH_FILE_SIZE: u64 = 1024 * 1024;
+
+    let metas = parse_batch_metas(req.headers(), &addr.ip().to_string());
+    if metas.is_empty() || metas.len() > MAX_BATCH_FILES {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "invalid batch meta" })),
+        )
+            .into_response();
+    }
+
+    let mut stream = req.into_body().into_data_stream();
+    let mut carry: Option<Bytes> = None;
+    let mut messages = Vec::with_capacity(metas.len());
+    let mut events = Vec::with_capacity(metas.len());
+    let download_root = ctx.state.download_dir.read().unwrap().clone();
+
+    for meta in metas {
+        if meta.id.is_empty() || meta.size == 0 || meta.size > MAX_BATCH_FILE_SIZE {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": "invalid batch file" })),
+            )
+                .into_response();
+        }
+        ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
+        if ctx.state.is_upload_cancelled(&meta.id) {
+            // 已取消的文件仍需按长度消费 body，否则后续文件会错位
+            let mut left = meta.size;
+            if let Some(bytes) = carry.take() {
+                let take = left.min(bytes.len() as u64) as usize;
+                left -= take as u64;
+                if take < bytes.len() {
+                    carry = Some(bytes.slice(take..));
+                }
+            }
+            while left > 0 {
+                let Some(chunk) = stream.next().await else {
+                    return batch_error_response("body ended early");
+                };
+                let bytes = match chunk {
+                    Ok(bytes) => bytes,
+                    Err(err) => return batch_error_response(&err.to_string()),
+                };
+                let take = left.min(bytes.len() as u64) as usize;
+                left -= take as u64;
+                if take < bytes.len() {
+                    carry = Some(bytes.slice(take..));
+                }
+            }
+            continue;
+        }
+
+        let device_dir = match ensure_peer_subdirs(&download_root, &meta.from_name, &meta.from) {
+            Ok(dir) => dir,
+            Err(err) => return batch_error_response(&err.to_string()),
+        };
+        let (target, temp_path) = match receive_paths(&device_dir, &meta, &meta.file_name).await {
+            Ok(paths) => paths,
+            Err(err) => return batch_error_response(&err),
+        };
+        let mut file = match tokio::fs::File::create(&temp_path).await {
+            Ok(file) => file,
+            Err(err) => return batch_error_response(&err.to_string()),
+        };
+        let mut left = meta.size;
+        if let Some(bytes) = carry.take() {
+            let take = left.min(bytes.len() as u64) as usize;
+            if let Err(err) = file.write_all(&bytes[..take]).await {
+                let _ = tokio::fs::remove_file(&temp_path).await;
+                return batch_error_response(&err.to_string());
+            }
+            left -= take as u64;
+            if take < bytes.len() {
+                carry = Some(bytes.slice(take..));
+            }
+        }
+        while left > 0 {
+            let Some(chunk) = stream.next().await else {
+                let _ = tokio::fs::remove_file(&temp_path).await;
+                return batch_error_response("body ended early");
+            };
+            let bytes = match chunk {
+                Ok(bytes) => bytes,
+                Err(err) => {
+                    let _ = tokio::fs::remove_file(&temp_path).await;
+                    return batch_error_response(&err.to_string());
+                }
+            };
+            let take = left.min(bytes.len() as u64) as usize;
+            if take == 0 {
+                continue;
+            }
+            if let Err(err) = file.write_all(&bytes[..take]).await {
+                let _ = tokio::fs::remove_file(&temp_path).await;
+                return batch_error_response(&err.to_string());
+            }
+            left -= take as u64;
+            if take < bytes.len() {
+                carry = Some(bytes.slice(take..));
+            }
+        }
+        if let Err(err) = file.flush().await {
+            let _ = tokio::fs::remove_file(&temp_path).await;
+            return batch_error_response(&err.to_string());
+        }
+        drop(file);
+        if let Err(err) = tokio::fs::rename(&temp_path, &target).await {
+            let _ = tokio::fs::remove_file(&temp_path).await;
+            return batch_error_response(&err.to_string());
+        }
+
+        let ts = now_ms();
+        messages.push(ChatMessage {
+            id: meta.id.clone(),
+            peer_id: meta.from.clone(),
+            peer_name: meta.from_name.clone(),
+            direction: "in".to_string(),
+            kind: "file".to_string(),
+            text: None,
+            file_name: Some(meta.file_name.clone()),
+            file_size: Some(meta.size),
+            file_path: Some(target.to_string_lossy().to_string()),
+            status: "done".to_string(),
+            ts,
+            seq: 0,
+            sender_ts: if meta.ts > 0 { meta.ts } else { ts },
+            error_message: None,
+            favorited: false,
+            rich: false,
+            transferred: meta.size,
+            duration_ms: 0,
+            batch_id: meta.batch_id.clone(),
+            batch_name: meta.batch_name.clone(),
+            batch_total: meta.batch_total,
+            rel_path: meta.rel_path.clone(),
+            pause_reason: None,
+            retry_count: 0,
+        });
+        events.push(TransferEvent {
+            id: meta.id.clone(),
+            peer_id: meta.from.clone(),
+            direction: "in".to_string(),
+            file_name: meta.file_name.clone(),
+            size: meta.size,
+            transferred: meta.size,
+            status: "done".to_string(),
+        });
+    }
+
+    let stored = ctx.state.history.upsert_many(messages);
+    let count = stored.len();
+    for (message, event) in stored.into_iter().zip(events) {
+        queue_receive_completion(&ctx.app, message, event);
+    }
+    (StatusCode::OK, Json(json!({ "ok": true, "count": count }))).into_response()
+}
+
+fn batch_error_response(err: &str) -> Response {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(json!({ "ok": false, "error": err })),
+    )
+        .into_response()
+}
+
+fn parse_batch_metas(headers: &HeaderMap, remote_ip: &str) -> Vec<UploadMeta> {
+    let Some(encoded) = headers
+        .get("x-lan-batch-meta")
+        .and_then(|value| value.to_str().ok())
+    else {
+        return Vec::new();
+    };
+    let Some(raw) = base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .ok()
+    else {
+        return Vec::new();
+    };
+    let Ok(mut metas) = serde_json::from_slice::<Vec<UploadMeta>>(&raw) else {
+        return Vec::new();
+    };
+    for meta in &mut metas {
+        if meta.from_ip.trim().is_empty() {
+            meta.from_ip = remote_ip.to_string();
+        }
+    }
+    metas
+}
+
+/// 接收方对整批文件的操作请求（暂停 / 取消）
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::net::server) struct BatchControl {
+    pub batch_id: String,
+    #[serde(default)]
+    pub paused: bool,
+    /// 发起方设备 id：发送方取消整批时用来定位本端的入站接收卡片
+    #[serde(default)]
+    pub from: String,
+}
+
+/// 整批暂停 / 继续：接收方发起时作用在本端出站任务（对方是发送方）；
+/// 发送方发起时（from 为其设备 id）作用在本端入站卡片，保证两端状态同步
+pub(in crate::net::server) async fn pause_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
+    let targets: Vec<ChatMessage> = ctx
+        .state
+        .history
+        .batch_messages(&action.batch_id, "out");
+    let mut restarted: Vec<(usize, PathBuf, u64)> = Vec::new();
+    let mut changed = Vec::new();
+    for mut message in targets {
+        if !matches!(message.status.as_str(), "sending" | "paused" | "pending") {
+            continue;
+        }
+        let was_network = message.pause_reason.as_deref() == Some("network");
+        match ctx.state.send_control(&message.id) {
+            Some(control) => {
+                let _ = control.set_paused(action.paused);
+                // 从断线暂停恢复的在途任务连接可能已失效，失败时回到暂停而不是判失败
+                if !action.paused && was_network {
+                    ctx.state.mark_resumed_wakeup(&message.id);
+                }
+            }
+            // 断线暂停后任务已结束：继续时按文件重新拉起
+            None if !action.paused => {
+                if let Some(path) = message.file_path.clone().map(PathBuf::from) {
+                    if let Ok(meta) = std::fs::metadata(&path) {
+                        if meta.is_file() {
+                            message.file_size = Some(meta.len());
+                            restarted.push((changed.len(), path, meta.len()));
+                        }
+                    }
+                }
+            }
+            None => {}
+        }
+        message.status = if action.paused { "paused" } else { "sending" }.to_string();
+        message.pause_reason = if action.paused {
+            Some("user".to_string())
+        } else {
+            None
+        };
+        message.error_message = None;
+        changed.push(message);
+    }
+    let stored = ctx.state.history.upsert_many(changed);
+    if !stored.is_empty() {
+        crate::net::sender::emit_messages(&ctx.app, &stored);
+    }
+    // 用写回结果的下标直接取消息，避免逐个 id 全量扫描历史（上万文件时是 O(n²)）
+    for (index, path, size) in restarted {
+        let Some(message) = stored.get(index).cloned() else {
+            continue;
+        };
+        let peer = ctx.state.peers.lock().unwrap().get(&message.peer_id).cloned();
+        if let Some(peer) = peer.filter(|item| item.port > 0) {
+            let _ = crate::net::sender::resume_send_file(
+                &ctx.app,
+                &ctx.state,
+                &peer,
+                path,
+                message,
+                size,
+            );
+        }
+    }
+    if !action.from.is_empty() {
+        pause_incoming_batch(&ctx, &action).await;
+    }
+    Json(json!({ "ok": true }))
+}
+
+/// 发送方发起的整批暂停 / 继续：把本端该批次的入站卡片与会话同步到相同状态。
+/// 接收方本地已自行暂停的文件以本地为准，不被发送方的“继续”覆盖。
+async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
+    let inbound: Vec<ChatMessage> = ctx
+        .state
+        .history
+        .batch_messages(&action.batch_id, "in")
+        .into_iter()
+        .filter(|message| {
+            message.peer_id == action.from
+                && matches!(message.status.as_str(), "receiving" | "paused" | "pending")
+        })
+        .collect();
+    if inbound.is_empty() {
+        return;
+    }
+    let ids: Vec<String> = inbound.iter().map(|message| message.id.clone()).collect();
+    {
+        let mut uploads = ctx.uploads.lock().await;
+        for id in &ids {
+            if let Some(session) = uploads.get_mut(id) {
+                if action.paused {
+                    // 与断线中断分开标记：暂停期间看门狗不判中断，在途分片也不会翻回接收中
+                    session.sender_paused = true;
+                    session.sender_paused_at = now_ms();
+                    session.message.status = "paused".to_string();
+                } else if !ctx.state.is_upload_paused(id) {
+                    // 接收方自己也在暂停的文件保持原状态，不被发送方的继续覆盖
+                    session.sender_paused = false;
+                    session.interrupted = false;
+                    session.message.status = "receiving".to_string();
+                }
+                session.message.error_message = None;
+            }
+        }
+    }
+    let mut changed = Vec::new();
+    for mut message in inbound {
+        if !action.paused && ctx.state.is_upload_paused(&message.id) {
+            continue;
+        }
+        ctx.state.set_sender_paused(&message.id, action.paused);
+        message.status = if action.paused { "paused" } else { "receiving" }.to_string();
+        message.error_message = None;
+        changed.push(message);
+    }
+    let stored = ctx.state.history.upsert_many(changed);
+    if !stored.is_empty() {
+        crate::net::sender::emit_messages(&ctx.app, &stored);
+    }
+}
+
+/// 接收方请求：重试整批失败的文件，复用原消息从断点继续上传
+pub(in crate::net::server) async fn retry_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
+    let state = ctx.state.clone();
+    let app = ctx.app.clone();
+    // 接收方请求重传：两端批次卡片保持到本轮重传结束
+    crate::commands::messages::begin_batch_retry(&ctx.app, &ctx.state, &action.batch_id);
+    // 每个文件都要 stat 一次源文件，放到阻塞线程池避免卡住 HTTP 运行时
+    let _ = tokio::task::spawn_blocking(move || {
+        crate::net::sender::retry_failed_batch(&app, &state, &action.batch_id);
+    })
+    .await;
+    Json(json!({ "ok": true }))
+}
+
+/// 对端通知：批次正在自动重传失败文件。
+/// 接收端据此把批次继续标记为传输态，等重传结束才落九宫格
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::net::server) struct BatchRetryingControl {
+    pub batch_id: String,
+    pub retrying: bool,
+}
+
+pub(in crate::net::server) async fn batch_retrying(
+    State(ctx): State<Ctx>,
+    Json(action): Json<BatchRetryingControl>,
+) -> Json<Value> {
+    ctx.state
+        .history
+        .set_batch_retrying(&action.batch_id, action.retrying);
+    let _ = ctx.app.emit(
+        "batch-retrying",
+        crate::core::model::BatchRetryingEvent {
+            batch_id: action.batch_id,
+            retrying: action.retrying,
+        },
+    );
+    Json(json!({ "ok": true }))
+}
+
+/// 整批取消：发送方发起时移除本端该批次的接收卡片；
+/// 接收方发起时作废本端尚未上传完的文件（尚未上传的文件也一并作废）
+pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
+    // 批次取消：清理自动重传标记，避免残留“重传中”状态卡住任一端卡片
+    crate::commands::messages::clear_batch_retry(&ctx.app, &ctx.state, &action.batch_id);
+    // 发送方取消：本端存在该批次的入站消息，直接清理接收卡片
+    let inbound: Vec<ChatMessage> = ctx
+        .state
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "in"
+                && message.batch_id.as_deref() == Some(action.batch_id.as_str())
+                && (action.from.is_empty() || message.peer_id == action.from)
+        })
+        .collect();
+    if !inbound.is_empty() {
+        let ids: Vec<String> = inbound.iter().map(|message| message.id.clone()).collect();
+        for id in &ids {
+            // 标记取消后，对方仍在途的分片会被直接拒绝
+            ctx.state.mark_upload_cancelled(id);
+            ctx.state.set_upload_paused(id, false);
+            ctx.state.clear_receive_activity(id);
+            if let Some(session) = ctx.uploads.lock().await.remove(id) {
+                remove_upload_meta(&ctx, id).await;
+                let _ = tokio::fs::remove_file(&session.temp_path).await;
+            }
+        }
+        ctx.state.history.remove_many(&ids);
+        let _ = ctx.app.emit("messages-removed", &ids);
+        let _ = ctx.app.emit("batch-removed", &action.batch_id);
+        return Json(json!({ "ok": true }));
+    }
+    let targets: Vec<ChatMessage> = ctx
+        .state
+        .history
+        .all()
+        .into_iter()
+        .filter(|message| {
+            message.direction == "out"
+                && message.batch_id.as_deref() == Some(action.batch_id.as_str())
+        })
+        .collect();
+    let total = targets.len() as u32;
+    let peer_id = targets
+        .first()
+        .map(|message| message.peer_id.clone())
+        .unwrap_or_default();
+    let peer_name = targets
+        .first()
+        .map(|message| message.peer_name.clone())
+        .unwrap_or_default();
+    let batch_name = targets
+        .first()
+        .and_then(|message| message.batch_name.clone());
+    for mut message in targets {
+        ctx.state.mark_upload_cancelled(&message.id);
+        if let Some(control) = ctx.state.send_control(&message.id) {
+            let _ = control.set_paused(false);
+            control.wake();
+        }
+        if message.status == "done" || message.status == "failed" {
+            continue;
+        }
+        message.status = "failed".to_string();
+        message.error_message = Some(t!("common.receiverCancelled"));
+        let stored = ctx.state.history.upsert(message);
+        let _ = ctx.app.emit("chat-message", &stored);
+        let _ = ctx.app.emit(
+            "transfer",
+            TransferEvent {
+                id: stored.id.clone(),
+                peer_id: stored.peer_id.clone(),
+                direction: "out".to_string(),
+                file_name: stored.file_name.clone().unwrap_or_default(),
+                size: stored.file_size.unwrap_or(0),
+                transferred: stored.transferred,
+                status: "failed".to_string(),
+            },
+        );
+    }
+    if total > 0 {
+        let _ = ctx.app.emit(
+            "peer-cancel-receive",
+            PeerCancelReceiveEvent {
+                peer_id,
+                peer_name,
+                file_name: None,
+                batch_id: Some(action.batch_id),
+                batch_name,
+                count: total,
+            },
+        );
+    }
+    Json(json!({ "ok": true }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::batch_receive_key;
+    use crate::core::model::UploadMeta;
+
+    fn meta(peer: &str, ts: i64) -> UploadMeta {
+        UploadMeta {
+            id: String::new(),
+            file_name: "a.txt".to_string(),
+            size: 1,
+            from: peer.to_string(),
+            from_name: "phone".to_string(),
+            from_ip: "127.0.0.1".to_string(),
+            ts,
+            batch_id: None,
+            batch_name: None,
+            batch_total: None,
+            rel_path: None,
+        }
+    }
+
+    #[test]
+    fn batch_id_groups_all_files_of_a_send() {
+        let m = meta("peer-1", 1_000);
+        assert_eq!(batch_receive_key(&m, "Photos", Some("abc")), "id:abc");
+        // 批次 ID 是唯一权威：同批文件即使批名不同也落到同一目录，不同批必须分开
+        assert_eq!(
+            batch_receive_key(&m, "Photos", Some("abc")),
+            batch_receive_key(&m, "Videos", Some("abc"))
+        );
+        assert_ne!(
+            batch_receive_key(&m, "Photos", Some("abc")),
+            batch_receive_key(&m, "Photos", Some("xyz"))
+        );
+    }
+
+    #[test]
+    fn batch_name_groups_small_batches_within_one_minute() {
+        let first = meta("peer-1", 60_000);
+        let same_minute = meta("peer-1", 119_999);
+        assert_eq!(
+            batch_receive_key(&first, "Photos", None),
+            batch_receive_key(&same_minute, "Photos", None)
+        );
+        let next_minute = meta("peer-1", 120_000);
+        assert_ne!(
+            batch_receive_key(&first, "Photos", None),
+            batch_receive_key(&next_minute, "Photos", None)
+        );
+        let other_peer = meta("peer-2", 60_000);
+        assert_ne!(
+            batch_receive_key(&first, "Photos", None),
+            batch_receive_key(&other_peer, "Photos", None)
+        );
+    }
+}
