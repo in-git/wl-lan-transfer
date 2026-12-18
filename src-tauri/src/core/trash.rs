@@ -5,7 +5,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use serde::Serialize;
+use serde_json::Value;
+
 use crate::common::util;
+use crate::core::history::{decode_message_values, encode_message_values};
 use crate::core::model::{ChatMessage, TrashItem, TrashItemsPage, TrashItemSummary};
 
 /// 回收站最多保留的条目数：超出后丢弃最早删除的记录，避免 trash.json 无限增长
@@ -53,7 +57,7 @@ impl Trash {
     pub fn load(path: PathBuf) -> Self {
         let mut items: Vec<TrashItem> = std::fs::read_to_string(&path)
             .ok()
-            .and_then(|raw| serde_json::from_str::<Vec<TrashItem>>(&raw).ok())
+            .map(|raw| parse_items(&raw))
             .unwrap_or_default();
         let mut needs_save = false;
         for item in items.iter_mut() {
@@ -336,14 +340,75 @@ impl Trash {
     }
 }
 
+/// 落盘用的回收站条目：messages 复用历史的批次合并格式（同批次只存一条批次记录）
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TrashItemFile<'a> {
+    id: &'a str,
+    messages: Vec<Value>,
+    deleted_at: i64,
+    source: &'a str,
+}
+
+/// 读取回收站条目：兼容逐条消息旧格式、批次合并新格式以及旧版单条 message 字段
+fn parse_items(raw: &str) -> Vec<TrashItem> {
+    let Ok(values) = serde_json::from_str::<Vec<Value>>(raw) else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(values.len());
+    for value in values {
+        let id = value
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let deleted_at = value
+            .get("deletedAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        let source = value
+            .get("source")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| "manual".to_string());
+        let messages = value
+            .get("messages")
+            .and_then(Value::as_array)
+            .cloned()
+            .map(decode_message_values)
+            .unwrap_or_default();
+        let legacy_message = value
+            .get("message")
+            .filter(|item| !item.is_null())
+            .and_then(|item| serde_json::from_value::<ChatMessage>(item.clone()).ok());
+        out.push(TrashItem {
+            id,
+            messages,
+            deleted_at,
+            source,
+            legacy_message,
+        });
+    }
+    out
+}
+
 /// 流式写出回收站 JSON：避免先拼出 GB 级字符串再写盘
 fn write_items(path: &PathBuf, items: &[TrashItem]) -> bool {
+    let encoded: Vec<TrashItemFile<'_>> = items
+        .iter()
+        .map(|item| TrashItemFile {
+            id: &item.id,
+            messages: encode_message_values(&item.messages).unwrap_or_default(),
+            deleted_at: item.deleted_at,
+            source: &item.source,
+        })
+        .collect();
     let tmp = path.with_extension("json.tmp");
     let Ok(file) = std::fs::File::create(&tmp) else {
         return false;
     };
     let mut writer = BufWriter::new(file);
-    if serde_json::to_writer(&mut writer, items).is_err() {
+    if serde_json::to_writer(&mut writer, &encoded).is_err() {
         let _ = std::fs::remove_file(&tmp);
         return false;
     }

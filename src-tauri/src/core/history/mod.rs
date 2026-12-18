@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
 use crate::core::model::ChatMessage;
 
 pub use storage::{history_dir, peer_history_files, sanitize_peer_dir};
-pub(crate) use storage::{count_messages_file, parse_messages_json};
+pub(crate) use storage::{
+    count_messages_file, decode_message_values, encode_message_values, parse_messages_json,
+};
 use storage::{build_id_index, group_by_peers, load_peer_messages, write_peer_file};
 
 /// 传输计时：累计传输中的时间段，暂停时间不计入

@@ -194,6 +194,18 @@ struct StoredBatchFile {
 
 /// 把内存消息编码为落盘 JSON：同 batchId 合并成一条批次记录，其余保持单条消息
 fn encode_messages(messages: &[ChatMessage]) -> Option<String> {
+    serde_json::to_string(&build_records(messages)).ok()
+}
+
+/// 编码为 JSON 值数组，供回收站等内嵌消息列表复用同一压缩格式
+pub(crate) fn encode_message_values(messages: &[ChatMessage]) -> Option<Vec<serde_json::Value>> {
+    let records = build_records(messages);
+    serde_json::to_value(&records)
+        .ok()
+        .and_then(|value| value.as_array().cloned())
+}
+
+fn build_records(messages: &[ChatMessage]) -> Vec<StoredRecordRef<'_>> {
     let mut records: Vec<StoredRecordRef<'_>> = Vec::new();
     let mut batch_slots: HashMap<&str, usize> = HashMap::new();
     for message in messages {
@@ -246,12 +258,17 @@ fn encode_messages(messages: &[ChatMessage]) -> Option<String> {
             None => records.push(StoredRecordRef::Message(message)),
         }
     }
-    serde_json::to_string(&records).ok()
+    records
 }
 
 /// 解析落盘 JSON：兼容逐条消息旧格式与批次合并新格式，统一展开为逐条 ChatMessage
 pub(crate) fn parse_messages_json(raw: &str) -> Option<Vec<ChatMessage>> {
     let values: Vec<serde_json::Value> = serde_json::from_str(raw).ok()?;
+    Some(decode_message_values(values))
+}
+
+/// 把已解析的 JSON 值数组展开为逐条 ChatMessage
+pub(crate) fn decode_message_values(values: Vec<serde_json::Value>) -> Vec<ChatMessage> {
     let mut out = Vec::new();
     for value in values {
         if value.get("recordType").and_then(|item| item.as_str()) == Some("batch") {
@@ -305,7 +322,7 @@ pub(crate) fn parse_messages_json(raw: &str) -> Option<Vec<ChatMessage>> {
             out.push(message);
         }
     }
-    Some(out)
+    out
 }
 
 /// 统计历史文件中的消息条数（批次记录按 files 数量计）
