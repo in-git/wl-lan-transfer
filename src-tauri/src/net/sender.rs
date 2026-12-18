@@ -14,8 +14,9 @@ use crate::common::util::{
 
 /// 大批量消息分片下发：单条事件最多携带 200 条，避免数 MB JSON 一次性序列化并阻塞 WebView
 const MESSAGE_EMIT_CHUNK: usize = 200;
-/// PC→PC 小文件批量请求：每组最多 128 个文件 / 4MB，避免取消粒度太粗
-const SMALL_BATCH_MAX_FILES: usize = 128;
+/// PC→PC 小文件批量请求：每组最多 16 个文件 / 4MB。
+/// 合批是"一损俱损"的语义，组太大时一次接收端 500 会连带大量文件失败。
+const SMALL_BATCH_MAX_FILES: usize = 16;
 const SMALL_BATCH_MAX_BYTES: u64 = 4 * 1024 * 1024;
 const SMALL_BATCH_FILE_LIMIT: u64 = 1024 * 1024;
 

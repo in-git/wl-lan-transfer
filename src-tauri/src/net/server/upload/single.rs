@@ -17,7 +17,7 @@ use crate::core::model::{
 use crate::t;
 
 use super::chunked::discard_upload_session;
-use super::common::{parse_meta, queue_receive_completion, receive_paths};
+use super::common::{commit_received_file, parse_meta, queue_receive_completion, receive_paths};
 use super::super::ctx::Ctx;
 use super::super::peer::ensure_peer;
 
@@ -56,7 +56,7 @@ pub(in crate::net::server) async fn receive_file(
                 .into_response();
         }
     };
-    let (target, temp_path) = match receive_paths(&device_dir, &meta, &file_name).await {
+    let (target_dir, temp_path) = match receive_paths(&device_dir, &meta, &file_name).await {
         Ok(paths) => paths,
         Err(error) => {
             eprintln!("[lanlink] 创建接收目录失败：{error}");
@@ -125,6 +125,7 @@ pub(in crate::net::server) async fn receive_file(
     let mut written: u64 = 0;
     let mut last_emit: u64 = 0;
 
+    let mut target = target_dir.join(&file_name);
     let result: Result<(), String> = async {
         let mut file = tokio::fs::File::create(&temp_path)
             .await
@@ -167,9 +168,7 @@ pub(in crate::net::server) async fn receive_file(
             .await
             .map_err(|err| t!("backend.server.writeFileFailed", err = err))?;
         drop(file);
-        tokio::fs::rename(&temp_path, &target)
-            .await
-            .map_err(|err| t!("backend.server.saveFileFailed", err = err))?;
+        target = commit_received_file(&target_dir, &temp_path, &file_name).await?;
         Ok(())
     }
     .await;

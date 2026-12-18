@@ -62,6 +62,8 @@ export function useSending({
   const [fileSendConfirm, setFileSendConfirm] = useState<FileSendConfirm | null>(null)
   /** 并发的多个批量发送会话：每批独立维护准备态、取消态与弹窗显隐 */
   const [batchSessions, setBatchSessions] = useState<BatchSendState[]>([])
+  /** 与 batchSessions 同步的 ref：异步发送流程里读取当前会话，避免闭包拿到旧值 */
+  const batchSessionsRef = useRef<BatchSendState[]>([])
   /** 分片拉取进度节流：每 5000 条刷新一次，避免几十万路径频繁重渲染 */
   const dropProgressRef = useRef(0)
   /** 后端上传队列快照：按批聚合，用于展示排队位次与通道占用 */
@@ -159,21 +161,22 @@ export function useSending({
     )
   }, [])
 
-  /** 后端 stat / 建消息阶段进度 */
+  /** 后端 stat / 建消息阶段进度：事件不带本地会话号，只推进同设备最早的一个准备中会话 */
   const handleUploadPrepare = useCallback((event: UploadPrepareEvent) => {
-    setBatchSessions((prev) =>
-      prev.map((item) =>
-        item.preparing && item.peerId === event.peerId
-          ? {
-              ...item,
-              total: event.total > 0 ? event.total : item.total,
-              totalBytes: event.bytes > 0 ? event.bytes : item.totalBytes,
-              prepared: Math.max(item.prepared ?? 0, event.processed),
-              preparedBytes: Math.max(item.preparedBytes ?? 0, event.bytes),
-            }
-          : item,
-      ),
-    )
+    setBatchSessions((prev) => {
+      const index = prev.findIndex((item) => item.preparing && item.peerId === event.peerId)
+      if (index < 0) return prev
+      const item = prev[index]
+      const next = [...prev]
+      next[index] = {
+        ...item,
+        total: event.total > 0 ? event.total : item.total,
+        totalBytes: event.bytes > 0 ? event.bytes : item.totalBytes,
+        prepared: Math.max(item.prepared ?? 0, event.processed),
+        preparedBytes: Math.max(item.preparedBytes ?? 0, event.bytes),
+      }
+      return next
+    })
   }, [])
 
   /** 拖入后未真正发送（全部去重/失效，或切换会话）：收掉预建会话 */
@@ -182,6 +185,10 @@ export function useSending({
     batchDismissedRef.current.delete(sessionId)
     setBatchSessions((prev) => prev.filter((item) => item.sessionId !== sessionId))
   }, [])
+
+  useEffect(() => {
+    batchSessionsRef.current = batchSessions
+  }, [batchSessions])
 
   useEffect(() => {
     let alive = true
@@ -266,7 +273,16 @@ export function useSending({
         }
       }
       try {
-        const existingSessionId = options?.existingSessionId
+        // 调用方未传会话时，复用同设备仍在准备中的会话，避免删旧建新导致弹窗闪一次
+        const existingSessionId =
+          options?.existingSessionId ??
+          batchSessionsRef.current.find(
+            (item) =>
+              item.peerId === peerId &&
+              item.preparing &&
+              !batchDismissedRef.current.has(item.sessionId) &&
+              !batchAbortRef.current.has(item.sessionId),
+          )?.sessionId
         // 待发送区已扫描过元信息：直接复用，发送前不再全量 inspect；size 为空表示加入时文件已失效
         const known = options?.knownFiles
         const reuseKnown = Boolean(known && known.length > 0)

@@ -17,7 +17,7 @@ use crate::core::model::{ChatMessage, PeerCancelReceiveEvent, TransferEvent, Upl
 use crate::t;
 
 use super::chunked::remove_upload_meta;
-use super::common::{queue_receive_completion, receive_paths};
+use super::common::{commit_received_file, queue_receive_completion, receive_paths};
 use super::super::ctx::Ctx;
 use super::super::peer::ensure_peer;
 
@@ -98,7 +98,7 @@ pub(in crate::net::server) async fn receive_batch_file(
             Ok(dir) => dir,
             Err(err) => return batch_error_response(&err.to_string()),
         };
-        let (target, temp_path) = match receive_paths(&device_dir, &meta, &meta.file_name).await {
+        let (target_dir, temp_path) = match receive_paths(&device_dir, &meta, &meta.file_name).await {
             Ok(paths) => paths,
             Err(err) => return batch_error_response(&err),
         };
@@ -148,10 +148,13 @@ pub(in crate::net::server) async fn receive_batch_file(
             return batch_error_response(&err.to_string());
         }
         drop(file);
-        if let Err(err) = tokio::fs::rename(&temp_path, &target).await {
-            let _ = tokio::fs::remove_file(&temp_path).await;
-            return batch_error_response(&err.to_string());
-        }
+        let target = match commit_received_file(&target_dir, &temp_path, &meta.file_name).await {
+            Ok(path) => path,
+            Err(err) => {
+                let _ = tokio::fs::remove_file(&temp_path).await;
+                return batch_error_response(&err);
+            }
+        };
 
         let ts = now_ms();
         messages.push(ChatMessage {

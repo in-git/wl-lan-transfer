@@ -137,8 +137,18 @@ pub fn save_config(state: &AppState, nickname: &str) {
     write_identity_anchor(&state.self_id);
 }
 
-/// 取本机主网卡 IPv4 地址
+/// 取本机主网卡 IPv4 地址；结果缓存，避免并发请求反复做同步 UDP/网卡枚举
 pub fn primary_ip() -> String {
+    static CACHED_IP: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    if let Some(ip) = CACHED_IP.get() {
+        return ip.clone();
+    }
+    let ip = detect_primary_ip();
+    let _ = CACHED_IP.set(ip.clone());
+    ip
+}
+
+fn detect_primary_ip() -> String {
     if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
         if sock.connect("8.8.8.8:80").is_ok() {
             if let Ok(addr) = sock.local_addr() {
@@ -477,6 +487,41 @@ pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {    let name = sanit
     candidate
 }
 
+/// 原子占用一个不重名的文件路径：用 create_new 保证并发请求不会拿到相同路径。
+/// 返回的占位文件为空文件，调用方随后写入或删除它。
+pub fn reserve_unique_path(dir: &Path, file_name: &str) -> std::io::Result<PathBuf> {
+    let name = sanitize_file_name(file_name);
+    let p = Path::new(&name);
+    let stem_fallback = crate::common::i18n::tr("common.file");
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(&stem_fallback);
+    let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
+    let build = |i: usize| {
+        if i == 0 {
+            name.clone()
+        } else if ext.is_empty() {
+            format!("{stem} ({i})")
+        } else {
+            format!("{stem} ({i}).{ext}")
+        }
+    };
+    for i in 0..100_000 {
+        let candidate = dir.join(build(i));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(_) => return Ok(candidate),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "too many duplicate file names",
+    ))
+}
+
 /// 在父目录中生成不重名的目录名（不创建目录），规则与 unique_path 的 ` (n)` 后缀一致。
 /// 目录名可能带点号，不能按文件扩展名拆分，因此单独实现。
 pub fn unique_dir_name(parent: &Path, name: &str) -> String {
@@ -779,7 +824,7 @@ pub fn reveal_in_folder(path: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::unique_dir_name;
+    use super::{reserve_unique_path, unique_dir_name};
     use std::fs;
 
     #[test]
@@ -801,6 +846,22 @@ mod tests {
             assert_eq!(unique_dir_name(&base, "Photos.2026"), "Photos.2026 (1)");
         };
         check();
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn reserve_unique_path_claims_distinct_empty_placeholders() {
+        let base = std::env::temp_dir().join(format!("lanlink-reserve-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&base).unwrap();
+        let first = reserve_unique_path(&base, "index.js").unwrap();
+        let second = reserve_unique_path(&base, "index.js").unwrap();
+        let third = reserve_unique_path(&base, "index.js").unwrap();
+        assert_eq!(first.file_name().unwrap(), "index.js");
+        assert_eq!(second.file_name().unwrap(), "index (1).js");
+        assert_eq!(third.file_name().unwrap(), "index (2).js");
+        assert_eq!(fs::metadata(first).unwrap().len(), 0);
+        assert_eq!(fs::metadata(second).unwrap().len(), 0);
+        assert_eq!(fs::metadata(third).unwrap().len(), 0);
         let _ = fs::remove_dir_all(&base);
     }
 }

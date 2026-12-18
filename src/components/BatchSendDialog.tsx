@@ -113,6 +113,8 @@ function BatchProgressPanel({
   const t = useT()
   const { busy, pending, run } = useTransferActionLock()
   const panelRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   const [stats, setStats] = useState<BatchStats>(() => computeBatchStats(batch, state))
   const lastStatsAtRef = useRef(0)
   const statsTimerRef = useRef<number | null>(null)
@@ -150,7 +152,13 @@ function BatchProgressPanel({
   const pausedCount = stats.paused
   const networkPausedCount = stats.networkPaused
   const knownAll = Boolean(batch) || Boolean(state.preparing)
-  const percent = total > 0 ? Math.min(100, Math.round((shownDone / total) * 100)) : 0
+  // 准备阶段的"已扫描文件数"不是传输完成数，封顶 95% 避免显示成 100% 后切到传输态又回退
+  const percent =
+    total > 0
+      ? preparing
+        ? Math.min(95, Math.round(((state.prepared ?? 0) / total) * 100))
+        : Math.min(100, Math.round((done / total) * 100))
+      : 0
   const queued = done + failed === 0 && known === total && pendingCount === total && total > 0
   const paused = pausedCount > 0
   // 网络暂停也允许一键继续；此时按钮显示“继续”但状态仍显示为“等待对方”
@@ -168,9 +176,9 @@ function BatchProgressPanel({
 
   useEffect(() => {
     if (!finished) return
-    const timer = window.setTimeout(onClose, 1200)
+    const timer = window.setTimeout(() => onCloseRef.current(), 1200)
     return () => window.clearTimeout(timer)
-  }, [finished, onClose])
+  }, [finished])
 
   const speedText = active && percent < 100 ? formatSpeedFixed(speed) : ''
   const canPause = Boolean(state.batchId) && !state.preparing && !finished
@@ -219,7 +227,7 @@ function BatchProgressPanel({
         />
       </div>
       <div className="flex min-h-[18px] flex-wrap items-center justify-center gap-x-[14px] gap-y-1 font-mono text-xs leading-[18px] tabular-nums text-label-3">
-        <span>{percent}%</span>
+        {!preparing && <span>{percent}%</span>}
         {knownAll && (
           <span>
             {formatSize(shownTransferred)} / {formatSize(totalBytes)}

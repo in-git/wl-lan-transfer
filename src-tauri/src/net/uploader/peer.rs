@@ -7,18 +7,28 @@ use crate::core::state::AppState;
 use crate::net::sender::emit_messages;
 use crate::t;
 
-/// 探测对端是否仍可连接：掉线时上传会中断，此时应保留暂停状态而非直接失败
+/// 探测对端是否仍可连接：掉线时上传会中断，此时应保留暂停状态而非直接失败。
+/// 并发上传时接收端写盘/锁竞争会让单次 /api/info 排队超时，因此重试一次，
+/// 只要有一次成功（且返回 2xx）就认为设备在线，避免把在线设备误判为掉线。
 pub(super) async fn peer_reachable(state: &AppState, peer: &Peer) -> bool {
     if peer.port == 0 {
         return false;
     }
-    state
-        .transfer_client
-        .get(format!("http://{}:{}/api/info", peer.ip, peer.port))
-        .timeout(std::time::Duration::from_secs(2))
-        .send()
-        .await
-        .is_ok()
+    let url = format!("http://{}:{}/api/info", peer.ip, peer.port);
+    for _ in 0..2 {
+        let reachable = state
+            .transfer_client
+            .get(&url)
+            .timeout(std::time::Duration::from_secs(3))
+            .send()
+            .await
+            .map(|response| response.status().is_success())
+            .unwrap_or(false);
+        if reachable {
+            return true;
+        }
+    }
+    false
 }
 
 /// 对端离线时立即暂停发往该设备的全部传输任务（不限文件大小）

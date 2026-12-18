@@ -133,10 +133,7 @@ export function useDropZone({
             preSessionId: pending.sessionId,
           })
         } else {
-          if (pending) {
-            pendingSessionRef.current = null
-            dropBatch(pending.sessionId)
-          }
+          // 目标设备变化时由 sendDirect 统一放弃旧会话并新建，调用方不要提前删除
           sendDirect(dropPeerId, paths, relPaths)
         }
         return
@@ -171,11 +168,7 @@ export function useDropZone({
         dropRequestIdRef.current += 1
         setDropRequest({ id: dropRequestIdRef.current, peerId, paths, relPaths, preSessionId })
       } else {
-        // 外部文件落在消息窗口区域 → 直接发送
-        if (pending) {
-          pendingSessionRef.current = null
-          dropBatch(pending.sessionId)
-        }
+        // 外部文件落在消息窗口区域 → 直接发送，会话移交由 sendDirect 统一处理
         sendDirect(peerId, paths, relPaths)
       }
     },

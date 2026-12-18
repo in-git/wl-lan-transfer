@@ -12,14 +12,12 @@ use tauri::Emitter;
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 
-use crate::common::util::{
-    ensure_peer_subdirs, notify_incoming, now_ms, unique_path,
-};
+use crate::common::util::{ensure_peer_subdirs, notify_incoming, now_ms, sanitize_file_name};
 use crate::core::model::{ChatMessage, TransferEvent, UploadMeta};
 use crate::core::state::AppState;
 use crate::t;
 
-use super::common::{header_str, parse_meta, receive_paths, upload_meta_path};
+use super::common::{commit_received_file, header_str, parse_meta, receive_paths, upload_meta_path};
 use super::super::ctx::{Ctx, UploadSession};
 use super::super::peer::ensure_peer;
 
@@ -383,7 +381,7 @@ async fn begin_upload(
             t!("backend.commands.createReceiveDirFailed", err = err),
         )
     })?;
-    let (final_path, temp_path) = receive_paths(&device_dir, &meta, &file_name)
+    let (target_dir, temp_path) = receive_paths(&device_dir, &meta, &file_name)
         .await
         .map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, err))?;
     tokio::fs::File::create(&temp_path)
@@ -444,7 +442,8 @@ async fn begin_upload(
 
     let session = UploadSession {
         temp_path,
-        final_path,
+        // 仅用于记录落盘目录；正式路径在收齐时原子占用，避免会话创建时就抢占同名文件
+        final_path: target_dir.join(sanitize_file_name(&file_name)),
         size: meta.size,
         received: 0,
         expected_index: 0,
@@ -802,27 +801,16 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
     ctx.state.clear_receive_activity(id);
     remove_upload_meta(ctx, id).await;
 
-    // Windows 下 rename 不会覆盖同名文件；落盘前重新生成不重名路径，保留对方已有文件。
+    // 落盘瞬间原子占用正式路径，避免并发同名文件互相覆盖或被 Windows rename 判失败
     let file_name = session.message.file_name.clone().unwrap_or_default();
     let dir = session
         .final_path
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(|| ctx.state.download_dir.read().unwrap().clone());
-    let final_path = if session.final_path.exists() {
-        unique_path(&dir, &file_name)
-    } else {
-        session.final_path.clone()
-    };
-
-    tokio::fs::rename(&session.temp_path, &final_path)
+    let final_path = commit_received_file(&dir, &session.temp_path, &file_name)
         .await
-        .map_err(|err| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                t!("backend.commands.saveFileFailed", err = err),
-            )
-        })?;
+        .map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, err))?;
 
     let mut message = session.message.clone();
     message.status = "done".to_string();

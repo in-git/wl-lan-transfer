@@ -7,7 +7,8 @@ use base64::Engine;
 use tauri::{AppHandle, Emitter};
 
 use crate::common::util::{
-    now_ms, peer_subdir_time_dir, unique_path, PEER_SUBDIR_CACHE, PEER_SUBDIR_RECEIVED,
+    now_ms, peer_subdir_time_dir, reserve_unique_path, sanitize_file_name, PEER_SUBDIR_CACHE,
+    PEER_SUBDIR_RECEIVED,
 };
 use crate::core::model::{ChatMessage, TransferEvent, UploadMeta};
 use crate::t;
@@ -71,31 +72,91 @@ fn sanitize_file_id(id: &str) -> String {
         .collect()
 }
 
-/// 接收文件的正式目录：<设备目录>/received/<时间目录>，统一按时间归档，不再按批次名
+const MAX_REL_DEPTH: usize = 16;
+const MAX_REL_COMPONENT_LEN: usize = 80;
+
+/// 把发送方相对路径的父目录转成接收子目录：只保留普通目录段，
+/// 丢弃绝对路径、盘符、`.` / `..` 等越界组件，并限制层数与单段长度。
+fn rel_subdir(rel_path: Option<&str>) -> Option<String> {
+    let trimmed = rel_path?.trim_end_matches(|c| c == '/' || c == '\\');
+    let cut = trimmed.rfind(|c| c == '/' || c == '\\')?;
+    let mut parts: Vec<String> = Vec::new();
+    for raw in trimmed[..cut].split(|c| c == '/' || c == '\\') {
+        if raw.is_empty() || raw == "." || raw == ".." {
+            continue;
+        }
+        // Windows 盘符段，例如 "C:"
+        if raw.len() == 2 && raw.as_bytes()[1] == b':' && raw.as_bytes()[0].is_ascii_alphabetic() {
+            continue;
+        }
+        let safe: String = sanitize_file_name(raw).chars().take(MAX_REL_COMPONENT_LEN).collect();
+        if safe.is_empty() {
+            continue;
+        }
+        parts.push(safe);
+        if parts.len() >= MAX_REL_DEPTH {
+            break;
+        }
+    }
+    if parts.is_empty() { None } else { Some(parts.join("/")) }
+}
+
+/// 接收文件的正式目录：<设备目录>/received/<时间目录>/<相对路径父目录>
 async fn received_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
     let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
-    let dir = peer_subdir_time_dir(base, PEER_SUBDIR_RECEIVED, ts);
+    let mut dir = peer_subdir_time_dir(base, PEER_SUBDIR_RECEIVED, ts);
+    if let Some(sub) = rel_subdir(meta.rel_path.as_deref()) {
+        dir = dir.join(sub);
+    }
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
     Ok(dir)
 }
 
-/// 断点续传临时文件：<设备目录>/cache/<时间目录>/<文件名>.part
-async fn cache_part_path(base: &Path, ts_ms: i64, file_name: &str) -> Result<PathBuf, String> {
+/// 原子占用断点续传临时文件：<设备目录>/cache/<时间目录>/<文件名>.part。
+/// create_new 保证并发同名文件不会拿到同一个临时路径互相截断。
+async fn reserve_temp_path(base: &Path, ts_ms: i64, file_name: &str) -> Result<PathBuf, String> {
     let dir = peer_subdir_time_dir(base, PEER_SUBDIR_CACHE, ts_ms);
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
-    Ok(unique_path(&dir, &format!("{file_name}.part")))
+    reserve_unique_path(&dir, &format!("{file_name}.part"))
+        .map_err(|err| t!("backend.server.createTempFileFailed", err = err))
 }
 
-/// 接收文件的 (正式路径, 续传临时路径)：正式文件落 received/<时间目录>，临时文件落 cache/<时间目录>
+/// 接收文件的 (正式目录, 原子占用的续传临时路径)：临时文件落 cache/<时间目录>，
+/// 正式路径在收齐时由 commit_received_file 原子占用，避免落盘瞬间同名互相覆盖。
 pub(super) async fn receive_paths(base: &Path, meta: &UploadMeta, file_name: &str) -> Result<(PathBuf, PathBuf), String> {
     let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
-    let target = unique_path(&received_dir(base, meta).await?, file_name);
-    let temp = cache_part_path(base, ts, file_name).await?;
-    Ok((target, temp))
+    let dir = received_dir(base, meta).await?;
+    let temp = reserve_temp_path(base, ts, file_name).await?;
+    Ok((dir, temp))
+}
+
+/// 原子占用正式路径并把临时文件改名落盘，返回最终路径。
+/// 占用产生的空占位文件在改名前删除；若这一瞬间被并发请求占用了同名路径，
+/// 重新选取不重名路径再试，保证同名文件不会互相覆盖或判失败。
+pub(super) async fn commit_received_file(
+    target_dir: &Path,
+    temp: &Path,
+    file_name: &str,
+) -> Result<PathBuf, String> {
+    let mut target = reserve_unique_path(target_dir, file_name)
+        .map_err(|err| t!("backend.server.createTempFileFailed", err = err))?;
+    for _ in 0..8 {
+        // Windows 下 rename 不覆盖已存在文件，先删掉自己的空占位文件
+        let _ = tokio::fs::remove_file(&target).await;
+        match tokio::fs::rename(temp, &target).await {
+            Ok(()) => return Ok(target),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                target = reserve_unique_path(target_dir, file_name)
+                    .map_err(|err| t!("backend.server.createTempFileFailed", err = err))?;
+            }
+            Err(err) => return Err(t!("backend.server.saveFileFailed", err = err)),
+        }
+    }
+    Err(t!("backend.server.saveFileFailed", err = "too many duplicate file names"))
 }
 
 
@@ -152,4 +213,30 @@ pub(super) fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
         meta.from_ip = remote_ip.to_string();
     }
     meta
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{rel_subdir, MAX_REL_DEPTH};
+
+    #[test]
+    fn rel_subdir_mirrors_parent_only_and_blocks_escapes() {
+        assert_eq!(rel_subdir(Some("a/index.js")), Some("a".to_string()));
+        assert_eq!(rel_subdir(Some("a/b/index.js")), Some("a/b".to_string()));
+        assert_eq!(rel_subdir(Some(r"a\b\index.js")), Some("a/b".to_string()));
+        assert_eq!(rel_subdir(Some("a/../b/index.js")), Some("a/b".to_string()));
+        assert_eq!(rel_subdir(Some("/etc/passwd")), Some("etc".to_string()));
+        assert_eq!(rel_subdir(Some(r"C:\proj\x\index.js")), Some("proj/x".to_string()));
+        assert_eq!(rel_subdir(Some("a?/b*/index.js")), Some("a_/b_".to_string()));
+        assert_eq!(rel_subdir(Some("index.js")), None);
+        assert_eq!(rel_subdir(Some("../index.js")), None);
+        assert_eq!(rel_subdir(None), None);
+    }
+
+    #[test]
+    fn rel_subdir_caps_depth() {
+        let deep = format!("{}/file.txt", (0..20).map(|i| format!("d{i}")).collect::<Vec<_>>().join("/"));
+        let got = rel_subdir(Some(&deep)).expect("深层相对路径应保留前若干段");
+        assert_eq!(got.split('/').count(), MAX_REL_DEPTH);
+    }
 }
