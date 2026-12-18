@@ -33,6 +33,7 @@ import { api } from './lib/api'
 import { useT } from './i18n'
 import { useLanLink } from './hooks/useLanLink'
 import { TransferActionLockProvider } from './hooks/useTransferActionLock'
+import { DeleteConfirmDialog } from './hooks/useDeleteConfirm'
 import { useWindowSize } from './hooks/useWindowSize'
 import type { ChatMessage, FileSendConfirm, ShareRequest } from './types'
 
@@ -640,6 +641,7 @@ export default function App() {
             </div>
           )}
 
+          <DeleteConfirmDialog />
           <SendConfirmDialog
             request={lan.fileSendConfirm}
             onResolve={(approved, trust) => void lan.resolveFileSendConfirm(approved, trust)}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { t } from '../../i18n'
 import { api } from '../../lib/api'
+import { requestDeleteConfirm } from '../useDeleteConfirm'
 import { mergeMessage, mergeMessages } from '../../lib/conversations'
 import {
   isShadowPeer,
@@ -46,6 +47,11 @@ function keepTerminalFields(current: ChatMessage, incoming: ChatMessage): ChatMe
     errorMessage: current.errorMessage ?? incoming.errorMessage,
     durationMs: current.durationMs || incoming.durationMs,
   }
+}
+
+/** 删除确认只针对接收的文件：发送端撤回（recall）与非文件消息不弹窗 */
+function hasIncomingFile(messages: ChatMessage[]): boolean {
+  return messages.some((message) => message.direction === 'in' && message.kind === 'file')
 }
 
 /** 聊天消息、未读、收藏文件与历史分页 */
@@ -940,6 +946,15 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
     setBatchFiles({})
   }, [setDropRequest])
 
+  /** 接收端删除文件前统一确认；recall（发送端撤回）与无接收文件时直接放行 */
+  const confirmIncomingDelete = useCallback(
+    async (messages: ChatMessage[], recall: boolean): Promise<boolean> => {
+      if (recall || !hasIncomingFile(messages)) return true
+      return requestDeleteConfirm(t('ui.confirmDelete'))
+    },
+    [],
+  )
+
   const deleteMessage = useCallback(
     async (id: string, peerId: string, recall: boolean) => {
       if (isShadowPeer(peerId)) {
@@ -950,6 +965,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         handleRemoved(id)
         return
       }
+      const target = (byPeerRef.current[peerId] ?? []).find((message) => message.id === id)
+      if (!(await confirmIncomingDelete(target ? [target] : [], recall))) return
       try {
         // 后端会广播 message-removed，UI 由事件统一更新，避免重复刷新收藏
         await api.deleteMessage(id, peerId, recall)
@@ -959,7 +976,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         showToast(String(err))
       }
     },
-    [handleRemoved, refreshSummary, showToast],
+    [confirmIncomingDelete, handleRemoved, refreshSummary, showToast],
   )
 
   const deleteMessages = useCallback(
@@ -979,6 +996,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       const removed = (byPeerRef.current[peerId] ?? []).filter((message) =>
         idSet.has(message.id),
       )
+      if (!(await confirmIncomingDelete(removed, recall))) return
       handleRemovedMany(ids)
       try {
         // 后端一次广播 messages-removed，前端只刷新一次
@@ -989,7 +1007,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         showToast(String(err))
       }
     },
-    [handleRemovedMany, refreshSummary, showToast, upsertSnapshots],
+    [confirmIncomingDelete, handleRemovedMany, refreshSummary, showToast, upsertSnapshots],
   )
 
   /**
@@ -1046,6 +1064,10 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         handleBatchRemoved(batchId)
         return
       }
+      const batchMessages = Array.from(
+        batchMessagesRef.current.get(batchId)?.values() ?? [],
+      ).concat((byPeerRef.current[peerId] ?? []).filter((message) => message.batchId === batchId))
+      if (!(await confirmIncomingDelete(batchMessages, recall))) return
       // 先把卡片从界面移除，再让后端删除；后端拒绝时恢复
       const restore = dismissBatch(batchId, peerId)
       try {
@@ -1056,7 +1078,14 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         showToast(String(err))
       }
     },
-    [dismissBatch, handleBatchRemoved, handleRemovedMany, refreshSummary, showToast],
+    [
+      confirmIncomingDelete,
+      dismissBatch,
+      handleBatchRemoved,
+      handleRemovedMany,
+      refreshSummary,
+      showToast,
+    ],
   )
 
   const clearMessages = useCallback(

@@ -261,24 +261,19 @@ fn single_folder_name(rels: &[Option<String>], indices: &[usize]) -> Option<Stri
 }
 
 /// 批量发送的批次名与相对路径归一化：
-/// 全部来源（含大文件、单文件文件夹）来自同一拖入文件夹时，批次名取该文件夹名、
-/// 相对路径去掉首段，接收端在批次目录下镜像完整目录结构；
-/// 混合多个来源时沿用原有批次命名，相对路径保留首段以区分不同来源文件夹。
+/// 全部来源（含大文件、单文件文件夹）来自同一拖入文件夹时，批次名取该文件夹名；
+/// 相对路径始终保留完整层级（含首段文件夹名），接收端据此在接收目录镜像目录结构。
+/// 混合多个来源时沿用原有批次命名，相对路径同样保留首段以区分不同来源文件夹。
 /// 返回 (批次名, 与 sources 一一对应的相对路径)。
 pub fn batch_name_and_rels(
     sources: &[(PathBuf, Option<String>, u64)],
 ) -> (Option<String>, Vec<Option<String>>) {
-    let mut rels: Vec<Option<String>> = sources.iter().map(|(_, rel, _)| rel.clone()).collect();
-    // 先按全部来源判定是否单一文件夹：大小文件必须落在同一棵树里，
-    // 文件夹里只有一个文件时也要用文件夹名作为接收目录
+    let rels: Vec<Option<String>> = sources.iter().map(|(_, rel, _)| rel.clone()).collect();
+    // 单一文件夹时批次名取文件夹名用于界面展示；接收端已改为只按 rel_path 建目录，
+    // 因此相对路径必须保留首段文件夹名，否则文件会平铺并产生大量同名冲突。
     let all: Vec<usize> = (0..sources.len()).collect();
     if let Some(folder) = single_folder_name(&rels, &all) {
         let name = sanitize_file_name(&folder).chars().take(80).collect::<String>();
-        for rel in rels.iter_mut().flatten() {
-            if let Some((_, rest)) = rel.split_once('/') {
-                *rel = rest.to_string();
-            }
-        }
         return (Some(name), rels);
     }
     // 混合来源：只有小文件参与批次合并，批次名沿用「第一个文件名等 N 个文件」
@@ -791,8 +786,21 @@ pub fn reveal_in_folder(path: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::reserve_unique_path;
+    use super::{batch_name_and_rels, reserve_unique_path};
     use std::fs;
+    use std::path::PathBuf;
+
+    #[test]
+    fn batch_name_keeps_full_rel_path_for_single_folder() {
+        let sources: Vec<(PathBuf, Option<String>, u64)> = vec![
+            (PathBuf::from("A/a.txt"), Some("A/a.txt".into()), 1),
+            (PathBuf::from("A/sub/b.txt"), Some("A/sub/b.txt".into()), 1),
+        ];
+        let (name, rels) = batch_name_and_rels(&sources);
+        assert_eq!(name.as_deref(), Some("A"));
+        assert_eq!(rels[0].as_deref(), Some("A/a.txt"));
+        assert_eq!(rels[1].as_deref(), Some("A/sub/b.txt"));
+    }
 
     #[test]
     fn reserve_unique_path_claims_distinct_empty_placeholders() {

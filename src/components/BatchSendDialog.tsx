@@ -100,7 +100,6 @@ function BatchProgressPanel({
   peerPlatform,
   onCancel,
   onSetPaused,
-  onClose,
 }: {
   state: BatchSendState
   batch?: BatchSummary
@@ -108,13 +107,10 @@ function BatchProgressPanel({
   peerPlatform?: string
   onCancel: () => void | Promise<void>
   onSetPaused: (batchId: string, paused: boolean) => void | Promise<void>
-  onClose: () => void
 }) {
   const t = useT()
   const { busy, pending, run } = useTransferActionLock()
   const panelRef = useRef<HTMLDivElement>(null)
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
   const [stats, setStats] = useState<BatchStats>(() => computeBatchStats(batch, state))
   const lastStatsAtRef = useRef(0)
   const statsTimerRef = useRef<number | null>(null)
@@ -168,12 +164,6 @@ function BatchProgressPanel({
   useEffect(() => {
     panelRef.current?.focus()
   }, [])
-
-  useEffect(() => {
-    if (!finished) return
-    const timer = window.setTimeout(() => onCloseRef.current(), 1200)
-    return () => window.clearTimeout(timer)
-  }, [finished])
 
   const speedText = active && percent < 100 ? formatSpeedFixed(speed) : ''
   const canPause = Boolean(state.batchId) && !state.preparing && !finished
@@ -320,7 +310,6 @@ export default function BatchSendDialog({
           peerPlatform={peerPlatform}
           onCancel={() => onCancel(active.sessionId)}
           onSetPaused={onSetPaused}
-          onClose={() => onClose(active.sessionId)}
         />
         {visible.length > 1 && (
           <div className="w-full rounded-[12px] border border-border bg-card/80 p-2.5 text-left">
