@@ -423,6 +423,9 @@ pub async fn list_remote_access(
         server::revoke_peer_access(&app, &inner, &peer_id, &t!("common.accessRevoked"));
         return Err(t!("common.accessRevoked"));
     }
+    if status.as_u16() == 404 {
+        return Err(t!("backend.commands.readPeerDirFailed"));
+    }
     if !status.is_success() {
         return Err(t!("backend.commands.peerResponseError", code = status));
     }

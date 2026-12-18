@@ -470,8 +470,9 @@ pub(super) async fn access_list(State(ctx): State<Ctx>, Query(query): Query<Acce
         .into_response();
     }
 
+    // 路径无法解析或越界按 404 处理；403 仅表示授权失效，避免控制方误判为撤销
     let Some(target) = access::canonical_inside(&grant.roots, &query.path) else {
-        return (StatusCode::FORBIDDEN, t!("backend.server.outOfScope")).into_response();
+        return StatusCode::NOT_FOUND.into_response();
     };
     if !target.is_dir() {
         return StatusCode::NOT_FOUND.into_response();
@@ -551,7 +552,7 @@ pub(super) async fn access_download(
         return (StatusCode::FORBIDDEN, t!("backend.server.authExpired")).into_response();
     };
     let Some(target) = access::canonical_inside(&grant.roots, &query.path) else {
-        return (StatusCode::FORBIDDEN, t!("backend.server.outOfScope")).into_response();
+        return StatusCode::NOT_FOUND.into_response();
     };
     let Ok(meta) = tokio::fs::metadata(&target).await else {
         return StatusCode::NOT_FOUND.into_response();
