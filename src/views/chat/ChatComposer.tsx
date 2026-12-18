@@ -49,7 +49,13 @@ export interface RecallDraft {
 /** 拖入大批量文件时由 useSending 提供的预建会话操作 */
 export interface BatchSessionActions {
   begin: (peerId: string, total: number) => string
-  update: (sessionId: string, total: number, totalBytes: number) => void
+  update: (
+    sessionId: string,
+    total: number,
+    totalBytes: number,
+    prepared?: number,
+    preparedBytes?: number,
+  ) => void
   drop: (sessionId: string) => void
 }
 
@@ -228,6 +234,7 @@ export default function ChatComposer({
     paths: string[],
     viaDrop = false,
     relPaths?: (string | null)[],
+    onProgress?: (processed: number, bytes: number, total: number) => void,
   ): Promise<PendingFile[]> => {
     const unique: string[] = []
     const relByPath = new Map<string, string | null>()
@@ -242,11 +249,12 @@ export default function ChatComposer({
         relByPath.set(p, relPaths?.[index] ?? null)
         unique.push(p)
       }
+      onProgress?.(unique.length, 0, paths.length)
       if (end < paths.length) await new Promise<void>((resolve) => setTimeout(resolve, 0))
     }
     if (unique.length === 0) return []
     // 分片批量读取元信息：上万路径拆成每批 500 条 IPC，避免单次超大 payload
-    const metas = await inspectFilesChunked(unique)
+    const metas = await inspectFilesChunked(unique, undefined, onProgress)
     return metas.map((meta) => {
       const ext = fileExt(meta.name).toLowerCase()
       const kind = fileKind(meta.name)
@@ -520,18 +528,24 @@ export default function ChatComposer({
       try {
         // 先让出一次事件循环，确保 begin() 的 setState 已提交、模态框挂载后再做重活
         await new Promise<void>((resolve) => setTimeout(resolve, 0))
-        const added = await buildPending(dropRequest.paths, true, dropRequest.relPaths)
+        const added = await buildPending(
+          dropRequest.paths,
+          true,
+          dropRequest.relPaths,
+          (processed, bytes, total) => {
+            if (sessionId) {
+              batchActionsRef.current.update(sessionId, total, bytes, processed, bytes)
+            }
+          },
+        )
         if (sessionId) {
           if (added.length === 0) {
             batchActionsRef.current.drop(sessionId)
             if (preBatchSessionRef.current === sessionId) preBatchSessionRef.current = null
             return
           }
-          batchActionsRef.current.update(
-            sessionId,
-            added.length,
-            added.reduce((sum, file) => sum + (file.size ?? 0), 0),
-          )
+          const totalBytes = added.reduce((sum, file) => sum + (file.size ?? 0), 0)
+          batchActionsRef.current.update(sessionId, added.length, totalBytes, added.length, totalBytes)
           // 全屏模态框已挡住输入框，扫描完成后直接发送并复用预建会话
           preBatchSessionRef.current = null
           onSendFiles(

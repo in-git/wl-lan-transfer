@@ -339,8 +339,21 @@ export interface BatchSendState {
   total?: number
   /** 本批次文件总字节数 */
   totalBytes?: number
+  /** 准备阶段已处理的文件数，与 total 配对显示 */
+  prepared?: number
+  /** 准备阶段已处理的字节数 */
+  preparedBytes?: number
   /** 用户手动收起弹窗：传输继续，仅不再显示 */
   dismissed?: boolean
+}
+
+/** 后端批量发送准备进度 */
+export interface UploadPrepareEvent {
+  batchId: string
+  peerId: string
+  processed: number
+  total: number
+  bytes: number
 }
 
 /** 聊天流中的批量上传展示消息：把一组文件消息包装成一条消息 */

@@ -143,11 +143,14 @@ function BatchProgressPanel({
   const total = batch?.total ?? state.total ?? 0
   const totalBytes = batch?.totalBytes ?? state.totalBytes ?? 0
   const { done, failed, transferred, known } = stats
+  const preparing = Boolean(state.preparing)
+  const shownDone = preparing ? state.prepared ?? 0 : done
+  const shownTransferred = preparing ? state.preparedBytes ?? 0 : transferred
   const pendingCount = stats.pending
   const pausedCount = stats.paused
   const networkPausedCount = stats.networkPaused
   const knownAll = Boolean(batch) || Boolean(state.preparing)
-  const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
+  const percent = total > 0 ? Math.min(100, Math.round((shownDone / total) * 100)) : 0
   const queued = done + failed === 0 && known === total && pendingCount === total && total > 0
   const paused = pausedCount > 0
   // 网络暂停也允许一键继续；此时按钮显示“继续”但状态仍显示为“等待对方”
@@ -201,7 +204,7 @@ function BatchProgressPanel({
         className="flex items-baseline gap-0.5 font-mono text-[48px] leading-[1.05] font-semibold tabular-nums text-foreground"
         aria-live="polite"
       >
-        {done}
+        {shownDone}
         <span className="text-[22px] font-medium text-label-3">/{total}</span>
       </div>
       <div
@@ -219,7 +222,7 @@ function BatchProgressPanel({
         <span>{percent}%</span>
         {knownAll && (
           <span>
-            {formatSize(transferred)} / {formatSize(totalBytes)}
+            {formatSize(shownTransferred)} / {formatSize(totalBytes)}
           </span>
         )}
         {speedText && <span>{speedText}</span>}

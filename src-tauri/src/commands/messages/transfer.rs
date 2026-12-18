@@ -9,7 +9,7 @@ use crate::core::model::{
     ChatMessage, MessageAction, TransferEvent, TransferPause, UploadCheckRequest,
 };
 use crate::core::state::AppState;
-use crate::net::sender;
+use crate::net::sender::{self, UploadPrepareEvent};
 use crate::t;
 
 use super::batch_retry::{note_batch_file_failed, note_batch_file_settled};
@@ -286,8 +286,29 @@ pub async fn send_files(
             // 对方离线：文件进入待发队列，等其上线后自动上传
             return sender::queue_files(&app, &inner, &peer_id, sources);
         };
+        // 准备阶段每 500 个文件回报一次进度，避免几十万文件时弹窗停在 0
+        let progress_app = app.clone();
+        let progress_peer = peer_id.clone();
+        let progress_batch = batch_id.clone().unwrap_or_default();
+        let last_emitted = std::sync::atomic::AtomicUsize::new(0);
+        let progress = move |processed: usize, total: usize, bytes: u64| {
+            let prev = last_emitted.load(std::sync::atomic::Ordering::Relaxed);
+            if processed == total || processed.saturating_sub(prev) >= 500 {
+                last_emitted.store(processed, std::sync::atomic::Ordering::Relaxed);
+                let _ = progress_app.emit(
+                    "upload-prepare",
+                    UploadPrepareEvent {
+                        batch_id: progress_batch.clone(),
+                        peer_id: progress_peer.clone(),
+                        processed,
+                        total,
+                        bytes,
+                    },
+                );
+            }
+        };
         // 批次号会交给 start_send_files 复核：有效文件数不足阈值时不合并
-        sender::start_send_files(&app, &inner, &peer, sources, batch_id)
+        sender::start_send_files(&app, &inner, &peer, sources, batch_id, Some(&progress))
     })
     .await
     .map_err(|err| err.to_string())?;

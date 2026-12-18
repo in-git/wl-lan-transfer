@@ -131,6 +131,7 @@ export function useLanLink() {
     openChat: messages.openChat,
     setDropRequest,
     beginBatch: sending.beginBatchSession,
+    updateBatchSession: sending.updateBatchSession,
     dropBatch: sending.dropBatchSession,
   })
   const fileActions = useFileActions({
@@ -238,6 +239,8 @@ export function useLanLink() {
     onSharedActivity: remote.handleSharedActivity,
     onDrop: dropZone.handleDrop,
     onDropStarted: dropZone.handleDropStarted,
+    onDropProgress: sending.handleDropProgress,
+    onUploadPrepare: sending.handleUploadPrepare,
     onDragOver: dropZone.handleDragOver,
     onNativeDragEnd: dropZone.handleNativeDragEnd,
     onEventsReady: handleEventsReady,

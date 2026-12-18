@@ -23,6 +23,14 @@ interface DropZoneDeps {
   setDropRequest: (request: DropRequest | null) => void
   /** 拖入瞬间预建批量会话，让进度模态框在文件展开期间就显示 */
   beginBatch: (peerId: string, count: number) => string | null
+  /** 用真实展开数量与阶段进度修正预建会话 */
+  updateBatchSession: (
+    sessionId: string,
+    total: number,
+    totalBytes: number,
+    prepared?: number,
+    preparedBytes?: number,
+  ) => void
   dropBatch: (sessionId: string) => void
 }
 
@@ -34,6 +42,7 @@ export function useDropZone({
   openChat,
   setDropRequest,
   beginBatch,
+  updateBatchSession,
   dropBatch,
 }: DropZoneDeps) {
   const [dragOverComposer, setDragOverComposer] = useState(false)
@@ -81,14 +90,27 @@ export function useDropZone({
   )
 
   const handleDrop = useCallback(
-    (paths: string[], screenX: number, screenY: number, relPaths?: string[]) => {
+    (
+      paths: string[],
+      screenX: number,
+      screenY: number,
+      relPaths?: string[],
+      expandedCount = 0,
+    ) => {
       // 计算 drop 点相对于窗口底部的距离
       const windowBottom = window.screenY + window.innerHeight
       const distanceToBottom = windowBottom - screenY
       const inComposer = distanceToBottom <= COMPOSER_DROP_ZONE
+      const realCount = expandedCount > 0 ? expandedCount : paths.length
 
       // 应用内拖拽不经过外部 drag-over，缓存里若有上次外部拖入的残留应当忽略
       if (selfDragRef.current) dropTargetPeerRef.current = null
+
+      // 展开结果已经拿到真实数量：预建会话立刻从顶层项数修正，不再停在 0/1
+      const pending = pendingSessionRef.current
+      if (pending && realCount > 0) {
+        updateBatchSession(pending.sessionId, realCount, 0, paths.length, 0)
+      }
 
       // 落在设备列表的设备上 → 直接发送给该设备（外部文件与应用内文件均支持）
       const dropPeerId =
@@ -99,7 +121,24 @@ export function useDropZone({
       if (dropPeerId) {
         // 拖到设备上：打开与该设备的聊天框，再发送文件
         openChat(dropPeerId)
-        sendDirect(dropPeerId, paths, relPaths)
+        if (pending && pending.peerId === dropPeerId) {
+          // 大批量复用预建会话时交给输入框统一扫一次元信息，避免后续重复全量 inspect
+          pendingSessionRef.current = null
+          dropRequestIdRef.current += 1
+          setDropRequest({
+            id: dropRequestIdRef.current,
+            peerId: dropPeerId,
+            paths,
+            relPaths,
+            preSessionId: pending.sessionId,
+          })
+        } else {
+          if (pending) {
+            pendingSessionRef.current = null
+            dropBatch(pending.sessionId)
+          }
+          sendDirect(dropPeerId, paths, relPaths)
+        }
         return
       }
 
@@ -126,19 +165,30 @@ export function useDropZone({
 
       if (inComposer) {
         // 落在 composer / 输入框区域 → 生成预览图，不立即发送
-        const pending = pendingSessionRef.current
         pendingSessionRef.current = null
-        const preSessionId =
-          pending && pending.peerId === peerId ? pending.sessionId : undefined
+        const preSessionId = pending && pending.peerId === peerId ? pending.sessionId : undefined
         if (pending && !preSessionId) dropBatch(pending.sessionId)
         dropRequestIdRef.current += 1
         setDropRequest({ id: dropRequestIdRef.current, peerId, paths, relPaths, preSessionId })
       } else {
         // 外部文件落在消息窗口区域 → 直接发送
+        if (pending) {
+          pendingSessionRef.current = null
+          dropBatch(pending.sessionId)
+        }
         sendDirect(peerId, paths, relPaths)
       }
     },
-    [openChat, showToast, activeRef, setDropRequest, dropBatch, dropPendingSession, sendDirect],
+    [
+      openChat,
+      showToast,
+      activeRef,
+      setDropRequest,
+      dropBatch,
+      dropPendingSession,
+      sendDirect,
+      updateBatchSession,
+    ],
   )
 
   /**

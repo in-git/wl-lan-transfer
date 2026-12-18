@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use super::uploader::{emit_transfer, new_group_id, UploadJob, UploadLane};
@@ -17,6 +18,19 @@ const MESSAGE_EMIT_CHUNK: usize = 200;
 const SMALL_BATCH_MAX_FILES: usize = 128;
 const SMALL_BATCH_MAX_BYTES: u64 = 4 * 1024 * 1024;
 const SMALL_BATCH_FILE_LIMIT: u64 = 1024 * 1024;
+
+/// 批量准备进度回调：(已处理数, 总数, 已处理字节)
+pub(crate) type PrepareProgress = dyn Fn(usize, usize, u64) + Send + Sync;
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadPrepareEvent {
+    pub batch_id: String,
+    pub peer_id: String,
+    pub processed: usize,
+    pub total: usize,
+    pub bytes: u64,
+}
 
 fn supports_small_batch(platform: &str) -> bool {
     let platform = platform.to_ascii_lowercase();
@@ -134,17 +148,23 @@ pub fn queue_text(
 /// （此前 is_file / is_batch_small_file / metadata 每文件最多 4 次，上万文件时是数万次阻塞系统调用）
 fn valid_sources_with_sizes(
     sources: Vec<(PathBuf, Option<String>)>,
+    progress: Option<&PrepareProgress>,
 ) -> Vec<(PathBuf, Option<String>, u64)> {
+    let total = sources.len();
+    let mut processed = 0usize;
+    let mut bytes = 0u64;
     sources
         .into_iter()
         .filter_map(|(path, rel)| {
-            let Ok(meta) = std::fs::metadata(&path) else {
-                return None;
-            };
-            if !meta.is_file() {
-                return None;
+            let result = std::fs::metadata(&path).ok().filter(|meta| meta.is_file()).map(|meta| {
+                bytes += meta.len();
+                (path, rel, meta.len())
+            });
+            processed += 1;
+            if let Some(progress) = progress {
+                progress(processed, total, bytes);
             }
-            Some((path, rel, meta.len()))
+            result
         })
         .collect()
 }
@@ -157,7 +177,7 @@ pub fn queue_files(
     sources: Vec<(PathBuf, Option<String>)>,
 ) -> Result<Vec<ChatMessage>, String> {
     // 同一批离线排队文件共享批次 ID，上线补发时接收端只提醒一次
-    let sources = valid_sources_with_sizes(sources);
+    let sources = valid_sources_with_sizes(sources, None);
     // 超过阈值才算批量：小 / 中 / 大文件同属一个批次，接收端只显示一张卡片
     let share_batch = sources.len() > BATCH_FILE_COUNT_THRESHOLD;
     let batch_id = share_batch.then(|| uuid::Uuid::new_v4().to_string());
@@ -495,12 +515,13 @@ fn prepare_batch_messages(
     sources: Vec<(PathBuf, Option<String>)>,
     batch_id: Option<String>,
     status: &str,
+    progress: Option<&PrepareProgress>,
 ) -> Result<Vec<ChatMessage>, String> {
     if peer.port == 0 {
         return Err(t!("common.peerPortPending"));
     }
     // 一次遍历完成有效性过滤并读取大小，避免每文件多次重复 stat
-    let sources = valid_sources_with_sizes(sources);
+    let sources = valid_sources_with_sizes(sources, progress);
     if sources.is_empty() {
         return Err(t!("backend.sender.filesOnly"));
     }
@@ -565,6 +586,10 @@ fn prepare_batch_messages(
             }
         }
     }
+    if let Some(progress) = progress {
+        let bytes = prepared.iter().map(|item| item.file_size.unwrap_or(0)).sum();
+        progress(prepared.len(), prepared.len(), bytes);
+    }
     Ok(prepared)
 }
 
@@ -607,8 +632,9 @@ pub fn start_send_files(
     peer: &Peer,
     sources: Vec<(PathBuf, Option<String>)>,
     batch_id: Option<String>,
+    progress: Option<&PrepareProgress>,
 ) -> Result<Vec<ChatMessage>, String> {
-    let prepared = prepare_batch_messages(peer, sources, batch_id.clone(), "sending")?;
+    let prepared = prepare_batch_messages(peer, sources, batch_id.clone(), "sending", progress)?;
     let stored = state.history.upsert_many(prepared);
     // 分片下发，前端合并后再渲染，避免整批数 MB JSON 一次性打到 WebView
     emit_messages(app, &stored);

@@ -18,6 +18,7 @@ import type {
   TrustIncomingRequest,
   TrustRevokedEvent,
   TrustResultEvent,
+  UploadPrepareEvent,
 } from '../types'
 import { collectDropBatch } from '../lib/api'
 import { playIncomingSound } from '../lib/sound'
@@ -63,9 +64,19 @@ interface LanEventsOptions {
   onRemoteDownload: (event: RemoteDownloadEvent) => void
   onSharedDownload: (event: SharedDownloadEvent) => void
   onSharedActivity: (entry: SharedActivityEntry) => void
-  onDrop: (paths: string[], screenX: number, screenY: number, relPaths?: string[]) => void
+  onDrop: (
+    paths: string[],
+    screenX: number,
+    screenY: number,
+    relPaths?: string[],
+    count?: number,
+  ) => void
   /** 拖入瞬间上报顶层项数与是否含文件夹，用于在后端展开海量文件期间提前弹出进度模态框 */
   onDropStarted?: (count: number, hasDir: boolean, screenX: number, screenY: number) => void
+  /** 后端批量发送准备进度 */
+  onUploadPrepare?: (event: UploadPrepareEvent) => void
+  /** 展开结果分片拉取进度 */
+  onDropProgress?: (processed: number, total: number) => void
   /** 外部文件拖拽移动时上报屏幕坐标（来自主窗口自定义 drop target） */
   onDragOver?: (screenX: number, screenY: number) => void
   /** 原生拖拽结束（放下或取消） */
@@ -102,6 +113,8 @@ export function useLanEvents({
   onSharedActivity,
   onDrop,
   onDropStarted,
+  onUploadPrepare,
+  onDropProgress,
   onDragOver,
   onNativeDragEnd,
   onEventsReady,
@@ -135,6 +148,8 @@ export function useLanEvents({
     onSharedActivity,
     onDrop,
     onDropStarted,
+    onUploadPrepare,
+    onDropProgress,
     onDragOver,
     onNativeDragEnd,
     onEventsReady,
@@ -166,6 +181,8 @@ export function useLanEvents({
     onSharedActivity,
     onDrop,
     onDropStarted,
+    onUploadPrepare,
+    onDropProgress,
     onDragOver,
     onNativeDragEnd,
     onEventsReady,
@@ -291,6 +308,9 @@ export function useLanEvents({
           if (payload?.length) handlers.current.onTransfers(payload)
           break
         }
+        case 'upload-prepare':
+          handlers.current.onUploadPrepare?.(value as UploadPrepareEvent)
+          break
         case 'notice':
           handlers.current.onNotice(value as string)
           break
@@ -360,17 +380,23 @@ export function useLanEvents({
             token?: string
             paths?: string[]
             relPaths?: string[]
+            count?: number
             x?: number
             y?: number
           } | null
           setDragging(false)
           const x = payload?.x ?? 0
           const y = payload?.y ?? 0
+          const expandedCount = payload?.count ?? 0
           if (payload?.token) {
             // 后端只发 token，真实路径分片拉取；拉取期间界面已恢复响应和绘制
-            void collectDropBatch(payload.token)
+            void collectDropBatch(payload.token, (processed, total) => {
+              handlers.current.onDropProgress?.(processed, total || expandedCount)
+            })
               .then(({ paths, relPaths }) => {
-                if (paths.length > 0) handlers.current.onDrop(paths, x, y, relPaths)
+                if (paths.length > 0) {
+                  handlers.current.onDrop(paths, x, y, relPaths, expandedCount)
+                }
               })
               .catch(() => {})
             break
@@ -378,7 +404,7 @@ export function useLanEvents({
           // 兼容旧载荷（直接携带 paths）
           const paths = payload?.paths ?? []
           if (paths.length > 0) {
-            handlers.current.onDrop(paths, x, y, payload?.relPaths)
+            handlers.current.onDrop(paths, x, y, payload?.relPaths, expandedCount)
           }
           break
         }

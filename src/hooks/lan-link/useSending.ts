@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { open } from '@tauri-apps/plugin-dialog'
 
 import { t } from '../../i18n'
-import { api, inspectFilesChunked } from '../../lib/api'
+import { api, checkFilesExistChunked, inspectFilesChunked } from '../../lib/api'
 import { listenShared } from '../../lib/tauriEvents'
 import { isShadowPeer, shadowMessage } from '../../lib/shadowPeers'
 import type {
@@ -12,6 +12,7 @@ import type {
   FileSendConfirm,
   Peer,
   TrustedPeer,
+  UploadPrepareEvent,
   UploadQueueSnapshot,
 } from '../../types'
 import { BATCH_SEND_DIALOG_THRESHOLD } from './constants'
@@ -63,6 +64,8 @@ export function useSending({
   const [fileExistsConfirm, setFileExistsConfirm] = useState<FileExistsConfirm | null>(null)
   /** 并发的多个批量发送会话：每批独立维护准备态、取消态与弹窗显隐 */
   const [batchSessions, setBatchSessions] = useState<BatchSendState[]>([])
+  /** 分片拉取进度节流：每 5000 条刷新一次，避免几十万路径频繁重渲染 */
+  const dropProgressRef = useRef(0)
   /** 后端上传队列快照：按批聚合，用于展示排队位次与通道占用 */
   const [uploadQueue, setUploadQueue] = useState<UploadQueueSnapshot>({
     groups: [],
@@ -115,6 +118,7 @@ export function useSending({
       const history = byPeerRef.current[peerId] ?? []
       batchAbortRef.current.delete(sessionId)
       batchDismissedRef.current.delete(sessionId)
+      dropProgressRef.current = 0
       setBatchSessions((prev) => [
         ...prev,
         {
@@ -137,17 +141,63 @@ export function useSending({
 
   /** 预建会话的文件数/字节数在元信息扫描完成后修正（去重、失效都会改变实际数量） */
   const updateBatchSession = useCallback(
-    (sessionId: string, total: number, totalBytes: number) => {
+    (
+      sessionId: string,
+      total: number,
+      totalBytes: number,
+      prepared?: number,
+      preparedBytes?: number,
+    ) => {
       setBatchSessions((prev) =>
         prev.map((item) =>
           item.sessionId === sessionId && item.preparing
-            ? { ...item, total, totalBytes }
+            ? {
+                ...item,
+                total,
+                totalBytes,
+                prepared: Math.max(item.prepared ?? 0, prepared ?? 0),
+                preparedBytes: Math.max(item.preparedBytes ?? 0, preparedBytes ?? 0),
+              }
             : item,
         ),
       )
     },
     [],
   )
+
+  /** 展开结果分片拉取进度：阶段进度只增不减，避免不同阶段重置回 0 */
+  const handleDropProgress = useCallback((processed: number, total: number) => {
+    if (processed < dropProgressRef.current + 5000 && processed < total) return
+    dropProgressRef.current = processed
+    setBatchSessions((prev) =>
+      prev.map((item) =>
+        item.preparing
+          ? {
+              ...item,
+              total: total > 0 && total > (item.total ?? 0) ? total : item.total,
+              prepared: Math.max(item.prepared ?? 0, processed),
+            }
+          : item,
+      ),
+    )
+  }, [])
+
+  /** 后端 stat / 建消息阶段进度 */
+  const handleUploadPrepare = useCallback((event: UploadPrepareEvent) => {
+    setBatchSessions((prev) =>
+      prev.map((item) =>
+        item.preparing && item.peerId === event.peerId
+          ? {
+              ...item,
+              total: event.total > 0 ? event.total : item.total,
+              totalBytes: event.bytes > 0 ? event.bytes : item.totalBytes,
+              prepared: Math.max(item.prepared ?? 0, event.processed),
+              preparedBytes: Math.max(item.preparedBytes ?? 0, event.bytes),
+            }
+          : item,
+      ),
+    )
+  }, [])
 
   /** 拖入后未真正发送（全部去重/失效，或切换会话）：收掉预建会话 */
   const dropBatchSession = useCallback((sessionId: string) => {
@@ -239,6 +289,7 @@ export function useSending({
         }
       }
       try {
+        const existingSessionId = options?.existingSessionId
         // 待发送区已扫描过元信息：直接复用，发送前不再全量 inspect；size 为空表示加入时文件已失效
         const known = options?.knownFiles
         const reuseKnown = Boolean(known && known.length > 0)
@@ -254,7 +305,11 @@ export function useSending({
             .map((path) => ({ path, size: sizeByPath.get(path) as number }))
         } else {
           // 直接发送路径同样分片 inspect，避免几十万路径一次 IPC 阻塞界面
-          const metas = await inspectFilesChunked(paths)
+          const metas = await inspectFilesChunked(paths, undefined, (processed, bytes, total) => {
+            if (existingSessionId) {
+              updateBatchSession(existingSessionId, total, bytes, processed, bytes)
+            }
+          })
           validMetas = metas
             .filter((item) => item.exists)
             .map((item) => ({ path: item.path, size: item.size }))
@@ -279,10 +334,13 @@ export function useSending({
         }
         sentFileNamesRef.current.set(peerId, sentNames)
         let existingNames: string[] = []
-        try {
-          existingNames = await api.checkFilesExist(peerId, fileNames)
-        } catch {
-          // 检测失败不阻断发送
+        // 超大批量的同名检测会反复扫描接收目录，超过上限时只依赖本地历史记录
+        if (fileNames.length <= 5000) {
+          try {
+            existingNames = await checkFilesExistChunked(peerId, fileNames)
+          } catch {
+            // 检测失败不阻断发送
+          }
         }
         const historyNames = fileNames.filter((name) => sentNames.has(name))
         if (historyNames.length > 0) {
@@ -305,7 +363,6 @@ export function useSending({
         const relPaths = valid.map((path) => relByPath.get(path) ?? null)
         // 批量上传：拖入超过 50 时会话已在拖入瞬间预建，这里直接复用；否则此时才建
         const batch = valid.length > BATCH_SEND_DIALOG_THRESHOLD
-        const existingSessionId = options?.existingSessionId
         if (existingSessionId && batchAbortRef.current.has(existingSessionId)) {
           // 准备阶段用户已点取消
           dropBatchSession(existingSessionId)
@@ -386,6 +443,8 @@ export function useSending({
                       preparing: false,
                       total: result.total,
                       totalBytes: result.totalBytes,
+                      prepared: result.total,
+                      preparedBytes: result.totalBytes,
                     }
                   : item,
               ),
@@ -602,6 +661,8 @@ export function useSending({
     uploadQueue,
     beginBatchSession,
     updateBatchSession,
+    handleDropProgress,
+    handleUploadPrepare,
     dropBatchSession,
     cancelBatchSend,
     closeBatchSend,

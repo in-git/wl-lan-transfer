@@ -349,6 +349,7 @@ export const api = {
 export async function inspectFilesChunked(
   paths: string[],
   isAlive?: () => boolean,
+  onProgress?: (processed: number, bytes: number, total: number) => void,
 ): Promise<FileMeta[]> {
   const CHUNK = 500
   const total = Math.ceil(paths.length / CHUNK)
@@ -356,16 +357,44 @@ export async function inspectFilesChunked(
   const results: FileMeta[][] = new Array(total)
   const workers = Math.min(3, total)
   let cursor = 0
+  let processed = 0
+  let bytes = 0
   const worker = async () => {
     while (isAlive ? isAlive() : true) {
       const index = cursor++
       if (index >= total) break
       const chunk = paths.slice(index * CHUNK, (index + 1) * CHUNK)
-      results[index] = await api.inspectFiles(chunk).catch(() => [])
+      const metas = await api.inspectFiles(chunk).catch(() => [])
+      results[index] = metas
+      processed += chunk.length
+      bytes += metas.reduce((sum, meta) => sum + meta.size, 0)
+      onProgress?.(processed, bytes, paths.length)
     }
   }
   await Promise.all(Array.from({ length: workers }, () => worker()))
   return results.flatMap((batch) => batch ?? [])
+}
+
+/** 同名检测分片：避免几十万文件名一次性塞进一个请求 */
+export async function checkFilesExistChunked(
+  peerId: string,
+  fileNames: string[],
+): Promise<string[]> {
+  const CHUNK = 500
+  const total = Math.ceil(fileNames.length / CHUNK)
+  if (total === 0) return []
+  const results: string[][] = new Array(total)
+  let cursor = 0
+  const worker = async () => {
+    for (;;) {
+      const index = cursor++
+      if (index >= total) break
+      const chunk = fileNames.slice(index * CHUNK, (index + 1) * CHUNK)
+      results[index] = await api.checkFilesExist(peerId, chunk).catch(() => [])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, total) }, () => worker()))
+  return Array.from(new Set(results.flatMap((batch) => batch ?? [])))
 }
 
 interface DropBatchSlice {
@@ -381,6 +410,7 @@ const DROP_SLICE_SIZE = 1000
 /** 按 token 分片拉取外部拖入的路径，每片之间让出事件循环，保证界面持续可绘制 */
 export async function collectDropBatch(
   token: string,
+  onProgress?: (processed: number, total: number) => void,
 ): Promise<{ paths: string[]; relPaths: string[] }> {
   const paths: string[] = []
   const relPaths: string[] = []
@@ -391,6 +421,7 @@ export async function collectDropBatch(
     paths.push(...slice.paths)
     relPaths.push(...slice.relPaths)
     offset += slice.paths.length
+    onProgress?.(offset, slice.total)
     if (slice.done || slice.paths.length === 0) break
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
   }
