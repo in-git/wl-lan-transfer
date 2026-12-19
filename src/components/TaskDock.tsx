@@ -111,44 +111,62 @@ function TaskRow({
       </div>
       <div className="task-row-actions">
         {status === 'downloading' && (
-          <button
-            type="button"
-            title={shared ? t('task.pauseShared') : t('task.pause')}
-            aria-label={shared ? t('task.pauseShared') : t('task.pauseDownload')}
-            onClick={onPause}
-          >
-            <Pause size={13} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={shared ? t('task.pauseShared') : t('task.pauseDownload')}
+                onClick={onPause}
+              >
+                <Pause size={13} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>{shared ? t('task.pauseShared') : t('task.pause')}</TooltipContent>
+          </Tooltip>
         )}
         {status === 'paused' && (
-          <button
-            type="button"
-            title={shared ? t('task.resumeShared') : t('task.resume')}
-            aria-label={shared ? t('task.resumeShared') : t('task.resumeDownload')}
-            onClick={onResume}
-          >
-            <Play size={13} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={shared ? t('task.resumeShared') : t('task.resumeDownload')}
+                onClick={onResume}
+              >
+                <Play size={13} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>{shared ? t('task.resumeShared') : t('task.resume')}</TooltipContent>
+          </Tooltip>
         )}
         {!finished && (
-          <button
-            type="button"
-            title={shared ? t('task.cancelSharedDownload') : t('task.cancelDownload')}
-            aria-label={shared ? t('task.cancelSharedDownload') : t('task.cancelDownload')}
-            onClick={onCancel}
-          >
-            <X size={13} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={shared ? t('task.cancelSharedDownload') : t('task.cancelDownload')}
+                onClick={onCancel}
+              >
+                <X size={13} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {shared ? t('task.cancelSharedDownload') : t('task.cancelDownload')}
+            </TooltipContent>
+          </Tooltip>
         )}
         {finished && (
-          <button
-            type="button"
-            title={t('task.removeRecord')}
-            aria-label={t('task.removeRecord')}
-            onClick={onDismiss}
-          >
-            <X size={13} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={t('task.removeRecord')}
+                onClick={onDismiss}
+              >
+                <X size={13} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>{t('task.removeRecord')}</TooltipContent>
+          </Tooltip>
         )}
       </div>
     </div>

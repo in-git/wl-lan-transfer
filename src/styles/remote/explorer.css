@@ -1140,6 +1140,7 @@
   width: 28px;
   height: 28px;
   border-radius: 7px;
+  background: var(--fill);
 }
 
 .explorer-view-toggle button:hover:not(.active) {
@@ -1148,7 +1149,7 @@
 }
 
 .explorer-view-toggle button.active {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
   box-shadow: none;
 }
@@ -1160,7 +1161,8 @@
   gap: 2px;
 }
 
-.explorer-selection-tools .explorer-tool {
+.explorer-selection-tools .explorer-tool,
+.explorer-tool.explorer-upload-tool {
   background: var(--fill);
 }
 

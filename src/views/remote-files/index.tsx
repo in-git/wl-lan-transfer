@@ -150,7 +150,6 @@ export default function RemoteFilesView({
                   type="button"
                   className="remote-module-action"
                   aria-label={t('ui.migrateAll')}
-                  title={t('ui.migrateAll')}
                   disabled={migrateControl.disabled || migrateControl.migrating}
                   onClick={migrateControl.trigger}
                 >

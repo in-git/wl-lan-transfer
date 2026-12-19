@@ -474,16 +474,31 @@ async fn upload_files_to_remote_dir(
     );
     let mut uploaded = 0usize;
     let mut failed = Vec::new();
-    for file_path in files {
-        let name = PathBuf::from(file_path)
+    let mut targets: Vec<PathBuf> = Vec::new();
+    for input in files {
+        let path = PathBuf::from(input);
+        match tokio::fs::metadata(&path).await {
+            Ok(meta) if meta.is_dir() => {
+                let expanded = tauri::async_runtime::spawn_blocking(move || {
+                    crate::common::util::expand_paths_with_rels(vec![path])
+                })
+                .await
+                .unwrap_or_default();
+                targets.extend(expanded.into_iter().map(|(file, _)| file));
+            }
+            _ => targets.push(path),
+        }
+    }
+    for file_path in targets {
+        let name = file_path
             .file_name()
             .map(|value| value.to_string_lossy().into_owned())
             .unwrap_or_else(|| "file".to_string());
-        let size = tokio::fs::metadata(file_path)
+        let size = tokio::fs::metadata(&file_path)
             .await
             .map(|meta| meta.len())
             .unwrap_or(0);
-        let Ok(mut file) = tokio::fs::File::open(file_path).await else {
+        let Ok(mut file) = tokio::fs::File::open(&file_path).await else {
             failed.push(name);
             continue;
         };

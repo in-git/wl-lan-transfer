@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from 'react'
+import { open as pickFiles } from '@tauri-apps/plugin-dialog'
 import QrCodeModal from '../../components/QrCodeModal'
 import { useT } from '../../i18n'
 import { api } from '../../lib/api'
@@ -104,6 +105,7 @@ export default function RemoteExplorer({
   const [zipping, setZipping] = useState(false)
   const [queueing, setQueueing] = useState(false)
   const [savingAs, setSavingAs] = useState(false)
+  const [uploading, setUploading] = useState(false)
 
   const migrate = useMigrate({
     peerId,
@@ -126,6 +128,8 @@ export default function RemoteExplorer({
   const localCache = useRef<Record<string, string>>({})
   const anchorPath = useRef('')
   const listRef = useRef<HTMLDivElement>(null)
+  const currentPathRef = useRef('')
+  currentPathRef.current = currentPath
 
   const {
     gridRef,
@@ -262,6 +266,64 @@ export default function RemoteExplorer({
     if (!hasSelection) return
     delete listingCache.current[currentPath]
     void loadPath(currentPath)
+  }
+
+  const uploadPaths = async (targetPath: string, paths: string[]) => {
+    if (!targetPath || uploading) return
+    setUploading(true)
+    try {
+      const result = await api.uploadRemoteAccessFiles(peerId, targetPath, paths)
+      if (result.failed.length > 0) {
+        onToast(
+          t('remote.uploadPartial', {
+            uploaded: result.uploaded,
+            failed: result.failed.length,
+          }),
+        )
+      } else if (result.uploaded === 0) {
+        onToast(t('ui.folderEmpty'))
+      } else {
+        onToast(t('remote.uploadDone', { count: result.uploaded }))
+      }
+      if (result.uploaded > 0 && currentPathRef.current === targetPath) {
+        delete listingCache.current[targetPath]
+        void loadPath(targetPath)
+      }
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const uploadFiles = async () => {
+    if (!currentPath || uploading) return
+    try {
+      const selected = await pickFiles({
+        multiple: true,
+        title: t('remote.uploadFiles'),
+      })
+      if (!selected) return
+      const paths = Array.isArray(selected) ? selected : [selected]
+      await uploadPaths(currentPath, paths)
+    } catch (err) {
+      setError(String(err))
+    }
+  }
+
+  const uploadFolder = async () => {
+    if (!currentPath || uploading) return
+    try {
+      const selected = await pickFiles({
+        directory: true,
+        multiple: false,
+        title: t('remote.uploadFolder'),
+      })
+      if (typeof selected !== 'string') return
+      await uploadPaths(currentPath, [selected])
+    } catch (err) {
+      setError(String(err))
+    }
   }
 
   const goTo = (index: number) => {
@@ -490,6 +552,7 @@ export default function RemoteExplorer({
         canForward={canForward}
         hasSelection={hasSelection}
         loading={loading}
+        uploading={uploading}
         viewMode={viewMode}
         zipping={zipping || queueing}
         selectedCount={selectedPaths.size}
@@ -501,6 +564,8 @@ export default function RemoteExplorer({
         onRefresh={refresh}
         onGoTo={goTo}
         onChangeView={setViewMode}
+        onUploadFiles={() => void uploadFiles()}
+        onUploadFolder={() => void uploadFolder()}
         onDownloadSelection={() => void downloadSelection()}
         onCopySelection={copySelection}
         onShareSelectionQr={() => void shareSelectionQr()}

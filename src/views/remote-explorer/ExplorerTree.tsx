@@ -1,6 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { ChevronRight } from 'lucide-react'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '../../components/ui/tooltip'
 import { useT } from '../../i18n'
 import type { RemoteEntry } from '../../types'
 import MacFolderIcon from './MacFolderIcon'
@@ -85,18 +90,25 @@ export default function ExplorerTree({
         ) : nodeLoading ? (
           <span className="explorer-tree-loading" aria-hidden="true" />
         ) : (
-          <button
-            type="button"
-            className={`explorer-tree-arrow${expanded ? ' open' : ''}`}
-            style={{ width: 18, height: 18 }}
-            aria-label={expanded ? t('remote.collapse') : t('remote.expand')}
-            onClick={(event) => {
-              event.stopPropagation()
-              onToggle(node)
-            }}
-          >
-            <ChevronRight size={12} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className={`explorer-tree-arrow${expanded ? ' open' : ''}`}
+                style={{ width: 18, height: 18 }}
+                aria-label={expanded ? t('remote.collapse') : t('remote.expand')}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onToggle(node)
+                }}
+              >
+                <ChevronRight size={12} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              {expanded ? t('remote.collapse') : t('remote.expand')}
+            </TooltipContent>
+          </Tooltip>
         )}
         <MacFolderIcon size={15} />
         <span className="explorer-tree-name">{node.name}</span>

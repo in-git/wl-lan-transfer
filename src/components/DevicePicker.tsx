@@ -52,6 +52,7 @@ interface DevicePickerProviderProps {
   trustedPeers: TrustedPeer[]
   offline: { id: string; name: string }[]
   shadowPeers: ShadowPeer[]
+  aliases: Record<string, string>
   children: ReactNode
 }
 
@@ -109,6 +110,7 @@ export function DevicePickerProvider({
   trustedPeers,
   offline,
   shadowPeers,
+  aliases,
   children,
 }: DevicePickerProviderProps) {
   const t = useT()
@@ -155,19 +157,21 @@ export function DevicePickerProvider({
   const trustedIds = useMemo(() => new Set(trustedPeers.map((peer) => peer.id)), [trustedPeers])
   const shadowIds = useMemo(() => new Set(shadowPeers.map((peer) => peer.id)), [shadowPeers])
 
-  const shadowItems = useMemo<PickerItem[]>(
-    () =>
-      shadowPeers.map((peer) => ({
-        id: peer.id,
-        name: peer.name,
-        // 影分身即本机，不存在离线状态
-        online: true,
-        level: 0,
-        group: 'shadow',
-        shadow: true,
-      })),
-    [shadowPeers],
-  )
+  const shadowItems = useMemo<PickerItem[]>(() => {
+    const ordered = [
+      ...shadowPeers.filter((peer) => peer.pinned),
+      ...shadowPeers.filter((peer) => !peer.pinned),
+    ]
+    return ordered.map((peer, index) => ({
+      id: peer.id,
+      name: aliases[peer.id] || peer.name || t('sidebar.shadowName', { n: index + 1 }),
+      // 影分身即本机，不存在离线状态
+      online: true,
+      level: 0,
+      group: 'shadow',
+      shadow: true,
+    }))
+  }, [shadowPeers, aliases, t])
 
   const trustedItems = useMemo<PickerItem[]>(
     () =>

@@ -3,12 +3,21 @@ import {
   ArrowRight,
   Copy,
   Download,
+  FileUp,
+  FolderUp,
   LayoutGrid,
   List,
   Loader2,
   QrCode,
   RefreshCw,
+  Upload,
 } from 'lucide-react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu'
 import {
   Tooltip,
   TooltipContent,
@@ -23,6 +32,7 @@ interface ExplorerToolbarProps {
   canForward: boolean
   hasSelection: boolean
   loading: boolean
+  uploading: boolean
   viewMode: 'list' | 'grid'
   zipping: boolean
   selectedCount: number
@@ -32,6 +42,8 @@ interface ExplorerToolbarProps {
   onRefresh: () => void
   onGoTo: (index: number) => void
   onChangeView: (mode: 'list' | 'grid') => void
+  onUploadFiles: () => void
+  onUploadFolder: () => void
   onDownloadSelection: () => void
   onCopySelection: () => void
   onShareSelectionQr: () => void
@@ -43,6 +55,7 @@ export default function ExplorerToolbar({
   canForward,
   hasSelection,
   loading,
+  uploading,
   viewMode,
   zipping,
   selectedCount,
@@ -52,6 +65,8 @@ export default function ExplorerToolbar({
   onRefresh,
   onGoTo,
   onChangeView,
+  onUploadFiles,
+  onUploadFolder,
   onDownloadSelection,
   onCopySelection,
   onShareSelectionQr,
@@ -61,26 +76,34 @@ export default function ExplorerToolbar({
   return (
     <div className="explorer-toolbar">
       <div className="explorer-nav">
-        <button
-          type="button"
-          className="explorer-tool"
-          aria-label={t('remote.back')}
-          title={t('remote.back')}
-          disabled={!canBack}
-          onClick={onBack}
-        >
-          <ArrowLeft size={15} />
-        </button>
-        <button
-          type="button"
-          className="explorer-tool"
-          aria-label={t('remote.forward')}
-          title={t('remote.forward')}
-          disabled={!canForward}
-          onClick={onForward}
-        >
-          <ArrowRight size={15} />
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className="explorer-tool"
+              aria-label={t('remote.back')}
+              disabled={!canBack}
+              onClick={onBack}
+            >
+              <ArrowLeft size={15} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{t('remote.back')}</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className="explorer-tool"
+              aria-label={t('remote.forward')}
+              disabled={!canForward}
+              onClick={onForward}
+            >
+              <ArrowRight size={15} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{t('remote.forward')}</TooltipContent>
+        </Tooltip>
       </div>
       <div className="explorer-address">
         {crumbs.map((crumb, index) => (
@@ -113,7 +136,7 @@ export default function ExplorerToolbar({
                   )}
                 </button>
               </TooltipTrigger>
-              <TooltipContent>{t('remote.downloadSelected')}</TooltipContent>
+              <TooltipContent side="bottom">{t('remote.downloadSelected')}</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -121,13 +144,12 @@ export default function ExplorerToolbar({
                   type="button"
                   className="explorer-tool"
                   aria-label={t('ui.copyClipboard')}
-                  title={t('ui.copyClipboard')}
                   onClick={onCopySelection}
                 >
                   <Copy size={14} />
                 </button>
               </TooltipTrigger>
-              <TooltipContent>{t('ui.copyClipboard')}</TooltipContent>
+              <TooltipContent side="bottom">{t('ui.copyClipboard')}</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -141,7 +163,7 @@ export default function ExplorerToolbar({
                   <QrCode size={14} />
                 </button>
               </TooltipTrigger>
-              <TooltipContent>{t('remote.shareQr')}</TooltipContent>
+              <TooltipContent side="bottom">{t('remote.shareQr')}</TooltipContent>
             </Tooltip>
           </>
         )}
@@ -151,26 +173,62 @@ export default function ExplorerToolbar({
               type="button"
               className="explorer-tool"
               aria-label={t('remote.refresh')}
-              title={t('remote.refresh')}
               disabled={!hasSelection}
               onClick={onRefresh}
             >
               <RefreshCw size={14} />
             </button>
           </TooltipTrigger>
-          <TooltipContent>{t('remote.refresh')}</TooltipContent>
+          <TooltipContent side="bottom">{t('remote.refresh')}</TooltipContent>
         </Tooltip>
       </div>
       {loading && <Loader2 size={15} className="spin" />}
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="explorer-tool explorer-upload-tool"
+                aria-label={t('remote.upload')}
+                disabled={!hasSelection || uploading}
+              >
+                {uploading ? (
+                  <Loader2 size={14} className="spin" />
+                ) : (
+                  <Upload size={14} />
+                )}
+              </button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{t('remote.upload')}</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={onUploadFiles}>
+            <FileUp size={14} />
+            {t('remote.uploadFiles')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onUploadFolder}>
+            <FolderUp size={14} />
+            {t('remote.uploadFolder')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <div className="explorer-view-toggle">
-        <button
-          type="button"
-          title={viewMode === 'grid' ? t('remote.listView') : t('remote.gridView')}
-          aria-label={viewMode === 'grid' ? t('remote.listView') : t('remote.gridView')}
-          onClick={() => onChangeView(viewMode === 'grid' ? 'list' : 'grid')}
-        >
-          {viewMode === 'grid' ? <List size={14} /> : <LayoutGrid size={14} />}
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={viewMode === 'grid' ? t('remote.listView') : t('remote.gridView')}
+              onClick={() => onChangeView(viewMode === 'grid' ? 'list' : 'grid')}
+            >
+              {viewMode === 'grid' ? <List size={14} /> : <LayoutGrid size={14} />}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {viewMode === 'grid' ? t('remote.listView') : t('remote.gridView')}
+          </TooltipContent>
+        </Tooltip>
       </div>
     </div>
   )

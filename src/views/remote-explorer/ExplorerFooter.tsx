@@ -1,5 +1,10 @@
 import { LayoutGrid, Loader2, Save } from 'lucide-react'
 import { TaskDock } from '../../components/TaskDock'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '../../components/ui/tooltip'
 import { useT } from '../../i18n'
 import { formatSize } from '../../lib/format'
 import type { RemoteDownloadEvent } from '../../types'
@@ -52,16 +57,20 @@ export default function ExplorerFooter({
           : ''}
       </span>
       <div className="explorer-footer-actions">
-        <button
-          type="button"
-          className="explorer-tool"
-          aria-label={t('ui.saveAs')}
-          title={t('ui.saveAs')}
-          disabled={selectedCount === 0 || savingAs || zipping}
-          onClick={onSaveSelectionAs}
-        >
-          {savingAs || zipping ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className="explorer-tool"
+              aria-label={t('ui.saveAs')}
+              disabled={selectedCount === 0 || savingAs || zipping}
+              onClick={onSaveSelectionAs}
+            >
+              {savingAs || zipping ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{t('ui.saveAs')}</TooltipContent>
+        </Tooltip>
         <div className="explorer-queue">
           <TaskDock
             remoteTasks={remoteTasks}
