@@ -1,56 +1,61 @@
+import { useEffect, useState } from 'react'
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
   Folder,
   FolderInput,
   FolderOpen,
-  Minus,
-  Monitor,
+  Maximize2,
+  Minimize2,
   RotateCw,
 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '../../components/ui/dialog'
-import { useT } from '../../i18n'
 import { api } from '../../lib/api'
 import { formatSize } from '../../lib/format'
+import MigrateSourceTree from './MigrateSourceTree'
+import MigrateTargetTree from './MigrateTargetTree'
 import type { MigrateController } from './useMigrate'
 
 interface MigrateDialogProps {
   migrate: MigrateController
-  peerName: string
-  currentDirName?: string
   onToast: (text: string) => void
 }
 
 export default function MigrateDialog({
   migrate,
-  peerName,
-  currentDirName,
   onToast,
 }: MigrateDialogProps) {
-  const t = useT()
+  const [maximized, setMaximized] = useState(false)
   const {
     migrateOpen,
     migrateStage,
-    migrateGroups,
+    migrateRoots,
+    migrateSourceChildren,
+    migrateSourceExpanded,
+    migrateSourceLoading,
+    migrateSourceError,
     migrateSelected,
     migrateTarget,
     migrateProgress,
     migrateResult,
     migrateCancelling,
-    migrateSelectedSize,
     failedGroups,
     migratePercent,
     handleMigrateOpenChange,
-    toggleMigrateGroup,
-    toggleAllMigrateGroups,
-    pickMigrateTarget,
+    toggleMigrateFolder,
+    toggleExpandMigrateFolder,
+    toggleAllMigrateFolders,
+    selectMigrateTarget,
     confirmMigrateFolder,
     retryMigrateFailed,
     cancelMigrate,
     closeMigrate,
   } = migrate
+
+  useEffect(() => {
+    if (!migrateOpen) setMaximized(false)
+  }, [migrateOpen])
 
   return (
     <Dialog open={migrateOpen} onOpenChange={handleMigrateOpenChange}>
@@ -58,7 +63,20 @@ export default function MigrateDialog({
         aria-describedby={undefined}
         tabIndex={-1}
         hideClose={migrateStage === 'migrating'}
-        className="migrate-dialog"
+        className={`migrate-dialog${migrateStage === 'confirm' ? ' migrate-dialog-wide' : ''}${
+          maximized ? ' migrate-dialog-maximized' : ''
+        }`}
+        closeActions={
+          <button
+            type="button"
+            className="migrate-maximize-btn"
+            aria-label={maximized ? '还原' : '最大化'}
+            title={maximized ? '还原' : '最大化'}
+            onClick={() => setMaximized((value) => !value)}
+          >
+            {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </button>
+        }
       >
         {migrateStage === 'confirm' && (
           <>
@@ -71,103 +89,40 @@ export default function MigrateDialog({
               </div>
             </header>
             <div className="migrate-body">
-              <div className="migrate-group">
-                <div className="migrate-row">
-                  <span className="migrate-label">来源</span>
-                  <div className="migrate-value">
-                    <Monitor size={16} />
-                    <span className="migrate-main">{peerName}</span>
-                    <span className="migrate-slash">/</span>
-                    <span className="migrate-sub">{currentDirName}</span>
-                  </div>
+              <div className="migrate-split">
+                <MigrateSourceTree
+                  roots={migrateRoots}
+                  treeChildren={migrateSourceChildren}
+                  expanded={migrateSourceExpanded}
+                  loading={migrateSourceLoading}
+                  selected={migrateSelected}
+                  error={migrateSourceError}
+                  onToggle={toggleMigrateFolder}
+                  onExpand={toggleExpandMigrateFolder}
+                  onToggleAll={toggleAllMigrateFolders}
+                />
+                <div className="migrate-arrow" aria-hidden="true">
+                  <svg width="28" height="24" viewBox="0 0 28 24" fill="none">
+                    <path
+                      d="M3 12h20"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeDasharray="3 4"
+                    />
+                    <path
+                      d="M17 6l6 6-6 6"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
                 </div>
-                <div className="migrate-row">
-                  <span className="migrate-label migrate-label-wide">选择目录</span>
-                  <input
-                    className="migrate-target-input"
-                    value={migrateTarget}
-                    placeholder="未选择"
-                    aria-label="输出目标文件夹"
-                    readOnly
-                  />
-                  <Button
-                    variant="outline"
-                    className="migrate-target-btn"
-                    onClick={() => void pickMigrateTarget()}
-                  >
-                    <FolderOpen size={13} />
-                    选择
-                  </Button>
-                </div>
-              </div>
-              <div className="migrate-summary">
-                <span>
-                  已选 {migrateSelected.size} / {migrateGroups.length} 个文件夹
-                </span>
-                <i className="migrate-dot" />
-                <span>{formatSize(migrateSelectedSize)}</span>
-              </div>
-              <div className="migrate-folders">
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={
-                    migrateSelected.size === 0
-                      ? false
-                      : migrateSelected.size === migrateGroups.length
-                        ? true
-                        : 'mixed'
-                  }
-                  className="migrate-folders-head"
-                  onClick={toggleAllMigrateGroups}
-                >
-                  <span
-                    className={`migrate-check${
-                      migrateSelected.size === migrateGroups.length
-                        ? ' is-checked'
-                        : migrateSelected.size > 0
-                          ? ' is-mixed'
-                          : ''
-                    }`}
-                  >
-                    {migrateSelected.size === migrateGroups.length ? (
-                      <Check size={12} strokeWidth={3} />
-                    ) : migrateSelected.size > 0 ? (
-                      <Minus size={12} strokeWidth={3} />
-                    ) : null}
-                  </span>
-                  <span>全选</span>
-                  <span className="migrate-folders-count">已选 {migrateSelected.size} 项</span>
-                </button>
-                <ul>
-                  {migrateGroups.map((group) => {
-                    const checked = migrateSelected.has(group.key)
-                    return (
-                      <li key={group.key}>
-                        <button
-                          type="button"
-                          role="checkbox"
-                          aria-checked={checked}
-                          className="migrate-folder-row"
-                          onClick={() => toggleMigrateGroup(group.key)}
-                        >
-                          <span className={`migrate-check${checked ? ' is-checked' : ''}`}>
-                            {checked && <Check size={12} strokeWidth={3} />}
-                          </span>
-                          <span className="migrate-folder-ic">
-                            <Folder size={13} />
-                          </span>
-                          <span className="migrate-folder-name">{group.name}</span>
-                          <span className="migrate-folder-size">
-                            {group.childCount !== undefined && group.childCount >= 0
-                              ? t('remote.itemCount', { count: group.childCount })
-                              : formatSize(group.size)}
-                          </span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
+                <MigrateTargetTree
+                  selectedPath={migrateTarget}
+                  onSelect={selectMigrateTarget}
+                />
               </div>
             </div>
             <footer className="migrate-foot">
@@ -201,15 +156,6 @@ export default function MigrateDialog({
               </div>
             </header>
             <div className="migrate-body">
-              <div className="migrate-group">
-                <div className="migrate-row">
-                  <span className="migrate-label">保存到</span>
-                  <div className="migrate-value">
-                    <Folder size={16} className="migrate-folder-accent" />
-                    <span className="migrate-main">{migrateTarget}</span>
-                  </div>
-                </div>
-              </div>
               <div className="migrate-progress">
                 <div className="migrate-progress-top">
                   <span className="migrate-progress-label">
@@ -278,15 +224,6 @@ export default function MigrateDialog({
                 )}
                 <i className="migrate-dot" />
                 <span>用时 {Math.max(1, Math.round(migrateResult.elapsedMs / 1000))} 秒</span>
-              </div>
-              <div className="migrate-group">
-                <div className="migrate-row">
-                  <span className="migrate-label">保存到</span>
-                  <div className="migrate-value">
-                    <Folder size={16} className="migrate-folder-accent" />
-                    <span className="migrate-main">{migrateTarget}</span>
-                  </div>
-                </div>
               </div>
               {failedGroups.length > 0 && (
                 <div className="migrate-failed">

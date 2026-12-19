@@ -43,6 +43,10 @@ import { useVirtualRange } from './useVirtualRange'
 export type { MigrateControl } from './migrateTypes'
 
 const LIST_ROW_HEIGHT = 32
+/** 网格自适应列宽参数，与 .remote-module .explorer-grid 的 minmax / gap / padding 保持一致 */
+const GRID_MIN_COLUMN = 148
+const GRID_GAP = 18
+const GRID_PADDING = 20
 
 interface RemoteExplorerProps {
   peerId: string
@@ -107,21 +111,10 @@ export default function RemoteExplorer({
   const [savingAs, setSavingAs] = useState(false)
   const [uploading, setUploading] = useState(false)
 
-  const migrate = useMigrate({
-    peerId,
-    entries,
-    loading,
-    onToast,
-    onError: (message) => setError(message),
-    onMigrateControl,
-    t,
-  })
-
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
   const [qrTarget, setQrTarget] = useState<{ path: string; title: string } | null>(null)
   /** 通过根目录列表获取真实显示名（安卓为 content URI，需用对方返回的名称） */
   const [listedRoots, setListedRoots] = useState<RemoteEntry[] | null>(null)
-  const [gridColumns, setGridColumns] = useState(8)
   const [gridWidth, setGridWidth] = useState(0)
   const listingCache = useRef<Record<string, RemoteEntry[]>>({})
   const pendingListings = useRef<Record<string, Promise<RemoteEntry[]>>>({})
@@ -144,11 +137,23 @@ export default function RemoteExplorer({
   } = useMarqueeSelection({ selectedPaths, setSelectedPaths })
 
   const listRange = useVirtualRange(listRef, entries.length, LIST_ROW_HEIGHT, 6, viewMode)
+  const gridColumns =
+    gridWidth > 0
+      ? Math.max(
+          1,
+          Math.floor(
+            (gridWidth - GRID_PADDING * 2 + GRID_GAP) / (GRID_MIN_COLUMN + GRID_GAP),
+          ),
+        )
+      : 1
   const gridRowCount = Math.ceil(entries.length / gridColumns)
   const gridCellWidth =
     gridWidth > 0
-      ? Math.max(72, (gridWidth - 40 - (gridColumns - 1) * 18) / gridColumns)
-      : 148
+      ? Math.max(
+          GRID_MIN_COLUMN,
+          (gridWidth - GRID_PADDING * 2 - (gridColumns - 1) * GRID_GAP) / gridColumns,
+        )
+      : GRID_MIN_COLUMN
   const gridRowHeight = gridCellWidth + 68
   const gridRange = useVirtualRange(gridRef, gridRowCount, gridRowHeight, 3, viewMode)
 
@@ -253,6 +258,17 @@ export default function RemoteExplorer({
     modified: 0,
   }))
   const rootNodes = listedRoots ?? fallbackRoots
+
+  const migrate = useMigrate({
+    peerId,
+    roots: rootNodes,
+    listRemote: fetchListing,
+    loading,
+    onToast,
+    onError: (message) => setError(message),
+    onMigrateControl,
+    t,
+  })
 
   const selectedEntries = entries.filter((entry) => selectedPaths.has(entry.path))
   const totalSize = entries.reduce((sum, entry) => sum + (entry.isDir ? 0 : entry.size), 0)
@@ -584,64 +600,54 @@ export default function RemoteExplorer({
 
         <div className="explorer-main">
           {viewMode === 'list' ? (
-            <>
-              <div className="explorer-columns">
-                <span className="col-name">{t('remote.colName')}</span>
-                <span className="col-date">{t('remote.colDate')}</span>
-                <span className="col-type">{t('remote.colType')}</span>
-                <span className="col-size">{t('remote.colSize')}</span>
-                <span className="col-action" />
-              </div>
+            <div
+              ref={listRef}
+              className="explorer-list"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) setSelectedPaths(new Set())
+              }}
+            >
+              {!hasSelection && (
+                <div className="explorer-empty">{t('remote.selectFolderHint')}</div>
+              )}
+              {hasSelection && error && <div className="explorer-empty error">{error}</div>}
+              {hasSelection && !error && !loading && entries.length === 0 && (
+                <div className="explorer-empty">{t('remote.emptyFolder')}</div>
+              )}
               <div
-                ref={listRef}
-                className="explorer-list"
-                onClick={(event) => {
-                  if (event.target === event.currentTarget) setSelectedPaths(new Set())
+                style={{ height: listRange.start * LIST_ROW_HEIGHT }}
+                aria-hidden="true"
+              />
+              {entries.slice(listRange.start, listRange.end).map((entry) => (
+                <ExplorerRow
+                  key={entry.path}
+                  entry={entry}
+                  selected={selectedPaths.has(entry.path)}
+                  downloading={downloading.has(entry.path)}
+                  zipping={zipping}
+                  contextMenu={contextItems(entry)}
+                  onSelect={(event) => selectEntry(entry, event)}
+                  onDoubleClick={() => handleDoubleClick(entry)}
+                  onContextMenu={() => prepareContext(entry)}
+                  onPointerEnter={() => queueHoverPrefetch(entry)}
+                  onPointerLeave={cancelHoverPrefetch}
+                  onPointerDown={(event) => prefetchOnPointerDown(entry, event)}
+                  onDragStart={startDrag(entry)}
+                  onDownload={() => void downloadEntry(entry)}
+                  onShowQr={() => void showQr(entry)}
+                />
+              ))}
+              <div
+                style={{
+                  height: Math.max(0, (entries.length - listRange.end) * LIST_ROW_HEIGHT),
                 }}
-              >
-                {!hasSelection && (
-                  <div className="explorer-empty">{t('remote.selectFolderHint')}</div>
-                )}
-                {hasSelection && error && <div className="explorer-empty error">{error}</div>}
-                {hasSelection && !error && !loading && entries.length === 0 && (
-                  <div className="explorer-empty">{t('remote.emptyFolder')}</div>
-                )}
-                <div
-                  style={{ height: listRange.start * LIST_ROW_HEIGHT }}
-                  aria-hidden="true"
-                />
-                {entries.slice(listRange.start, listRange.end).map((entry) => (
-                  <ExplorerRow
-                    key={entry.path}
-                    entry={entry}
-                    selected={selectedPaths.has(entry.path)}
-                    downloading={downloading.has(entry.path)}
-                    zipping={zipping}
-                    contextMenu={contextItems(entry)}
-                    onSelect={(event) => selectEntry(entry, event)}
-                    onDoubleClick={() => handleDoubleClick(entry)}
-                    onContextMenu={() => prepareContext(entry)}
-                    onPointerEnter={() => queueHoverPrefetch(entry)}
-                    onPointerLeave={cancelHoverPrefetch}
-                    onPointerDown={(event) => prefetchOnPointerDown(entry, event)}
-                    onDragStart={startDrag(entry)}
-                    onDownload={() => void downloadEntry(entry)}
-                    onShowQr={() => void showQr(entry)}
-                  />
-                ))}
-                <div
-                  style={{
-                    height: Math.max(0, (entries.length - listRange.end) * LIST_ROW_HEIGHT),
-                  }}
-                  aria-hidden="true"
-                />
-              </div>
-            </>
+                aria-hidden="true"
+              />
+            </div>
           ) : (
             <div
               ref={gridRef}
               className="explorer-grid"
-              style={{ gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))` }}
               tabIndex={0}
               onKeyDown={copySelectionToClipboard}
               onPointerDown={startMarquee}
@@ -721,23 +727,15 @@ export default function RemoteExplorer({
         selectedCount={selectedPaths.size}
         savingAs={savingAs}
         zipping={zipping}
-        viewMode={viewMode}
-        gridColumns={gridColumns}
         remoteTasks={remoteTasks}
         onSaveSelectionAs={() => void saveSelectionAs()}
-        onGridColumnsChange={setGridColumns}
         onPauseDownload={onPauseDownload}
         onResumeDownload={onResumeDownload}
         onCancelDownload={onCancelDownload}
         onDismissDownload={onDismissDownload}
       />
 
-      <MigrateDialog
-        migrate={migrate}
-        peerName={peerName}
-        currentDirName={crumbs[crumbs.length - 1]?.name}
-        onToast={onToast}
-      />
+      <MigrateDialog migrate={migrate} onToast={onToast} />
 
       <QrCodeModal
         open={Boolean(qrTarget)}

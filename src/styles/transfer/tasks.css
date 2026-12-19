@@ -336,32 +336,6 @@
   font-size: 11px;
 }
 
-.explorer-footer .explorer-columns {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--separator);
-  border-radius: 7px;
-  color: var(--label-2);
-}
-
-.explorer-columns input[type='range'] {
-  width: 84px;
-  height: 4px;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
-.explorer-columns span {
-  min-width: 10px;
-  color: var(--label-3);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
 .explorer-queue {
   display: flex;
   align-items: center;

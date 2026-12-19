@@ -138,6 +138,7 @@ export function PeerRow({
         <Reorder.Item
           value={id}
           as="div"
+          layout="position"
           whileDrag={{ opacity: 0.45 }}
           dragTransition={reorderDropTransition}
           transition={{ duration: 0.2, ease: 'easeOut' }}

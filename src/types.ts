@@ -166,6 +166,8 @@ export interface RemoteMigrationGroup {
   key: string
   name: string
   path: string
+  isDir: boolean
+  size: number
 }
 
 /** 一键迁移文件清单项 */

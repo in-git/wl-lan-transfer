@@ -1,0 +1,168 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronRight, HardDrive } from 'lucide-react'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '../../components/ui/tooltip'
+import { useT } from '../../i18n'
+import { api } from '../../lib/api'
+import type { RemoteEntry } from '../../types'
+import MacFolderIcon from './MacFolderIcon'
+import { useVirtualRange } from './useVirtualRange'
+
+const TREE_ROW_HEIGHT = 34
+
+interface TargetTreeRow {
+  node: RemoteEntry
+  depth: number
+}
+
+interface MigrateTargetTreeProps {
+  selectedPath: string
+  onSelect: (path: string) => void
+}
+
+/** 迁移目标：本机磁盘目录树，单选 */
+export default function MigrateTargetTree({
+  selectedPath,
+  onSelect,
+}: MigrateTargetTreeProps) {
+  const t = useT()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [roots, setRoots] = useState<RemoteEntry[]>([])
+  const [children, setChildren] = useState<Record<string, RemoteEntry[]>>({})
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [loading, setLoading] = useState<Set<string>>(new Set())
+  const [rootsLoading, setRootsLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    setRootsLoading(true)
+    api
+      .listLocalFolders(null)
+      .then((list) => {
+        if (alive) setRoots(list)
+      })
+      .catch((err) => {
+        if (alive) setError(String(err))
+      })
+      .finally(() => {
+        if (alive) setRootsLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const loadChildren = async (node: RemoteEntry) => {
+    if (children[node.path] !== undefined || loading.has(node.path)) return
+    setLoading((prev) => new Set(prev).add(node.path))
+    try {
+      const list = await api.listLocalFolders(node.path)
+      setChildren((prev) => ({ ...prev, [node.path]: list }))
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setLoading((prev) => {
+        const next = new Set(prev)
+        next.delete(node.path)
+        return next
+      })
+    }
+  }
+
+  const toggleExpand = (node: RemoteEntry) => {
+    const open = expanded.has(node.path)
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (open) next.delete(node.path)
+      else next.add(node.path)
+      return next
+    })
+    if (!open) void loadChildren(node)
+  }
+
+  const rows = useMemo(() => {
+    const result: TargetTreeRow[] = []
+    const visit = (node: RemoteEntry, depth: number) => {
+      result.push({ node, depth })
+      if (!expanded.has(node.path)) return
+      for (const child of children[node.path] ?? []) visit(child, depth + 1)
+    }
+    roots.forEach((node) => visit(node, 0))
+    return result
+  }, [roots, children, expanded])
+
+  const { start, end } = useVirtualRange(scrollRef, rows.length, TREE_ROW_HEIGHT)
+
+  const renderRow = ({ node, depth }: TargetTreeRow) => {
+    const open = expanded.has(node.path)
+    const nodeLoading = loading.has(node.path)
+    const kids = children[node.path]
+    const noSubDirs = node.subDirCount === 0 || (kids !== undefined && kids.length === 0)
+    return (
+      <div
+        key={node.path}
+        className={`migrate-tree-row${selectedPath === node.path ? ' selected' : ''}`}
+        style={{ paddingLeft: 8 + depth * 14 }}
+        onClick={() => onSelect(node.path)}
+      >
+        {noSubDirs ? (
+          <span className="migrate-tree-arrow-placeholder" aria-hidden="true" />
+        ) : nodeLoading ? (
+          <span className="migrate-tree-loading" aria-hidden="true" />
+        ) : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className={`migrate-tree-arrow${open ? ' open' : ''}`}
+                aria-label={open ? t('remote.collapse') : t('remote.expand')}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  toggleExpand(node)
+                }}
+              >
+                <ChevronRight size={12} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              {open ? t('remote.collapse') : t('remote.expand')}
+            </TooltipContent>
+          </Tooltip>
+        )}
+        {depth === 0 ? (
+          <HardDrive size={15} className="migrate-tree-root-icon" />
+        ) : (
+          <MacFolderIcon size={15} />
+        )}
+        <span className="migrate-tree-name">{node.name}</span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="migrate-pane">
+      <div className="migrate-pane-head">
+        <span className="migrate-pane-title">本机目录</span>
+      </div>
+      {error && <div className="migrate-tree-error">{error}</div>}
+      <div className="migrate-tree-wrap">
+        <div className="migrate-tree-scroll" ref={scrollRef} role="tree" aria-label="本机目标目录">
+          {rootsLoading && <div className="migrate-tree-hint">正在读取…</div>}
+          {!rootsLoading && !error && rows.length === 0 && (
+            <div className="migrate-tree-hint">没有可用的文件夹</div>
+          )}
+          <div style={{ height: start * TREE_ROW_HEIGHT }} aria-hidden="true" />
+          {rows.slice(start, end).map(renderRow)}
+          <div
+            style={{ height: Math.max(0, (rows.length - end) * TREE_ROW_HEIGHT) }}
+            aria-hidden="true"
+          />
+        </div>
+      </div>
+    </div>
+  )
+}

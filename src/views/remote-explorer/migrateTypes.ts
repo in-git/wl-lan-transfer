@@ -3,15 +3,6 @@ import type { RemoteMigrationFile } from '../../types'
 /** 迁移文件清单项，与远程访问返回的清单结构一致 */
 export type MigrateFile = RemoteMigrationFile
 
-export interface MigrateGroup {
-  key: string
-  name: string
-  size: number
-  childCount?: number
-  entryPath?: string
-  files: MigrateFile[]
-}
-
 export interface FailedGroup {
   key: string
   name: string

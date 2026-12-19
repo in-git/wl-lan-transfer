@@ -1,4 +1,4 @@
-import { LayoutGrid, Loader2, Save } from 'lucide-react'
+import { Loader2, Save } from 'lucide-react'
 import { TaskDock } from '../../components/TaskDock'
 import {
   Tooltip,
@@ -16,11 +16,8 @@ interface ExplorerFooterProps {
   selectedCount: number
   savingAs: boolean
   zipping: boolean
-  viewMode: 'list' | 'grid'
-  gridColumns: number
   remoteTasks: RemoteDownloadEvent[]
   onSaveSelectionAs: () => void
-  onGridColumnsChange: (columns: number) => void
   onPauseDownload: (id: string) => void
   onResumeDownload: (id: string) => void
   onCancelDownload: (id: string) => void
@@ -34,11 +31,8 @@ export default function ExplorerFooter({
   selectedCount,
   savingAs,
   zipping,
-  viewMode,
-  gridColumns,
   remoteTasks,
   onSaveSelectionAs,
-  onGridColumnsChange,
   onPauseDownload,
   onResumeDownload,
   onCancelDownload,
@@ -82,21 +76,6 @@ export default function ExplorerFooter({
             onDismiss={onDismissDownload}
           />
         </div>
-        {viewMode === 'grid' && (
-          <label className="explorer-columns" title={t('remote.fileColumns')}>
-            <LayoutGrid size={13} />
-            <input
-              type="range"
-              min={2}
-              max={8}
-              step={1}
-              value={gridColumns}
-              aria-label={t('remote.fileColumns')}
-              onChange={(event) => onGridColumnsChange(Number(event.target.value))}
-            />
-            <span>{gridColumns}</span>
-          </label>
-        )}
       </div>
     </div>
   )

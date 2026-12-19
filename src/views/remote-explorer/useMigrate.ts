@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { open as pickDirectory } from '@tauri-apps/plugin-dialog'
 import { api } from '../../lib/api'
 import type { RemoteEntry } from '../../types'
 import type {
   FailedGroup,
   MigrateControl,
   MigrateFile,
-  MigrateGroup,
   MigrateProgress,
   MigrateResult,
 } from './migrateTypes'
@@ -22,7 +20,8 @@ const migrateGroupName = (file: MigrateFile) => file.groupName || '根目录文�
 
 interface UseMigrateOptions {
   peerId: string
-  entries: RemoteEntry[]
+  roots: RemoteEntry[]
+  listRemote: (path: string) => Promise<RemoteEntry[]>
   loading: boolean
   onToast: (text: string) => void
   onError: (message: string) => void
@@ -30,10 +29,11 @@ interface UseMigrateOptions {
   t: (key: string, vars?: Record<string, string | number>) => string
 }
 
-/** 一键迁移：分组确认、并发迁移进度、失败分组重试与外部触发器中转 */
+/** 一键迁移：目录树勾选、并发迁移进度、失败分组重试与外部触发器中转 */
 export function useMigrate({
   peerId,
-  entries,
+  roots,
+  listRemote,
   loading,
   onToast,
   onError,
@@ -42,8 +42,12 @@ export function useMigrate({
 }: UseMigrateOptions) {
   const [migrateOpen, setMigrateOpen] = useState(false)
   const [migrateStage, setMigrateStage] = useState<'confirm' | 'migrating' | 'done'>('confirm')
-  const [migrateGroups, setMigrateGroups] = useState<MigrateGroup[]>([])
-  const [migrateSelected, setMigrateSelected] = useState<Set<string>>(new Set())
+  const [migrateSelected, setMigrateSelected] = useState<Map<string, RemoteEntry>>(() => new Map())
+  const [treeChildren, setTreeChildren] = useState<Record<string, RemoteEntry[]>>({})
+  const [treeExpanded, setTreeExpanded] = useState<Set<string>>(new Set())
+  const [treeLoading, setTreeLoading] = useState<Set<string>>(new Set())
+  const [treeError, setTreeError] = useState('')
+  const parentsRef = useRef<Map<string, string>>(new Map())
   const [migrateTarget, setMigrateTarget] = useState('')
   const [migrateProgress, setMigrateProgress] = useState<MigrateProgress>({
     done: 0,
@@ -59,76 +63,40 @@ export function useMigrate({
   const migrateTriggerRef = useRef<() => void>(() => {})
   const migrating = migrateOpen && migrateStage === 'migrating'
 
-  /** 弹窗打开时只用当前已加载的目录项生成分组，不发列表请求 */
-  const collectMigrateGroups = (): MigrateGroup[] => {
-    const groups: MigrateGroup[] = []
-    const rootFiles: MigrateFile[] = []
-    const seen = new Set<string>()
-    for (const [index, entry] of entries.entries()) {
-      if (!entry.isDir) {
-        rootFiles.push({
-          path: entry.path,
-          name: entry.name,
-          relDir: '',
-          size: entry.size,
-          groupKey: '',
-          groupName: '根目录文件',
-        })
-        continue
-      }
-      if (entry.path === VIRTUAL_ALL_IMAGES_PATH) continue
-      const key = entry.path || `${safeFileName(entry.name)}#${index}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      groups.push({
-        key,
-        name: entry.name,
-        size: entry.size,
-        childCount: entry.childCount,
-        entryPath: entry.path,
-        files: [],
+  /** 懒加载目录树子文件夹 */
+  const loadNodeChildren = async (node: RemoteEntry) => {
+    if (treeChildren[node.path] !== undefined || treeLoading.has(node.path)) return
+    setTreeLoading((prev) => new Set(prev).add(node.path))
+    try {
+      const list = (await listRemote(node.path)).filter(
+        (entry) => entry.path !== VIRTUAL_ALL_IMAGES_PATH,
+      )
+      list.forEach((child) => parentsRef.current.set(child.path, node.path))
+      setTreeChildren((prev) => ({ ...prev, [node.path]: list }))
+    } catch (err) {
+      setTreeError(String(err))
+    } finally {
+      setTreeLoading((prev) => {
+        const next = new Set(prev)
+        next.delete(node.path)
+        return next
       })
     }
-    if (rootFiles.length > 0) {
-      groups.unshift({
-        key: '',
-        name: '根目录文件',
-        size: rootFiles.reduce((sum, file) => sum + file.size, 0),
-        files: rootFiles,
-      })
-    }
-    return groups
   }
 
-  /** 确定后一次取回勾选目录的全部待迁移文件 */
-  const collectMigrateFiles = async (groups: MigrateGroup[]): Promise<MigrateFile[]> => {
-    const rootFiles = groups
-      .filter((group) => !group.entryPath)
-      .flatMap((group) => group.files)
-    const dirGroups = groups
-      .filter((group) => group.entryPath)
-      .map((group) => ({
-        key: group.key,
-        name: group.name,
-        path: group.entryPath ?? '',
-      }))
-    const remoteFiles: MigrateFile[] =
-      dirGroups.length > 0
-        ? await api.listRemoteMigrationFiles(peerId, dirGroups)
-        : []
-    return [...rootFiles, ...remoteFiles]
-  }
-
-  /** 一键迁移：展示分组清单供勾选确认 */
+  /** 一键迁移：打开确认弹窗，默认勾选全部顶层目录 */
   const requestMigrateFolder = () => {
     if (migrating) return
-    const groups = collectMigrateGroups()
-    if (groups.length === 0) {
+    if (roots.length === 0) {
       onToast(t('ui.folderEmpty'))
       return
     }
-    setMigrateGroups(groups)
-    setMigrateSelected(new Set(groups.map((group) => group.key)))
+    parentsRef.current = new Map()
+    setTreeChildren({})
+    setTreeExpanded(new Set())
+    setTreeLoading(new Set())
+    setTreeError('')
+    setMigrateSelected(new Map(roots.map((node) => [node.path, node])))
     setMigrateTarget('')
     setMigrateResult(null)
     setMigrateStage('confirm')
@@ -140,27 +108,51 @@ export function useMigrate({
   useEffect(() => {
     onMigrateControl?.({
       trigger: () => migrateTriggerRef.current(),
-      disabled: loading || entries.length === 0,
+      disabled: loading || roots.length === 0,
       migrating,
     })
     return () => onMigrateControl?.(null)
-  }, [onMigrateControl, loading, entries.length, migrating])
+  }, [onMigrateControl, loading, roots.length, migrating])
 
-  const toggleMigrateGroup = (key: string) => {
+  const toggleMigrateFolder = (node: RemoteEntry) => {
     setMigrateSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
+      const next = new Map(prev)
+      if (next.has(node.path)) {
+        next.delete(node.path)
+        return next
+      }
+      for (const key of [...next.keys()]) {
+        let parent = parentsRef.current.get(key)
+        while (parent) {
+          if (parent === node.path) {
+            next.delete(key)
+            break
+          }
+          parent = parentsRef.current.get(parent)
+        }
+      }
+      next.set(node.path, node)
       return next
     })
   }
 
-  const toggleAllMigrateGroups = () => {
-    if (migrateSelected.size === migrateGroups.length) {
-      setMigrateSelected(new Set())
-    } else {
-      setMigrateSelected(new Set(migrateGroups.map((group) => group.key)))
-    }
+  const toggleAllMigrateFolders = () => {
+    const allSelected =
+      roots.length > 0 && roots.every((node) => migrateSelected.has(node.path))
+    setMigrateSelected(
+      allSelected ? new Map() : new Map(roots.map((node) => [node.path, node])),
+    )
+  }
+
+  const toggleExpandMigrateFolder = (node: RemoteEntry) => {
+    const open = treeExpanded.has(node.path)
+    setTreeExpanded((prev) => {
+      const next = new Set(prev)
+      if (open) next.delete(node.path)
+      else next.add(node.path)
+      return next
+    })
+    if (!open) void loadNodeChildren(node)
   }
 
   const handleMigrateOpenChange = (open: boolean) => {
@@ -189,6 +181,7 @@ export function useMigrate({
       folder: files[0] ? migrateGroupName(files[0]) : '',
     })
     const sep = target.includes('\\') && !target.includes('/') ? '\\' : '/'
+    const targetBase = target.replace(/[\\/]+$/, '') || (target.startsWith('/') ? '' : target)
     let migrated = base.migrated
     let done = 0
     let bytesDone = 0
@@ -203,7 +196,7 @@ export function useMigrate({
         if (index >= files.length) return
         const file = files[index]
         try {
-          const dir = [target, ...file.relDir.split('/').filter(Boolean)].join(sep)
+          const dir = [targetBase, ...file.relDir.split('/').filter(Boolean)].join(sep)
           await api.downloadRemoteAccessFileTo(
             peerId,
             file.path,
@@ -244,28 +237,21 @@ export function useMigrate({
     setMigrateStage('done')
   }
 
-  /** 选择输出目标文件夹 */
-  const pickMigrateTarget = async () => {
-    try {
-      const selected = await pickDirectory({
-        directory: true,
-        multiple: false,
-        title: '选择输出目标文件夹',
-      })
-      if (typeof selected !== 'string') return
-      setMigrateTarget(selected.replace(/[\\/]+$/, ''))
-    } catch (err) {
-      onToast(String(err))
-    }
-  }
+  const selectMigrateTarget = (path: string) => setMigrateTarget(path)
 
-  /** 确定后把勾选的文件另存到已选目标 */
+  /** 确定后把勾选目录的文件另存到已选目标 */
   const confirmMigrateFolder = async () => {
     if (migrating || migrateSelected.size === 0 || !migrateTarget) return
-    const selectedGroups = migrateGroups.filter((group) => migrateSelected.has(group.key))
+    const groups = [...migrateSelected.values()].map((node) => ({
+      key: node.path,
+      name: node.name,
+      path: node.path,
+      isDir: node.isDir,
+      size: node.size,
+    }))
     let files: MigrateFile[]
     try {
-      files = await collectMigrateFiles(selectedGroups)
+      files = await api.listRemoteMigrationFiles(peerId, groups)
     } catch (err) {
       onError(String(err))
       return
@@ -296,11 +282,6 @@ export function useMigrate({
 
   const closeMigrate = () => setMigrateOpen(false)
 
-  const migrateSelectedSize = migrateGroups.reduce(
-    (sum, group) => sum + (migrateSelected.has(group.key) ? group.size : 0),
-    0,
-  )
-
   const failedGroups: FailedGroup[] = (() => {
     const map = new Map<string, FailedGroup>()
     for (const file of migrateResult?.failed ?? []) {
@@ -323,20 +304,24 @@ export function useMigrate({
     migrating,
     migrateOpen,
     migrateStage,
-    migrateGroups,
+    migrateRoots: roots,
+    migrateSourceChildren: treeChildren,
+    migrateSourceExpanded: treeExpanded,
+    migrateSourceLoading: treeLoading,
+    migrateSourceError: treeError,
     migrateSelected,
     migrateTarget,
     migrateProgress,
     migrateResult,
     migrateCancelling,
-    migrateSelectedSize,
     failedGroups,
     migratePercent,
     requestMigrateFolder,
     handleMigrateOpenChange,
-    toggleMigrateGroup,
-    toggleAllMigrateGroups,
-    pickMigrateTarget,
+    toggleMigrateFolder,
+    toggleExpandMigrateFolder,
+    toggleAllMigrateFolders,
+    selectMigrateTarget,
     confirmMigrateFolder,
     retryMigrateFailed,
     cancelMigrate,

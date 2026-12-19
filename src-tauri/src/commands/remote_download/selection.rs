@@ -17,12 +17,20 @@ use super::common::{
 
 const VIRTUAL_ALL_IMAGES_PATH: &str = "media://images/all";
 
+fn default_is_dir() -> bool {
+    true
+}
+
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteMigrationGroup {
     pub key: String,
     pub name: String,
     pub path: String,
+    #[serde(default = "default_is_dir")]
+    pub is_dir: bool,
+    #[serde(default)]
+    pub size: u64,
 }
 
 #[derive(serde::Serialize)]
@@ -81,19 +89,32 @@ pub async fn list_remote_migration_files(
         .cloned()
         .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
 
-    let mut pending: Vec<PendingDir> = groups
-        .into_iter()
-        .filter(|group| !group.path.is_empty() && group.path != VIRTUAL_ALL_IMAGES_PATH)
-        .map(|group| PendingDir {
-            path: group.path,
-            prefix: format!("{}/", migration_segment(&group.name)),
-            group_key: group.key,
-            group_name: group.name,
-            depth: 0,
-        })
-        .collect();
-    let mut visited = HashSet::new();
+    let mut pending: Vec<PendingDir> = Vec::new();
     let mut files = Vec::new();
+    for group in groups {
+        if group.path.is_empty() || group.path == VIRTUAL_ALL_IMAGES_PATH {
+            continue;
+        }
+        if group.is_dir {
+            pending.push(PendingDir {
+                path: group.path,
+                prefix: format!("{}/", migration_segment(&group.name)),
+                group_key: group.key,
+                group_name: group.name,
+                depth: 0,
+            });
+        } else {
+            files.push(RemoteMigrationFile {
+                path: group.path,
+                name: group.name.clone(),
+                rel_dir: String::new(),
+                size: group.size,
+                group_key: group.key,
+                group_name: group.name,
+            });
+        }
+    }
+    let mut visited = HashSet::new();
 
     while !pending.is_empty() {
         let mut batch = Vec::with_capacity(pending.len());
