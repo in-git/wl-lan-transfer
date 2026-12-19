@@ -201,6 +201,17 @@ export interface AccessSnapshot {
   shared: AccessInfo[]
 }
 
+/** 本地文件写入远端目录的进度事件 */
+export interface RemoteUploadProgress {
+  id: string
+  peerId: string
+  path: string
+  uploaded: number
+  total: number
+  failed: number
+  done: boolean
+}
+
 /** 控制方下载任务事件 */
 export interface RemoteDownloadEvent {
   id: string

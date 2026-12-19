@@ -16,6 +16,7 @@ import type {
   RemoteEntry,
   RemoteListing,
   RemoteSelectionItem,
+  RemoteUploadProgress,
 } from '../../types'
 import ExplorerCard from './ExplorerCard'
 import ExplorerContextMenu from './ExplorerContextMenu'
@@ -47,6 +48,7 @@ export type { MigrateControl } from './migrateTypes'
 const LIST_ROW_HEIGHT = 32
 /** 网格自适应列宽参数，与 .remote-module .explorer-grid 的 minmax / gap / padding 保持一致 */
 const GRID_MIN_COLUMN = 110
+const GRID_MAX_COLUMN = 12
 const GRID_GAP = 18
 const GRID_PADDING = 20
 
@@ -58,6 +60,7 @@ interface RemoteExplorerProps {
   onList: (peerId: string, path: string, enter?: boolean) => Promise<RemoteListing>
   onCurrentPathChange?: (path: string) => void
   uploadSignal?: { peerId: string; path: string; seq: number } | null
+  remoteUploadProgress?: RemoteUploadProgress | null
   onPreviewUrl: (peerId: string, path: string) => Promise<string>
   onDownload: (peerId: string, path: string, name?: string, open?: boolean) => Promise<string | null>
   onStartDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
@@ -86,6 +89,7 @@ export default function RemoteExplorer({
   onList,
   onCurrentPathChange,
   uploadSignal,
+  remoteUploadProgress,
   onPreviewUrl,
   onDownload,
   onStartDownload,
@@ -157,10 +161,13 @@ export default function RemoteExplorer({
   const listRange = useVirtualRange(listRef, entries.length, LIST_ROW_HEIGHT, 6, viewMode)
   const gridColumns =
     gridWidth > 0
-      ? Math.max(
-          1,
-          Math.floor(
-            (gridWidth - GRID_PADDING * 2 + GRID_GAP) / (GRID_MIN_COLUMN + GRID_GAP),
+      ? Math.min(
+          GRID_MAX_COLUMN,
+          Math.max(
+            1,
+            Math.floor(
+              (gridWidth - GRID_PADDING * 2 + GRID_GAP) / (GRID_MIN_COLUMN + GRID_GAP),
+            ),
           ),
         )
       : 1
@@ -751,6 +758,7 @@ export default function RemoteExplorer({
       </div>
 
       <ExplorerFooter
+        uploadProgress={remoteUploadProgress}
         hasSelection={hasSelection}
         count={entries.length}
         totalSize={totalSize}

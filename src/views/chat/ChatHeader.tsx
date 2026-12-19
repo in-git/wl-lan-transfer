@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleStop, Eye, FolderOpen, LayoutGrid, Loader2, Monitor, Search, Trash2, X } from 'lucide-react'
+import { CircleStop, FolderOpen, LayoutGrid, Loader2, Monitor, Search, Trash2, X } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { IconBack } from '../../components/Icons'
 import { Button } from '../../components/ui/button'
@@ -8,13 +8,12 @@ import { useT } from '../../i18n'
 import { isShadowPeer } from '../../lib/shadowPeers'
 import type { ConversationTarget, RemoteAccessSessionState } from '../../types'
 
-type ChatActionKey = 'remote' | 'shared' | 'search' | 'folder' | 'clear'
+type ChatActionKey = 'remote' | 'search' | 'folder' | 'clear'
 
 const ACTIONS_STORAGE_KEY = 'lanlink.chatActions.visible'
 
 const DEFAULT_ACTIONS_VISIBLE: Record<ChatActionKey, boolean> = {
   remote: false,
-  shared: false,
   search: false,
   folder: true,
   clear: false,
@@ -27,7 +26,6 @@ function loadActionsVisible(): Record<ChatActionKey, boolean> {
     const parsed = JSON.parse(raw) as Partial<Record<ChatActionKey, boolean>>
     return {
       remote: parsed.remote === true,
-      shared: parsed.shared === true,
       search: parsed.search === true,
       folder: parsed.folder !== false,
       clear: parsed.clear === true,
@@ -42,7 +40,6 @@ interface ChatHeaderProps {  peer: ConversationTarget
   trustLevel: number
   remoteAccess: RemoteAccessSessionState | null
   accessLeft: number
-  sharedAccess: { peerName: string; roots: string[] } | null
   searchOpen: boolean
   searchQuery: string
   searchActive: boolean
@@ -55,7 +52,6 @@ interface ChatHeaderProps {  peer: ConversationTarget
   onOpenPeerFolder: (peerId: string, peerName: string) => void
   onOpenRemoteFiles: (peerId: string) => void
   onStopRemoteAccess: (peerId: string) => void
-  onOpenSharedAccess: (peerId: string) => void
 }
 
 export default function ChatHeader({
@@ -64,7 +60,6 @@ export default function ChatHeader({
   trustLevel,
   remoteAccess,
   accessLeft,
-  sharedAccess,
   searchOpen,
   searchQuery,
   searchActive,
@@ -77,7 +72,6 @@ export default function ChatHeader({
   onOpenPeerFolder,
   onOpenRemoteFiles,
   onStopRemoteAccess,
-  onOpenSharedAccess,
 }: ChatHeaderProps) {
   const t = useT()
   const accessActive = remoteAccess?.status === 'granted'
@@ -146,22 +140,6 @@ export default function ChatHeader({
           </div>
         </div>
         <div className="chat-actions">
-          {trustLevel >= 2 && actionsVisible.shared && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t('chat.sharedMonitor')}
-                  className={`chat-remote-icon${sharedAccess ? ' shared-active' : ''}`}
-                  onClick={() => onOpenSharedAccess(peer.id)}
-                >
-                  <Eye size={17} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{t('chat.viewSharedMonitor')}</TooltipContent>
-            </Tooltip>
-          )}
           {trustLevel >= 2 && (actionsVisible.remote || accessPending || accessActive) && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -297,32 +275,6 @@ export default function ChatHeader({
                         onClick={() => toggleActionVisible('remote')}
                       >
                         {actionsVisible.remote ? '−' : '＋'}
-                      </button>
-                    </div>
-                  )}
-                  {trustLevel >= 2 && (
-                    <div className="chat-app-tile">
-                      <button
-                        className="chat-app-tile-open"
-                        onClick={() => {
-                          setAppCenterOpen(false)
-                          onOpenSharedAccess(peer.id)
-                        }}
-                      >
-                        <span className="chat-app-tile-icon">
-                          <Eye size={17} />
-                        </span>
-                        <span className="chat-app-tile-label">{t('chat.sharedMonitor')}</span>
-                      </button>
-                      <button
-                        className={`chat-app-badge${actionsVisible.shared ? '' : ' is-off'}`}
-                        aria-pressed={actionsVisible.shared}
-                        aria-label={
-                          actionsVisible.shared ? t('chat.appCenter.hide') : t('chat.appCenter.show')
-                        }
-                        onClick={() => toggleActionVisible('shared')}
-                      >
-                        {actionsVisible.shared ? '−' : '＋'}
                       </button>
                     </div>
                   )}

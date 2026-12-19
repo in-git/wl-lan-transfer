@@ -460,6 +460,43 @@ pub struct RemoteUploadSummary {
     pub failed: Vec<String>,
 }
 
+/// 远端目录上传进度：每完成一个文件推送一次，整批结束时 done=true
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteUploadProgressEvent {
+    pub id: String,
+    pub peer_id: String,
+    pub path: String,
+    pub uploaded: usize,
+    pub total: usize,
+    pub failed: usize,
+    pub done: bool,
+}
+
+fn emit_remote_upload_progress(
+    app: &AppHandle,
+    id: &str,
+    peer_id: &str,
+    path: &str,
+    uploaded: usize,
+    total: usize,
+    failed: usize,
+    done: bool,
+) {
+    let _ = app.emit(
+        "remote-upload-progress",
+        RemoteUploadProgressEvent {
+            id: id.to_string(),
+            peer_id: peer_id.to_string(),
+            path: path.to_string(),
+            uploaded,
+            total,
+            failed,
+            done,
+        },
+    );
+}
+
 async fn upload_files_to_remote_dir(
     app: &AppHandle,
     inner: &Arc<AppState>,
@@ -495,6 +532,13 @@ async fn upload_files_to_remote_dir(
             _ => targets.push(path),
         }
     }
+    let upload_id = uuid::Uuid::new_v4().to_string();
+    let total = targets.len();
+    if total == 0 {
+        return Ok(RemoteUploadSummary { uploaded, failed });
+    }
+    let mut last_emit = std::time::Instant::now();
+    emit_remote_upload_progress(app, &upload_id, peer_id, path, 0, total, 0, false);
     for file_path in targets {
         let name = file_path
             .file_name()
@@ -506,6 +550,7 @@ async fn upload_files_to_remote_dir(
             .unwrap_or(0);
         let Ok(mut file) = tokio::fs::File::open(&file_path).await else {
             failed.push(name);
+            emit_remote_upload_progress(app, &upload_id, peer_id, path, uploaded, total, failed.len(), false);
             continue;
         };
         let stream = async_stream::stream! {
@@ -532,11 +577,18 @@ async fn upload_files_to_remote_dir(
             Ok(response) if response.status().is_success() => uploaded += 1,
             Ok(response) if response.status().as_u16() == 403 => {
                 server::revoke_peer_access(app, inner, peer_id, &t!("common.accessRevoked"));
+                emit_remote_upload_progress(app, &upload_id, peer_id, path, uploaded, total, failed.len(), true);
                 return Err(t!("common.accessRevoked"));
             }
             _ => failed.push(name),
         }
+        let now = std::time::Instant::now();
+        if now.duration_since(last_emit).as_millis() >= 80 {
+            last_emit = now;
+            emit_remote_upload_progress(app, &upload_id, peer_id, path, uploaded, total, failed.len(), false);
+        }
     }
+    emit_remote_upload_progress(app, &upload_id, peer_id, path, uploaded, total, failed.len(), true);
     Ok(RemoteUploadSummary { uploaded, failed })
 }
 

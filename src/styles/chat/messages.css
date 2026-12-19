@@ -70,7 +70,7 @@
   margin-left: auto;
 }
 
-.chat-actions > button:where(:not(.active, .shared-active, .chat-stop-icon)):hover,
+.chat-actions > button:where(:not(.active, .chat-stop-icon)):hover,
 .chat-actions .chat-appcenter > button:where(:not(.active)):hover {
   background: color-mix(in srgb, var(--label) 9%, transparent);
 }

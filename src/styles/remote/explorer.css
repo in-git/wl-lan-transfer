@@ -383,6 +383,21 @@
   background: var(--panel);
 }
 
+.explorer-footer-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 2px;
+  color: var(--label-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.explorer-footer-upload.done {
+  color: var(--accent);
+}
+
 .remote-device-list {
   flex: none;
   width: 248px;

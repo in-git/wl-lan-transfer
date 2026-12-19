@@ -17,6 +17,7 @@ import type {
   RemoteEntry,
   RemoteListing,
   RemoteSelectionItem,
+  RemoteUploadProgress,
   TrustedPeer,
 } from '../../types'
 
@@ -47,6 +48,7 @@ interface RemoteFilesViewProps {
   onSaveAs: (path: string, fileName?: string) => Promise<void>
   dropActive?: boolean
   remoteUpload?: { peerId: string; path: string; seq: number } | null
+  remoteUploadProgress?: RemoteUploadProgress | null
   remoteTasks: RemoteDownloadEvent[]
   onPauseDownload: (id: string) => void
   onResumeDownload: (id: string) => void
@@ -78,6 +80,7 @@ export default function RemoteFilesView({
   onSaveAs,
   dropActive,
   remoteUpload,
+  remoteUploadProgress,
   remoteTasks,
   onPauseDownload,
   onResumeDownload,
@@ -221,6 +224,9 @@ export default function RemoteFilesView({
             onList={onListRemoteAccess}
             onCurrentPathChange={setCurrentPath}
             uploadSignal={remoteUpload}
+            remoteUploadProgress={
+              remoteUploadProgress?.peerId === selected?.id ? remoteUploadProgress : null
+            }
             onPreviewUrl={onPreviewUrl}
             onDownload={onDownloadRemoteFile}
             onStartDownload={onStartRemoteDownload}

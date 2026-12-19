@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 
 import { getLang, t } from '../../i18n'
 import { api } from '../../lib/api'
-import type { DropRequest } from '../../types'
+import { listenShared } from '../../lib/tauriEvents'
+import type { DropRequest, RemoteUploadProgress } from '../../types'
 import type { DropRoute } from '../useLanEvents'
 import { COMPOSER_DROP_ZONE, DROP_BATCH_PREVIEW_THRESHOLD } from './constants'
 import {
@@ -85,6 +86,18 @@ export function useDropZone({
   const notifyRemoteUploaded = useCallback((peerId: string, path: string) => {
     remoteUploadSeqRef.current += 1
     setRemoteUpload({ peerId, path, seq: remoteUploadSeqRef.current })
+  }, [])
+  /** 远端目录上传进度，供远程文件模块底部展示 */
+  const [remoteUploadProgress, setRemoteUploadProgress] =
+    useState<RemoteUploadProgress | null>(null)
+  useEffect(() => {
+    let stop: (() => void) | undefined
+    void listenShared<RemoteUploadProgress>('remote-upload-progress', ({ payload }) => {
+      setRemoteUploadProgress(payload)
+    }).then((unlisten) => {
+      stop = unlisten
+    })
+    return () => stop?.()
   }, [])
 
   const dropRequestIdRef = useRef(0)
@@ -425,6 +438,7 @@ export function useDropZone({
     dragOverSidebar,
     selfDragRef,
     remoteUpload,
+    remoteUploadProgress,
     handleDrop,
     handleDropStarted,
     handleBulkDrop,

@@ -480,6 +480,7 @@ export function useLanLink() {
     dragOverSection: dropZone.dragOverSection,
     dragOverSidebar: dropZone.dragOverSidebar,
     remoteUpload: dropZone.remoteUpload,
+    remoteUploadProgress: dropZone.remoteUploadProgress,
     dropRequest,
     toast,
     showToast,

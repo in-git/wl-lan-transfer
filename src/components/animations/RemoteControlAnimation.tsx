@@ -14,51 +14,58 @@ export default function RemoteControlAnimation({
   // 被遥控的一端在右侧显示光标与脉冲：本机遥控对方时右侧是对方，被遥控时右侧是遥控方
   const remoteOnRight = role === 'controller'
   const active = remoteOnRight
-    ? { x: android ? 30.3 : 32, y: android ? 19.5 : 19.25, rx: android ? 5.6 : 7.4 }
-    : { x: 10, y: 19.25, rx: 7.4 }
+    ? {
+        x: android ? 30.25 : 31,
+        y: android ? 20.5 : 20,
+        rx: android ? 5 : 6,
+      }
+    : { x: 11, y: 20, rx: 6 }
   const cursor = `M${active.x - 1.9} ${active.y - 2.6} v4 l1-.9 .65 1.45 .75-.4 -.65-1.45 1.25-.15 z`
   return (
     <svg className="block h-full w-full" viewBox="0 0 42 42" fill="none" aria-hidden="true">
       {/* 本机：电脑 */}
       <g
+        className="remote-control-device remote-control-device-left"
         stroke="#fff"
         strokeWidth="1.4"
         strokeLinecap="round"
         strokeLinejoin="round"
         opacity={remoteOnRight ? 0.92 : 0.5}
       >
-        <rect x="4.5" y="15" width="11" height="8.5" rx="1.6" />
-        <path d="M8 27h4M10 23.5V27" />
+        <rect x="6.5" y="16.5" width="9" height="7" rx="1.4" />
+        <path d="M9.5 26h3.5M11.25 23.5V26" />
       </g>
 
       {/* 对方：按平台显示电脑或手机 */}
       {android ? (
         <g
+          className="remote-control-device remote-control-device-right"
           stroke="#fff"
           strokeWidth="1.4"
           strokeLinecap="round"
           strokeLinejoin="round"
           opacity={remoteOnRight ? 0.5 : 0.92}
         >
-          <rect x="26.5" y="12.5" width="7.5" height="14" rx="2" />
-          <path d="M29.3 24h2" />
+          <rect x="27" y="14.5" width="6.5" height="12" rx="1.8" />
+          <path d="M29.6 24h1.8" />
         </g>
       ) : (
         <g
+          className="remote-control-device remote-control-device-right"
           stroke="#fff"
           strokeWidth="1.4"
           strokeLinecap="round"
           strokeLinejoin="round"
           opacity={remoteOnRight ? 0.5 : 0.92}
         >
-          <rect x="26.5" y="15" width="11" height="8.5" rx="1.6" />
-          <path d="M30 27h4M32 23.5V27" />
+          <rect x="26.5" y="16.5" width="9" height="7" rx="1.4" />
+          <path d="M29.5 26h3.5M31.25 23.5V26" />
         </g>
       )}
 
       {/* 远程控制链路 */}
       <path
-        d="M16.5 19.25h9.5"
+        d="M15.5 20h11"
         stroke="#fff"
         strokeOpacity="0.4"
         strokeWidth="1.2"

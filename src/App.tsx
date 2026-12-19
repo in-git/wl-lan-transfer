@@ -8,7 +8,6 @@ import FavoriteFilesView from './views/favorite-files'
 import NicknameView from './views/nickname'
 import SettingsView from './views/settings'
 import RemoteFilesView from './views/remote-files'
-import SharedAccessView from './views/shared-access'
 import SidebarView from './views/sidebar'
 import TitleBar from './views/title-bar'
 import TrashView from './views/trash'
@@ -208,7 +207,6 @@ type Panel =
   | { type: 'favorites'; mode: 'files' | 'messages' }
   | { type: 'trash' }
   | { type: 'remote'; peerId: string | null }
-  | { type: 'shared'; peerId: string }
 
 export default function App() {
   const t = useT()
@@ -223,9 +221,7 @@ export default function App() {
   const favoriteMode = panel && panel.type === 'favorites' ? panel.mode : null
   const remoteOpen = panel !== null && panel.type === 'remote'
   const remotePeerId = panel && panel.type === 'remote' ? panel.peerId : null
-  const sharedPeerId = panel && panel.type === 'shared' ? panel.peerId : null
-  const panelPeerId =
-    panel && (panel.type === 'remote' || panel.type === 'shared') ? panel.peerId : null
+  const panelPeerId = panel && panel.type === 'remote' ? panel.peerId : null
 
   /** 聊天与收藏页共用同一份过滤结果，避免每次渲染重复计算 */
   const favoriteFileItems = useMemo(
@@ -323,13 +319,6 @@ export default function App() {
 
   const self = lan.self
   const batchSessions = lan.batchSessions.filter((session) => !session.dismissed)
-  const sharedInfo = sharedPeerId ? lan.sharedAccess[sharedPeerId] ?? null : null
-  const sharedPeerName =
-    sharedInfo?.peerName ??
-    lan.peers.find((item) => item.id === sharedPeerId)?.nickname ??
-    lan.trustedPeers.find((item) => item.id === sharedPeerId)?.nickname ??
-    lan.offline.find((item) => item.id === sharedPeerId)?.name ??
-    t('app.peerDevice')
 
   const renderMain = () => {
     if (lan.activePeer) {
@@ -409,13 +398,7 @@ export default function App() {
             if (!lan.remoteAccess[peerId]) void lan.startRemoteAccess(peerId)
           }}
           onStopRemoteAccess={(peerId) => void lan.stopRemoteAccess(peerId)}
-          sharedAccess={lan.sharedAccess[lan.activePeer.id] ?? null}
           notices={lan.systemNotices[lan.activePeer.id] ?? []}
-          onOpenSharedAccess={(peerId) => {
-            lan.closeChat()
-            closeFavorites()
-            setPanel({ type: 'shared', peerId })
-          }}
           favoriteFiles={composerFavoriteFiles}
           favoriteNotes={lan.notes}
           onRequestFavorites={() => void lan.ensureFavoritesLoaded()}
@@ -494,37 +477,12 @@ export default function App() {
           onSaveAs={lan.saveAs}
           dropActive={lan.dragOverRemote}
           remoteUpload={lan.remoteUpload}
+          remoteUploadProgress={lan.remoteUploadProgress}
           remoteTasks={Object.values(lan.remoteDownloads)}
           onPauseDownload={lan.pauseRemoteDownload}
           onResumeDownload={lan.resumeRemoteDownload}
           onCancelDownload={lan.cancelRemoteDownload}
           onDismissDownload={lan.dismissRemoteDownload}
-          onBack={() => {
-            if (panel.peerId) lan.openChat(panel.peerId)
-            setPanel(null)
-          }}
-        />
-      )
-    }
-
-    if (panel?.type === 'shared') {
-      return (
-        <SharedAccessView
-          peerId={panel.peerId}
-          peerName={sharedPeerName}
-          roots={sharedInfo?.roots ?? []}
-          sharing={Boolean(sharedInfo)}
-          activity={lan.sharedActivity}
-          downloads={Object.values(lan.sharedDownloads)}
-          onPauseDownload={lan.pauseSharedDownload}
-          onResumeDownload={lan.resumeSharedDownload}
-          onCancelDownload={lan.cancelSharedDownload}
-          onDismissDownload={lan.dismissSharedDownload}
-          onDisconnect={(peerId) => {
-            void lan.disconnectSharedAccess(peerId)
-            setPanel(null)
-            lan.openChat(peerId)
-          }}
           onBack={() => {
             if (panel.peerId) lan.openChat(panel.peerId)
             setPanel(null)

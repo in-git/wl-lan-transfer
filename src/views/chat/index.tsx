@@ -108,9 +108,6 @@ interface ChatViewProps {
   remoteAccess: RemoteAccessSessionState | null
   onOpenRemoteFiles: (peerId: string) => void
   onStopRemoteAccess: (peerId: string) => void
-  /** 对方正在访问本机时的共享状态 */
-  sharedAccess: { peerName: string; roots: string[] } | null
-  onOpenSharedAccess: (peerId: string) => void
   /** 共享流程系统提示，居中插入到消息流 */
   notices?: SystemNotice[]
   /** 收藏文件（输入框收藏弹层使用） */
@@ -175,8 +172,6 @@ export default function ChatView({
   remoteAccess,
   onOpenRemoteFiles,
   onStopRemoteAccess,
-  sharedAccess,
-  onOpenSharedAccess,
   notices = [],
   favoriteFiles,
   favoriteNotes,
@@ -532,7 +527,6 @@ export default function ChatView({
         trustLevel={trustLevel}
         remoteAccess={remoteAccess}
         accessLeft={accessLeft}
-        sharedAccess={sharedAccess}
         searchOpen={searchOpen}
         searchQuery={searchQuery}
         searchActive={searchActive}
@@ -545,7 +539,6 @@ export default function ChatView({
         onOpenPeerFolder={onOpenPeerFolder}
         onOpenRemoteFiles={onOpenRemoteFiles}
         onStopRemoteAccess={onStopRemoteAccess}
-        onOpenSharedAccess={onOpenSharedAccess}
       />
 
       <ChatMessageList

@@ -213,7 +213,7 @@
 }
 
 .remote-module .explorer-grid {
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(110px, calc((100% - 198px) / 12)), 1fr));
   gap: 18px;
   padding: 20px;
 }
@@ -360,6 +360,13 @@
 .explorer-queue .task-dock-badge {
   top: -4px;
   right: -4px;
+}
+
+@media (max-width: 860px) {
+  .task-dock-popover {
+    right: 8px;
+    width: min(340px, calc(100vw - 24px));
+  }
 }
 
 @media (max-width: 720px) {

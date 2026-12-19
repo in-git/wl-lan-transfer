@@ -250,8 +250,16 @@ a:focus-visible {
   }
 }
 
-/* 远程控制中头像位：被遥控屏幕的脉冲与点击光标 */
+/* 共享中头像位：两台电脑交错闪烁 + 被遥控屏幕的脉冲与点击光标 */
 @media (prefers-reduced-motion: no-preference) {
+  .remote-control-device {
+    animation: remote-control-device-blink 1.8s ease-in-out infinite;
+  }
+
+  .remote-control-device-right {
+    animation-delay: -0.9s;
+  }
+
   .remote-control-ping {
     transform-box: fill-box;
     transform-origin: center;
@@ -260,6 +268,16 @@ a:focus-visible {
 
   .remote-control-cursor {
     animation: remote-control-tap 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes remote-control-device-blink {
+  0%,
+  100% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 0.32;
   }
 }
 
