@@ -153,10 +153,17 @@ export default function FavoriteFilesView({
     if (value) await copyText(value)
   }
 
-  const saveNoteFile = async (note: Note) =>
-    isRichHtmlMessage(note.content)
-      ? api.saveRichHtmlFile(buildRichHtmlFile(note.content))
-      : api.saveTextNote(noteText(note))
+  const saveNoteFile = async (note: Note) => {
+    if (!isRichHtmlMessage(note.content)) return api.saveTextNote(noteText(note))
+    const source = note.sourceMessageId
+      ? favoriteMessages?.find((message) => message.id === note.sourceMessageId)
+      : undefined
+    return api.saveRichHtmlFile(
+      buildRichHtmlFile(note.content),
+      source?.peerId,
+      source?.peerName,
+    )
+  }
 
   const openNote = async (note: Note) => {
     if (!noteText(note).trim()) return

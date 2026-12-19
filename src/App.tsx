@@ -614,6 +614,9 @@ export default function App() {
             onDeleteOffline={lan.deleteOfflineConversation}
             onRefresh={lan.refreshPeers}
             onOpenSettings={() => setSettingsOpen(true)}
+            onTakeScreenshot={() => {
+              void api.startScreenshot().catch((err) => lan.showToast(String(err)))
+            }}
           />
 
           <main className="chat-area">{renderMain()}</main>

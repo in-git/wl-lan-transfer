@@ -111,13 +111,31 @@ fn flush_receive_completions(app: &AppHandle) {
     }
 }
 
-pub(super) fn upload_meta_path(data_dir: &Path, id: &str) -> PathBuf {
+/// 断点续传元数据目录：<设备专属目录>/cache/uploads
+pub(super) fn upload_meta_dir(root: &Path, peer_id: &str, peer_name: &str) -> PathBuf {
+    let device_dir = crate::common::util::find_device_download_dir(root, peer_id)
+        .unwrap_or_else(|| crate::common::util::device_download_dir(root, peer_name, peer_id));
+    device_dir.join(PEER_SUBDIR_CACHE).join("uploads")
+}
+
+/// 续传元数据路径：<设备专属目录>/cache/uploads/<id>.json
+pub(super) fn upload_meta_path(
+    root: &Path,
+    peer_id: &str,
+    peer_name: &str,
+    id: &str,
+) -> PathBuf {
+    upload_meta_dir(root, peer_id, peer_name).join(format!("{}.json", sanitize_file_id(id)))
+}
+
+/// 旧版本续传元数据位置：AppData/uploads/<id>.json，仅用于升级兼容读取与清理
+pub(super) fn legacy_upload_meta_path(data_dir: &Path, id: &str) -> PathBuf {
     data_dir
         .join("uploads")
         .join(format!("{}.json", sanitize_file_id(id)))
 }
 
-fn sanitize_file_id(id: &str) -> String {
+pub(super) fn sanitize_file_id(id: &str) -> String {
     id.chars()
         .map(|ch| {
             if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {

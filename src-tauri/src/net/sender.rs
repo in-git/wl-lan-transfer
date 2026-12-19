@@ -747,6 +747,11 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
                 .history
                 .bulk_add_scan_progress(&batch_id, untracked_count, untracked_bytes);
         }
+        // 取消可能发生在上一检查之后：入队前再确认一次，避免 cancel_group 之后又有分组被排队
+        if bulk_scan_cancelled(state, &batch_id, &token) {
+            cancelled = true;
+            break;
+        }
         if online && !jobs.is_empty() {
             state
                 .upload_scheduler

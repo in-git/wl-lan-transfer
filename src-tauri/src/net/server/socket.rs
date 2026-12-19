@@ -140,7 +140,7 @@ async fn cancel_incoming(ctx: &Ctx, id: &str) {
     let session = ctx.uploads.lock().await.remove(id);
     if let Some(session) = session {
         ctx.state.clear_receive_activity(id);
-        remove_upload_meta(ctx, id).await;
+        remove_upload_meta(ctx, id, &session).await;
         let _ = tokio::fs::remove_file(&session.temp_path).await;
     }
     let Some(message) = ctx

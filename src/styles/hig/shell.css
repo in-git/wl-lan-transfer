@@ -213,17 +213,12 @@
   border-top: 1px solid var(--separator);
 }
 
-.sidebar-settings {
-  min-height: 56px;
-  padding: 8px 14px;
-  gap: 10px;
+.sidebar-footer-actions {
+  padding: 10px 14px;
+  gap: 8px;
 }
 
-.sidebar-settings:hover {
-  background: var(--fill);
-}
-
-.sidebar-settings-icon {
+.sidebar-icon-btn {
   width: 30px;
   height: 30px;
   border-radius: 8px;
@@ -231,9 +226,8 @@
   color: var(--label-2);
 }
 
-.sidebar-settings-title {
-  font-size: 13px;
-  font-weight: 500;
+.sidebar-icon-btn:hover {
+  background: var(--fill-strong);
 }
 
 /* ---------- 聊天区 ---------- */

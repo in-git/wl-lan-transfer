@@ -530,19 +530,42 @@ pub fn clipboard_screenshot_images(state: State<'_, Arc<AppState>>) -> Vec<Strin
 }
 
 /// 将富文本消息保存为独立 HTML 文件，复用普通文件发送链路传给对端。
+/// 指定设备时落到该设备专属目录的 cache/<时间目录> 下；无设备的便签导出仍放全局 AppData/rich。
 #[tauri::command]
 pub fn save_rich_html_file(
     html: String,
+    peer_id: Option<String>,
+    peer_name: Option<String>,
     state: State<'_, Arc<AppState>>,
 ) -> Result<String, String> {
     if html.trim().is_empty() {
         return Err(t!("backend.commands.richTextEmpty"));
     }
-    let dir = state.data_dir.join("rich");
-    std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createRichDirFailed", err = err))?;
+    let peer_id = peer_id.unwrap_or_default();
+    let peer_name = peer_name.unwrap_or_default();
+    let dir = if peer_id.trim().is_empty() {
+        let dir = state.data_dir.join("rich");
+        std::fs::create_dir_all(&dir)
+            .map_err(|err| t!("backend.commands.createRichDirFailed", err = err))?;
+        dir
+    } else {
+        let root = state.download_dir.read().unwrap().clone();
+        util::ensure_peer_subdir_time_dir(
+            &root,
+            &peer_name,
+            &peer_id,
+            util::PEER_SUBDIR_CACHE,
+            util::now_ms(),
+        )
+        .map_err(|err| t!("backend.commands.createRichDirFailed", err = err))?
+    };
     let file_name = t!("backend.commands.richTextFile", ts = util::now_ms());
-    let target = util::unique_path(&dir, &file_name);
-    std::fs::write(&target, html.as_bytes()).map_err(|err| t!("backend.commands.saveRichFailed", err = err))?;
+    let target = util::reserve_unique_path(&dir, &file_name)
+        .map_err(|err| t!("backend.commands.saveRichFailed", err = err))?;
+    if let Err(err) = std::fs::write(&target, html.as_bytes()) {
+        let _ = std::fs::remove_file(&target);
+        return Err(t!("backend.commands.saveRichFailed", err = err));
+    }
     Ok(target.to_string_lossy().to_string())
 }
 

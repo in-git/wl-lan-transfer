@@ -246,8 +246,10 @@ pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>, delete_files: 
     let delete_files = delete_files.unwrap_or(false);
     let inner = state.inner().clone();
     let data_dir = inner.data_dir.clone();
+    let download_dir = inner.download_dir.read().unwrap().clone();
     let _ = crate::backup::import::create_backup(
         &data_dir,
+        &download_dir,
         &std::collections::BTreeMap::new(),
         &[],
     );
@@ -255,7 +257,6 @@ pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>, delete_files: 
     // 勾选删除文件时先收集已接收文件路径：聊天记录与回收站里的接收文件
     let mut received_files: Vec<std::path::PathBuf> = Vec::new();
     if delete_files {
-        let download_dir = inner.download_dir.read().unwrap().clone();
         for message in inner.history.all() {
             if message.direction == "in" && message.kind == "file" {
                 if let Some(path) = message.file_path.as_deref() {
@@ -300,7 +301,46 @@ pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>, delete_files: 
     }
     let _ = std::fs::remove_dir_all(data_dir.join("share"));
     let _ = std::fs::remove_dir_all(data_dir.join("long-text"));
+    let _ = std::fs::remove_dir_all(data_dir.join("rich"));
+    let _ = std::fs::remove_dir_all(data_dir.join("uploads"));
     let _ = std::fs::remove_dir_all(data_dir.join("history"));
+    // 清理设备专属目录下的聊天记录与临时缓存（cache 为临时产物，received/shared 保留给 delete_files 控制）
+    if let Ok(entries) = std::fs::read_dir(&download_dir) {
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            if !dir.is_dir() {
+                continue;
+            }
+            let message_dir = dir.join("message");
+            let has_chat_data = message_dir.join("data.json").is_file();
+            let is_device_dir = has_chat_data
+                || [
+                    util::PEER_SUBDIR_RECEIVED,
+                    util::PEER_SUBDIR_SHARED,
+                    util::PEER_SUBDIR_CACHE,
+                ]
+                .iter()
+                .all(|sub| dir.join(sub).is_dir());
+            if !is_device_dir {
+                continue;
+            }
+            if has_chat_data {
+                let _ = std::fs::remove_file(message_dir.join("data.json"));
+                let _ = std::fs::remove_dir(&message_dir);
+            }
+            let cache_dir = dir.join(util::PEER_SUBDIR_CACHE);
+            if let Ok(items) = std::fs::read_dir(&cache_dir) {
+                for item in items.flatten() {
+                    let path = item.path();
+                    let _ = if path.is_dir() {
+                        std::fs::remove_dir_all(&path)
+                    } else {
+                        std::fs::remove_file(&path)
+                    };
+                }
+            }
+        }
+    }
     if delete_files {
         for path in received_files {
             let _ = std::fs::remove_file(path);

@@ -1,4 +1,4 @@
-import { AlignLeft, Camera, FolderOpen, MessageSquare, Type } from 'lucide-react'
+import { AlignLeft, FolderOpen, MessageSquare, Type } from 'lucide-react'
 import { IconPaperclip } from '../../../components/Icons'
 import { Button } from '../../../components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../components/ui/tooltip'
@@ -12,7 +12,6 @@ interface ComposerToolbarProps {
   favoriteFiles: ChatMessage[]
   favoriteNotes: Note[]
   onPickFiles: () => void
-  onTakeScreenshot: () => void
   onToggleMode: () => void
   onToggleFavorites: (section: 'files' | 'messages') => void
   onFavoritesSendFiles: (paths: string[]) => void
@@ -27,7 +26,6 @@ export default function ComposerToolbar({
   favoriteFiles,
   favoriteNotes,
   onPickFiles,
-  onTakeScreenshot,
   onToggleMode,
   onToggleFavorites,
   onFavoritesSendFiles,
@@ -50,19 +48,6 @@ export default function ComposerToolbar({
           </Button>
         </TooltipTrigger>
         <TooltipContent>{t('chat.sendFiles')}</TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            className="composer-tool-btn screenshot-btn"
-            size="icon"
-            aria-label={t('chat.screenshot')}
-            onClick={onTakeScreenshot}
-          >
-            <Camera size={17} />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{t('chat.screenshot')}</TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>

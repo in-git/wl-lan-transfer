@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize, Serializer};
 
+use crate::common::util;
 use crate::common::util::BULK_BATCH_THRESHOLD;
 use crate::core::model::ChatMessage;
 
@@ -34,34 +35,25 @@ pub(super) fn group_by_peers(
     grouped
 }
 
-/// 聊天历史根目录：每个设备一个专属子目录，目录内存放 messages.json
+/// 旧版本聊天历史根目录：data_dir/history/<peerId>/messages.json，仅用于升级迁移与清理
 pub fn history_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("history")
 }
 
-/// 设备 id 转目录名：过滤路径分隔符等不安全字符
-pub fn sanitize_peer_dir(peer_id: &str) -> String {
-    let cleaned: String = peer_id
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') {
-                ch
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
-        "unknown".to_string()
-    } else {
-        cleaned
-    }
+/// 设备专属目录下的消息子目录与数据文件
+const PEER_MESSAGE_DIR: &str = "message";
+const PEER_MESSAGE_FILE: &str = "data.json";
+
+/// 设备专属目录：<接收目录>/<昵称>-<设备ID后6位>；已存在时沿用现有目录
+fn device_message_dir(root: &Path, peer_id: &str, peer_name: &str) -> PathBuf {
+    let device_dir = util::find_device_download_dir(root, peer_id)
+        .unwrap_or_else(|| util::device_download_dir(root, peer_name, peer_id));
+    device_dir.join(PEER_MESSAGE_DIR)
 }
 
-/// 单个设备的历史文件路径：history/<peerId>/messages.json
-pub(super) fn peer_history_path(dir: &Path, peer_id: &str) -> PathBuf {
-    dir.join(sanitize_peer_dir(peer_id))
-        .join("messages.json")
+/// 单个设备的聊天记录路径：<设备专属目录>/message/data.json
+pub fn peer_history_path(root: &Path, peer_id: &str, peer_name: &str) -> PathBuf {
+    device_message_dir(root, peer_id, peer_name).join(PEER_MESSAGE_FILE)
 }
 
 fn is_false(value: &bool) -> bool {
@@ -152,6 +144,9 @@ pub(super) struct StoredBulkRecord {
     pub transferred: u64,
     #[serde(default)]
     pub counts: BulkCounts,
+    /// 批次已取消：终态必须在重启后保留，否则刷新后会被当作未取消批次重新拉起
+    #[serde(default)]
+    pub canceled: bool,
     pub ts: i64,
     pub seq: i64,
     #[serde(default)]
@@ -256,6 +251,7 @@ pub(super) fn bulk_record(batch: &BulkBatch) -> StoredBulkRecord {
         total_bytes: batch.total_bytes,
         transferred: batch.transferred,
         counts: batch.counts.clone(),
+        canceled: batch.canceled,
         ts: batch.ts,
         seq: batch.seq,
         files: batch.preview_messages(),
@@ -454,12 +450,13 @@ pub(crate) fn count_messages_file(path: &Path) -> usize {
 }
 
 pub(super) fn write_peer_file_with_bulk(
-    dir: &Path,
+    root: &Path,
     peer_id: &str,
+    peer_name: &str,
     messages: &[ChatMessage],
     bulks: &[StoredBulkRecord],
 ) -> bool {
-    let path = peer_history_path(dir, peer_id);
+    let path = peer_history_path(root, peer_id, peer_name);
     let Some(parent) = path.parent() else {
         return false;
     };
@@ -483,22 +480,22 @@ pub(super) fn write_peer_file_with_bulk(
     }
 }
 
-/// 列出历史目录下所有设备历史文件：返回 (设备目录名, messages.json 路径)
-pub fn peer_history_files(dir: &Path) -> Vec<(String, PathBuf)> {
+/// 列出接收目录下所有设备的聊天记录文件：返回 (设备目录名, message/data.json 路径)
+pub fn peer_history_files(root: &Path) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = std::fs::read_dir(root) else {
         return out;
     };
     for entry in entries.flatten() {
-        let peer_dir = entry.path();
-        if !peer_dir.is_dir() {
+        let device_dir = entry.path();
+        if !device_dir.is_dir() {
             continue;
         }
-        let file = peer_dir.join("messages.json");
+        let file = device_dir.join(PEER_MESSAGE_DIR).join(PEER_MESSAGE_FILE);
         if !file.is_file() {
             continue;
         }
-        let Some(name) = peer_dir.file_name().and_then(|value| value.to_str()) else {
+        let Some(name) = device_dir.file_name().and_then(|value| value.to_str()) else {
             continue;
         };
         out.push((name.to_string(), file));
@@ -507,8 +504,33 @@ pub fn peer_history_files(dir: &Path) -> Vec<(String, PathBuf)> {
     out
 }
 
-/// 读取目录下所有设备历史文件，并一并取出 bulk 批次摘要记录
-pub(super) fn load_peer_state(dir: &Path) -> (Vec<ChatMessage>, Vec<StoredBulkRecord>) {
+/// 读取接收目录下各设备目录的 message/data.json，并一并取出 bulk 批次摘要记录
+pub(super) fn load_peer_state(root: &Path) -> (Vec<ChatMessage>, Vec<StoredBulkRecord>) {
+    let mut out = Vec::new();
+    let mut bulks = Vec::new();
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return (out, bulks);
+    };
+    for entry in entries.flatten() {
+        let device_dir = entry.path();
+        if !device_dir.is_dir() {
+            continue;
+        }
+        let file = device_dir.join(PEER_MESSAGE_DIR).join(PEER_MESSAGE_FILE);
+        let Ok(raw) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        if let Ok(values) = serde_json::from_str::<Vec<serde_json::Value>>(&raw) {
+            let (messages, records) = decode_values_with_bulk(values);
+            out.extend(messages);
+            bulks.extend(records);
+        }
+    }
+    (out, bulks)
+}
+
+/// 读取旧版本 AppData/history/<peerId>/messages.json，供升级时迁移到设备目录
+pub(super) fn load_legacy_peer_state(dir: &Path) -> (Vec<ChatMessage>, Vec<StoredBulkRecord>) {
     let mut out = Vec::new();
     let mut bulks = Vec::new();
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -530,4 +552,40 @@ pub(super) fn load_peer_state(dir: &Path) -> (Vec<ChatMessage>, Vec<StoredBulkRe
         }
     }
     (out, bulks)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bulk_canceled_survives_persistence_roundtrip() {
+        let record = StoredBulkRecord {
+            record_type: "bulk".to_string(),
+            batch_id: "batch-1".to_string(),
+            peer_id: "peer-1".to_string(),
+            peer_name: "peer".to_string(),
+            direction: "out".to_string(),
+            kind: "file".to_string(),
+            batch_name: None,
+            batch_total: Some(3),
+            total: 3,
+            total_bytes: 100,
+            transferred: 20,
+            counts: BulkCounts {
+                done: 1,
+                canceled: 2,
+                ..BulkCounts::default()
+            },
+            canceled: true,
+            ts: 1,
+            seq: 1,
+            files: Vec::new(),
+        };
+        let json = serde_json::to_string(&record).unwrap();
+        let restored: StoredBulkRecord = serde_json::from_str(&json).unwrap();
+        assert!(restored.canceled);
+        assert_eq!(restored.counts.canceled, 2);
+        assert!(json.contains("\"canceled\":true"));
+    }
 }

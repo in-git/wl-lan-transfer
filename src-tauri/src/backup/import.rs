@@ -488,9 +488,19 @@ fn apply_data(
     }
 
     if let Some(mut imported_groups) = read_import_history(temp) {
-        let history_root = crate::core::history::history_dir(&data_dir);
+        let download_dir = state.download_dir.read().unwrap().clone();
         if !merge {
-            let _ = std::fs::remove_dir_all(&history_root);
+            // 清除设备目录下的聊天记录，并清理旧版本 AppData/history
+            if let Ok(entries) = std::fs::read_dir(&download_dir) {
+                for entry in entries.flatten() {
+                    let message_dir = entry.path().join("message");
+                    if message_dir.join("data.json").is_file() {
+                        let _ = std::fs::remove_file(message_dir.join("data.json"));
+                        let _ = std::fs::remove_dir(&message_dir);
+                    }
+                }
+            }
+            let _ = std::fs::remove_dir_all(crate::core::history::history_dir(&data_dir));
         }
         applied.messages = imported_groups
             .iter()
@@ -510,14 +520,26 @@ fn apply_data(
             } else {
                 peer_id
             };
-            let dir = history_root.join(crate::core::history::sanitize_peer_dir(&peer_id));
-            let path = dir.join("messages.json");
+            let peer_name = imported
+                .iter()
+                .find_map(|message| {
+                    message
+                        .get("peerName")
+                        .and_then(Value::as_str)
+                        .filter(|value| !value.is_empty())
+                        .map(str::to_string)
+                })
+                .unwrap_or_default();
+            let path = crate::core::history::peer_history_path(&download_dir, &peer_id, &peer_name);
+            let Some(dir) = path.parent() else {
+                continue;
+            };
             let list = if merge {
                 merge_messages(read_json_array(&path).unwrap_or_default(), imported)
             } else {
                 imported
             };
-            std::fs::create_dir_all(&dir)
+            std::fs::create_dir_all(dir)
                 .map_err(|err| t!("backend.backup.importFailed", err = err))?;
             write_json(&path, &Value::Array(list))?;
         }
@@ -640,6 +662,7 @@ fn prune_backups(dir: &Path, latest: &Path, keep: &[PathBuf]) {
 
 pub fn create_backup(
     data_dir: &Path,
+    download_dir: &Path,
     local_storage: &BTreeMap<String, String>,
     keep: &[PathBuf],
 ) -> Result<PathBuf, String> {
@@ -660,9 +683,7 @@ pub fn create_backup(
             data_dir.join("i18n").join("messages.db"),
         ),
     ];
-    for (peer, path) in crate::core::history::peer_history_files(
-        &crate::core::history::history_dir(data_dir),
-    ) {
+    for (peer, path) in crate::core::history::peer_history_files(download_dir) {
         sources.push((format!("data/history/{peer}/messages.json"), path));
     }
     for (name, source) in sources {
@@ -751,7 +772,8 @@ pub fn import_data(
     }
     let temp = TempDir::new(&state.data_dir)?;
     extract(app, &mut opened.zip, &opened.manifest, password, temp.path())?;
-    let backup = create_backup(&state.data_dir, local_storage, &[])?;
+    let download_dir = state.download_dir.read().unwrap().clone();
+    let backup = create_backup(&state.data_dir, &download_dir, local_storage, &[])?;
     let applied = apply_data(
         state,
         temp.path(),
@@ -789,7 +811,8 @@ pub fn restore_backup(
     let mut zip = ZipArchive::new(file).map_err(|_| t!("backend.backup.badArchive"))?;
     let temp = TempDir::new(&state.data_dir)?;
     extract_plain(app, &mut zip, temp.path())?;
-    let backup = create_backup(&state.data_dir, local_storage, std::slice::from_ref(&path))?;
+    let download_dir = state.download_dir.read().unwrap().clone();
+    let backup = create_backup(&state.data_dir, &download_dir, local_storage, std::slice::from_ref(&path))?;
     let applied = apply_data(state, temp.path(), "replace", None)?;
     let restored = read_json(temp.path().join("data").join("localstorage.json"))
         .and_then(|value| serde_json::from_value::<BTreeMap<String, String>>(value).ok());

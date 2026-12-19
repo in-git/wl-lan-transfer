@@ -573,14 +573,6 @@ export default function ChatComposer({
     }
   }
 
-  const takeScreenshot = async () => {
-    try {
-      await api.startScreenshot()
-    } catch (err) {
-      onShowToast?.(String(err))
-    }
-  }
-
   /** 识别为 SVG 的输入内容先落成 .svg 文件，再走图片文件发送 */
   const sendSvgContent = async (svg: SvgImage) => {
     let path = ''
@@ -789,7 +781,6 @@ export default function ChatComposer({
         favoriteFiles={favoriteFiles}
         favoriteNotes={favoriteNotes}
         onPickFiles={pickAndPreview}
-        onTakeScreenshot={takeScreenshot}
         onToggleMode={toggleMode}
         onToggleFavorites={toggleFavorites}
         onFavoritesSendFiles={(paths) => onSendFiles(peer.id, paths)}

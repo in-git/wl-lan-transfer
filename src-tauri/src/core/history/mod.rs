@@ -12,15 +12,15 @@ use std::time::{Duration, Instant};
 
 use crate::core::model::ChatMessage;
 
-pub use storage::{history_dir, peer_history_files, sanitize_peer_dir};
+pub use storage::{history_dir, peer_history_files, peer_history_path};
 pub(crate) use storage::{
     count_messages_file, decode_message_values, encode_message_values, parse_messages_json,
 };
 pub(crate) use bulk::BULK_PREVIEW_LIMIT;
 use bulk::{BulkBatch, BulkEntry};
 use storage::{
-    build_id_index, bulk_record, group_by_peers, load_peer_state, write_peer_file_with_bulk,
-    StoredBulkRecord,
+    build_id_index, bulk_record, group_by_peers, load_legacy_peer_state, load_peer_state,
+    write_peer_file_with_bulk, StoredBulkRecord,
 };
 
 /// 传输计时：累计传输中的时间段，暂停时间不计入
@@ -54,10 +54,10 @@ const FLUSH_HUGE_HISTORY_THRESHOLD: usize = 20_000;
 /// 超大批次在途进度回写的标脏节流：最多丢失 10s 进度，终态仍立即落盘
 const PROGRESS_DIRTY_THROTTLE_MS: u64 = 10_000;
 
-/// 聊天记录：内存中维护全部消息，落盘时按设备拆到 history/<peerId>/messages.json
+/// 聊天记录：内存中维护全部消息，落盘时按设备拆到 <设备专属目录>/message/data.json
 pub struct History {
-    /// 历史根目录 data_dir/history
-    dir: PathBuf,
+    /// 接收目录（下载根目录）：聊天记录位于 <接收目录>/<设备专属目录>/message/data.json
+    root: PathBuf,
     messages: Arc<Mutex<Vec<ChatMessage>>>,
     /// id → messages 下标：几十万文件的批量传输里，逐条 upsert / 进度回写
     /// 若每次线性扫描会退化成 O(n²)，这里把按 id 查找降到 O(1)。
@@ -85,32 +85,54 @@ pub struct History {
 }
 
 impl History {
-    pub fn load(dir: PathBuf) -> Self {
+    /// root 为接收目录（download_dir），data_dir 为全局数据目录（仍兼容旧版 history.json / history/ 迁移）
+    pub fn load(root: PathBuf, data_dir: PathBuf) -> Self {
         // 兼容旧版本单文件 data_dir/history.json：首次加载时拆分迁移到各设备目录
-        let legacy_path = dir.parent().map(|parent| parent.join("history.json"));
-        let legacy_messages: Vec<ChatMessage> = legacy_path
-            .as_deref()
-            .and_then(|path| std::fs::read_to_string(path).ok())
+        let legacy_path = data_dir.join("history.json");
+        let legacy_messages: Vec<ChatMessage> = std::fs::read_to_string(&legacy_path)
+            .ok()
             .and_then(|raw| parse_messages_json(&raw))
             .unwrap_or_default();
-        let legacy_present = legacy_path
-            .as_deref()
-            .map(|path| path.is_file())
-            .unwrap_or(false);
+        let legacy_present = legacy_path.is_file();
 
-        // 先读已拆分的新文件，再补入旧文件中尚未迁移的消息，避免重复
-        let (mut messages, bulk_records): (Vec<ChatMessage>, Vec<StoredBulkRecord>) =
-            load_peer_state(&dir);
+        // 兼容旧版本按设备分目录的 data_dir/history/<peerId>/messages.json：迁移到设备专属目录
+        let legacy_dir = storage::history_dir(&data_dir);
+        let legacy_dir_present = legacy_dir.is_dir();
+        let (legacy_dir_messages, legacy_dir_bulks) = load_legacy_peer_state(&legacy_dir);
+
+        // 先读新结构 <接收目录>/<设备专属目录>/message/data.json，再补入旧文件中尚未迁移的消息
+        let (mut messages, mut bulk_records): (Vec<ChatMessage>, Vec<StoredBulkRecord>) =
+            load_peer_state(&root);
         let seen: HashSet<String> = messages.iter().map(|message| message.id.clone()).collect();
+        let mut seen = seen;
         let mut legacy_added: HashSet<String> = HashSet::new();
         for message in legacy_messages {
             if seen.contains(&message.id) {
                 continue;
             }
+            seen.insert(message.id.clone());
             legacy_added.insert(message.peer_id.clone());
             messages.push(message);
         }
-        let mut needs_save = legacy_present;
+        for message in legacy_dir_messages {
+            if seen.contains(&message.id) {
+                continue;
+            }
+            seen.insert(message.id.clone());
+            legacy_added.insert(message.peer_id.clone());
+            messages.push(message);
+        }
+        for record in legacy_dir_bulks {
+            if bulk_records
+                .iter()
+                .any(|item| item.batch_id == record.batch_id)
+            {
+                continue;
+            }
+            legacy_added.insert(record.peer_id.clone());
+            bulk_records.push(record);
+        }
+        let mut needs_save = legacy_present || legacy_dir_present;
         let mut dirty_peers: HashSet<String> = legacy_added;
         messages.sort_by_key(|message| (message.seq, message.ts));
         let mut next_seq = 1i64;
@@ -184,13 +206,15 @@ impl History {
                 transferred: record.transferred,
                 counts: record.counts.clone(),
                 scanning: false,
-                canceled: false,
+                canceled: record.canceled,
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
             };
             // 上次退出时未完成的传输统一转为失败：发送端在途 / 排队 / 断线暂停，接收端在途接收
-            let inbound_active = batch.direction != "out" && batch.counts.active > 0;
-            if batch.direction == "out" {
+            // 已取消是终态：取消时计数已归为 canceled，不能再转回 failed 露出重试入口
+            let inbound_active =
+                !batch.canceled && batch.direction != "out" && batch.counts.active > 0;
+            if batch.direction == "out" && !batch.canceled {
                 let moved = batch
                     .counts
                     .active
@@ -321,7 +345,7 @@ impl History {
         let id_index = build_id_index(&messages);
         let batch_index = batch::build_batch_index(&messages);
         let history = Self {
-            dir,
+            root,
             messages: Arc::new(Mutex::new(messages)),
             id_index: Mutex::new(id_index),
             batch_index: Mutex::new(batch_index),
@@ -337,11 +361,12 @@ impl History {
         if needs_save {
             history.mark_dirty();
             if history.persist_now() {
-                // 拆分迁移成功后再删除旧单文件，避免中途失败丢数据
+                // 迁移成功后删除旧数据文件，避免中途失败丢数据
                 if legacy_present {
-                    if let Some(path) = legacy_path.as_deref() {
-                        let _ = std::fs::remove_file(path);
-                    }
+                    let _ = std::fs::remove_file(&legacy_path);
+                }
+                if legacy_dir_present {
+                    let _ = std::fs::remove_dir_all(&legacy_dir);
                 }
             }
         }
@@ -353,7 +378,7 @@ impl History {
     fn spawn_flush_worker(&self) {
         let messages = self.messages.clone();
         let bulk_batches = self.bulk_batches.clone();
-        let dir = self.dir.clone();
+        let root = self.root.clone();
         let dirty = self.dirty.clone();
         let dirty_peers = self.dirty_peers.clone();
         let stopped = self.stopped.clone();
@@ -398,7 +423,12 @@ impl History {
                         .map(bulk_record)
                         .collect()
                 };
-                if !write_peer_file_with_bulk(&dir, &peer_id, &list, &bulks) {
+                let peer_name = list
+                    .first()
+                    .map(|message| message.peer_name.clone())
+                    .or_else(|| bulks.first().map(|bulk| bulk.peer_name.clone()))
+                    .unwrap_or_default();
+                if !write_peer_file_with_bulk(&root, &peer_id, &peer_name, &list, &bulks) {
                     dirty_peers.lock().unwrap().insert(peer_id);
                     dirty.store(true, Ordering::SeqCst);
                 }
@@ -503,7 +533,12 @@ impl History {
         for peer_id in all_peers {
             let list = grouped.get(&peer_id).cloned().unwrap_or_default();
             let bulks = bulk_by_peer.get(&peer_id).cloned().unwrap_or_default();
-            if !write_peer_file_with_bulk(&self.dir, &peer_id, &list, &bulks) {
+            let peer_name = list
+                .first()
+                .map(|message| message.peer_name.clone())
+                .or_else(|| bulks.first().map(|bulk| bulk.peer_name.clone()))
+                .unwrap_or_default();
+            if !write_peer_file_with_bulk(&self.root, &peer_id, &peer_name, &list, &bulks) {
                 ok = false;
                 self.dirty_peers.lock().unwrap().insert(peer_id);
             }

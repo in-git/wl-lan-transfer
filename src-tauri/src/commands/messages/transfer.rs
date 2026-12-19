@@ -188,12 +188,22 @@ pub async fn send_text(
     // 富文本消息可能内嵌图片 data URL，不能按普通长文本转成文件。
     let long_text_chars = if is_rich { 10 * 1024 * 1024 } else { 2000 };
     if text.chars().count() > long_text_chars {
-        let dir = inner.data_dir.join("long-text");
-        std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createTextDirFailed", err = err))?;
+        let download_dir = inner.download_dir.read().unwrap().clone();
+        let dir = util::ensure_peer_subdir_time_dir(
+            &download_dir,
+            &peer.nickname,
+            &peer.id,
+            util::PEER_SUBDIR_CACHE,
+            util::now_ms(),
+        )
+        .map_err(|err| t!("backend.commands.createTextDirFailed", err = err))?;
         let file_name = t!("backend.commands.longTextFile", ts = util::now_ms());
-        let path = dir.join(&file_name);
-        std::fs::write(&path, text.as_bytes())
+        let path = util::reserve_unique_path(&dir, &file_name)
             .map_err(|err| t!("backend.commands.saveLongTextFailed", err = err))?;
+        if let Err(err) = std::fs::write(&path, text.as_bytes()) {
+            let _ = std::fs::remove_file(&path);
+            return Err(t!("backend.commands.saveLongTextFailed", err = err));
+        }
         return sender::start_send_file(&app, &inner, &peer, path, None, None);
     }
 

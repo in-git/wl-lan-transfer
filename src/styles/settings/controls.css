@@ -281,8 +281,13 @@ body.composer-resizing .composer {
       calc(12px + env(safe-area-inset-left));
   }
 
-  .sidebar-settings {
-    min-height: 52px;
+  .sidebar-footer-actions {
+    padding: 0;
+  }
+
+  .sidebar-icon-btn {
+    width: 44px;
+    height: 44px;
   }
 
   .chat-header {

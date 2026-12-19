@@ -12,14 +12,17 @@ use tauri::Emitter;
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 
-use crate::common::util::{ensure_peer_subdirs, notify_incoming, now_ms, sanitize_file_name};
+use crate::common::util::{
+    ensure_peer_subdirs, notify_incoming, now_ms, sanitize_file_name, PEER_SUBDIR_CACHE,
+};
 use crate::core::model::{ChatMessage, TransferEvent, UploadMeta};
 use crate::core::state::AppState;
 use crate::t;
 
 use super::common::{
     commit_received_file, emit_receive_message_update, emit_receive_update, header_str,
-    is_bulk_total, parse_meta, receive_paths, upload_meta_path,
+    is_bulk_total, legacy_upload_meta_path, parse_meta, receive_paths, sanitize_file_id,
+    upload_meta_path,
 };
 use super::super::ctx::{Ctx, UploadSession};
 use super::super::peer::ensure_peer;
@@ -155,7 +158,13 @@ impl Drop for ChunkWriteGuard {
 
 
 pub(in crate::net::server) async fn save_upload_meta(ctx: &Ctx, id: &str, session: &UploadSession) {
-    let path = upload_meta_path(&ctx.state.data_dir, id);
+    let root = ctx.state.download_dir.read().unwrap().clone();
+    let path = upload_meta_path(
+        &root,
+        &session.message.peer_id,
+        &session.message.peer_name,
+        id,
+    );
     if let Some(parent) = path.parent() {
         let _ = tokio::fs::create_dir_all(parent).await;
     }
@@ -164,32 +173,90 @@ pub(in crate::net::server) async fn save_upload_meta(ctx: &Ctx, id: &str, sessio
     }
 }
 
-pub(in crate::net::server) async fn remove_upload_meta(ctx: &Ctx, id: &str) {
-    let _ = tokio::fs::remove_file(upload_meta_path(&ctx.state.data_dir, id)).await;
+pub(in crate::net::server) async fn remove_upload_meta(
+    ctx: &Ctx,
+    id: &str,
+    session: &UploadSession,
+) {
+    let root = ctx.state.download_dir.read().unwrap().clone();
+    let _ = tokio::fs::remove_file(upload_meta_path(
+        &root,
+        &session.message.peer_id,
+        &session.message.peer_name,
+        id,
+    ))
+    .await;
+    let _ = tokio::fs::remove_file(legacy_upload_meta_path(&ctx.state.data_dir, id)).await;
     clear_upload_meta_throttle(id);
+}
+
+/// 会话不在内存时兜底清理：遍历各设备目录 cache/uploads 与旧版 AppData/uploads
+async fn remove_upload_meta_anywhere(state: &AppState, id: &str) {
+    let file_name = format!("{}.json", sanitize_file_id(id));
+    let root = state.download_dir.read().unwrap().clone();
+    if let Ok(mut entries) = tokio::fs::read_dir(&root).await {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let path = entry
+                .path()
+                .join(PEER_SUBDIR_CACHE)
+                .join("uploads")
+                .join(&file_name);
+            let _ = tokio::fs::remove_file(path).await;
+        }
+    }
+    let _ = tokio::fs::remove_file(legacy_upload_meta_path(&state.data_dir, id)).await;
 }
 
 /// 丢弃接收会话与断点续传临时文件：接收方取消接收、双方取消发送时立即清理
 pub(crate) async fn discard_upload_session(state: &AppState, id: &str) {
     let _write_guard = lock_chunk_write(id).await;
-    if let Some(session) = state.uploads.lock().await.remove(id) {
+    let session = state.uploads.lock().await.remove(id);
+    if let Some(session) = session {
         let _ = tokio::fs::remove_file(&session.temp_path).await;
+        let root = state.download_dir.read().unwrap().clone();
+        let _ = tokio::fs::remove_file(upload_meta_path(
+            &root,
+            &session.message.peer_id,
+            &session.message.peer_name,
+            id,
+        ))
+        .await;
+        let _ = tokio::fs::remove_file(legacy_upload_meta_path(&state.data_dir, id)).await;
+    } else {
+        remove_upload_meta_anywhere(state, id).await;
     }
-    let _ = tokio::fs::remove_file(upload_meta_path(&state.data_dir, id)).await;
     clear_upload_meta_throttle(id);
 }
 
 pub(in crate::net::server) async fn restore_uploads(ctx: &Ctx) {
-    let dir = ctx.state.data_dir.join("uploads");
-    let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
-        return;
-    };
-    let mut uploads = ctx.uploads.lock().await;
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let path = entry.path();
-        if path.extension().and_then(|value| value.to_str()) != Some("json") {
-            continue;
+    let root = ctx.state.download_dir.read().unwrap().clone();
+    let mut files: Vec<PathBuf> = Vec::new();
+    if let Ok(mut entries) = tokio::fs::read_dir(&root).await {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let dir = entry.path().join(PEER_SUBDIR_CACHE).join("uploads");
+            let Ok(mut items) = tokio::fs::read_dir(dir).await else {
+                continue;
+            };
+            while let Ok(Some(item)) = items.next_entry().await {
+                let path = item.path();
+                if path.extension().and_then(|value| value.to_str()) == Some("json") {
+                    files.push(path);
+                }
+            }
         }
+    }
+    // 兼容旧版本 AppData/uploads 下的续传元数据
+    let legacy_dir = ctx.state.data_dir.join("uploads");
+    if let Ok(mut items) = tokio::fs::read_dir(&legacy_dir).await {
+        while let Ok(Some(item)) = items.next_entry().await {
+            let path = item.path();
+            if path.extension().and_then(|value| value.to_str()) == Some("json") {
+                files.push(path);
+            }
+        }
+    }
+    let mut uploads = ctx.uploads.lock().await;
+    for path in files {
         let Ok(raw) = tokio::fs::read_to_string(&path).await else {
             continue;
         };
@@ -226,6 +293,23 @@ pub(in crate::net::server) async fn restore_uploads(ctx: &Ctx) {
                 status: "paused".to_string(),
             },
         );
+        // 旧位置元数据迁移到设备 cache/uploads，避免继续散落在 AppData
+        let target = upload_meta_path(
+            &root,
+            &session.message.peer_id,
+            &session.message.peer_name,
+            &session.message.id,
+        );
+        if path != target {
+            if let Some(parent) = target.parent() {
+                let _ = tokio::fs::create_dir_all(parent).await;
+            }
+            if let Ok(raw) = serde_json::to_vec_pretty(&session) {
+                if tokio::fs::write(&target, raw).await.is_ok() {
+                    let _ = tokio::fs::remove_file(&path).await;
+                }
+            }
+        }
         uploads.insert(session.message.id.clone(), session);
     }
 }
@@ -348,35 +432,59 @@ async fn begin_upload(
             }
         }
     }
-    if let Ok(raw) = tokio::fs::read_to_string(upload_meta_path(&ctx.state.data_dir, &id)).await {
-        if let Ok(session) = serde_json::from_str::<UploadSession>(&raw) {
-            if session.temp_path.exists() && session.received < session.size {
-                let mut session = session;
-                if session.parallel {
-                    session.expected_index = contiguous_expected_index(
-                        &session.received_chunks,
-                        chunk_count(session.size, session.chunk_size),
-                    );
+    let root = ctx.state.download_dir.read().unwrap().clone();
+    let target_meta = upload_meta_path(&root, &meta.from, &meta.from_name, &id);
+    let mut restored: Option<(PathBuf, UploadSession)> = None;
+    for candidate in [
+        target_meta.clone(),
+        legacy_upload_meta_path(&ctx.state.data_dir, &id),
+    ] {
+        let Ok(raw) = tokio::fs::read_to_string(&candidate).await else {
+            continue;
+        };
+        let Ok(session) = serde_json::from_str::<UploadSession>(&raw) else {
+            continue;
+        };
+        if session.temp_path.exists() && session.received < session.size {
+            restored = Some((candidate, session));
+            break;
+        }
+    }
+    if let Some((found_path, mut session)) = restored {
+        if session.parallel {
+            session.expected_index = contiguous_expected_index(
+                &session.received_chunks,
+                chunk_count(session.size, session.chunk_size),
+            );
+        }
+        let keep_len = if session.parallel {
+            session.size
+        } else {
+            session.received
+        };
+        truncate_temp(&session.temp_path, keep_len).await;
+        session.message.status = "paused".to_string();
+        session.message.error_message = Some(t!("common.transferInterrupted"));
+        session.interrupted = true;
+        let stored = ctx.state.history.upsert(session.message.clone());
+        session.message = stored;
+        // 旧位置元数据迁移到设备 cache/uploads
+        if found_path != target_meta {
+            if let Some(parent) = target_meta.parent() {
+                let _ = tokio::fs::create_dir_all(parent).await;
+            }
+            if let Ok(raw) = serde_json::to_vec_pretty(&session) {
+                if tokio::fs::write(&target_meta, raw).await.is_ok() {
+                    let _ = tokio::fs::remove_file(&found_path).await;
                 }
-                let keep_len = if session.parallel {
-                    session.size
-                } else {
-                    session.received
-                };
-                truncate_temp(&session.temp_path, keep_len).await;
-                session.message.status = "paused".to_string();
-                session.message.error_message = Some(t!("common.transferInterrupted"));
-                session.interrupted = true;
-                let stored = ctx.state.history.upsert(session.message.clone());
-                session.message = stored;
-                ctx.uploads.lock().await.insert(id.clone(), session);
-                return Ok(id);
             }
         }
+        ctx.uploads.lock().await.insert(id.clone(), session);
+        return Ok(id);
     }
 
     let device_dir = ensure_peer_subdirs(
-        ctx.state.download_dir.read().unwrap().as_path(),
+        &root,
         &meta.from_name,
         &meta.from,
     )
@@ -817,7 +925,7 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
     }
     ctx.uploads.lock().await.remove(id);
     ctx.state.clear_receive_activity(id);
-    remove_upload_meta(ctx, id).await;
+    remove_upload_meta(ctx, id, &session).await;
 
     // 落盘瞬间原子占用正式路径，避免并发同名文件互相覆盖或被 Windows rename 判失败
     let file_name = session.message.file_name.clone().unwrap_or_default();
@@ -920,7 +1028,7 @@ pub(in crate::net::server) async fn upload_abort(State(ctx): State<Ctx>, headers
                 }
                 save_upload_meta_now(&ctx, id, &session).await;
             } else {
-                remove_upload_meta(&ctx, id).await;
+                remove_upload_meta(&ctx, id, &session).await;
                 let _ = tokio::fs::remove_file(&session.temp_path).await;
                 message.status = "failed".to_string();
                 let stored = ctx.state.history.upsert(message.clone());

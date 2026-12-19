@@ -26,7 +26,6 @@
 }
 
 .composer-toolbar .send-attach-btn,
-.composer-toolbar .screenshot-btn,
 .composer-toolbar .composer-mode-btn {
   width: 28px;
   height: 28px;
@@ -38,7 +37,6 @@
 }
 
 .composer-toolbar .send-attach-btn:hover:not(:disabled),
-.composer-toolbar .screenshot-btn:hover:not(:disabled),
 .composer-toolbar .composer-mode-btn:hover:not(:disabled) {
   transform: none;
   background: var(--fill);

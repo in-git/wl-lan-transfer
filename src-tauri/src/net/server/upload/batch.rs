@@ -564,7 +564,7 @@ pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(ac
             ctx.state.set_upload_paused(id, false);
             ctx.state.clear_receive_activity(id);
             if let Some(session) = ctx.uploads.lock().await.remove(id) {
-                remove_upload_meta(&ctx, id).await;
+                remove_upload_meta(&ctx, id, &session).await;
                 let _ = tokio::fs::remove_file(&session.temp_path).await;
             }
         }

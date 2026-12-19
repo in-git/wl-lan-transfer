@@ -29,6 +29,28 @@ const BATCH_SUMMARY_SYNC_MS = 200
 const BATCH_SUMMARY_REFRESH_MS = 1500
 /// 用户手动暂停的批次不会新增进度，低频对账即可
 const PAUSED_BATCH_SUMMARY_REFRESH_MS = 10_000
+/** 已取消 / 已删除的批次：刷新后仍不能被历史分页带回来 */
+const DISMISSED_BATCHES_KEY = 'lanlink.dismissedBatches'
+
+function loadDismissedBatches(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DISMISSED_BATCHES_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return new Set(
+      Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [],
+    )
+  } catch {
+    return new Set()
+  }
+}
+
+function saveDismissedBatches(ids: Set<string>) {
+  try {
+    localStorage.setItem(DISMISSED_BATCHES_KEY, JSON.stringify([...ids]))
+  } catch {
+    /* 存储不可用时只保留内存态 */
+  }
+}
 
 interface ChatMessagesDeps {
   showToast: (text: string) => void
@@ -146,7 +168,8 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
   /** 重传状态事件的本地时间：避免较早发出的摘要请求把新状态覆盖回去 */
   const retryingAtRef = useRef(new Map<string, number>())
   /** 已在界面上删除 / 取消的批次：先移除 UI，后端处理期间事件到达时不再把卡片加回来 */
-  const dismissedBatchesRef = useRef(new Set<string>())
+  const [dismissedBatches] = useState(loadDismissedBatches)
+  const dismissedBatchesRef = useRef(dismissedBatches)
   /** 最近一次渲染的批次摘要：对账时据此挑出仍在传输的批次 */
   const batchFilesRef = useRef<Record<string, BatchSummary>>({})
 
@@ -927,6 +950,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       retryingBatchesRef.current.clear()
       retryingAtRef.current.clear()
       dismissedBatchesRef.current.clear()
+      saveDismissedBatches(dismissedBatchesRef.current)
       setBatchFiles({})
       if (activeRef.current === peerId) {
         setChatMessages(messages)
@@ -1200,6 +1224,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       const summary = batchFilesRef.current[batchId]
       for (const file of summary?.previewFiles ?? []) removed.set(file.id, file)
       dismissedBatchesRef.current.add(batchId)
+      saveDismissedBatches(dismissedBatchesRef.current)
       if (removed.size > 0) handleRemovedMany(Array.from(removed.keys()))
       handleBatchRemoved(batchId)
       // 分页加载但不在 byPeer / 摘要里的同批消息也一并移除
@@ -1209,6 +1234,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       })
       return () => {
         dismissedBatchesRef.current.delete(batchId)
+        saveDismissedBatches(dismissedBatchesRef.current)
         if (summary) {
           setBatchFiles((prev) => ({ ...prev, [batchId]: summary }))
           const map = new Map<string, ChatMessage>()

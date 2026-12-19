@@ -294,8 +294,12 @@ export const api = {
       'pin_screenshot',
       { rect },
     ),
-  saveRichHtmlFile: (html: string) =>
-    invoke<string>('save_rich_html_file', { html }),
+  saveRichHtmlFile: (html: string, peerId?: string, peerName?: string) =>
+    invoke<string>('save_rich_html_file', {
+      html,
+      peerId: peerId ?? null,
+      peerName: peerName ?? null,
+    }),
   saveTextNote: (text: string) =>
     invoke<string>('save_text_note', { text }),
   fileExists: (path: string) =>

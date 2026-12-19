@@ -7,7 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { MessageSquare, Star, Trash2 } from 'lucide-react'
+import { Camera, MessageSquare, Star, Trash2 } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { IconSettings } from '../../components/Icons'
 import { deviceCode } from '../../lib/device'
@@ -74,6 +74,7 @@ interface SidebarViewProps {
   onDeleteOffline: (peerId: string, deleteFolder: boolean) => void
   onRefresh: () => void
   onOpenSettings: () => void
+  onTakeScreenshot: () => void
 }
 
 export default function SidebarView({
@@ -111,6 +112,7 @@ export default function SidebarView({
   onDeleteOffline,
   onRefresh,
   onOpenSettings,
+  onTakeScreenshot,
 }: SidebarViewProps) {
   const t = useT()
   const [keyword, setKeyword] = useState('')
@@ -540,23 +542,34 @@ export default function SidebarView({
       </div>
 
       <div className="sidebar-footer">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              className="sidebar-settings"
-              aria-label={t('sidebar.openSettings')}
-              onClick={onOpenSettings}
-            >
-              <span className="sidebar-settings-icon">
+        <div className="sidebar-footer-actions">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="sidebar-icon-btn"
+                aria-label={t('sidebar.openSettings')}
+                onClick={onOpenSettings}
+              >
                 <IconSettings size={18} />
-              </span>
-              <span className="sidebar-settings-text">
-                <span className="sidebar-settings-title">{t('sidebar.settings')}</span>
-              </span>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>{t('sidebar.settings')}</TooltipContent>
-        </Tooltip>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>{t('sidebar.settings')}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="sidebar-icon-btn"
+                aria-label={t('chat.screenshot')}
+                onClick={onTakeScreenshot}
+              >
+                <Camera size={18} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>{t('chat.screenshot')}</TooltipContent>
+          </Tooltip>
+        </div>
       </div>
 
       {deleteTarget && (

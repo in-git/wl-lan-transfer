@@ -11,7 +11,7 @@ use zip::{CompressionMethod, ZipWriter};
 
 use super::manifest::*;
 use crate::common::util;
-use crate::core::history::{count_messages_file, history_dir, peer_history_files};
+use crate::core::history::{count_messages_file, peer_history_files};
 use crate::core::state::AppState;
 use crate::t;
 
@@ -86,16 +86,16 @@ pub fn walk_files(root: &Path) -> Vec<(String, PathBuf, u64)> {
     out
 }
 
-/// 各设备历史文件的路径列表
-fn history_files(data_dir: &Path) -> Vec<(String, PathBuf)> {
-    peer_history_files(&history_dir(data_dir))
+/// 各设备聊天记录文件的路径列表：<接收目录>/<设备专属目录>/message/data.json
+fn history_files(root: &Path) -> Vec<(String, PathBuf)> {
+    peer_history_files(root)
         .into_iter()
         .map(|(peer, path)| (format!("data/history/{peer}/messages.json"), path))
         .collect()
 }
 
-fn count_history(data_dir: &Path) -> usize {
-    peer_history_files(&history_dir(data_dir))
+fn count_history(root: &Path) -> usize {
+    peer_history_files(root)
         .iter()
         .map(|(_, path)| count_messages_file(path))
         .sum()
@@ -103,10 +103,11 @@ fn count_history(data_dir: &Path) -> usize {
 
 pub fn usage(state: &AppState) -> DataUsage {
     let data_dir = &state.data_dir;
-    let messages = count_history(data_dir);
+    let download_dir = state.download_dir.read().unwrap().clone();
+    let messages = count_history(&download_dir);
     let notes = count_json(&data_dir.join("notes.json"));
     let trusted = count_json(&data_dir.join("trust.json"));
-    let history_bytes: u64 = peer_history_files(&history_dir(data_dir))
+    let history_bytes: u64 = peer_history_files(&download_dir)
         .iter()
         .filter_map(|(_, path)| std::fs::metadata(path).ok())
         .map(|meta| meta.len())
@@ -120,7 +121,6 @@ pub fn usage(state: &AppState) -> DataUsage {
         + std::fs::metadata(data_dir.join("i18n").join("messages.db"))
             .map(|meta| meta.len())
             .unwrap_or(0);
-    let download_dir = state.download_dir.read().unwrap().clone();
     let files = walk_files(&download_dir);
     let file_bytes = files.iter().map(|(_, _, size)| *size).sum::<u64>();
     DataUsage {
@@ -158,11 +158,12 @@ pub fn export_data(
 
     let data_dir = state.data_dir.clone();
     checkpoint_i18n(&data_dir);
+    let download_dir = state.download_dir.read().unwrap().clone();
 
     let mut sources: Vec<(String, PathBuf)> =
         vec![("data/config.json".to_string(), data_dir.join("config.json"))];
     if options.include_history {
-        sources.extend(history_files(&data_dir));
+        sources.extend(history_files(&download_dir));
     }
     if options.include_notes {
         sources.push(("data/notes.json".to_string(), data_dir.join("notes.json")));
@@ -175,7 +176,6 @@ pub fn export_data(
         data_dir.join("i18n").join("messages.db"),
     ));
 
-    let download_dir = state.download_dir.read().unwrap().clone();
     let files: Vec<(String, PathBuf, u64)> = if options.include_files {
         walk_files(&download_dir)
             .into_iter()
@@ -186,7 +186,7 @@ pub fn export_data(
     };
 
     let messages = if options.include_history {
-        count_history(&data_dir)
+        count_history(&download_dir)
     } else {
         0
     };
