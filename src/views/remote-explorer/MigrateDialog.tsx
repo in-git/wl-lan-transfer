@@ -92,15 +92,19 @@ export default function MigrateDialog({
           maximized ? ' migrate-dialog-maximized' : ''
         }`}
         closeActions={
-          <button
-            type="button"
-            className="migrate-maximize-btn"
-            aria-label={maximized ? '还原' : '最大化'}
-            title={maximized ? '还原' : '最大化'}
-            onClick={() => setMaximized((value) => !value)}
-          >
-            {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="migrate-maximize-btn"
+                aria-label={maximized ? '还原' : '最大化'}
+                onClick={() => setMaximized((value) => !value)}
+              >
+                {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{maximized ? '还原' : '最大化'}</TooltipContent>
+          </Tooltip>
         }
       >
         {migrateStage === 'confirm' && (

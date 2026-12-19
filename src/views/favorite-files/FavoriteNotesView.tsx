@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import { MotionConfig, Reorder } from 'framer-motion'
 import { FavoriteMessagesAnimation } from '../../components/animations'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { NOTE_COLORS, type NoteColorId } from '../../lib/noteColors'
 import { useT } from '../../i18n'
 import ImportantNoteCard from './ImportantNoteCard'
@@ -63,19 +64,22 @@ export default function FavoriteNotesView({
             {t('favorite.filterAll')}
           </button>
           {NOTE_COLORS.map((color) => (
-            <button
-              key={color.id}
-              type="button"
-              className={colorFilter === color.id ? 'active' : ''}
-              title={colorLabel(color.id)}
-              aria-label={colorLabel(color.id)}
-              onClick={() => onColorFilterChange(color.id)}
-            >
-              <span
-                className="important-color-dot"
-                style={{ background: color.swatch }}
-              />
-            </button>
+            <Tooltip key={color.id}>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className={colorFilter === color.id ? 'active' : ''}
+                  aria-label={colorLabel(color.id)}
+                  onClick={() => onColorFilterChange(color.id)}
+                >
+                  <span
+                    className="important-color-dot"
+                    style={{ background: color.swatch }}
+                  />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{colorLabel(color.id)}</TooltipContent>
+            </Tooltip>
           ))}
         </div>
       ) : null}
@@ -86,7 +90,7 @@ export default function FavoriteNotesView({
             <FavoriteMessagesAnimation />
           </div>
         ) : (
-          <MotionConfig reducedMotion="always">
+          <MotionConfig transition={{ duration: 0.2 }}>
             <Reorder.Group
               as="div"
               axis="xy"

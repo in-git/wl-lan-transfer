@@ -8,6 +8,7 @@ import {
   DialogTitle,
   focusDialogContent,
 } from '../ui/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import FileActions, { type FileAction } from './FileActions'
 import { formatTime } from '../../lib/format'
 import { parseLinkText } from '../../lib/linkPreview'
@@ -125,15 +126,21 @@ export default function NotePreview({
         tabIndex={-1}
         onOpenAutoFocus={focusDialogContent}
         closeActions={
-          <button
-            type="button"
-            className="note-preview-maximize"
-            aria-label={maximized ? t('common.restore') : t('common.maximize')}
-            title={maximized ? t('common.restore') : t('common.maximize')}
-            onClick={toggleMaximized}
-          >
-            {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="note-preview-maximize"
+                aria-label={maximized ? t('common.restore') : t('common.maximize')}
+                onClick={toggleMaximized}
+              >
+                {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              {maximized ? t('common.restore') : t('common.maximize')}
+            </TooltipContent>
+          </Tooltip>
         }
       >
         <DialogHeader className="pr-[60px]">

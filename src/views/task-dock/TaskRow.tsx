@@ -1,4 +1,5 @@
 import { AlertCircle, Check, Download, Eye, Pause, Play, X } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { formatSize } from '../../lib/format'
 import { t as translate, useT } from '../../i18n'
 
@@ -63,6 +64,9 @@ export default function TaskRow({
         ? `${formatSize(received)} / ${formatSize(total)}`
         : t('task.received', { size: formatSize(received) })
       : statusLabel(status, shared)
+  const pauseLabel = shared ? t('task.pauseShared') : t('task.pause')
+  const resumeLabel = shared ? t('task.resumeShared') : t('task.resume')
+  const cancelLabel = shared ? t('task.cancelSharedDownload') : t('task.cancelDownload')
 
   return (
     <div className={`task-row${finished ? ' finished' : ''}`}>
@@ -97,44 +101,60 @@ export default function TaskRow({
       </div>
       <div className="task-row-actions">
         {status === 'downloading' && (
-          <button
-            type="button"
-            title={shared ? t('task.pauseShared') : t('task.pause')}
-            aria-label={shared ? t('task.pauseShared') : t('task.pauseDownload')}
-            onClick={onPause}
-          >
-            <Pause size={13} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={shared ? t('task.pauseShared') : t('task.pauseDownload')}
+                onClick={onPause}
+              >
+                <Pause size={13} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{pauseLabel}</TooltipContent>
+          </Tooltip>
         )}
         {status === 'paused' && (
-          <button
-            type="button"
-            title={shared ? t('task.resumeShared') : t('task.resume')}
-            aria-label={shared ? t('task.resumeShared') : t('task.resumeDownload')}
-            onClick={onResume}
-          >
-            <Play size={13} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={shared ? t('task.resumeShared') : t('task.resumeDownload')}
+                onClick={onResume}
+              >
+                <Play size={13} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{resumeLabel}</TooltipContent>
+          </Tooltip>
         )}
         {!finished && (
-          <button
-            type="button"
-            title={shared ? t('task.cancelSharedDownload') : t('task.cancelDownload')}
-            aria-label={shared ? t('task.cancelSharedDownload') : t('task.cancelDownload')}
-            onClick={onCancel}
-          >
-            <X size={13} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={shared ? t('task.cancelSharedDownload') : t('task.cancelDownload')}
+                onClick={onCancel}
+              >
+                <X size={13} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{cancelLabel}</TooltipContent>
+          </Tooltip>
         )}
         {finished && (
-          <button
-            type="button"
-            title={t('task.removeRecord')}
-            aria-label={t('task.removeRecord')}
-            onClick={onDismiss}
-          >
-            <X size={13} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={t('task.removeRecord')}
+                onClick={onDismiss}
+              >
+                <X size={13} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{t('task.removeRecord')}</TooltipContent>
+          </Tooltip>
         )}
       </div>
     </div>

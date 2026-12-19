@@ -7,6 +7,7 @@ import {
   ContextMenuContent,
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { formatTime } from '../../lib/format'
 import { NOTE_COLORS, type NoteColorId } from '../../lib/noteColors'
 import { findVideoLinkUrl } from '../../lib/linkPreview'
@@ -16,6 +17,15 @@ import { useT } from '../../i18n'
 import ImportantNoteMedia from './ImportantNoteMedia'
 import { firstLine, noteColor, noteText } from './helpers'
 import type { ChatMessage, Note } from '../../types'
+
+/** Reorder.Item 放下后默认按 inertia 缓慢回位，改成 tween 才能精确控制为 0.2s */
+const reorderDropTransition = {
+  type: 'tween',
+  duration: 0.2,
+  ease: 'easeOut',
+  min: 0,
+  max: 0,
+}
 
 interface ImportantNoteCardProps {
   note: Note
@@ -74,7 +84,10 @@ export default function ImportantNoteCard({
         <Reorder.Item
           value={note.id}
           as="div"
+          layout="position"
           whileDrag={{ opacity: 0.45 }}
+          dragTransition={reorderDropTransition}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
           className={`important-note note-color-${color}`}
           onDragStart={onReorderStart}
           onDragEnd={onReorderEnd}
@@ -197,18 +210,21 @@ export default function ImportantNoteCard({
         <div className="note-color-menu-title">{t('favorite.noteColor')}</div>
         <div className="note-color-menu-grid">
           {NOTE_COLORS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`note-color-swatch${item.id === color ? ' active' : ''}`}
-              style={{ background: item.swatch }}
-              title={colorLabel(item.id)}
-              aria-label={colorLabel(item.id)}
-              onClick={() => {
-                onChangeNoteColor(note.id, item.id)
-                onColorMenuChange(null)
-              }}
-            />
+            <Tooltip key={item.id}>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className={`note-color-swatch${item.id === color ? ' active' : ''}`}
+                  style={{ background: item.swatch }}
+                  aria-label={colorLabel(item.id)}
+                  onClick={() => {
+                    onChangeNoteColor(note.id, item.id)
+                    onColorMenuChange(null)
+                  }}
+                />
+              </TooltipTrigger>
+              <TooltipContent>{colorLabel(item.id)}</TooltipContent>
+            </Tooltip>
           ))}
         </div>
       </ContextMenuContent>

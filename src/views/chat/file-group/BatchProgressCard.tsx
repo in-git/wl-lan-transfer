@@ -75,12 +75,13 @@ export default function BatchProgressCard({
             <span className="msg-time">{formatTime(first.senderTs || first.ts)} · </span>
             {displayName}
           </div>
-          <div
-            className={`flex w-[320px] max-w-full flex-col gap-2 rounded-xl border border-[color:var(--separator)] bg-[var(--panel)] p-3${isOut ? ' cursor-pointer transition-[border-color] duration-150 hover:border-[color:var(--accent)]' : ''}`}
-            role={isOut ? 'button' : undefined}
-            tabIndex={isOut ? 0 : undefined}
-            title={isOut ? t('chat.batchViewProgress') : undefined}
-            aria-disabled={isOut && busy ? true : undefined}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div
+                className={`flex w-[320px] max-w-full flex-col gap-2 rounded-xl border border-[color:var(--separator)] bg-[var(--panel)] p-3${isOut ? ' cursor-pointer transition-[border-color] duration-150 hover:border-[color:var(--accent)]' : ''}`}
+                role={isOut ? 'button' : undefined}
+                tabIndex={isOut ? 0 : undefined}
+                aria-disabled={isOut && busy ? true : undefined}
             onClick={
               isOut
                 ? () => {
@@ -256,6 +257,9 @@ export default function BatchProgressCard({
               </div>
             )}
           </div>
+            </TooltipTrigger>
+            {isOut && <TooltipContent>{t('chat.batchViewProgress')}</TooltipContent>}
+          </Tooltip>
         </div>
       </div>
       </>

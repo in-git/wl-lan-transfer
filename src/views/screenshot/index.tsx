@@ -5,6 +5,7 @@ import type { Event } from '@tauri-apps/api/event'
 import { listenShared as listen } from '../../lib/tauriEvents'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Check, Pin, Star, X } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { api } from '../../lib/api'
 import { playShutterSound } from '../../lib/sound'
 import { useT } from '../../i18n'
@@ -612,47 +613,65 @@ export default function ScreenshotOverlay() {
           style={toolbarStyle}
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <button
-            type="button"
-            className="screenshot-action cancel"
-            aria-label={t('common.cancel')}
-            title={t('common.cancel')}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => void api.cancelScreenshot()}
-          >
-            <X size={16} />
-          </button>
-          <button
-            type="button"
-            className={`screenshot-action favorite${favorited ? ' is-active' : ''}`}
-            aria-label={favorited ? t('screenshot.favorited') : t('screenshot.favorite')}
-            title={favorited ? t('screenshot.favorited') : t('screenshot.favorite')}
-            disabled={favoriteBusy || favorited}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={favorite}
-          >
-            <Star size={16} fill={favorited ? 'currentColor' : 'none'} />
-          </button>
-          <button
-            type="button"
-            className="screenshot-action pin"
-            aria-label={t('ui.pinToDesktop')}
-            title={t('ui.pinToDesktop')}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={pin}
-          >
-            <Pin size={16} />
-          </button>
-          <button
-            type="button"
-            className="screenshot-action confirm"
-            aria-label={t('common.done')}
-            title={t('common.done')}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={confirm}
-          >
-            <Check size={16} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="screenshot-action cancel"
+                aria-label={t('common.cancel')}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => void api.cancelScreenshot()}
+              >
+                <X size={16} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{t('common.cancel')}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className={`screenshot-action favorite${favorited ? ' is-active' : ''}`}
+                aria-label={favorited ? t('screenshot.favorited') : t('screenshot.favorite')}
+                disabled={favoriteBusy || favorited}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={favorite}
+              >
+                <Star size={16} fill={favorited ? 'currentColor' : 'none'} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              {favorited ? t('screenshot.favorited') : t('screenshot.favorite')}
+            </TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="screenshot-action pin"
+                aria-label={t('ui.pinToDesktop')}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={pin}
+              >
+                <Pin size={16} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{t('ui.pinToDesktop')}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="screenshot-action confirm"
+                aria-label={t('common.done')}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={confirm}
+              >
+                <Check size={16} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{t('common.done')}</TooltipContent>
+          </Tooltip>
         </div>
       )}
       {error && <div className="screenshot-hint screenshot-error">{error}</div>}

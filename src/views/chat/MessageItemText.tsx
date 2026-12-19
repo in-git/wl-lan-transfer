@@ -428,33 +428,37 @@ export default function MessageItemText({
                 </div>
               )}
               {linkPreview && (
-                <button
-                  type="button"
-                  className="link-card link-video-card"
-                  title={linkPreview.title}
-                  onClick={() => onOpenUrl(linkPreview.url)}
-                >
-                  <span className="link-thumb has-image">
-                    {linkPreview.cover ? (
-                      <img src={linkPreview.cover} alt="" draggable={false} />
-                    ) : (
-                      <Play size={20} />
-                    )}
-                  </span>
-                  <span className="link-main">
-                    <span className="link-site">
-                      {linkPreview.site === 'bilibili' ? 'Bilibili' : t('ui.douyin')}
-                    </span>
-                    <span className="link-title">{linkPreview.title}</span>
-                    {(linkPreview.author || formatDuration(linkPreview.duration)) && (
-                      <span className="link-desc">
-                        {linkPreview.author ?? ''}
-                        {linkPreview.author && formatDuration(linkPreview.duration) ? ' · ' : ''}
-                        {formatDuration(linkPreview.duration)}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      className="link-card link-video-card"
+                      onClick={() => onOpenUrl(linkPreview.url)}
+                    >
+                      <span className="link-thumb has-image">
+                        {linkPreview.cover ? (
+                          <img src={linkPreview.cover} alt="" draggable={false} />
+                        ) : (
+                          <Play size={20} />
+                        )}
                       </span>
-                    )}
-                  </span>
-                </button>
+                      <span className="link-main">
+                        <span className="link-site">
+                          {linkPreview.site === 'bilibili' ? 'Bilibili' : t('ui.douyin')}
+                        </span>
+                        <span className="link-title">{linkPreview.title}</span>
+                        {(linkPreview.author || formatDuration(linkPreview.duration)) && (
+                          <span className="link-desc">
+                            {linkPreview.author ?? ''}
+                            {linkPreview.author && formatDuration(linkPreview.duration) ? ' · ' : ''}
+                            {formatDuration(linkPreview.duration)}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>{linkPreview.title}</TooltipContent>
+                </Tooltip>
               )}
               {!linkPreview && (textFooterMeta || (!message.rich && textLength > 100)) && (
                 <div className="msg-text-footer">

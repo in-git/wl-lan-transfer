@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Play, Star, Trash2 } from 'lucide-react'
 import FileActions from '../../components/file/FileActions'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { api } from '../../lib/api'
 import { findVideoLinkUrl, formatVideoDuration } from '../../lib/linkPreview'
 import { useT } from '../../i18n'
@@ -98,34 +99,38 @@ export default function ImportantNoteMedia({
   }
 
   return (
-    <div
-      className="note-video-card"
-      role="button"
-      tabIndex={0}
-      title={preview.title}
-      onClick={(event) => {
-        event.stopPropagation()
-        open()
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return
-        event.preventDefault()
-        event.stopPropagation()
-        open()
-      }}
-    >
-      <span className="note-video-cover">
-        {preview.cover ? <img src={preview.cover} alt="" draggable={false} /> : <Play size={22} />}
-      </span>
-      <span className="note-video-title">{preview.title}</span>
-      <span className="note-video-meta">
-        {preview.site === 'bilibili' ? 'Bilibili' : t('ui.douyin')}
-        {preview.author ? ` · ${preview.author}` : ''}
-        {duration ? ` · ${duration}` : ''}
-      </span>
-      <span className="note-video-star" onClick={(event) => event.stopPropagation()}>
-        <FileActions actions={actions} />
-      </span>
-    </div>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div
+          className="note-video-card"
+          role="button"
+          tabIndex={0}
+          onClick={(event) => {
+            event.stopPropagation()
+            open()
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            event.stopPropagation()
+            open()
+          }}
+        >
+          <span className="note-video-cover">
+            {preview.cover ? <img src={preview.cover} alt="" draggable={false} /> : <Play size={22} />}
+          </span>
+          <span className="note-video-title">{preview.title}</span>
+          <span className="note-video-meta">
+            {preview.site === 'bilibili' ? 'Bilibili' : t('ui.douyin')}
+            {preview.author ? ` · ${preview.author}` : ''}
+            {duration ? ` · ${duration}` : ''}
+          </span>
+          <span className="note-video-star" onClick={(event) => event.stopPropagation()}>
+            <FileActions actions={actions} />
+          </span>
+        </div>
+      </TooltipTrigger>
+      {preview.title ? <TooltipContent>{preview.title}</TooltipContent> : null}
+    </Tooltip>
   )
 }

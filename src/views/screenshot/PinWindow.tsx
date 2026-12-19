@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { api } from '../../lib/api'
 import { useT } from '../../i18n'
 
@@ -61,15 +62,19 @@ export default function PinWindow() {
           }}
         />
       )}
-      <button
-        type="button"
-        className="pin-close"
-        aria-label={t('ui.closePin')}
-        title={t('ui.closePin')}
-        onClick={close}
-      >
-        ×
-      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className="pin-close"
+            aria-label={t('ui.closePin')}
+            onClick={close}
+          >
+            ×
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>{t('ui.closePin')}</TooltipContent>
+      </Tooltip>
     </div>
   )
 }

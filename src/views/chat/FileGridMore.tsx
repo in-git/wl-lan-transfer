@@ -1,5 +1,6 @@
 import { convertFileSrc } from '@tauri-apps/api/core'
 import FileTypeIcon from '../../components/file/FileTypeIcon'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { fileKind } from '../../lib/format'
 import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
@@ -36,26 +37,29 @@ export default function FileGridMore({
         const thumbnail =
           !missing && file.filePath && fileKind(file.fileName) === 'image'
         return (
-          <button
-            key={file.id}
-            type="button"
-            className={`file-grid-more-cell${missing ? ' is-missing' : ''}`}
-            title={file.fileName ?? undefined}
-            aria-label={file.fileName ?? undefined}
-            disabled={disabled}
-            onClick={onOpen}
-          >
-            {thumbnail ? (
-              <img
-                className="file-grid-more-thumb"
-                src={convertFileSrc(file.filePath as string)}
-                alt=""
-                draggable={false}
-              />
-            ) : (
-              <FileTypeIcon fileName={file.fileName} size={18} />
-            )}
-          </button>
+          <Tooltip key={file.id}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className={`file-grid-more-cell${missing ? ' is-missing' : ''}`}
+                aria-label={file.fileName ?? undefined}
+                disabled={disabled}
+                onClick={onOpen}
+              >
+                {thumbnail ? (
+                  <img
+                    className="file-grid-more-thumb"
+                    src={convertFileSrc(file.filePath as string)}
+                    alt=""
+                    draggable={false}
+                  />
+                ) : (
+                  <FileTypeIcon fileName={file.fileName} size={18} />
+                )}
+              </button>
+            </TooltipTrigger>
+            {file.fileName ? <TooltipContent>{file.fileName}</TooltipContent> : null}
+          </Tooltip>
         )
       })}
       {extraCount > 0 ? (

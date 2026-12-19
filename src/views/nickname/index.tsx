@@ -4,6 +4,7 @@ import { Shuffle } from 'lucide-react'
 import { IconFolder, IconLogo } from '../../components/Icons'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { Card } from '../../components/ui/card'
 import { randomNickname } from '../../lib/randomNickname'
 import { cn } from '../../lib/utils'
@@ -133,15 +134,19 @@ export default function NicknameView({
                 setNickname(event.target.value)
               }}
             />
-            <button
-              type="button"
-              className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground! transition-[color,background-color] duration-150 ease-spring hover:bg-card! hover:text-primary!"
-              title={t('nickname.reroll')}
-              aria-label={t('nickname.reroll')}
-              onClick={rerollNickname}
-            >
-              <Shuffle size={15} />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground! transition-[color,background-color] duration-150 ease-spring hover:bg-card! hover:text-primary!"
+                  aria-label={t('nickname.reroll')}
+                  onClick={rerollNickname}
+                >
+                  <Shuffle size={15} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{t('nickname.reroll')}</TooltipContent>
+            </Tooltip>
           </div>
 
           <label
@@ -157,9 +162,14 @@ export default function NicknameView({
               placeholder={t('nickname.directoryPlaceholder')}
               onChange={(event) => setDownloadDir(event.target.value)}
             />
-            <Button variant="outline" size="icon" title={t('nickname.chooseFolder')} onClick={() => void chooseFolder()}>
-              <IconFolder size={17} />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="outline" size="icon" onClick={() => void chooseFolder()}>
+                  <IconFolder size={17} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t('nickname.chooseFolder')}</TooltipContent>
+            </Tooltip>
           </div>
           <Button
             className="mt-[14px] h-[38px] w-full rounded-[9px] bg-primary! text-[13px] font-medium text-primary-foreground! transition-[filter,opacity] duration-150 ease-spring hover:brightness-[1.06] disabled:cursor-not-allowed disabled:opacity-[0.45]"

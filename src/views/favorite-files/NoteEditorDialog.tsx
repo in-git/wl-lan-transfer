@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog'
 import { Button } from '../../components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { Input } from '../../components/ui/input'
 import { formatTime } from '../../lib/format'
 import { readImageAsDataUrl } from '../chat/chat-composer/helpers'
@@ -161,17 +162,20 @@ export default function NoteEditorDialog({ open, note, onClose, onSave }: NoteEd
               <span className="note-editor-label">{t('favorite.noteColor')}</span>
               <div className="note-editor-colors">
                 {NOTE_COLORS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`note-color-swatch${item.id === color ? ' active' : ''}`}
-                    style={{ background: item.swatch }}
-                    title={t(`favorite.color.${item.id}`)}
-                    aria-label={t(`favorite.color.${item.id}`)}
-                    onClick={() => setColor(item.id)}
-                  >
-                    {item.id === color && <Check size={13} strokeWidth={3} />}
-                  </button>
+                  <Tooltip key={item.id}>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        className={`note-color-swatch${item.id === color ? ' active' : ''}`}
+                        style={{ background: item.swatch }}
+                        aria-label={t(`favorite.color.${item.id}`)}
+                        onClick={() => setColor(item.id)}
+                      >
+                        {item.id === color && <Check size={13} strokeWidth={3} />}
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t(`favorite.color.${item.id}`)}</TooltipContent>
+                  </Tooltip>
                 ))}
               </div>
             </div>

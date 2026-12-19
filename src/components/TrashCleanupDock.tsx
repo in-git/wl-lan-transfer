@@ -5,6 +5,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { useT } from '../i18n'
 import type { TrashCleanupEvent } from '../types'
 
@@ -20,19 +21,23 @@ export default function TrashCleanupDock({ tasks, onCancel }: TrashCleanupDockPr
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="relative inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          aria-label={t('ui.cleanupQueueTitle', { count: tasks.length })}
-          title={t('ui.cleanupQueue')}
-        >
-          <Loader2 size={16} className="animate-spin" />
-          <span className="absolute -right-1 -top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium leading-4 text-primary-foreground">
-            {tasks.length}
-          </span>
-        </button>
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="relative inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              aria-label={t('ui.cleanupQueueTitle', { count: tasks.length })}
+            >
+              <Loader2 size={16} className="animate-spin" />
+              <span className="absolute -right-1 -top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium leading-4 text-primary-foreground">
+                {tasks.length}
+              </span>
+            </button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{t('ui.cleanupQueue')}</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent align="end" className="w-[280px]">
         <div className="px-2 py-1 text-[12px] font-medium text-foreground">
           {t('ui.cleanupQueueTitle', { count: tasks.length })}
@@ -50,16 +55,20 @@ export default function TrashCleanupDock({ tasks, onCancel }: TrashCleanupDockPr
                 </span>
               ) : null}
             </span>
-            <button
-              type="button"
-              className="flex flex-none items-center gap-0.5 rounded px-1 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              aria-label={t('ui.cleanupCancel')}
-              title={t('ui.cleanupCancel')}
-              onClick={() => onCancel(task.taskId)}
-            >
-              <X size={12} />
-              {t('common.cancel')}
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="flex flex-none items-center gap-0.5 rounded px-1 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  aria-label={t('ui.cleanupCancel')}
+                  onClick={() => onCancel(task.taskId)}
+                >
+                  <X size={12} />
+                  {t('common.cancel')}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{t('ui.cleanupCancel')}</TooltipContent>
+            </Tooltip>
           </div>
         ))}
       </DropdownMenuContent>

@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import App from './App'
+import { TooltipProvider } from './components/ui/tooltip'
 import ScreenshotOverlay from './views/screenshot'
 import PinWindow from './views/screenshot/PinWindow'
 import { initI18n } from './i18n'
@@ -36,12 +37,18 @@ if (windowLabel === 'screenshot') {
   document.documentElement.classList.add('screenshot-window')
   root.render(
     <React.StrictMode>
-      <ScreenshotOverlay />
+      <TooltipProvider>
+        <ScreenshotOverlay />
+      </TooltipProvider>
     </React.StrictMode>,
   )
   void initI18n()
 } else if (windowLabel.startsWith('pin-')) {
-  root.render(<PinWindow />)
+  root.render(
+    <TooltipProvider>
+      <PinWindow />
+    </TooltipProvider>,
+  )
 } else {
   void initI18n().finally(() => {
     // 不用 StrictMode：开发模式会把挂载 effect 双调用，回收站等重数据页面被拉取两次

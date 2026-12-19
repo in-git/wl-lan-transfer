@@ -8,6 +8,7 @@ import {
   DialogTitle,
   focusDialogContent,
 } from '../ui/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { useT } from '../../i18n'
 import { api } from '../../lib/api'
 import { useTransferActionLock } from '../../hooks/useTransferActionLock'
@@ -140,21 +141,27 @@ export default function FileGridDialog({
             {children(files, missingPaths)}
             {hasMore && (
               <div className="file-group-load-more">
-                <button
-                  type="button"
-                  className="file-group-load-more-btn"
-                  disabled={busy || loading}
-                  aria-busy={pending === loadMoreKey || undefined}
-                  aria-label={t('chat.loadMore', { count: remaining })}
-                  title={t('chat.loadMore', { count: remaining })}
-                  onClick={() => void run(loadMoreKey, () => loadMore())}
-                >
-                  {pending === loadMoreKey ? (
-                    <Loader2 size={16} className="animate-spin" />
-                  ) : (
-                    <ChevronDown size={16} />
-                  )}
-                </button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      className="file-group-load-more-btn"
+                      disabled={busy || loading}
+                      aria-busy={pending === loadMoreKey || undefined}
+                      aria-label={t('chat.loadMore', { count: remaining })}
+                      onClick={() => void run(loadMoreKey, () => loadMore())}
+                    >
+                      {pending === loadMoreKey ? (
+                        <Loader2 size={16} className="animate-spin" />
+                      ) : (
+                        <ChevronDown size={16} />
+                      )}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {t('chat.loadMore', { count: remaining })}
+                  </TooltipContent>
+                </Tooltip>
               </div>
             )}
           </div>

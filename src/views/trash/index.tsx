@@ -243,16 +243,20 @@ export default function TrashView({
             </Tooltip>
             <span aria-hidden="true" className="my-1 w-px bg-border" />
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={t('ui.sortMode')}
-                  title={t('ui.sortMode')}
-                  className="flex w-5 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <ChevronDown size={12} />
-                </button>
-              </DropdownMenuTrigger>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t('ui.sortMode')}
+                      className="flex w-5 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      <ChevronDown size={12} />
+                    </button>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{t('ui.sortMode')}</TooltipContent>
+              </Tooltip>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => setSortBy('time')}>
                   <span className="flex min-w-0 flex-1">{t('ui.sortByDeleteTime')}</span>
@@ -390,16 +394,22 @@ export default function TrashView({
             })}
             {items.length < total && (
               <div className="file-group-load-more">
-                <button
-                  type="button"
-                  className="file-group-load-more-btn"
-                  disabled={loadingMore}
-                  aria-label={t('ui.loadMore', { count: total - items.length })}
-                  title={t('ui.loadMore', { count: total - items.length })}
-                  onClick={() => void loadMore()}
-                >
-                  <ChevronDown size={16} />
-                </button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      className="file-group-load-more-btn"
+                      disabled={loadingMore}
+                      aria-label={t('ui.loadMore', { count: total - items.length })}
+                      onClick={() => void loadMore()}
+                    >
+                      <ChevronDown size={16} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">
+                    {t('ui.loadMore', { count: total - items.length })}
+                  </TooltipContent>
+                </Tooltip>
               </div>
             )}
           </div>

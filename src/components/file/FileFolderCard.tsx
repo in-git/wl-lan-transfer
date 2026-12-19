@@ -1,6 +1,7 @@
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { Folder, Star } from 'lucide-react'
 import FileTypeIcon from './FileTypeIcon'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { fileKind, formatSize } from '../../lib/format'
 import { useT } from '../../i18n'
 import type { ChatMessage } from '../../types'
@@ -37,18 +38,22 @@ export default function FileFolderCard({
   const hasMore = totalCount > 3
   const cells = hasMore ? files.slice(0, 3) : files
   const unfavoriteButton = (
-    <button
-      type="button"
-      className="file-folder-unfavorite"
-      title={t('file.unfavorite')}
-      aria-label={t('file.unfavorite')}
-      onClick={(event) => {
-        event.stopPropagation()
-        onUnfavorite()
-      }}
-    >
-      <Star size={13} fill="currentColor" />
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          className="file-folder-unfavorite"
+          aria-label={t('file.unfavorite')}
+          onClick={(event) => {
+            event.stopPropagation()
+            onUnfavorite()
+          }}
+        >
+          <Star size={13} fill="currentColor" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{t('file.unfavorite')}</TooltipContent>
+    </Tooltip>
   )
 
   if (variant === 'list') {
@@ -86,37 +91,40 @@ export default function FileFolderCard({
             const missing = !file.filePath || missingFiles.has(file.filePath)
             const thumbnail = !missing && fileKind(file.fileName) === 'image'
             return (
-              <button
-                key={file.id}
-                type="button"
-                className={`file-folder-cell${missing ? ' is-missing' : ''}`}
-                title={file.fileName ?? undefined}
-                aria-label={file.fileName ?? undefined}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onOpenFile(file)
-                }}
-              >
-                {thumbnail ? (
-                  <img
-                    className="file-folder-thumb"
-                    src={convertFileSrc(file.filePath as string)}
-                    alt=""
-                    loading="lazy"
-                    draggable={false}
-                  />
-                ) : (
-                  <span className="file-folder-cell-info">
-                    <FileTypeIcon fileName={file.fileName} size={18} />
-                    {file.fileName ? (
-                      <span className="file-folder-cell-name">{file.fileName}</span>
-                    ) : null}
-                    {(file.fileSize ?? 0) > 0 ? (
-                      <span className="file-folder-cell-size">{formatSize(file.fileSize)}</span>
-                    ) : null}
-                  </span>
-                )}
-              </button>
+              <Tooltip key={file.id}>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className={`file-folder-cell${missing ? ' is-missing' : ''}`}
+                    aria-label={file.fileName ?? undefined}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onOpenFile(file)
+                    }}
+                  >
+                    {thumbnail ? (
+                      <img
+                        className="file-folder-thumb"
+                        src={convertFileSrc(file.filePath as string)}
+                        alt=""
+                        loading="lazy"
+                        draggable={false}
+                      />
+                    ) : (
+                      <span className="file-folder-cell-info">
+                        <FileTypeIcon fileName={file.fileName} size={18} />
+                        {file.fileName ? (
+                          <span className="file-folder-cell-name">{file.fileName}</span>
+                        ) : null}
+                        {(file.fileSize ?? 0) > 0 ? (
+                          <span className="file-folder-cell-size">{formatSize(file.fileSize)}</span>
+                        ) : null}
+                      </span>
+                    )}
+                  </button>
+                </TooltipTrigger>
+                {file.fileName ? <TooltipContent>{file.fileName}</TooltipContent> : null}
+              </Tooltip>
             )
           }
           if (hasMore && index === 3) {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Pause, Play, X } from 'lucide-react'
 import { Button } from './ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { cn } from '../lib/utils'
 import TransferFlow from './file/TransferFlow'
 import { formatSize, formatSpeedFixed } from '../lib/format'
@@ -306,23 +307,29 @@ export default function BatchSendDialog({
 
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[color-mix(in_srgb,var(--system-bg)_78%,transparent)] p-8 backdrop-blur-[20px] backdrop-saturate-[1.2]">
-      <button
-        type="button"
-        className="absolute top-3.5 right-3.5 inline-flex size-8 items-center justify-center rounded-full border! border-border! bg-card! text-muted-foreground! transition-colors duration-150 hover:bg-muted! hover:text-foreground! disabled:pointer-events-none disabled:opacity-50"
-        aria-label={t('common.close')}
-        title={t('common.close')}
-        disabled={busy}
-        aria-busy={pending === `close:${active.sessionId}` || undefined}
-        onClick={() =>
-          void run(`close:${active.sessionId}`, () => onClose(active.sessionId))
-        }
-      >
-        {pending === `close:${active.sessionId}` ? (
-          <Loader2 size={16} className="animate-spin" />
-        ) : (
-          <X size={16} />
-        )}
-      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className="absolute top-3.5 right-3.5 inline-flex size-8 items-center justify-center rounded-full border! border-border! bg-card! text-muted-foreground! transition-colors duration-150 hover:bg-muted! hover:text-foreground! disabled:pointer-events-none disabled:opacity-50"
+            aria-label={t('common.close')}
+            disabled={busy}
+            aria-busy={pending === `close:${active.sessionId}` || undefined}
+            onClick={() =>
+              void run(`close:${active.sessionId}`, () => onClose(active.sessionId))
+            }
+          >
+            {pending === `close:${active.sessionId}` ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <X size={16} />
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="z-[100]">
+          {t('common.close')}
+        </TooltipContent>
+      </Tooltip>
       <div className="flex max-h-full w-[min(460px,100%)] flex-col items-center gap-3">
         <BatchProgressPanel
           key={active.sessionId}

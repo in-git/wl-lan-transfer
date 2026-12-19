@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Search, Send } from 'lucide-react'
 import FileTypeIcon from '../../components/file/FileTypeIcon'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { useT } from '../../i18n'
 import { formatSize, formatTime } from '../../lib/format'
 import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
@@ -163,41 +164,47 @@ export default function ComposerFavorites({
           visibleFiles.length === 0 ? (
             <div className="composer-fav-empty">{t('favorite.emptyFiles')}</div>
           ) : (
-            shownFiles.map((file) => (
-              <button
-                key={file.id}
-                type="button"
-                role="listitem"
-                className={`composer-fav-item${selected.has(file.id) ? ' is-selected' : ''}`}
-                title={file.filePath ? undefined : t('favorite.fileMissing')}
-                draggable={Boolean(file.filePath)}
-                onDragStart={(event) => {
-                  if (!file.filePath) {
-                    event.preventDefault()
-                    return
-                  }
-                  event.dataTransfer.setData(
-                    'application/x-lanlink-files',
-                    JSON.stringify([file.filePath]),
-                  )
-                  event.dataTransfer.setData('text/plain', file.filePath)
-                  event.dataTransfer.effectAllowed = 'copy'
-                }}
-                onClick={() => toggle(file.id)}
-              >
-                {renderCheck(file.id)}
-                <span className="composer-fav-icon">
-                  <FileTypeIcon fileName={file.fileName ?? ''} size={20} />
-                </span>
-                <span className="composer-fav-main">
-                  <span className="composer-fav-name">{file.fileName || t('favorite.file')}</span>
-                  <span className="composer-fav-meta">
-                    {formatSize(file.fileSize)}
-                    <span> · {formatTime(file.ts)}</span>
-                  </span>
-                </span>
-              </button>
-            ))
+            shownFiles.map((file) => {
+              const missing = !file.filePath
+              return (
+                <Tooltip key={file.id}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      role="listitem"
+                      className={`composer-fav-item${selected.has(file.id) ? ' is-selected' : ''}`}
+                      draggable={Boolean(file.filePath)}
+                      onDragStart={(event) => {
+                        if (!file.filePath) {
+                          event.preventDefault()
+                          return
+                        }
+                        event.dataTransfer.setData(
+                          'application/x-lanlink-files',
+                          JSON.stringify([file.filePath]),
+                        )
+                        event.dataTransfer.setData('text/plain', file.filePath)
+                        event.dataTransfer.effectAllowed = 'copy'
+                      }}
+                      onClick={() => toggle(file.id)}
+                    >
+                      {renderCheck(file.id)}
+                      <span className="composer-fav-icon">
+                        <FileTypeIcon fileName={file.fileName ?? ''} size={20} />
+                      </span>
+                      <span className="composer-fav-main">
+                        <span className="composer-fav-name">{file.fileName || t('favorite.file')}</span>
+                        <span className="composer-fav-meta">
+                          {formatSize(file.fileSize)}
+                          <span> · {formatTime(file.ts)}</span>
+                        </span>
+                      </span>
+                    </button>
+                  </TooltipTrigger>
+                  {missing && <TooltipContent>{t('favorite.fileMissing')}</TooltipContent>}
+                </Tooltip>
+              )
+            })
           )
         ) : visibleNotes.length === 0 ? (
           <div className="composer-fav-empty">{t('favorite.empty')}</div>
@@ -222,16 +229,20 @@ export default function ComposerFavorites({
         )}
       </div>
       <div className="composer-fav-footer">
-        <button
-          type="button"
-          className="composer-fav-send"
-          aria-label={t('common.send')}
-          title={t('common.send')}
-          disabled={selected.size === 0}
-          onClick={sendSelected}
-        >
-          <Send size={14} />
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className="composer-fav-send"
+              aria-label={t('common.send')}
+              disabled={selected.size === 0}
+              onClick={sendSelected}
+            >
+              <Send size={14} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{t('common.send')}</TooltipContent>
+        </Tooltip>
       </div>
     </div>
   )

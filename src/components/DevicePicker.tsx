@@ -444,15 +444,19 @@ export function DevicePickerProvider({
                           · {deviceCode(item.id)}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="device-picker-remove"
-                        title={t('devicePicker.remove')}
-                        aria-label={`${t('devicePicker.remove')} ${item.name}`}
-                        onClick={() => toggleSelect(item.id)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            className="device-picker-remove"
+                            aria-label={`${t('devicePicker.remove')} ${item.name}`}
+                            onClick={() => toggleSelect(item.id)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t('devicePicker.remove')}</TooltipContent>
+                      </Tooltip>
                     </div>
                   ))
                 )}

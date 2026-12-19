@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import FileTypeIcon from '../../../components/file/FileTypeIcon'
 import { Button } from '../../../components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../../components/ui/tooltip'
 import { useT } from '../../../i18n'
 import { formatSize } from '../../../lib/format'
 import type { PendingFile } from '../paste-files'
@@ -32,15 +33,21 @@ export default function ComposerPreviews({
 
   return (
     <div className="composer-previews" role="list" aria-label={t('chat.pendingPreview')}>
-      <button
-        type="button"
-        className="previews-collapse-btn"
-        aria-label={collapsed ? t('chat.expandPreview') : t('chat.collapsePreview')}
-        onClick={onToggleCollapsed}
-        title={collapsed ? t('chat.expandPreview') : t('chat.collapsePreview')}
-      >
-        {collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className="previews-collapse-btn"
+            aria-label={collapsed ? t('chat.expandPreview') : t('chat.collapsePreview')}
+            onClick={onToggleCollapsed}
+          >
+            {collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>
+          {collapsed ? t('chat.expandPreview') : t('chat.collapsePreview')}
+        </TooltipContent>
+      </Tooltip>
       {!collapsed && visible.map((pf) => (
         <div key={pf.path} className="pending-item pending-thumb-item" role="listitem" title={pf.name}>
           {useThumbs && pf.isImage && pf.thumbSrc && !failedThumbs.has(pf.path) ? (
