@@ -13,7 +13,9 @@ import {
   Loader2,
   QrCode,
   RefreshCw,
+  Search,
   Upload,
+  X,
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -41,6 +43,8 @@ interface ExplorerToolbarProps {
   zipping: boolean
   selectedCount: number
   singleFileSelected: boolean
+  searchOpen: boolean
+  searchQuery: string
   onBack: () => void
   onForward: () => void
   onRefresh: () => void
@@ -52,6 +56,9 @@ interface ExplorerToolbarProps {
   onDownloadSelection: () => void
   onCopySelection: () => void
   onShareSelectionQr: () => void
+  onOpenSearch: () => void
+  onCloseSearch: () => void
+  onSearchQueryChange: (value: string) => void
 }
 
 export default function ExplorerToolbar({
@@ -66,6 +73,8 @@ export default function ExplorerToolbar({
   zipping,
   selectedCount,
   singleFileSelected,
+  searchOpen,
+  searchQuery,
   onBack,
   onForward,
   onRefresh,
@@ -77,6 +86,9 @@ export default function ExplorerToolbar({
   onDownloadSelection,
   onCopySelection,
   onShareSelectionQr,
+  onOpenSearch,
+  onCloseSearch,
+  onSearchQueryChange,
 }: ExplorerToolbarProps) {
   const t = useT()
 
@@ -175,86 +187,128 @@ export default function ExplorerToolbar({
       )}
       {loading && <Loader2 size={15} className="spin" />}
       <div className="explorer-tools">
-        <Tooltip>
-          <TooltipTrigger asChild>
+        {searchOpen ? (
+          <div className="explorer-search">
+            <Search size={14} className="explorer-search-icon" />
+            <input
+              autoFocus
+              type="text"
+              className="explorer-search-input"
+              value={searchQuery}
+              placeholder={t('remote.searchFiles')}
+              aria-label={t('remote.searchFiles')}
+              onChange={(event) => onSearchQueryChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') onCloseSearch()
+              }}
+            />
             <button
               type="button"
-              className="explorer-tool"
-              aria-label={t('remote.refresh')}
-              disabled={!hasSelection}
-              onClick={onRefresh}
+              className="explorer-search-close"
+              aria-label={t('chat.closeSearch')}
+              onClick={onCloseSearch}
             >
-              <RefreshCw size={14} />
+              <X size={14} />
             </button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{t('remote.refresh')}</TooltipContent>
-        </Tooltip>
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
+          </div>
+        ) : (
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
                 <button
                   type="button"
-                  className="explorer-tool explorer-upload-tool"
-                  aria-label={t('remote.upload')}
-                  disabled={!hasSelection || uploading}
+                  className="explorer-tool"
+                  aria-label={t('remote.refresh')}
+                  disabled={!hasSelection}
+                  onClick={onRefresh}
                 >
-                  {uploading ? (
-                    <Loader2 size={14} className="spin" />
+                  <RefreshCw size={14} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{t('remote.refresh')}</TooltipContent>
+            </Tooltip>
+            <DropdownMenu>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className="explorer-tool explorer-upload-tool"
+                      aria-label={t('remote.upload')}
+                      disabled={!hasSelection || uploading}
+                    >
+                      {uploading ? (
+                        <Loader2 size={14} className="spin" />
+                      ) : (
+                        <Upload size={14} />
+                      )}
+                    </button>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{t('remote.upload')}</TooltipContent>
+              </Tooltip>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={onUploadFiles}>
+                  <FileUp size={14} />
+                  {t('remote.uploadFiles')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onUploadFolder}>
+                  <FolderUp size={14} />
+                  {t('remote.uploadFolder')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="explorer-tool"
+                  aria-label={t('ui.sortByTime')}
+                  onClick={onToggleSort}
+                >
+                  {sortOrder === 'asc' ? (
+                    <ArrowUpNarrowWide size={14} />
+                  ) : sortOrder === 'desc' ? (
+                    <ArrowDownWideNarrow size={14} />
                   ) : (
-                    <Upload size={14} />
+                    <ArrowUpDown size={14} />
                   )}
                 </button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">{t('remote.upload')}</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={onUploadFiles}>
-              <FileUp size={14} />
-              {t('remote.uploadFiles')}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onUploadFolder}>
-              <FolderUp size={14} />
-              {t('remote.uploadFolder')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              className="explorer-tool"
-              aria-label={t('ui.sortByTime')}
-              onClick={onToggleSort}
-            >
-              {sortOrder === 'asc' ? (
-                <ArrowUpNarrowWide size={14} />
-              ) : sortOrder === 'desc' ? (
-                <ArrowDownWideNarrow size={14} />
-              ) : (
-                <ArrowUpDown size={14} />
-              )}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{t('ui.sortByTime')}</TooltipContent>
-        </Tooltip>
-        <div className="explorer-view-toggle">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={viewMode === 'grid' ? t('remote.listView') : t('remote.gridView')}
-                onClick={() => onChangeView(viewMode === 'grid' ? 'list' : 'grid')}
-              >
-                {viewMode === 'grid' ? <List size={14} /> : <LayoutGrid size={14} />}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">
-              {viewMode === 'grid' ? t('remote.listView') : t('remote.gridView')}
-            </TooltipContent>
-          </Tooltip>
-        </div>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{t('ui.sortByTime')}</TooltipContent>
+            </Tooltip>
+            <div className="explorer-view-toggle">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={viewMode === 'grid' ? t('remote.listView') : t('remote.gridView')}
+                    onClick={() => onChangeView(viewMode === 'grid' ? 'list' : 'grid')}
+                  >
+                    {viewMode === 'grid' ? <List size={14} /> : <LayoutGrid size={14} />}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">
+                  {viewMode === 'grid' ? t('remote.listView') : t('remote.gridView')}
+                </TooltipContent>
+              </Tooltip>
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="explorer-tool"
+                  aria-label={t('remote.searchFiles')}
+                  disabled={!hasSelection}
+                  onClick={onOpenSearch}
+                >
+                  <Search size={14} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{t('remote.searchFiles')}</TooltipContent>
+            </Tooltip>
+          </>
+        )}
       </div>
     </div>
   )

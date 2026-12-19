@@ -1,27 +1,18 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { toSelection } from './helpers'
 import type { RemoteEntry, RemoteSelectionItem } from '../../types'
-
-/** 未选中时仅对小于该体积的文件提前准备拖拽载荷 */
-const DRAG_PREFETCH_LIMIT = 16 * 1024 * 1024
 
 interface UseDragPrefetchOptions {
   peerId: string
   onPrepareDrag: (peerId: string, items: RemoteSelectionItem[]) => Promise<string[] | null>
-  /** 框选进行中时暂停悬停预取 */
-  isMarqueeActive: () => boolean
 }
 
-/** 拖拽载荷预取：按下/悬停时提前把远程文件准备成本地副本，保证拖拽手势可立即拖出 */
-export function useDragPrefetch({ peerId, onPrepareDrag, isMarqueeActive }: UseDragPrefetchOptions) {
+/** 拖拽载荷准备：仅在拖拽/复制等明确操作时把远程文件准备成本地副本 */
+export function useDragPrefetch({ peerId, onPrepareDrag }: UseDragPrefetchOptions) {
   /** 拖拽载荷缓存：key 为选中集合路径签名，value 为本地路径列表 */
   const dragCache = useRef<Record<string, string[]>>({})
   /** 正在准备的拖拽载荷，避免重复下载 */
   const dragPreparing = useRef<Record<string, Promise<string[] | null> | undefined>>({})
-  /** 悬停预取定时器：拖拽手势开始前先把文件准备好 */
-  const hoverPrefetchTimer = useRef(0)
-
-  useEffect(() => () => window.clearTimeout(hoverPrefetchTimer.current), [])
 
   const dragKey = (items: RemoteEntry[]) => items.map((item) => item.path).join('|')
 
@@ -44,27 +35,5 @@ export function useDragPrefetch({ peerId, onPrepareDrag, isMarqueeActive }: UseD
     return promise
   }
 
-  /** 按下时提前准备拖拽载荷，让拖拽手势更快响应 */
-  const prefetchDrag = (entry: RemoteEntry, selected: boolean, multiSelected: boolean) => {
-    // 多选拖拽涉及打包下载，等 dragstart 时再准备，避免按下即触发大量下载
-    if (selected && multiSelected) return
-    if (dragPreparing.current[dragKey([entry])]) return
-    if (!selected && (entry.isDir || entry.size > DRAG_PREFETCH_LIMIT)) return
-    void prepareDrag([entry])
-  }
-
-  /** 悬停片刻即预取，保证 dragstart 时本地副本已就绪 */
-  const queueHoverPrefetch = (entry: RemoteEntry) => {
-    window.clearTimeout(hoverPrefetchTimer.current)
-    if (isMarqueeActive() || dragCache.current[dragKey([entry])]) return
-    hoverPrefetchTimer.current = window.setTimeout(() => {
-      prefetchDrag(entry, false, false)
-    }, 150)
-  }
-
-  const cancelHoverPrefetch = () => {
-    window.clearTimeout(hoverPrefetchTimer.current)
-  }
-
-  return { prepareDrag, prefetchDrag, queueHoverPrefetch, cancelHoverPrefetch }
+  return { prepareDrag }
 }

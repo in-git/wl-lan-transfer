@@ -119,7 +119,17 @@ export default function RemoteExplorer({
 
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
   const [sortOrder, setSortOrder] = useState<TimeSortOrder>(null)
-  const entries = useMemo(() => sortByTime(rawEntries, sortOrder), [rawEntries, sortOrder])
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const sortedEntries = useMemo(() => sortByTime(rawEntries, sortOrder), [rawEntries, sortOrder])
+  const keyword = searchQuery.trim().toLowerCase()
+  const entries = useMemo(
+    () =>
+      keyword
+        ? sortedEntries.filter((entry) => entry.name.toLowerCase().includes(keyword))
+        : sortedEntries,
+    [sortedEntries, keyword],
+  )
   const [qrTarget, setQrTarget] = useState<{ path: string; title: string } | null>(null)
   /** 通过根目录列表获取真实显示名（安卓为 content URI，需用对方返回的名称） */
   const [listedRoots, setListedRoots] = useState<RemoteEntry[] | null>(null)
@@ -229,6 +239,8 @@ export default function RemoteExplorer({
   const { crumbs, applyLocation, goBack, goForward, canBack, canForward } = useExplorerHistory({
     initialCrumbs: [{ name: t('remote.authorizedFolders'), path: '' }],
     onNavigate: (location, enter) => {
+      setSearchOpen(false)
+      setSearchQuery('')
       void loadPath(location.path, enter)
     },
   })
@@ -246,12 +258,10 @@ export default function RemoteExplorer({
     onPreviewUrl,
   })
 
-  const { prepareDrag, prefetchDrag, queueHoverPrefetch, cancelHoverPrefetch } =
-    useDragPrefetch({
-      peerId,
-      onPrepareDrag,
-      isMarqueeActive,
-    })
+  const { prepareDrag } = useDragPrefetch({
+    peerId,
+    onPrepareDrag,
+  })
 
   useEffect(() => {
     let alive = true
@@ -557,15 +567,6 @@ export default function RemoteExplorer({
     }
   }
 
-  const prefetchOnPointerDown = (entry: RemoteEntry, event: { button: number; detail: number }) => {
-    if (event.button !== 0 || event.detail > 1) return
-    prefetchDrag(
-      entry,
-      selectedPaths.has(entry.path),
-      selectedPaths.has(entry.path) && selectedEntries.length > 1,
-    )
-  }
-
   const contextItems = (entry: RemoteEntry) => {
     const targetItems =
       selectedPaths.has(entry.path) && selectedEntries.length > 1 ? selectedEntries : [entry]
@@ -593,10 +594,12 @@ export default function RemoteExplorer({
         viewMode={viewMode}
         sortOrder={sortOrder}
         zipping={zipping || queueing}
-        selectedCount={selectedPaths.size}
+        selectedCount={selectedEntries.length}
         singleFileSelected={
           selectedEntries.length === 1 && !selectedEntries[0].isDir
         }
+        searchOpen={searchOpen}
+        searchQuery={searchQuery}
         onBack={goBack}
         onForward={goForward}
         onRefresh={refresh}
@@ -608,6 +611,12 @@ export default function RemoteExplorer({
         onDownloadSelection={() => void downloadSelection()}
         onCopySelection={copySelection}
         onShareSelectionQr={() => void shareSelectionQr()}
+        onOpenSearch={() => setSearchOpen(true)}
+        onCloseSearch={() => {
+          setSearchOpen(false)
+          setSearchQuery('')
+        }}
+        onSearchQueryChange={setSearchQuery}
       />
 
       <div className="explorer-body">
@@ -635,7 +644,9 @@ export default function RemoteExplorer({
               )}
               {hasSelection && error && <div className="explorer-empty error">{error}</div>}
               {hasSelection && !error && !loading && entries.length === 0 && (
-                <div className="explorer-empty">{t('remote.emptyFolder')}</div>
+                <div className="explorer-empty">
+                  {keyword ? t('remote.noMatches') : t('remote.emptyFolder')}
+                </div>
               )}
               <div
                 style={{ height: listRange.start * LIST_ROW_HEIGHT }}
@@ -652,9 +663,6 @@ export default function RemoteExplorer({
                   onSelect={(event) => selectEntry(entry, event)}
                   onDoubleClick={() => handleDoubleClick(entry)}
                   onContextMenu={() => prepareContext(entry)}
-                  onPointerEnter={() => queueHoverPrefetch(entry)}
-                  onPointerLeave={cancelHoverPrefetch}
-                  onPointerDown={(event) => prefetchOnPointerDown(entry, event)}
                   onDragStart={startDrag(entry)}
                   onDownload={() => void downloadEntry(entry)}
                   onShowQr={() => void showQr(entry)}
@@ -691,7 +699,9 @@ export default function RemoteExplorer({
               )}
               {hasSelection && error && <div className="explorer-empty error">{error}</div>}
               {hasSelection && !error && !loading && entries.length === 0 && (
-                <div className="explorer-empty">{t('remote.emptyFolder')}</div>
+                <div className="explorer-empty">
+                  {keyword ? t('remote.noMatches') : t('remote.emptyFolder')}
+                </div>
               )}
               <div
                 style={{
@@ -713,9 +723,6 @@ export default function RemoteExplorer({
                   onSelect={(event) => selectEntry(entry, event)}
                   onDoubleClick={() => handleDoubleClick(entry)}
                   onContextMenu={() => prepareContext(entry)}
-                  onPointerEnter={() => queueHoverPrefetch(entry)}
-                  onPointerLeave={cancelHoverPrefetch}
-                  onPointerDown={(event) => prefetchOnPointerDown(entry, event)}
                   onDragStart={startDrag(entry)}
                     onMediaError={() => markMediaFailed(entry.path)}
                   />

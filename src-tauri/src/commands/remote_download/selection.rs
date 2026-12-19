@@ -339,7 +339,7 @@ pub async fn download_remote_access_selection(
         &download_dir,
         &session.peer_name,
         &peer_id,
-        util::PEER_SUBDIR_RECEIVED,
+        util::PEER_SUBDIR_SHARED,
         ts,
     )
     .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
@@ -397,14 +397,14 @@ pub async fn prepare_remote_drag(
         .cloned()
         .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
 
-    // 拖出 / 复制暂存下载到设备专属 received/<时间目录>，打包中间文件放 cache/<时间目录>
+    // 拖出 / 复制暂存放设备专属 cache/<时间目录>，仅显式预览/下载的文件进 shared
     let download_root = inner.download_dir.read().unwrap().clone();
     let ts = util::now_ms();
     let drag_dir = util::ensure_peer_subdir_time_dir(
         &download_root,
         &session.peer_name,
         &peer_id,
-        util::PEER_SUBDIR_RECEIVED,
+        util::PEER_SUBDIR_CACHE,
         ts,
     )
     .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;

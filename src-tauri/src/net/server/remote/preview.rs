@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 
 use axum::body::Body;
 use axum::extract::{ConnectInfo, Query, State};
-use axum::http::header::{CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE, RANGE};
+use axum::http::header::{CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE, RANGE};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
@@ -71,6 +71,7 @@ pub(in crate::net::server) async fn remote_preview(
             media_content_type(std::path::Path::new(&query.path)),
         )
         .header(CONTENT_DISPOSITION, "inline")
+        .header(CACHE_CONTROL, "no-store")
         .header("accept-ranges", "bytes");
     if let Some(value) = response.headers().get(reqwest::header::CONTENT_LENGTH) {
         builder = builder.header(CONTENT_LENGTH, value);

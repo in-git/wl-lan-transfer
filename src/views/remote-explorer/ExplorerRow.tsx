@@ -1,4 +1,4 @@
-import type { DragEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
+import type { DragEvent, MouseEvent, ReactNode } from 'react'
 import { Download, Loader2, QrCode } from 'lucide-react'
 import {
   ContextMenu,
@@ -25,9 +25,6 @@ interface ExplorerRowProps {
   onSelect: (event: MouseEvent) => void
   onDoubleClick: () => void
   onContextMenu: () => void
-  onPointerEnter: () => void
-  onPointerLeave: () => void
-  onPointerDown: (event: PointerEvent<HTMLDivElement>) => void
   onDragStart: (event: DragEvent) => void
   onDownload: () => void
   onShowQr: () => void
@@ -42,9 +39,6 @@ export default function ExplorerRow({
   onSelect,
   onDoubleClick,
   onContextMenu,
-  onPointerEnter,
-  onPointerLeave,
-  onPointerDown,
   onDragStart,
   onDownload,
   onShowQr,
@@ -58,9 +52,6 @@ export default function ExplorerRow({
           onClick={onSelect}
           onDoubleClick={onDoubleClick}
           onContextMenu={onContextMenu}
-          onPointerEnter={onPointerEnter}
-          onPointerLeave={onPointerLeave}
-          onPointerDown={onPointerDown}
           draggable
           onDragStart={onDragStart}
         >

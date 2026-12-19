@@ -134,7 +134,7 @@ pub fn ensure_receive_workspace(state: State<'_, Arc<AppState>>) -> Result<(), S
     Ok(())
 }
 
-/// 系统拖拽结束后清理暂存文件；仅允许删除接收目录 tmp 与设备 received 目录下的路径
+/// 系统拖拽结束后清理暂存文件；仅允许删除接收目录 tmp 与设备 received / cache 目录下的路径
 #[tauri::command]
 pub fn cleanup_drag_staging(
     paths: Vec<String>,
@@ -150,17 +150,19 @@ pub fn cleanup_drag_staging(
             continue;
         };
         let in_tmp = path.starts_with(&tmp);
-        let in_received = path
+        let in_device_subdir = path
             .strip_prefix(&root)
             .ok()
             .map(|rel| {
                 let mut parts = rel.components();
                 let Some(_device) = parts.next() else { return false };
                 let Some(sub) = parts.next() else { return false };
-                sub.as_os_str() == std::ffi::OsStr::new(util::PEER_SUBDIR_RECEIVED)
+                let sub = sub.as_os_str();
+                sub == std::ffi::OsStr::new(util::PEER_SUBDIR_RECEIVED)
+                    || sub == std::ffi::OsStr::new(util::PEER_SUBDIR_CACHE)
             })
             .unwrap_or(false);
-        if !in_tmp && !in_received {
+        if !in_tmp && !in_device_subdir {
             continue;
         }
         let _ = if path.is_dir() {

@@ -1,4 +1,4 @@
-import type { DragEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
+import type { DragEvent, MouseEvent, ReactNode } from 'react'
 import { Check, Play } from 'lucide-react'
 import {
   ContextMenu,
@@ -19,9 +19,6 @@ interface ExplorerCardProps {
   onSelect: (event: MouseEvent) => void
   onDoubleClick: () => void
   onContextMenu: () => void
-  onPointerEnter: () => void
-  onPointerLeave: () => void
-  onPointerDown: (event: PointerEvent<HTMLDivElement>) => void
   onDragStart: (event: DragEvent) => void
   onMediaError: () => void
 }
@@ -35,9 +32,6 @@ export default function ExplorerCard({
   onSelect,
   onDoubleClick,
   onContextMenu,
-  onPointerEnter,
-  onPointerLeave,
-  onPointerDown,
   onDragStart,
   onMediaError,
 }: ExplorerCardProps) {
@@ -83,9 +77,6 @@ export default function ExplorerCard({
           onClick={onSelect}
           onDoubleClick={onDoubleClick}
           onContextMenu={onContextMenu}
-          onPointerEnter={onPointerEnter}
-          onPointerLeave={onPointerLeave}
-          onPointerDown={onPointerDown}
           draggable
           onDragStart={onDragStart}
         >

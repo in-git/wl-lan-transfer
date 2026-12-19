@@ -1,9 +1,7 @@
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use futures_util::StreamExt;
-use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use tokio::io::AsyncWriteExt;
 
@@ -14,14 +12,6 @@ use crate::net::server;
 use crate::t;
 
 use super::common::remote_file_name;
-
-/// 打开缓存索引条目：记录本地文件名与下载时的 size/modified
-#[derive(Serialize, Deserialize)]
-struct CachedRemoteFile {
-    file: String,
-    size: u64,
-    modified: i64,
-}
 
 /// 从共享方拉取文件内容写入目标路径；open 为真时对方记录「查看」轨迹
 async fn fetch_remote_file_content(
@@ -83,7 +73,7 @@ async fn fetch_remote_file_content(
     Ok(())
 }
 
-/// 控制方下载授权目录内的文件到本机接收目录；open 为真时对方仅记录「查看」轨迹
+/// 控制方下载授权目录内的文件到设备专属 shared 目录；open 为真时对方仅记录「查看」轨迹
 #[tauri::command]
 pub async fn download_remote_access_file(
     app: AppHandle,
@@ -108,7 +98,7 @@ pub async fn download_remote_access_file(
         &download_root,
         &session.peer_name,
         &peer_id,
-        util::PEER_SUBDIR_RECEIVED,
+        util::PEER_SUBDIR_SHARED,
         util::now_ms(),
     )
     .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
@@ -169,8 +159,7 @@ pub async fn download_remote_access_file_to(
     Ok(target.to_string_lossy().to_string())
 }
 
-/// 双击打开远程文件：size+modified 与缓存记录一致且本地文件存在 → 直接打开缓存；
-/// 否则重新下载到设备专属 received/<时间目录> 下并更新索引
+/// 双击打开远程文件：仅在用户打开时下载到设备专属 shared/<时间目录>，不生成或保存任何本地索引
 #[tauri::command]
 pub async fn open_remote_access_file(
     app: AppHandle,
@@ -192,39 +181,18 @@ pub async fn open_remote_access_file(
         .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
 
     let file_name = remote_file_name(&path, name.clone());
+    let _ = modified;
     let root = inner.download_dir.read().unwrap().clone();
-    let device_dir = util::ensure_peer_subdirs(&root, &session.peer_name, &peer_id)
-        .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
-    let shared_root = device_dir.join(util::PEER_SUBDIR_SHARED);
-    let receive_dir = util::peer_subdir_time_dir(&device_dir, util::PEER_SUBDIR_RECEIVED, util::now_ms());
-    tokio::fs::create_dir_all(&receive_dir)
-        .await
-        .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
+    let receive_dir = util::ensure_peer_subdir_time_dir(
+        &root,
+        &session.peer_name,
+        &peer_id,
+        util::PEER_SUBDIR_SHARED,
+        util::now_ms(),
+    )
+    .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
 
-    // 索引放在设备专属 shared 目录根部，避免不同设备的同名远程路径互相干扰；
-    // 条目记录相对设备目录的路径，跨时间目录仍能命中缓存
-    let index_path = shared_root.join(".cache-index.json");
-    let mut index: HashMap<String, CachedRemoteFile> = tokio::fs::read_to_string(&index_path)
-        .await
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
-
-    // 缓存命中判定：记录的 size+modified 与本次一致，且本地文件仍存在
-    let want_size = size.unwrap_or(0);
-    let want_modified = modified.unwrap_or(0);
-    if let Some(cached) = index.get(&path) {
-        let local = device_dir.join(&cached.file);
-        if cached.size == want_size
-            && cached.modified == want_modified
-            && tokio::fs::metadata(&local).await.is_ok()
-        {
-            return Ok(local.to_string_lossy().to_string());
-        }
-    }
-
-    // 未命中：重新下载并替换旧版本缓存
-    let target = util::unique_path(receive_dir.as_path(), &file_name);
+    let target = util::unique_path(&receive_dir, &file_name);
     fetch_remote_file_content(
         &app,
         &inner,
@@ -237,29 +205,5 @@ pub async fn open_remote_access_file(
         size,
     )
     .await?;
-    let relative = target
-        .strip_prefix(&device_dir)
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_else(|_| {
-            target
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default()
-        });
-    if let Some(old) = index.insert(
-        path.clone(),
-        CachedRemoteFile {
-            file: relative,
-            size: want_size,
-            modified: want_modified,
-        },
-    ) {
-        let old_path = device_dir.join(old.file);
-        if old_path != target {
-            let _ = tokio::fs::remove_file(&old_path).await;
-        }
-    }
-    let payload = serde_json::to_string(&index).map_err(|err| err.to_string())?;
-    let _ = tokio::fs::write(&index_path, payload).await;
     Ok(target.to_string_lossy().to_string())
 }

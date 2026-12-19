@@ -204,7 +204,7 @@ pub async fn start_remote_download(
         &download_root,
         &session.peer_name,
         &peer_id,
-        util::PEER_SUBDIR_RECEIVED,
+        util::PEER_SUBDIR_SHARED,
         util::now_ms(),
     )
     .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
@@ -285,7 +285,7 @@ pub async fn start_remote_selection_download(
         &download_root,
         &session.peer_name,
         &peer_id,
-        util::PEER_SUBDIR_RECEIVED,
+        util::PEER_SUBDIR_SHARED,
         util::now_ms(),
     )
     .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;

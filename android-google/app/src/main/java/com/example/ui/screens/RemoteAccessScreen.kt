@@ -7,8 +7,6 @@ import com.example.R
 import com.example.AppStrings
 
 import android.content.Intent
-import android.graphics.Bitmap
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -16,7 +14,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -49,13 +46,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -82,7 +79,6 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.ViewList
-import coil.compose.AsyncImage
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -107,10 +103,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -196,9 +190,6 @@ fun RemoteAccessScreen(
     var error by remember(peerDeviceCode) { mutableStateOf<String?>(null) }
     var downloads by remember(peerDeviceCode) {
         mutableStateOf<Map<String, Pair<Long, Long>>>(emptyMap())
-    }
-    var thumbnails by remember(peerDeviceCode) {
-        mutableStateOf<Map<String, Any>>(emptyMap())
     }
     var selectedPaths by remember(peerDeviceCode) { mutableStateOf<Set<String>>(emptySet()) }
     var migrating by remember(peerDeviceCode) { mutableStateOf(false) }
@@ -438,40 +429,6 @@ fun RemoteAccessScreen(
         saveAsEntry = null
         if (uri != null && entry != null) {
             saveRemoteFileAs(entry, uri)
-        }
-    }
-
-    fun loadThumbnail(entry: RemoteEntry) {
-        if (thumbnails.containsKey(entry.path) || downloads.containsKey(entry.path)) return
-        downloads = downloads + (entry.path to (0L to entry.size))
-        scope.launch {
-            val result = viewModel.downloadRemoteAccessFile(
-                peerDeviceCode = peerDeviceCode,
-                entry = entry,
-                onProgress = { done, total ->
-                    downloads = downloads + (entry.path to (done to total))
-                },
-                preview = true,
-            )
-            downloads = downloads - entry.path
-            result.onSuccess { file ->
-                val thumb = if (FileHelper.isVideoMimeOrExt("", entry.name)) {
-                    withContext(Dispatchers.IO) {
-                        val retriever = MediaMetadataRetriever()
-                        try {
-                            retriever.setDataSource(file.absolutePath)
-                            retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                        } catch (_: Exception) {
-                            null
-                        } finally {
-                            retriever.release()
-                        }
-                    } ?: file
-                } else {
-                    file
-                }
-                thumbnails = thumbnails + (entry.path to thumb)
-            }
         }
     }
 
@@ -861,8 +818,6 @@ fun RemoteAccessScreen(
                             viewMode = viewMode,
                             searching = query.isNotBlank(),
                             selectedPaths = selectedPaths,
-                            thumbnails = thumbnails,
-                            onLoadThumbnail = { entry -> loadThumbnail(entry) },
                             onEntryClick = { entry ->
                                 if (entry.isDir) {
                                     pathStack =
@@ -1463,8 +1418,6 @@ private fun ListingContent(
     viewMode: RemoteViewMode,
     searching: Boolean,
     selectedPaths: Set<String>,
-    thumbnails: Map<String, Any>,
-    onLoadThumbnail: (RemoteEntry) -> Unit,
     onEntryClick: (RemoteEntry) -> Unit,
     onToggleSelect: (RemoteEntry) -> Unit,
     onDownload: (RemoteEntry) -> Unit,
@@ -1507,10 +1460,8 @@ private fun ListingContent(
                 GalleryEntryCell(
                     entry = entry,
                     progress = downloads[entry.path],
-                    thumbnail = thumbnails[entry.path],
                     selected = entry.path in selectedPaths,
                     onToggleSelect = { onToggleSelect(entry) },
-                    onLoadThumbnail = { onLoadThumbnail(entry) },
                     onClick = { onEntryClick(entry) },
                     onDownload = { onDownload(entry) },
                     onShare = { onShare(entry) },
@@ -1548,10 +1499,8 @@ private fun ListingContent(
 private fun GalleryEntryCell(
     entry: RemoteEntry,
     progress: Pair<Long, Long>?,
-    thumbnail: Any?,
     selected: Boolean,
     onToggleSelect: () -> Unit,
-    onLoadThumbnail: () -> Unit,
     onClick: () -> Unit,
     onDownload: () -> Unit,
     onShare: () -> Unit,
@@ -1561,7 +1510,6 @@ private fun GalleryEntryCell(
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     val density = LocalDensity.current
-    val isVideo = kind == FileKind.Video
     val menuItems = listOf(
         HigContextMenuItem(
             icon = Icons.Outlined.Download,
@@ -1579,10 +1527,6 @@ private fun GalleryEntryCell(
             onClick = onSaveAs,
         ),
     )
-    LaunchedEffect(entry.path) {
-        val printable = kind == FileKind.Image || kind == FileKind.Video
-        if (!entry.isDir && printable && thumbnail == null) onLoadThumbnail()
-    }
     val dateText = if (entry.modified > 0L) GridDateFormat.format(Date(entry.modified)) else null
     val metaText = when {
         progress != null -> progressText(progress)
@@ -1615,24 +1559,6 @@ private fun GalleryEntryCell(
                 when {
                     entry.isDir -> FolderGlyph()
 
-                    thumbnail is File -> AsyncImage(
-                        model = thumbnail,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(12.dp)),
-                        contentScale = ContentScale.Crop,
-                    )
-
-                    thumbnail is Bitmap -> Image(
-                        bitmap = thumbnail.asImageBitmap(),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(12.dp)),
-                        contentScale = ContentScale.Crop,
-                    )
-
                     else -> Box(
                         modifier = Modifier
                             .size(68.dp)
@@ -1645,22 +1571,6 @@ private fun GalleryEntryCell(
                             contentDescription = null,
                             tint = fileKindColor(kind),
                             modifier = Modifier.size(34.dp),
-                        )
-                    }
-                }
-                if (isVideo && thumbnail != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.35f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
