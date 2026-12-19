@@ -204,13 +204,14 @@ object FileHelper {
     fun guessMimeType(fileName: String): String {
         val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
         if (ext.isEmpty()) return "application/octet-stream"
+        if (ext == "svg") return "image/svg+xml"
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
     }
 
     fun isImageMimeOrExt(mimeType: String, fileName: String): Boolean {
         if (mimeType.startsWith("image/", ignoreCase = true)) return true
         val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        return ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif")
+        return ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "svg")
     }
 
     fun isVideoMimeOrExt(mimeType: String, fileName: String): Boolean {

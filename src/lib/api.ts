@@ -52,8 +52,6 @@ const fetchConfig = (): Promise<ConfigOut> => {
 
 export const api = {
   getConfig: fetchConfig,
-  dragDebugLog: (message: string) =>
-    invoke<void>('drag_debug_log', { message }).catch(() => {}),
   resetApp: (deleteFiles: boolean) => invoke<void>('reset_app', { deleteFiles }),
   startApp: (nickname: string, downloadDir?: string) =>
     invoke<SelfInfo>('start_app', { nickname, downloadDir }),

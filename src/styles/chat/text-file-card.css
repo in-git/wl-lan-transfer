@@ -77,6 +77,14 @@
   min-width: 0;
 }
 
+.text-file-copy-btn {
+  flex: none;
+}
+
+.text-file-copy-btn.copied {
+  color: var(--accent);
+}
+
 .text-file-foot .file-sub {
   margin-top: 2px;
 }

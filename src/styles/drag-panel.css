@@ -1,0 +1,187 @@
+/* ---------- Windows 桌面拖拽面板 ---------- */
+
+.drag-panel-window,
+.drag-panel-window body {
+  background: transparent;
+  overflow: hidden;
+}
+
+.drag-panel-shell {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  box-sizing: border-box;
+  background: transparent;
+  user-select: none;
+}
+
+.drag-panel-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+  background: var(--glass-strong);
+  box-shadow: var(--shadow-menu);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+.drag-panel-card.is-open {
+  height: 100%;
+}
+
+.drag-panel-tabs {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: 2px;
+  height: 42px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--separator);
+  background: var(--glass-strong);
+}
+
+.drag-panel-tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 4px;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--label-3);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.drag-panel-tab:hover {
+  color: var(--label);
+}
+
+.drag-panel-tab.active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.drag-panel-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+}
+
+.drag-panel-list {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 6px;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+
+.drag-panel-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.drag-panel-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.drag-panel-list::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--scrollbar-thumb);
+}
+
+.drag-panel-device {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  height: 68px;
+  padding: 6px 4px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--fill);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.drag-panel-device.offline {
+  opacity: 0.45;
+}
+
+.drag-panel-device.is-hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: scale(1.03);
+}
+
+.drag-panel-device.is-hover.offline {
+  opacity: 0.72;
+}
+
+.drag-panel-avatar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.drag-panel-level {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--color-primary-foreground, white);
+  box-shadow: 0 0 0 1.5px var(--glass-strong);
+}
+
+.drag-panel-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--label);
+  font-size: 11px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drag-panel-empty {
+  grid-column: 1 / -1;
+  padding: 28px 0;
+  color: var(--label-3);
+  font-size: 12px;
+  text-align: center;
+}

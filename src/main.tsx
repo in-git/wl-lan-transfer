@@ -5,6 +5,7 @@ import App from './App'
 import { TooltipProvider } from './components/ui/tooltip'
 import ScreenshotOverlay from './views/screenshot'
 import PinWindow from './views/screenshot/PinWindow'
+import DragPanel from './views/drag-panel'
 import { initI18n } from './i18n'
 import '@fontsource/dm-sans/latin-400.css'
 import '@fontsource/dm-sans/latin-500.css'
@@ -42,6 +43,10 @@ if (windowLabel === 'screenshot') {
       </TooltipProvider>
     </React.StrictMode>,
   )
+  void initI18n()
+} else if (windowLabel === 'drag-panel') {
+  document.documentElement.classList.add('drag-panel-window')
+  root.render(<DragPanel />)
   void initI18n()
 } else if (windowLabel.startsWith('pin-')) {
   root.render(

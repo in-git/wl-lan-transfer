@@ -15,7 +15,8 @@ import { useT } from '../../i18n'
 import { api, inspectFilesChunked } from '../../lib/api'
 import { fileExt, fileKind } from '../../lib/format'
 import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
-import { sanitizeRichHtml, serializeRichHtml } from '../../lib/richHtml'
+import { plainTextFromRichHtml, sanitizeRichHtml, serializeRichHtml } from '../../lib/richHtml'
+import { extractSvgImage, toSvgBase64DataUrl, type SvgImage } from '../../lib/svgImage'
 import { handlePasteFiles, type PendingFile } from './paste-files'
 import ComposerInput from './chat-composer/ComposerInput'
 import ComposerPreviews from './chat-composer/ComposerPreviews'
@@ -562,18 +563,40 @@ export default function ChatComposer({
     }
   }
 
-  /** 发送输入区内容：富文本按 HTML 发送，纯文本按普通消息发送 */
+  /** 识别为 SVG 的输入内容先落成 .svg 文件，再走图片文件发送 */
+  const sendSvgContent = async (svg: SvgImage) => {
+    try {
+      const dataUrl = toSvgBase64DataUrl(svg.svg)
+      const path = await api.saveClipboardImage(dataUrl, peer.id, peer.name)
+      await onSendFiles(peer.id, [path])
+    } catch (err) {
+      onShowToast?.(String(err))
+    }
+  }
+
+  /** 发送输入区内容：SVG 源码按 SVG 文件发送，其余富文本按 HTML、纯文本按普通消息发送 */
   const sendComposerText = async () => {
     if (richMode) {
       const html = richHtmlRef.current || richInputRef.current?.innerHTML || ''
       if (!richNonEmpty || !html.trim()) return
+      const serialized = serializeRichHtml(html)
+      const svg = extractSvgImage(plainTextFromRichHtml(serialized))
       clearRichComposer()
-      await onSendText(serializeRichHtml(html), true)
+      if (svg) {
+        await sendSvgContent(svg)
+        return
+      }
+      await onSendText(serialized, true)
       return
     }
     const value = text.trim()
     if (!value) return
     setText('')
+    const svg = extractSvgImage(value)
+    if (svg) {
+      await sendSvgContent(svg)
+      return
+    }
     await onSendText(value, false)
   }
 

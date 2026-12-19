@@ -13,7 +13,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/too
 import { isVideoLinkUrl, parseLinkText } from '../../lib/linkPreview'
 import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
 import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
-import { extractSvgImage } from '../../lib/svgImage'
+import { copySvgImageToClipboard, extractSvgImage } from '../../lib/svgImage'
+import ImageMessageCard from './ImageMessageCard'
 import { useT } from '../../i18n'
 import { api } from '../../lib/api'
 import type { ChatMessage, LinkPreview } from '../../types'
@@ -142,7 +143,7 @@ export default function MessageItemText({
         : (message.text ?? '')
       : ''
   const textLength = plainText.length
-  const showTextActions = !message.rich && (textLength > 100 || Boolean(svgImage))
+  const showTextActions = !svgImage && !message.rich && textLength > 100
   const textFooterMeta =
     moreButton || (!svgImage && textLength > 200) ? (
       <>
@@ -367,17 +368,14 @@ export default function MessageItemText({
                   />
                 </div>
               ) : svgImage ? (
-                <div className="chat-image-stack chat-svg-stack">
-                  <div className="chat-image-only chat-svg-image">
-                    <img
-                      className="chat-image"
-                      src={svgImage.src}
-                      alt={t('chat.imageAlt')}
-                      draggable={false}
-                      onError={() => setSvgFailed(true)}
-                    />
-                  </div>
-                </div>
+                <ImageMessageCard
+                  message={message}
+                  src={svgImage.src}
+                  onCopySource={() => copySvgImageToClipboard(svgImage)}
+                  onToggleFavorite={onToggleFavorite}
+                  onDelete={onDelete}
+                  onLoadFailed={() => setSvgFailed(true)}
+                />
               ) : markdownHtml ? (
                 <div
                   className={`bubble text-bubble markdown-body${textClamped ? ' is-clamped' : ''}${resizing ? ' is-resizing' : ''}`}

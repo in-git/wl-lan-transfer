@@ -3,6 +3,7 @@ import { useCallback, useRef, useState, type MutableRefObject } from 'react'
 import { getLang, t } from '../../i18n'
 import { api } from '../../lib/api'
 import type { DropRequest } from '../../types'
+import type { DropRoute } from '../useLanEvents'
 import { COMPOSER_DROP_ZONE, DROP_BATCH_PREVIEW_THRESHOLD } from './constants'
 import {
   dropPeerAt,
@@ -120,12 +121,44 @@ export function useDropZone({
       screenY: number,
       relPaths?: string[],
       expandedCount = 0,
+      route?: DropRoute,
     ) => {
+      const realCount = expandedCount > 0 ? expandedCount : paths.length
+      // 桌面拖拽面板落点：命中设备则发送到该设备，未命中设备沿用当前会话
+      if (route?.surface === 'panel') {
+        dropTargetPeerRef.current = null
+        dropRemoteRef.current = null
+        const pending = pendingSessionRef.current
+        if (pending && realCount > 0) {
+          updateBatchSession(pending.sessionId, realCount, 0, paths.length, 0)
+        }
+        const peerId = route.peerId ?? activeRef.current
+        if (!peerId) {
+          dropPendingSession()
+          showToast(t('status.openChatFirst'))
+          return
+        }
+        openChat(peerId)
+        if (pending && pending.peerId === peerId) {
+          pendingSessionRef.current = null
+          dropRequestIdRef.current += 1
+          setDropRequest({
+            id: dropRequestIdRef.current,
+            peerId,
+            paths,
+            relPaths,
+            preSessionId: pending.sessionId,
+          })
+        } else {
+          sendDirect(peerId, paths, relPaths)
+        }
+        return
+      }
+
       // 计算 drop 点相对于窗口底部的距离
       const windowBottom = window.screenY + window.innerHeight
       const distanceToBottom = windowBottom - screenY
       const inComposer = distanceToBottom <= COMPOSER_DROP_ZONE
-      const realCount = expandedCount > 0 ? expandedCount : paths.length
 
       // 应用内拖拽不经过外部 drag-over，缓存里若有上次外部拖入的残留应当忽略
       if (selfDragRef.current) dropTargetPeerRef.current = null
@@ -229,7 +262,26 @@ export function useDropZone({
    * 但路径留在后端直接建批；无目标设备时丢弃暂存路径。
    */
   const handleBulkDrop = useCallback(
-    (token: string, count: number, screenX: number, screenY: number) => {
+    (token: string, count: number, screenX: number, screenY: number, route?: DropRoute) => {
+      if (route?.surface === 'panel') {
+        dropTargetPeerRef.current = null
+        dropRemoteRef.current = null
+        const pending = pendingSessionRef.current
+        pendingSessionRef.current = null
+        if (pending && count > 0) updateBatchSession(pending.sessionId, count, 0)
+        const peerId = route.peerId ?? activeRef.current
+        if (!peerId) {
+          if (pending) dropBatch(pending.sessionId)
+          showToast(t('status.openChatFirst'))
+          void api.discardDropBatch(token).catch(() => {})
+          return
+        }
+        openChat(peerId)
+        const sessionId = pending?.peerId === peerId ? pending.sessionId : undefined
+        if (pending && !sessionId) dropBatch(pending.sessionId)
+        void sendDropBatch(peerId, token, count, sessionId)
+        return
+      }
       if (selfDragRef.current) dropTargetPeerRef.current = null
       const dropPeerId =
         dropTargetPeerRef.current ??
@@ -284,8 +336,16 @@ export function useDropZone({
    * 所有落点都预建，直接发送的落点由 sendDirect 复用同一会话。
    */
   const handleDropStarted = useCallback(
-    (count: number, hasDir: boolean, screenX: number, screenY: number) => {
+    (count: number, hasDir: boolean, screenX: number, screenY: number, route?: DropRoute) => {
       if (count <= DROP_BATCH_PREVIEW_THRESHOLD && !hasDir) return
+      if (route?.surface === 'panel') {
+        const peerId = route.peerId ?? activeRef.current
+        if (!peerId) return
+        dropPendingSession()
+        const sessionId = beginBatch(peerId, count)
+        if (sessionId) pendingSessionRef.current = { sessionId, peerId }
+        return
+      }
       // 远端目录上传没有聊天进度会话，不预建批量模态框
       if (dropRemoteRef.current || remoteDropTargetAt(elementAt(screenX, screenY))) return
       const dropPeerId =

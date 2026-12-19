@@ -24,7 +24,6 @@ import {
 } from './components/ui/alert-dialog'
 import { TooltipProvider } from './components/ui/tooltip'
 import BatchSendDialog from './components/BatchSendDialog'
-import ImageDropPanel from './components/ImageDropPanel'
 import { AbsoluteTrustDialog, TrustRequestDialog } from './components/TrustDialogs'
 import { RemoteAccessRequestDialog } from './components/RemoteAccessRequestDialog'
 import { SharedAccessBanner } from './components/SharedAccessBanner'
@@ -616,18 +615,6 @@ export default function App() {
           />
 
           <main className="chat-area">{renderMain()}</main>
-
-          {lan.draggingImages && (
-            <ImageDropPanel
-              peers={lan.peers}
-              trustedPeers={lan.trustedPeers}
-              offline={lan.offline}
-              shadowPeers={lan.shadowPeers}
-              aliases={lan.aliases}
-              activePeerId={lan.activePeerId ?? panelPeerId}
-              hoverPeerId={lan.dragOverPeerId}
-            />
-          )}
 
           {lan.toast && (
             <div

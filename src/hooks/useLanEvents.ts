@@ -21,7 +21,7 @@ import type {
   TrustResultEvent,
   UploadPrepareEvent,
 } from '../types'
-import { api, collectDropBatch } from '../lib/api'
+import { collectDropBatch } from '../lib/api'
 import { playIncomingSound } from '../lib/sound'
 import { BULK_BATCH_THRESHOLD } from './lan-link/constants'
 
@@ -35,6 +35,12 @@ const FILE_MESSAGE_BATCH_DELAY = 80
 const BATCH_MESSAGE_FLUSH_DELAY = 80
 /** 合并缓冲达到该数量立即下发，避免长时间不刷新；批量暂停 / 继续一次会重发整批状态 */
 const BATCH_MESSAGE_FLUSH_LIMIT = 10_000
+
+/** 拖入事件来源：主窗口落点或桌面拖拽面板命中的目标设备 */
+export interface DropRoute {
+  surface?: string
+  peerId?: string | null
+}
 
 interface LanEventsOptions {
   onPeers: (peers: Peer[]) => void
@@ -74,11 +80,24 @@ interface LanEventsOptions {
     screenY: number,
     relPaths?: string[],
     count?: number,
+    route?: DropRoute,
   ) => void
   /** 拖入瞬间上报顶层项数与是否含文件夹，用于在后端展开海量文件期间提前弹出进度模态框 */
-  onDropStarted?: (count: number, hasDir: boolean, screenX: number, screenY: number) => void
+  onDropStarted?: (
+    count: number,
+    hasDir: boolean,
+    screenX: number,
+    screenY: number,
+    route?: DropRoute,
+  ) => void
   /** 超大拖入（bulk）：路径留在后端，前端只拿 token 与数量直接走建批通道 */
-  onBulkDrop?: (token: string, count: number, screenX: number, screenY: number) => void
+  onBulkDrop?: (
+    token: string,
+    count: number,
+    screenX: number,
+    screenY: number,
+    route?: DropRoute,
+  ) => void
   /** 后端批量发送准备进度 */
   onUploadPrepare?: (event: UploadPrepareEvent) => void
   /** 展开结果分片拉取进度 */
@@ -126,10 +145,8 @@ export function useLanEvents({
   onDragOver,
   onNativeDragEnd,
   onEventsReady,
-}: LanEventsOptions): { dragging: boolean; draggingImages: boolean } {
+}: LanEventsOptions): boolean {
   const [dragging, setDragging] = useState(false)
-  const [draggingImages, setDraggingImages] = useState(false)
-  const lastDragOverLogAt = useRef(0)
   /** 回调统一走 ref，订阅只建立一次，避免上层重渲染导致反复 unlisten/listen */
   const handlers = useRef({
     onPeers,
@@ -375,40 +392,38 @@ export function useLanEvents({
         case 'external-drag': {
           const payload =
             typeof value === 'string'
-              ? { state: value, hasImage: false }
-              : ((value as { state?: string; hasImage?: boolean } | null) ?? {})
-          const enter = payload.state === 'enter'
-          api.dragDebugLog(
-            `external-drag state=${payload.state ?? ''} hasImage=${Boolean(payload.hasImage)} -> dragging=${enter} draggingImages=${enter && Boolean(payload.hasImage)}`,
-          )
-          setDragging(enter)
-          setDraggingImages(enter && Boolean(payload.hasImage))
+              ? { state: value, surface: 'main' }
+              : ((value as { state?: string; surface?: string } | null) ?? {})
+          // 桌面拖拽面板产生的拖拽事件由面板自己消费，主窗口只处理落在主窗口上的拖拽
+          if (payload.surface === 'panel') break
+          setDragging(payload.state === 'enter')
           break
         }
         case 'external-drag-over': {
-          const payload = value as { x?: number; y?: number } | null
-          const now = Date.now()
-          if (now - lastDragOverLogAt.current >= 500) {
-            lastDragOverLogAt.current = now
-            api.dragDebugLog(`external-drag-over x=${payload?.x ?? 0} y=${payload?.y ?? 0}`)
-          }
+          const payload = value as { x?: number; y?: number; surface?: string } | null
+          if (payload?.surface === 'panel') break
           setDragging(true)
           handlers.current.onDragOver?.(payload?.x ?? 0, payload?.y ?? 0)
           break
         }
         case 'external-drop-started': {
-          const payload = value as { count?: number; hasDir?: boolean; x?: number; y?: number } | null
-          api.dragDebugLog(
-            `external-drop-started count=${payload?.count ?? 0} hasDir=${Boolean(payload?.hasDir)} x=${payload?.x ?? 0} y=${payload?.y ?? 0}`,
-          )
+          const payload = value as {
+            count?: number
+            hasDir?: boolean
+            x?: number
+            y?: number
+            surface?: string
+            peerId?: string | null
+          } | null
           // 此时后端仍在展开海量文件，不清除 dragging，保持拖拽反馈
           handlers.current.onDropStarted?.(
             payload?.count ?? 0,
             payload?.hasDir ?? false,
             payload?.x ?? 0,
             payload?.y ?? 0,
+            { surface: payload?.surface, peerId: payload?.peerId ?? null },
           )
-          break;
+          break
         }
         case 'external-drop': {
           const payload = value as {
@@ -418,19 +433,21 @@ export function useLanEvents({
             count?: number
             x?: number
             y?: number
+            surface?: string
+            peerId?: string | null
           } | null
-          api.dragDebugLog(
-            `external-drop token=${payload?.token ? 'yes' : 'no'} count=${payload?.count ?? 0} paths=${payload?.paths?.length ?? 0} x=${payload?.x ?? 0} y=${payload?.y ?? 0}`,
-          )
           setDragging(false)
-          setDraggingImages(false)
           const x = payload?.x ?? 0
           const y = payload?.y ?? 0
           const expandedCount = payload?.count ?? 0
+          const route: DropRoute = {
+            surface: payload?.surface,
+            peerId: payload?.peerId ?? null,
+          }
           if (payload?.token) {
             // 超过 bulk 阈值：路径留在后端直接建批，不再分片拉取到 WebView
             if (expandedCount > BULK_BATCH_THRESHOLD && handlers.current.onBulkDrop) {
-              handlers.current.onBulkDrop(payload.token, expandedCount, x, y)
+              handlers.current.onBulkDrop(payload.token, expandedCount, x, y, route)
               break
             }
             // 后端只发 token，真实路径分片拉取；拉取期间界面已恢复响应和绘制
@@ -439,7 +456,7 @@ export function useLanEvents({
             })
               .then(({ paths, relPaths }) => {
                 if (paths.length > 0) {
-                  handlers.current.onDrop(paths, x, y, relPaths, expandedCount)
+                  handlers.current.onDrop(paths, x, y, relPaths, expandedCount, route)
                 }
               })
               .catch(() => {})
@@ -448,14 +465,12 @@ export function useLanEvents({
           // 兼容旧载荷（直接携带 paths）
           const paths = payload?.paths ?? []
           if (paths.length > 0) {
-            handlers.current.onDrop(paths, x, y, payload?.relPaths, expandedCount)
+            handlers.current.onDrop(paths, x, y, payload?.relPaths, expandedCount, route)
           }
           break
         }
         case 'native-drag-end':
-          api.dragDebugLog('native-drag-end')
           setDragging(false)
-          setDraggingImages(false)
           handlers.current.onNativeDragEnd?.()
           break
       }
@@ -499,5 +514,5 @@ export function useLanEvents({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  return { dragging, draggingImages }
+  return dragging
 }

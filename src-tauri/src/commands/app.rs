@@ -347,6 +347,20 @@ pub fn get_peers(state: State<'_, Arc<AppState>>) -> Vec<Peer> {
     list
 }
 
+/// 桌面拖拽面板上报 tabbar、设备列表与设备项布局
+#[tauri::command]
+pub fn set_drag_panel_layout(
+    tabbar: Option<crate::platform::DragPanelRect>,
+    list: Option<crate::platform::DragPanelRect>,
+    items: Vec<crate::platform::DragPanelItemRect>,
+    scale: f64,
+) {
+    #[cfg(target_os = "windows")]
+    crate::platform::drop_target::panel::set_layout(tabbar, list, items, scale);
+    #[cfg(not(target_os = "windows"))]
+    let _ = (tabbar, list, items, scale);
+}
+
 /// 前端拖拽调试日志：写入终端与临时目录 lanlink-drag.log
 #[tauri::command]
 pub fn drag_debug_log(message: String) {

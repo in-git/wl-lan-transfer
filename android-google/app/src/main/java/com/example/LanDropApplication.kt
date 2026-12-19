@@ -5,12 +5,20 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.decode.SvgDecoder
 import com.example.network.LanEngine
 import com.example.share.ShareShortcuts
 
-class LanDropApplication : Application() {
+class LanDropApplication : Application(), ImageLoaderFactory {
 
     val lanEngine: LanEngine by lazy { LanEngine(this) }
+
+    override fun newImageLoader(): ImageLoader =
+        ImageLoader.Builder(this)
+            .components { add(SvgDecoder.Factory()) }
+            .build()
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppLocale.wrap(base))

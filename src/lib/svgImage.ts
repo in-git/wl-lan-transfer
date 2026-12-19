@@ -95,3 +95,48 @@ export function extractSvgImage(text?: string | null): SvgImage | null {
     src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
   }
 }
+
+async function svgToPngBlob(image: SvgImage): Promise<Blob> {
+  const img = new Image()
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve()
+    img.onerror = () => reject(new Error('svg image load failed'))
+    img.src = image.src
+  })
+  const width = img.naturalWidth || 300
+  const height = img.naturalHeight || 150
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('canvas unavailable')
+  context.drawImage(img, 0, 0, width, height)
+  return await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob)
+      else reject(new Error('svg encode failed'))
+    }, 'image/png')
+  })
+}
+
+/** 把清洗后的 SVG 源码编码为 base64 data URL，供后端保存为 .svg 文件 */
+export function toSvgBase64DataUrl(svg: string): string {
+  const bytes = new TextEncoder().encode(svg)
+  let binary = ''
+  const chunk = 0x2000
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunk))
+  }
+  return `data:image/svg+xml;base64,${btoa(binary)}`
+}
+
+/** 把 SVG 文本消息按图片方式复制到剪贴板，与文件图片的“复制图片”一致 */
+export async function copySvgImageToClipboard(image: SvgImage): Promise<void> {
+  try {
+    if (typeof ClipboardItem === 'undefined') return
+    const png = await svgToPngBlob(image)
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+  } catch {
+    // 剪贴板不可用或编码失败时保持静默，不影响消息展示
+  }
+}

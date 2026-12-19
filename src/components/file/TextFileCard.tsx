@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { convertFileSrc, invoke } from '@tauri-apps/api/core'
+import { Check, Copy } from 'lucide-react'
 import FileTypeIcon from './FileTypeIcon'
-import { fileExt } from '../../lib/format'
+import { Button } from '../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { useT } from '../../i18n'
 
 /** 已读取的文本预览，按文件路径缓存，避免重新挂载时重复请求 */
@@ -40,6 +42,22 @@ export default function TextFileCard({
   const rootRef = useRef<HTMLDivElement>(null)
   /** 卡片进入视口附近才读取文件，避免一次性发起大量 IPC */
   const [visible, setVisible] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const copyTimerRef = useRef<number | null>(null)
+
+  const clearCopyTimer = () => {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = null
+    }
+  }
+
+  useEffect(() => {
+    setCopied(false)
+    clearCopyTimer()
+  }, [path])
+
+  useEffect(() => clearCopyTimer, [])
 
   useEffect(() => {
     setVisible(false)
@@ -98,6 +116,35 @@ export default function TextFileCard({
     return preview
   }, [text])
 
+  const copyContent = async () => {
+    let value = text ?? ''
+    try {
+      const response = await fetch(convertFileSrc(path))
+      if (response.ok) value = await response.text()
+    } catch {
+      /* 读取失败时回退到已加载的预览内容 */
+    }
+    if (!value) return
+    try {
+      await navigator.clipboard.writeText(value)
+    } catch {
+      const input = document.createElement('textarea')
+      input.value = value
+      input.style.position = 'fixed'
+      input.style.opacity = '0'
+      document.body.appendChild(input)
+      input.select()
+      document.execCommand('copy')
+      input.remove()
+    }
+    setCopied(true)
+    clearCopyTimer()
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = null
+      setCopied(false)
+    }, 1500)
+  }
+
   return (
     <div
       ref={rootRef}
@@ -152,7 +199,20 @@ export default function TextFileCard({
           <div className={`file-sub${statusClassName ? ` ${statusClassName}` : ''}`}>{meta}</div>
         </div>
         {actions}
-        <span className="file-ext text-file-ext">{fileExt(fileName)}</span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className={`file-icon-btn text-file-copy-btn${copied ? ' copied' : ''}`}
+              aria-label={copied ? t('common.copied') : t('common.copy')}
+              onClick={() => void copyContent()}
+            >
+              {copied ? <Check size={14} /> : <Copy size={14} />}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{copied ? t('common.copied') : t('common.copy')}</TooltipContent>
+        </Tooltip>
       </div>
       {children}
     </div>

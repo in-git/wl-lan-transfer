@@ -134,10 +134,12 @@ pub fn run() {
                 }
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "screenshot" {
+                if window.label() == "screenshot" || window.label() == "drag-panel" {
                     api.prevent_close();
                     let _ = window.hide();
-                    crate::commands::screenshot::handle_overlay_closed(window.app_handle());
+                    if window.label() == "screenshot" {
+                        crate::commands::screenshot::handle_overlay_closed(window.app_handle());
+                    }
                     return;
                 }
                 // 贴图窗口正常销毁（不做托盘隐藏）
@@ -245,6 +247,7 @@ pub fn run() {
             commands::files::open_url,
             commands::app::get_peers,
             commands::app::drag_debug_log,
+            commands::app::set_drag_panel_layout,
             commands::summary::get_app_summary,
             commands::messages::query::get_history_summaries,
             commands::messages::query::get_history_page,
