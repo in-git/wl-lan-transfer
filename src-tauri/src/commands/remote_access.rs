@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::net::access::{
@@ -443,6 +444,107 @@ pub async fn list_remote_access(
         });
     }
     Err(t!("backend.commands.parsePeerDirFailed"))
+}
+
+/// 直接把本地文件写入控制方正在浏览的远端目录，不产生聊天消息
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteUploadSummary {
+    pub uploaded: usize,
+    pub failed: Vec<String>,
+}
+
+async fn upload_files_to_remote_dir(
+    app: &AppHandle,
+    inner: &Arc<AppState>,
+    peer_id: &str,
+    path: &str,
+    files: &[String],
+) -> Result<RemoteUploadSummary, String> {
+    let session = inner
+        .access_sessions
+        .lock()
+        .unwrap()
+        .get(peer_id)
+        .cloned()
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
+    let url = format!(
+        "http://{}:{}/api/access/upload",
+        session.peer_ip, session.peer_port
+    );
+    let mut uploaded = 0usize;
+    let mut failed = Vec::new();
+    for file_path in files {
+        let name = PathBuf::from(file_path)
+            .file_name()
+            .map(|value| value.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "file".to_string());
+        let size = tokio::fs::metadata(file_path)
+            .await
+            .map(|meta| meta.len())
+            .unwrap_or(0);
+        let Ok(mut file) = tokio::fs::File::open(file_path).await else {
+            failed.push(name);
+            continue;
+        };
+        let stream = async_stream::stream! {
+            let mut buf = vec![0u8; 64 * 1024];
+            loop {
+                match tokio::io::AsyncReadExt::read(&mut file, &mut buf).await {
+                    Ok(0) => break,
+                    Ok(n) => yield Ok::<bytes::Bytes, std::io::Error>(bytes::Bytes::copy_from_slice(&buf[..n])),
+                    Err(err) => { yield Err(err); break; }
+                }
+            }
+        };
+        let response = inner
+            .client
+            .post(&url)
+            .query(&[("token", session.token.as_str()), ("path", path)])
+            .header("content-length", size.to_string())
+            .header("x-file-name", urlencoding::encode(&name).into_owned())
+            .header("content-type", "application/octet-stream")
+            .body(reqwest::Body::wrap_stream(stream))
+            .send()
+            .await;
+        match response {
+            Ok(response) if response.status().is_success() => uploaded += 1,
+            Ok(response) if response.status().as_u16() == 403 => {
+                server::revoke_peer_access(app, inner, peer_id, &t!("common.accessRevoked"));
+                return Err(t!("common.accessRevoked"));
+            }
+            _ => failed.push(name),
+        }
+    }
+    Ok(RemoteUploadSummary { uploaded, failed })
+}
+
+#[tauri::command]
+pub async fn upload_remote_access_files(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    path: String,
+    files: Vec<String>,
+) -> Result<RemoteUploadSummary, String> {
+    let inner = state.inner().clone();
+    upload_files_to_remote_dir(&app, &inner, &peer_id, &path, &files).await
+}
+
+/// 大批量拖入：路径留在后端，直接把该批次写进控制方正在浏览的远端目录
+#[tauri::command]
+pub async fn upload_remote_access_drop_batch(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    path: String,
+    token: String,
+) -> Result<RemoteUploadSummary, String> {
+    let inner = state.inner().clone();
+    let (files, _rels) = inner
+        .take_dropped_batch(&token)
+        .ok_or_else(|| "drop batch expired".to_string())?;
+    upload_files_to_remote_dir(&app, &inner, &peer_id, &path, &files).await
 }
 
 /// 控制方本机预览地址：图片/视频通过本地代理加载，避免暴露 token

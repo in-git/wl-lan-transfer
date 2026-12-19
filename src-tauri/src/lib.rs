@@ -204,6 +204,8 @@ pub fn run() {
             commands::remote_access::stop_remote_access,
             commands::remote_access::disconnect_remote_access,
             commands::remote_access::list_remote_access,
+            commands::remote_access::upload_remote_access_files,
+            commands::remote_access::upload_remote_access_drop_batch,
             commands::remote_access::remote_access_preview_url,
             commands::remote_access::remote_access_alive,
             commands::remote_access::get_access_state,

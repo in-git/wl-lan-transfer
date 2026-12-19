@@ -161,6 +161,26 @@ export const api = {
     invoke<void>('respond_remote_access', { requestId, approved, roots }),
   listRemoteAccess: (peerId: string, path: string, enter?: boolean) =>
     invoke<RemoteListing>('list_remote_access', { peerId, path, enter: enter ?? false }),
+  uploadRemoteAccessFiles: (
+    peerId: string,
+    path: string,
+    files: string[],
+  ) =>
+    invoke<{ uploaded: number; failed: string[] }>('upload_remote_access_files', {
+      peerId,
+      path,
+      files,
+    }),
+  uploadRemoteAccessDropBatch: (
+    peerId: string,
+    path: string,
+    token: string,
+  ) =>
+    invoke<{ uploaded: number; failed: string[] }>('upload_remote_access_drop_batch', {
+      peerId,
+      path,
+      token,
+    }),
   listRemoteMigrationFiles: (peerId: string, groups: RemoteMigrationGroup[]) =>
     invoke<RemoteMigrationFile[]>('list_remote_migration_files', { peerId, groups }),
   remoteAccessPreviewUrl: (peerId: string, path: string) =>

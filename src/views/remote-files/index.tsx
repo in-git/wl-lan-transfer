@@ -98,6 +98,7 @@ export default function RemoteFilesView({
   const pendingDeadline = session?.status === 'pending' ? session.deadline ?? 0 : 0
   const [countdown, setCountdown] = useState(0)
   const [migrateControl, setMigrateControl] = useState<MigrateControl | null>(null)
+  const [currentPath, setCurrentPath] = useState('')
   const handleMigrateControl = useCallback((control: MigrateControl | null) => {
     setMigrateControl(control)
   }, [])
@@ -123,6 +124,7 @@ export default function RemoteFilesView({
     <div
       className={`remote-module${dropActive ? ' drop-target' : ''}`}
       data-remote-drop-peer-id={selected?.id ?? undefined}
+      data-remote-drop-path={currentPath}
     >
       <header className="remote-module-head">
         <div className="remote-module-title">
@@ -213,6 +215,7 @@ export default function RemoteFilesView({
             peerName={selected.name}
             roots={session.roots}
             onList={onListRemoteAccess}
+            onCurrentPathChange={setCurrentPath}
             onPreviewUrl={onPreviewUrl}
             onDownload={onDownloadRemoteFile}
             onStartDownload={onStartRemoteDownload}

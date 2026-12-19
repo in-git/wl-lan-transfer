@@ -30,7 +30,8 @@ use self::message::{
 use self::meta::{devices, health, index, info};
 use self::remote::{
     access_download, access_download_cancel, access_ended, access_list, access_request,
-    access_request_cancel, access_respond, access_revoke, remote_preview, spawn_grant_watchdog,
+    access_request_cancel, access_respond, access_revoke, access_upload, remote_preview,
+    spawn_grant_watchdog,
 };
 use self::shared::shared_file;
 use self::socket::transfer_socket;
@@ -124,6 +125,10 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/access/ended", post(access_ended))
         .route("/api/access/list", get(access_list))
         .route("/api/access/download", get(access_download))
+        .route(
+            "/api/access/upload",
+            post(access_upload).layer(DefaultBodyLimit::max(4 * 1024 * 1024 * 1024)),
+        )
         .route("/api/remote-preview", get(remote_preview))
         .route("/api/access/download/cancel", post(access_download_cancel))
         .route("/api/share/{name}", get(shared_file))

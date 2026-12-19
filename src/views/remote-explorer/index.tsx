@@ -48,6 +48,7 @@ interface RemoteExplorerProps {
   peerName: string
   roots: string[]
   onList: (peerId: string, path: string, enter?: boolean) => Promise<RemoteListing>
+  onCurrentPathChange?: (path: string) => void
   onPreviewUrl: (peerId: string, path: string) => Promise<string>
   onDownload: (peerId: string, path: string, name?: string, open?: boolean) => Promise<string | null>
   onStartDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
@@ -73,6 +74,7 @@ export default function RemoteExplorer({
   peerName,
   roots,
   onList,
+  onCurrentPathChange,
   onPreviewUrl,
   onDownload,
   onStartDownload,
@@ -176,6 +178,7 @@ export default function RemoteExplorer({
 
   const loadPath = async (path: string, enter = false) => {
     setCurrentPath(path)
+    onCurrentPathChange?.(path)
     setSelectedPaths(new Set())
     clearMarquee()
     setError('')

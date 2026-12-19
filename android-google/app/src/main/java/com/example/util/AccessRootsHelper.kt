@@ -279,16 +279,17 @@ object AccessRootsHelper {
         input: InputStream,
     ) {
         val safeName = FileHelper.sanitizeFileName(name)
-        val media = mediaRoots.firstOrNull { path == it.path || path.startsWith("${it.path}/") }
+        val targetPath = path.ifBlank { roots.firstOrNull().orEmpty() }
+        val media = mediaRoots.firstOrNull { targetPath == it.path || targetPath.startsWith("${it.path}/") }
         if (media != null) {
             if (media.path !in roots) throw AccessPathDeniedException()
             writeMediaStore(context, media.category, safeName, mime, input)
             return
         }
-        if (path == APPS || path.startsWith("$APPS/")) throw AccessPathDeniedException()
-        if (path == ALL_FILES || path.startsWith("$ALL_FILES/")) {
+        if (targetPath == APPS || targetPath.startsWith("$APPS/")) throw AccessPathDeniedException()
+        if (targetPath == ALL_FILES || targetPath.startsWith("$ALL_FILES/")) {
             if (ALL_FILES !in roots) throw AccessPathDeniedException()
-            val dir = allFilesTarget(path) ?: throw AccessPathDeniedException()
+            val dir = allFilesTarget(targetPath) ?: throw AccessPathDeniedException()
             if (!dir.isDirectory) throw AccessEntryNotFoundException()
             val target = FileHelper.allocateUniqueFile(dir, safeName)
             try {
@@ -298,10 +299,12 @@ object AccessRootsHelper {
             }
             return
         }
-        if (path.startsWith(MEDIA_SCHEME) || path.startsWith(APPS_SCHEME) || path.startsWith(ALL_FILES_SCHEME)) {
+        if (targetPath.startsWith(MEDIA_SCHEME) || targetPath.startsWith(APPS_SCHEME) ||
+            targetPath.startsWith(ALL_FILES_SCHEME)
+        ) {
             throw AccessEntryNotFoundException()
         }
-        SafAccessHelper.writeFile(context, safRoots(roots), path, safeName, mime, input)
+        SafAccessHelper.writeFile(context, safRoots(roots), targetPath, safeName, mime, input)
     }
 
     private fun writeMediaStore(
