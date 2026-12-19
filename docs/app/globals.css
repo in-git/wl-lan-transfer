@@ -27,3 +27,59 @@ html, body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+@keyframes intro-float-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(48px, -56px, 0) scale(1.14);
+  }
+}
+
+@keyframes intro-float-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-56px, 48px, 0) scale(1.12);
+  }
+}
+
+@keyframes intro-float-c {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(36px, 44px, 0) scale(1.16);
+  }
+}
+
+@keyframes intro-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-36px, 44px, 0);
+  }
+}
+
+@keyframes intro-float-rotate {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(32px, -40px, 0) rotate(14deg);
+  }
+}
+
+@keyframes intro-pulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(0, -18px, 0) scale(1.45);
+  }
+}

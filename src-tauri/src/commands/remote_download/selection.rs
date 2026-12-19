@@ -322,10 +322,27 @@ pub async fn download_remote_access_selection(
     }
 
     let download_dir = inner.download_dir.read().unwrap().clone();
-    let temp_dir = download_dir.join(format!(".lanlink-remote-{}", uuid::Uuid::new_v4()));
+    let ts = util::now_ms();
+    let cache_dir = util::ensure_peer_subdir_time_dir(
+        &download_dir,
+        &session.peer_name,
+        &peer_id,
+        util::PEER_SUBDIR_CACHE,
+        ts,
+    )
+    .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;
+    let temp_dir = cache_dir.join(format!(".lanlink-remote-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&temp_dir)
         .await
         .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;
+    let receive_dir = util::ensure_peer_subdir_time_dir(
+        &download_dir,
+        &session.peer_name,
+        &peer_id,
+        util::PEER_SUBDIR_RECEIVED,
+        ts,
+    )
+    .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
 
     let mut local_files: Vec<(String, PathBuf)> = Vec::new();
     for (index, file) in files.iter().enumerate() {
@@ -348,7 +365,7 @@ pub async fn download_remote_access_selection(
         sanitize_zip_segment(&session.peer_name),
         stamp
     );
-    let zip_path = util::unique_path(&download_dir, &zip_name);
+    let zip_path = util::unique_path(&receive_dir, &zip_name);
     let zip_result = zip_local_files(local_files, &zip_path).await;
 
     let _ = tokio::fs::remove_dir_all(&temp_dir).await;
@@ -380,11 +397,25 @@ pub async fn prepare_remote_drag(
         .cloned()
         .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
 
-    // 拖拽暂存放在接收目录下的 tmp，随目录初始化与清理策略统一管理
-    let drag_dir = inner.download_dir.read().unwrap().join("tmp");
-    tokio::fs::create_dir_all(&drag_dir)
-        .await
-        .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;
+    // 拖出 / 复制暂存下载到设备专属 received/<时间目录>，打包中间文件放 cache/<时间目录>
+    let download_root = inner.download_dir.read().unwrap().clone();
+    let ts = util::now_ms();
+    let drag_dir = util::ensure_peer_subdir_time_dir(
+        &download_root,
+        &session.peer_name,
+        &peer_id,
+        util::PEER_SUBDIR_RECEIVED,
+        ts,
+    )
+    .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;
+    let parts_root = util::ensure_peer_subdir_time_dir(
+        &download_root,
+        &session.peer_name,
+        &peer_id,
+        util::PEER_SUBDIR_CACHE,
+        ts,
+    )
+    .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;
 
     let mut results: Vec<String> = Vec::new();
     for item in &items {
@@ -428,7 +459,7 @@ pub async fn prepare_remote_drag(
             continue;
         }
 
-        let parts_dir = drag_dir.join(format!(".parts-{}", uuid::Uuid::new_v4()));
+        let parts_dir = parts_root.join(format!(".parts-{}", uuid::Uuid::new_v4()));
         tokio::fs::create_dir_all(&parts_dir)
             .await
             .map_err(|err| t!("backend.commands.createTempDirFailed", err = err))?;

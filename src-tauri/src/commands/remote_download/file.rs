@@ -103,8 +103,16 @@ pub async fn download_remote_access_file(
         .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
 
     let file_name = remote_file_name(&path, name.clone());
-    let download_dir = inner.download_dir.read().unwrap().clone();
-    let target = util::unique_path(download_dir.as_path(), &file_name);
+    let download_root = inner.download_dir.read().unwrap().clone();
+    let receive_dir = util::ensure_peer_subdir_time_dir(
+        &download_root,
+        &session.peer_name,
+        &peer_id,
+        util::PEER_SUBDIR_RECEIVED,
+        util::now_ms(),
+    )
+    .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
+    let target = util::unique_path(&receive_dir, &file_name);
     fetch_remote_file_content(
         &app,
         &inner,
@@ -162,7 +170,7 @@ pub async fn download_remote_access_file_to(
 }
 
 /// 双击打开远程文件：size+modified 与缓存记录一致且本地文件存在 → 直接打开缓存；
-/// 否则重新下载到接收目录 SharedFolder 下并更新索引
+/// 否则重新下载到设备专属 received/<时间目录> 下并更新索引
 #[tauri::command]
 pub async fn open_remote_access_file(
     app: AppHandle,
@@ -188,13 +196,13 @@ pub async fn open_remote_access_file(
     let device_dir = util::ensure_peer_subdirs(&root, &session.peer_name, &peer_id)
         .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
     let shared_root = device_dir.join(util::PEER_SUBDIR_SHARED);
-    let cache_dir = util::peer_subdir_time_dir(&device_dir, util::PEER_SUBDIR_SHARED, util::now_ms());
-    tokio::fs::create_dir_all(&cache_dir)
+    let receive_dir = util::peer_subdir_time_dir(&device_dir, util::PEER_SUBDIR_RECEIVED, util::now_ms());
+    tokio::fs::create_dir_all(&receive_dir)
         .await
         .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
 
     // 索引放在设备专属 shared 目录根部，避免不同设备的同名远程路径互相干扰；
-    // 条目记录相对 shared 根的路径，跨时间目录仍能命中缓存
+    // 条目记录相对设备目录的路径，跨时间目录仍能命中缓存
     let index_path = shared_root.join(".cache-index.json");
     let mut index: HashMap<String, CachedRemoteFile> = tokio::fs::read_to_string(&index_path)
         .await
@@ -206,7 +214,7 @@ pub async fn open_remote_access_file(
     let want_size = size.unwrap_or(0);
     let want_modified = modified.unwrap_or(0);
     if let Some(cached) = index.get(&path) {
-        let local = shared_root.join(&cached.file);
+        let local = device_dir.join(&cached.file);
         if cached.size == want_size
             && cached.modified == want_modified
             && tokio::fs::metadata(&local).await.is_ok()
@@ -216,7 +224,7 @@ pub async fn open_remote_access_file(
     }
 
     // 未命中：重新下载并替换旧版本缓存
-    let target = util::unique_path(cache_dir.as_path(), &file_name);
+    let target = util::unique_path(receive_dir.as_path(), &file_name);
     fetch_remote_file_content(
         &app,
         &inner,
@@ -230,7 +238,7 @@ pub async fn open_remote_access_file(
     )
     .await?;
     let relative = target
-        .strip_prefix(&shared_root)
+        .strip_prefix(&device_dir)
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|_| {
             target
@@ -246,7 +254,7 @@ pub async fn open_remote_access_file(
             modified: want_modified,
         },
     ) {
-        let old_path = shared_root.join(old.file);
+        let old_path = device_dir.join(old.file);
         if old_path != target {
             let _ = tokio::fs::remove_file(&old_path).await;
         }

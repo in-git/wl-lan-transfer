@@ -480,6 +480,20 @@ pub fn ensure_peer_subdirs(root: &Path, peer_name: &str, peer_id: &str) -> std::
     Ok(dir)
 }
 
+/// 确保设备目录下的 <子目录>/<时间目录> 存在并返回该路径
+pub fn ensure_peer_subdir_time_dir(
+    root: &Path,
+    peer_name: &str,
+    peer_id: &str,
+    subdir: &str,
+    ts_ms: i64,
+) -> std::io::Result<PathBuf> {
+    let device_dir = ensure_peer_subdirs(root, peer_name, peer_id)?;
+    let dir = peer_subdir_time_dir(&device_dir, subdir, ts_ms);
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
 /// 接收文件的设备专属目录：<接收目录>/<昵称>-<设备ID后 6 位>
 pub fn device_download_dir(root: &Path, peer_name: &str, peer_id: &str) -> PathBuf {
     let name: String = peer_name

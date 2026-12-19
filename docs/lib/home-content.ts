@@ -54,7 +54,7 @@ export const homeContent: Record<Locale, HomeContent> = {
   zh: {
     productName: "文龙文件传输",
     heroTitle: "传文件，如此简单",
-    heroTitleImage: "/assets/hero-title.png",
+    heroTitleImage: "/banner-logo.svg",
     subtitle:
       "手机PC多端互传，无需注册登录免费无广，开源安全，局域网自动发现设备",
     downloadsLabel: "下载客户端",
@@ -87,8 +87,7 @@ export const homeContent: Record<Locale, HomeContent> = {
       playLabel: "播放介绍视频",
       pauseLabel: "暂停视频",
     },
-    seoCopy:
-      "文龙文件传输是一款开源免费的局域网传输工具：同一 Wi-Fi 下自动发现设备，Windows 与 Android 互传文件、图片、视频和消息；点对点直传不经过云端，无需注册登录。",
+    seoCopy: "开源·免费·多平台",
     language: {
       href: "/en/",
       hrefLang: "en",

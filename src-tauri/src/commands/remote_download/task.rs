@@ -199,8 +199,16 @@ pub async fn start_remote_download(
         .cloned()
         .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
     let file_name = remote_file_name(&path, name);
-    let download_dir = inner.download_dir.read().unwrap().clone();
-    let target = util::unique_path(download_dir.as_path(), &file_name);
+    let download_root = inner.download_dir.read().unwrap().clone();
+    let receive_dir = util::ensure_peer_subdir_time_dir(
+        &download_root,
+        &session.peer_name,
+        &peer_id,
+        util::PEER_SUBDIR_RECEIVED,
+        util::now_ms(),
+    )
+    .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
+    let target = util::unique_path(&receive_dir, &file_name);
     let id = uuid::Uuid::new_v4().to_string();
     let task = Arc::new(RemoteDownloadTask::new(
         id.clone(),
@@ -272,13 +280,21 @@ pub async fn start_remote_selection_download(
         return Err(t!("backend.commands.selectedFolderEmpty"));
     }
 
-    let download_dir = inner.download_dir.read().unwrap().clone();
+    let download_root = inner.download_dir.read().unwrap().clone();
+    let receive_dir = util::ensure_peer_subdir_time_dir(
+        &download_root,
+        &session.peer_name,
+        &peer_id,
+        util::PEER_SUBDIR_RECEIVED,
+        util::now_ms(),
+    )
+    .map_err(|err| t!("backend.commands.writeReceiveDirFailed", err = err))?;
     let count = files.len();
     // 同批次内已占用的目标路径：不同文件夹下可能有同名文件
     let mut reserved: HashSet<PathBuf> = HashSet::new();
     for (remote_path, display_name) in files {
         let file_name = remote_file_name(&remote_path, Some(display_name));
-        let mut target = util::unique_path(download_dir.as_path(), &file_name);
+        let mut target = util::unique_path(receive_dir.as_path(), &file_name);
         if !reserved.insert(target.clone()) {
             let current = target
                 .file_name()
@@ -294,7 +310,7 @@ pub async fn start_remote_selection_download(
                 } else {
                     format!("{stem} ({index}).{ext}")
                 };
-                let candidate = download_dir.join(next);
+                let candidate = receive_dir.join(next);
                 if !candidate.exists() && reserved.insert(candidate.clone()) {
                     target = candidate;
                     break;

@@ -98,7 +98,7 @@ fn restart_soon(app: AppHandle) {
     });
 }
 
-/// 首次进入远程文件页时调用：在接收目录下创建 tmp 与截图子目录，并清理拖拽残留
+/// 首次进入远程文件页时调用：创建接收目录下的截图子目录，并清理旧版 tmp 暂存残留
 #[tauri::command]
 pub fn ensure_receive_workspace(state: State<'_, Arc<AppState>>) -> Result<(), String> {
     let inner = state.inner().clone();
@@ -107,10 +107,10 @@ pub fn ensure_receive_workspace(state: State<'_, Arc<AppState>>) -> Result<(), S
         .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
     std::fs::create_dir_all(root.join("截图"))
         .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
-    // 双击打开的远程文件缓存目录（内置英文名）
+    // 旧版双击打开远程文件的缓存目录（内置英文名），保留创建以兼容已有文件
     std::fs::create_dir_all(root.join("SharedFolder"))
         .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
-    // 清理拖拽暂存目录中超过 24 小时的残留（分片目录与最终文件）
+    // 清理旧版拖拽暂存目录中超过 24 小时的残留（分片目录与最终文件）
     let tmp = root.join("tmp");
     if let Ok(entries) = std::fs::read_dir(&tmp) {
         for entry in entries.flatten() {
@@ -134,21 +134,33 @@ pub fn ensure_receive_workspace(state: State<'_, Arc<AppState>>) -> Result<(), S
     Ok(())
 }
 
-/// 系统拖拽结束后清理暂存文件；仅允许删除接收目录 tmp 下的路径
+/// 系统拖拽结束后清理暂存文件；仅允许删除接收目录 tmp 与设备 received 目录下的路径
 #[tauri::command]
 pub fn cleanup_drag_staging(
     paths: Vec<String>,
     state: State<'_, Arc<AppState>>,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
-    let Ok(tmp) = inner.download_dir.read().unwrap().join("tmp").canonicalize() else {
+    let Ok(root) = inner.download_dir.read().unwrap().canonicalize() else {
         return Ok(());
     };
+    let tmp = root.join("tmp");
     for raw in paths {
         let Ok(path) = PathBuf::from(raw).canonicalize() else {
             continue;
         };
-        if !path.starts_with(&tmp) {
+        let in_tmp = path.starts_with(&tmp);
+        let in_received = path
+            .strip_prefix(&root)
+            .ok()
+            .map(|rel| {
+                let mut parts = rel.components();
+                let Some(_device) = parts.next() else { return false };
+                let Some(sub) = parts.next() else { return false };
+                sub.as_os_str() == std::ffi::OsStr::new(util::PEER_SUBDIR_RECEIVED)
+            })
+            .unwrap_or(false);
+        if !in_tmp && !in_received {
             continue;
         }
         let _ = if path.is_dir() {

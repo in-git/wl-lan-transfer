@@ -207,7 +207,7 @@ export default function HeroScreen({ locale, schema, onNextPage }: HeroScreenPro
         </div>
 
         <section
-          className="relative left-[0.38px] z-[3] flex w-[min(100%,972px)] flex-col items-center px-6 py-12 text-center max-[760px]:w-full max-[760px]:px-[18px] max-[760px]:pb-10 max-[760px]:pt-16 [@media(min-width:1921px)_and_(min-height:1175px)]:scale-[min(0.0520833333vw,0.0851788756vh)]"
+          className="relative left-[0.38px] z-[3] flex w-[min(100%,972px)] flex-col items-center px-6 py-12 text-center max-[760px]:w-full max-[760px]:px-[18px] max-[760px]:pb-10 max-[760px]:pt-16 "
           aria-labelledby="desktop-download-title"
         >
           <div className="inline-flex items-center justify-center">
@@ -242,8 +242,8 @@ export default function HeroScreen({ locale, schema, onNextPage }: HeroScreenPro
                 className="mx-auto block h-auto w-[clamp(320px,60vw,860px)] max-w-full"
                 src={assetPath(content.heroTitleImage)}
                 alt={content.heroTitle}
-                width="1080"
-                height="266"
+                width="815"
+                height="126"
                 fetchPriority="high"
               />
             ) : (

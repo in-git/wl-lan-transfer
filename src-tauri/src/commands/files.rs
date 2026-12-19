@@ -129,6 +129,37 @@ pub fn read_text_preview(path: String, max_bytes: u32) -> Option<String> {
     Some(text.trim_start_matches('\u{feff}').to_string())
 }
 
+fn download_owner(state: &AppState, root: &std::path::Path, source: &std::path::Path) -> Option<(String, String)> {
+    // 源文件已在某个设备专属目录内时沿用该设备目录
+    if let Ok(rel) = source.strip_prefix(root) {
+        if let Some(first) = rel.components().next().map(|part| part.as_os_str()) {
+            let candidate = root.join(first);
+            let is_device_dir = [
+                util::PEER_SUBDIR_RECEIVED,
+                util::PEER_SUBDIR_SHARED,
+                util::PEER_SUBDIR_CACHE,
+            ]
+            .iter()
+            .any(|sub| candidate.join(sub).is_dir());
+            if is_device_dir {
+                if let Some(name) = candidate.file_name().and_then(|name| name.to_str()) {
+                    return Some((name.to_string(), String::new()));
+                }
+            }
+        }
+    }
+    let target = source.to_string_lossy().to_string();
+    state.history.with_all(|messages| {
+        messages
+            .iter()
+            .rev()
+            .find(|message| {
+                message.kind == "file" && message.file_path.as_deref() == Some(target.as_str())
+            })
+            .map(|message| (message.peer_name.clone(), message.peer_id.clone()))
+    })
+}
+
 /// 把聊天中的文件保存到接收目录
 #[tauri::command]
 pub fn download_file(
@@ -139,8 +170,17 @@ pub fn download_file(
     if !source.is_file() {
         return Err(t!("backend.commands.fileGone"));
     }
-    let dir = state.download_dir.read().unwrap().clone();
-    std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
+    let root = state.download_dir.read().unwrap().clone();
+    let (peer_name, peer_id) = download_owner(state.inner(), &root, &source)
+        .unwrap_or_else(|| (t!("common.unknownDevice"), String::new()));
+    let dir = util::ensure_peer_subdir_time_dir(
+        &root,
+        &peer_name,
+        &peer_id,
+        util::PEER_SUBDIR_RECEIVED,
+        util::now_ms(),
+    )
+    .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
     let file_name = source
         .file_name()
         .map(|name| name.to_string_lossy().to_string())
