@@ -35,7 +35,7 @@ export default function VideoShowcase({
 
   return (
     <div
-      className={`relative aspect-video w-full overflow-hidden rounded-xl bg-neutral-950 ${className ?? ""}`}
+      className={`relative aspect-video w-full overflow-hidden rounded-2xl bg-neutral-950 ${className ?? ""}`}
     >
       <video
         ref={videoRef}

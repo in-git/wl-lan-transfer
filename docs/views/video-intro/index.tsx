@@ -18,17 +18,17 @@ export default function VideoIntroView({
   return (
     <section
       id="video-intro"
-      className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-[linear-gradient(180deg,#fbfcff_0%,#f3f5ff_100%)] px-5 pb-24 pt-14 text-neutral-900 sm:px-8"
+      className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-[linear-gradient(180deg,#fbfcff_0%,#f3f5ff_100%)] px-4 pb-24 pt-10 text-neutral-900 sm:px-8 sm:pt-12"
     >
       <IntroBackdrop />
-      <div className="relative z-10 flex w-full max-w-[820px] flex-col items-center text-center">
-        <h2 className="text-[28px] font-medium leading-tight tracking-wide text-[#1d2129] sm:text-4xl lg:text-[40px]">
+      <div className="relative z-10 flex w-full flex-col items-center text-center">
+        <h2 className="text-balance text-[clamp(30px,3.6vw,56px)] font-bold leading-[1.15] tracking-wide text-[#1d2129]">
           {content.title}
         </h2>
-        <p className="mt-3 text-sm leading-6 text-neutral-500 sm:text-[15px]">
+        <p className="mt-3 text-balance text-[clamp(14px,1.2vw,18px)] leading-7 text-neutral-500 sm:mt-4">
           {content.subtitle}
         </p>
-        <div className="mt-9 w-full rounded-2xl border border-white/90 bg-white/75 p-2 shadow-[0_28px_70px_-28px_rgba(79,70,229,0.32)] backdrop-blur sm:mt-11 sm:p-3">
+        <div className="mt-8 w-[min(92vw,1280px,calc((100dvh_-_320px)*16/9))] rounded-3xl border border-white/90 bg-white/80 p-2 shadow-[0_40px_120px_-40px_rgba(79,70,229,0.5)] backdrop-blur sm:mt-10 sm:p-3">
           <VideoShowcase
             src={assetPath(introVideo)}
             poster={assetPath(introPoster)}
