@@ -166,6 +166,7 @@
 
     .downloads {
       display: flex;
+      flex-wrap: wrap;
       gap: 12px;
       justify-content: center;
       margin-top: 48px;
@@ -314,6 +315,11 @@
       width: 24px;
     }
 
+    .platform-icon-online svg {
+      height: 22px;
+      width: 22px;
+    }
+
     .download-copy {
       align-items: flex-start;
       display: flex;
@@ -435,6 +441,7 @@
       flex-direction: column;
       gap: 4px;
       min-width: 0;
+      text-align: left;
     }
 
     .download-option-copy strong {

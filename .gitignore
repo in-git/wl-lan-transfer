@@ -18,4 +18,6 @@ release/
 # 图标脚本 scripts/make-icon.mjs 生成的图片（克隆后先执行 npm run icons 再构建）；只保留源图 assets/logo.png
 /assets/icon.png
 /src-tauri/icons/
-/android-google/app/src/main/res/mipmap-*/
+/android-google/app/src/main/res/mipmap-*/*
+!/android-google/app/src/main/res/mipmap-anydpi-v26/*.xml
+!/android-google/app/src/main/res/mipmap-*/ic_launcher_foreground.png

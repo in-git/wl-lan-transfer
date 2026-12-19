@@ -63,11 +63,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -433,30 +428,6 @@ internal fun TextBubble(
             onRecall = if (isOutgoing) onRecall else null,
         )
     }
-}
-
-private fun buildLinkedText(text: String, linkColor: Color): AnnotatedString {
-    val builder = AnnotatedString.Builder(text)
-    var cursor = 0
-    findLinks(text).forEach { link ->
-        val start = text.indexOf(link, cursor)
-        if (start < 0) return@forEach
-        cursor = start + link.length
-        builder.addLink(
-            LinkAnnotation.Url(
-                url = normalizeLink(link),
-                styles = TextLinkStyles(
-                    style = SpanStyle(
-                        color = linkColor,
-                        textDecoration = TextDecoration.Underline,
-                    ),
-                ),
-            ),
-            start,
-            cursor,
-        )
-    }
-    return builder.toAnnotatedString()
 }
 
 @OptIn(ExperimentalFoundationApi::class)

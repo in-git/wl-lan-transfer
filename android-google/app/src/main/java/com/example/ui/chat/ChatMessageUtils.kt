@@ -1,16 +1,28 @@
 package com.example.ui.chat
 
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.LinkInteractionListener
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.example.AppStrings
+import com.example.R
 import com.example.data.local.MessageEntity
 import com.example.data.model.TransferStatus
 import com.example.ui.components.isRichHtmlTextContent
@@ -42,6 +54,53 @@ internal fun firstPreviewLink(text: String): String? = findLinks(text).firstOrNu
 
 internal fun normalizeLink(url: String): String =
     if (url.startsWith("www.", ignoreCase = true)) "https://$url" else url
+
+/** 将文本中的链接渲染为高亮可点击的 AnnotatedString。 */
+internal fun buildLinkedText(
+    text: String,
+    linkColor: Color,
+    onOpenLink: ((String) -> Unit)? = null,
+): AnnotatedString {
+    val linkStyle = TextLinkStyles(
+        style = SpanStyle(
+            color = linkColor,
+            textDecoration = TextDecoration.Underline,
+        ),
+    )
+    val builder = AnnotatedString.Builder(text)
+    var cursor = 0
+    findLinks(text).forEach { link ->
+        val start = text.indexOf(link, cursor)
+        if (start < 0) return@forEach
+        val end = start + link.length
+        cursor = end
+        val url = normalizeLink(link)
+        builder.addLink(
+            LinkAnnotation.Url(
+                url = url,
+                styles = linkStyle,
+                linkInteractionListener = onOpenLink?.let { open ->
+                    LinkInteractionListener { open(url) }
+                },
+            ),
+            start,
+            end,
+        )
+    }
+    return builder.toAnnotatedString()
+}
+
+/** 用系统浏览器或其他可处理的应用打开链接，失败时给出提示。 */
+internal fun openExternalLink(context: Context, url: String): Boolean {
+    val normalized = normalizeLink(url)
+    val opened = runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalized)))
+    }.isSuccess
+    if (!opened) {
+        Toast.makeText(context, AppStrings.get(R.string.status_cannot_open_link), Toast.LENGTH_SHORT).show()
+    }
+    return opened
+}
 
 internal fun isVideoLinkUrl(url: String): Boolean {
     val host = runCatching { URI(normalizeLink(url)).host?.lowercase() }.getOrNull().orEmpty()

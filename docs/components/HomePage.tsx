@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { homeContent, type Locale } from "@/lib/home-content";
-import { assetPath, windowsInstaller, windowsPortable } from "@/lib/site";
+import {
+  androidApk,
+  androidApkName,
+  assetPath,
+  windowsInstaller,
+  windowsInstallerName,
+  windowsPortable,
+  windowsPortableName,
+} from "@/lib/site";
 
 interface HomePageProps {
   locale: Locale;
@@ -306,7 +314,7 @@ export default function HomePage({ locale, schema }: HomePageProps) {
                   className="download-option"
                   role="menuitem"
                   href={assetPath(windowsInstaller)}
-                  download="wenlong-file-transfer-0.1.169-x64.msi"
+                  download={windowsInstallerName}
                 >
                   <span className="download-option-copy">
                     <strong>{content.msi.title}</strong>
@@ -318,7 +326,7 @@ export default function HomePage({ locale, schema }: HomePageProps) {
                   className="download-option"
                   role="menuitem"
                   href={assetPath(windowsPortable)}
-                  download="wenlong-file-transfer-0.1.169.exe"
+                  download={windowsPortableName}
                 >
                   <span className="download-option-copy">
                     <strong>{content.portable.title}</strong>
@@ -328,13 +336,30 @@ export default function HomePage({ locale, schema }: HomePageProps) {
               </div>
             </div>
 
-            <button className="download-button" type="button" disabled>
+            <a
+              className="download-button"
+              href={assetPath(androidApk)}
+              download={androidApkName}
+            >
               <span className="platform-icon platform-icon-android">
                 <AndroidIcon />
               </span>
               <span className="download-copy">
                 <strong>{content.android.title}</strong>
                 <small>{content.android.subtitle}</small>
+              </span>
+              <span className="download-icon">
+                <DownloadIcon />
+              </span>
+            </a>
+
+            <button className="download-button" type="button" disabled>
+              <span className="platform-icon platform-icon-online">
+                <GlobeIcon />
+              </span>
+              <span className="download-copy">
+                <strong>{content.online.title}</strong>
+                <small>{content.online.subtitle}</small>
               </span>
               <span className="download-icon">
                 <DownloadIcon />

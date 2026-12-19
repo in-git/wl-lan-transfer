@@ -1,3 +1,5 @@
+import logoUrl from '../assets/logo.png'
+
 interface IconProps {
   size?: number
   className?: string
@@ -79,19 +81,14 @@ export function IconSettings({ size = 18, className }: IconProps) {
 
 export function IconLogo({ size = 40, className }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" className={className}>
-      <rect width="48" height="48" rx="14" fill="url(#lanlink-grad)" />
-      <path
-        d="M25.8 11.5 15 22.6h6.2l-1.6 8.1L31 19.4h-6.3l1.1-7.9Z"
-        fill="#fff"
-        fillOpacity="0.96"
-      />
-      <defs>
-        <linearGradient id="lanlink-grad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#2f7bff" />
-          <stop offset="1" stopColor="#06b6d4" />
-        </linearGradient>
-      </defs>
-    </svg>
+    <img
+      src={logoUrl}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      className={className ? `select-none object-contain ${className}` : 'select-none object-contain'}
+    />
   )
 }

@@ -23,6 +23,10 @@ export interface HomeContent {
     title: string;
     subtitle: string;
   };
+  online: {
+    title: string;
+    subtitle: string;
+  };
   seoCopy: string;
   language: {
     href: string;
@@ -41,7 +45,7 @@ export interface HomeContent {
 export const homeContent: Record<Locale, HomeContent> = {
   zh: {
     productName: "文龙文件传输",
-    heroTitle: "发送文件跟复制粘贴一样快",
+    heroTitle: "传文件，如此简单",
     subtitle:
       "手机PC多端互传，无需注册登录免费无广，开源安全，局域网自动发现设备",
     downloadsLabel: "下载客户端",
@@ -61,6 +65,10 @@ export const homeContent: Record<Locale, HomeContent> = {
     },
     android: {
       title: "下载 Android 版",
+      subtitle: "Android 7.0 及以上版本",
+    },
+    online: {
+      title: "在线传文件",
       subtitle: "暂未开放",
     },
     seoCopy:
@@ -100,6 +108,10 @@ export const homeContent: Record<Locale, HomeContent> = {
     },
     android: {
       title: "Download for Android",
+      subtitle: "Android 7.0 or later",
+    },
+    online: {
+      title: "Transfer Online",
       subtitle: "Not available yet",
     },
     seoCopy:

@@ -5,7 +5,10 @@ export function assetPath(path: string) {
   return `${basePath}${path}`;
 }
 
-export const windowsInstaller =
-  "/downloads/wenlong-file-transfer-0.1.169-x64.msi";
-export const windowsPortable =
-  "/downloads/wenlong-file-transfer-0.1.169.exe";
+export const windowsInstallerName = "wenlong-file-transfer-0.1.254-x64.msi";
+export const windowsPortableName = "wenlong-file-transfer-0.1.254.exe";
+export const androidApkName = "lan-transfer-1.2.195-195-debug.apk";
+
+export const windowsInstaller = `/downloads/${windowsInstallerName}`;
+export const windowsPortable = `/downloads/${windowsPortableName}`;
+export const androidApk = `/downloads/${androidApkName}`;

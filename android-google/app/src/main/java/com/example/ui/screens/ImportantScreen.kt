@@ -18,7 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +39,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Forward
@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -89,6 +90,8 @@ import com.example.data.model.MessageType
 import com.example.data.model.TransferStatus
 import com.example.ui.LanViewModel
 import com.example.ui.chat.ForwardTargetDialog
+import com.example.ui.chat.buildLinkedText
+import com.example.ui.chat.openExternalLink
 import com.example.ui.chat.shareMessage
 import com.example.ui.components.HigContextMenu
 import com.example.ui.components.HigContextMenuItem
@@ -332,6 +335,21 @@ fun ImportantTextScreen(
                 },
                 onBack = onBack,
                 trailing = {
+                    HigIconButton(
+                        icon = Icons.Outlined.ContentCopy,
+                        contentDescription = AppStrings.get(R.string.action_copy),
+                        onClick = {
+                            current?.let { active ->
+                                if (isRich) {
+                                    scope.launch { copyRichText(context, active) }
+                                } else {
+                                    copyPlainText(context, active.textContent)
+                                }
+                            }
+                        },
+                        enabled = current != null,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
                     Box {
                         HigIconButton(
                             icon = Icons.Outlined.MoreVert,
@@ -346,21 +364,6 @@ fun ImportantTextScreen(
                             modifier = Modifier.align(Alignment.TopEnd),
                             alignment = PopupPositionProvider.Align.End,
                             items = buildList {
-                                add(
-                                    HigContextMenuItem(
-                                        icon = Icons.Outlined.ContentCopy,
-                                        label = AppStrings.get(R.string.action_copy),
-                                        onClick = {
-                                            current?.let { active ->
-                                                if (isRich) {
-                                                    scope.launch { copyRichText(context, active) }
-                                                } else {
-                                                    copyPlainText(context, active.textContent)
-                                                }
-                                            }
-                                        },
-                                    ),
-                                )
                                 add(
                                     HigContextMenuItem(
                                         icon = Icons.AutoMirrored.Outlined.Forward,
@@ -406,14 +409,10 @@ fun ImportantTextScreen(
                         .weight(1f)
                         .padding(horizontal = 20.dp, vertical = 18.dp),
                     maxHeight = Int.MAX_VALUE.dp,
-                    onLongPress = {
-                        scope.launch { copyRichText(context, current) }
-                    },
                 )
             } else {
                 ScrollableTextBody(
                     text = current.textContent,
-                    onLongPress = { copyPlainText(context, current.textContent) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -440,37 +439,35 @@ fun ImportantTextScreen(
     }
 }
 
-/** 带细滚动条的长文本区域，长按复制全文。 */
-@OptIn(ExperimentalFoundationApi::class)
+/** 带细滚动条的长文本区域，支持长按选择文字与点击高亮链接。 */
 @Composable
 private fun ScrollableTextBody(
     text: String,
-    onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val linkColor = MiuixTheme.colorScheme.primary
+    val linkedText = remember(text, linkColor, context) {
+        buildLinkedText(text, linkColor) { url -> openExternalLink(context, url) }
+    }
     val scrollState = rememberScrollState()
     var trackHeightPx by remember { mutableStateOf(0) }
-    val interactionSource = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
-            .onSizeChanged { trackHeightPx = it.height }
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {},
-                onLongClick = onLongPress,
-            ),
+            .onSizeChanged { trackHeightPx = it.height },
     ) {
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .padding(end = 14.dp),
-        )
+        SelectionContainer {
+            Text(
+                text = linkedText,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .padding(end = 14.dp),
+            )
+        }
         if (scrollState.maxValue > 0 && trackHeightPx > 0) {
             val viewport = scrollState.viewportSize.toFloat()
             val total = viewport + scrollState.maxValue.toFloat()
@@ -510,6 +507,14 @@ private fun FavoriteCard(
         isText -> message.textContent
         else -> message.fileName.ifBlank { AppStrings.get(R.string.label_untitled_file) }
     }
+    val linkColor = MiuixTheme.colorScheme.primary
+    val titleText = remember(title, linkColor, isText, context) {
+        if (isText) {
+            buildLinkedText(title, linkColor) { url -> openExternalLink(context, url) }
+        } else {
+            AnnotatedString(title)
+        }
+    }
     val meta = buildList {
         if (!isText) add(FileHelper.formatFileSize(message.fileSizeBytes))
         add(timeText)
@@ -537,7 +542,7 @@ private fun FavoriteCard(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = title,
+                text = titleText,
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.Normal,
                 color = MiuixTheme.colorScheme.onSurface,
