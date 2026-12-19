@@ -9,6 +9,8 @@ import type {
   MigrateResult,
 } from './migrateTypes'
 
+type MigrateDirection = 'download' | 'upload'
+
 const safeFileName = (name: string) =>
   name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'file'
 
@@ -29,7 +31,7 @@ interface UseMigrateOptions {
   t: (key: string, vars?: Record<string, string | number>) => string
 }
 
-/** 一键迁移：目录树勾选、并发迁移进度、失败分组重试与外部触发器中转 */
+/** 一键迁移：双向目录树勾选、并发迁移进度、失败分组重试与外部触发器中转 */
 export function useMigrate({
   peerId,
   roots,
@@ -42,12 +44,16 @@ export function useMigrate({
 }: UseMigrateOptions) {
   const [migrateOpen, setMigrateOpen] = useState(false)
   const [migrateStage, setMigrateStage] = useState<'confirm' | 'migrating' | 'done'>('confirm')
+  const [direction, setDirection] = useState<MigrateDirection>('download')
+  const [localRoots, setLocalRoots] = useState<RemoteEntry[]>([])
+  const [localRootsLoading, setLocalRootsLoading] = useState(false)
   const [migrateSelected, setMigrateSelected] = useState<Map<string, RemoteEntry>>(() => new Map())
   const [treeChildren, setTreeChildren] = useState<Record<string, RemoteEntry[]>>({})
   const [treeExpanded, setTreeExpanded] = useState<Set<string>>(new Set())
   const [treeLoading, setTreeLoading] = useState<Set<string>>(new Set())
   const [treeError, setTreeError] = useState('')
   const parentsRef = useRef<Map<string, string>>(new Map())
+  const treeVersionRef = useRef(0)
   const [migrateTarget, setMigrateTarget] = useState('')
   const [migrateProgress, setMigrateProgress] = useState<MigrateProgress>({
     done: 0,
@@ -63,40 +69,73 @@ export function useMigrate({
   const migrateTriggerRef = useRef<() => void>(() => {})
   const migrating = migrateOpen && migrateStage === 'migrating'
 
-  /** 懒加载目录树子文件夹 */
-  const loadNodeChildren = async (node: RemoteEntry) => {
-    if (treeChildren[node.path] !== undefined || treeLoading.has(node.path)) return
-    setTreeLoading((prev) => new Set(prev).add(node.path))
+  const resetSourceTree = (next: MigrateDirection) => {
+    treeVersionRef.current += 1
+    parentsRef.current = new Map()
+    setTreeChildren({})
+    setTreeExpanded(new Set())
+    setTreeLoading(new Set())
+    setTreeError('')
+    setMigrateSelected(
+      next === 'download' ? new Map(roots.map((node) => [node.path, node])) : new Map(),
+    )
+  }
+
+  /** 本机目录树根列表（磁盘根目录） */
+  const loadLocalSourceRoots = async () => {
+    const version = treeVersionRef.current
+    setLocalRootsLoading(true)
+    setTreeError('')
     try {
-      const list = (await listRemote(node.path)).filter(
-        (entry) => entry.path !== VIRTUAL_ALL_IMAGES_PATH,
-      )
-      list.forEach((child) => parentsRef.current.set(child.path, node.path))
-      setTreeChildren((prev) => ({ ...prev, [node.path]: list }))
+      const list = await api.listLocalEntries(null)
+      if (treeVersionRef.current !== version) return
+      setLocalRoots(list)
     } catch (err) {
-      setTreeError(String(err))
+      if (treeVersionRef.current === version) setTreeError(String(err))
     } finally {
-      setTreeLoading((prev) => {
-        const next = new Set(prev)
-        next.delete(node.path)
-        return next
-      })
+      if (treeVersionRef.current === version) setLocalRootsLoading(false)
     }
   }
 
-  /** 一键迁移：打开确认弹窗，默认勾选全部顶层目录 */
+  /** 懒加载目录树子项（文件夹和文件） */
+  const loadNodeChildren = async (node: RemoteEntry) => {
+    if (treeChildren[node.path] !== undefined || treeLoading.has(node.path)) return
+    const version = treeVersionRef.current
+    const currentDirection = direction
+    setTreeLoading((prev) => new Set(prev).add(node.path))
+    try {
+      const raw =
+        currentDirection === 'download'
+          ? await listRemote(node.path)
+          : await api.listLocalEntries(node.path)
+      if (treeVersionRef.current !== version) return
+      const list = raw.filter((entry) => entry.path !== VIRTUAL_ALL_IMAGES_PATH)
+      list.forEach((child) => parentsRef.current.set(child.path, node.path))
+      setTreeChildren((prev) => ({ ...prev, [node.path]: list }))
+    } catch (err) {
+      if (treeVersionRef.current === version) setTreeError(String(err))
+    } finally {
+      if (treeVersionRef.current === version) {
+        setTreeLoading((prev) => {
+          const next = new Set(prev)
+          next.delete(node.path)
+          return next
+        })
+      }
+    }
+  }
+
+  /** 一键迁移：打开确认弹窗，默认勾选全部远程根目录 */
   const requestMigrateFolder = () => {
     if (migrating) return
     if (roots.length === 0) {
       onToast(t('ui.folderEmpty'))
       return
     }
-    parentsRef.current = new Map()
-    setTreeChildren({})
-    setTreeExpanded(new Set())
-    setTreeLoading(new Set())
-    setTreeError('')
-    setMigrateSelected(new Map(roots.map((node) => [node.path, node])))
+    setDirection('download')
+    setLocalRoots([])
+    setLocalRootsLoading(false)
+    resetSourceTree('download')
     setMigrateTarget('')
     setMigrateResult(null)
     setMigrateStage('confirm')
@@ -113,6 +152,21 @@ export function useMigrate({
     })
     return () => onMigrateControl?.(null)
   }, [onMigrateControl, loading, roots.length, migrating])
+
+  /** 反转迁移方向：本机目录与远程目录位置互换，清空当前选择与目标 */
+  const toggleMigrateDirection = () => {
+    if (migrating) return
+    const next: MigrateDirection = direction === 'download' ? 'upload' : 'download'
+    resetSourceTree(next)
+    setMigrateTarget('')
+    setDirection(next)
+    if (next === 'upload') {
+      setLocalRoots([])
+      void loadLocalSourceRoots()
+    } else {
+      setLocalRootsLoading(false)
+    }
+  }
 
   const toggleMigrateFolder = (node: RemoteEntry) => {
     setMigrateSelected((prev) => {
@@ -137,10 +191,11 @@ export function useMigrate({
   }
 
   const toggleAllMigrateFolders = () => {
+    const currentRoots = direction === 'download' ? roots : localRoots
     const allSelected =
-      roots.length > 0 && roots.every((node) => migrateSelected.has(node.path))
+      currentRoots.length > 0 && currentRoots.every((node) => migrateSelected.has(node.path))
     setMigrateSelected(
-      allSelected ? new Map() : new Map(roots.map((node) => [node.path, node])),
+      allSelected ? new Map() : new Map(currentRoots.map((node) => [node.path, node])),
     )
   }
 
@@ -166,6 +221,7 @@ export function useMigrate({
     target: string,
     base: { migrated: number; elapsedMs: number },
   ) => {
+    const mode = direction
     const runId = migrateRunRef.current + 1
     migrateRunRef.current = runId
     migrateCancelRef.current = false
@@ -196,14 +252,23 @@ export function useMigrate({
         if (index >= files.length) return
         const file = files[index]
         try {
-          const dir = [targetBase, ...file.relDir.split('/').filter(Boolean)].join(sep)
-          await api.downloadRemoteAccessFileTo(
-            peerId,
-            file.path,
-            `${dir}${sep}${safeFileName(file.name)}`,
-            file.name,
-            file.size,
-          )
+          if (mode === 'download') {
+            const dir = [targetBase, ...file.relDir.split('/').filter(Boolean)].join(sep)
+            await api.downloadRemoteAccessFileTo(
+              peerId,
+              file.path,
+              `${dir}${sep}${safeFileName(file.name)}`,
+              file.name,
+              file.size,
+            )
+          } else {
+            await api.uploadLocalFileToRemote(
+              peerId,
+              target,
+              file.path,
+              `${file.relDir}${file.name}`,
+            )
+          }
           migrated += 1
         } catch {
           failed.push(file)
@@ -239,7 +304,7 @@ export function useMigrate({
 
   const selectMigrateTarget = (path: string) => setMigrateTarget(path)
 
-  /** 确定后把勾选目录的文件另存到已选目标 */
+  /** 确定后把勾选目录的文件迁移到已选目标 */
   const confirmMigrateFolder = async () => {
     if (migrating || migrateSelected.size === 0 || !migrateTarget) return
     const groups = [...migrateSelected.values()].map((node) => ({
@@ -251,7 +316,10 @@ export function useMigrate({
     }))
     let files: MigrateFile[]
     try {
-      files = await api.listRemoteMigrationFiles(peerId, groups)
+      files =
+        direction === 'download'
+          ? await api.listRemoteMigrationFiles(peerId, groups)
+          : await api.listLocalMigrationFiles(groups)
     } catch (err) {
       onError(String(err))
       return
@@ -282,6 +350,12 @@ export function useMigrate({
 
   const closeMigrate = () => setMigrateOpen(false)
 
+  /** 远程目录树仅展示文件夹，供反向迁移选择目标目录 */
+  const listRemoteFolders = async (path: string) =>
+    (await listRemote(path)).filter(
+      (entry) => entry.isDir && entry.path !== VIRTUAL_ALL_IMAGES_PATH,
+    )
+
   const failedGroups: FailedGroup[] = (() => {
     const map = new Map<string, FailedGroup>()
     for (const file of migrateResult?.failed ?? []) {
@@ -304,7 +378,11 @@ export function useMigrate({
     migrating,
     migrateOpen,
     migrateStage,
-    migrateRoots: roots,
+    migrateDirection: direction,
+    migrateRoots: direction === 'download' ? roots : localRoots,
+    migrateSourceRootsLoading: direction === 'upload' && localRootsLoading,
+    migrateRemoteRoots: roots,
+    listRemoteFolders,
     migrateSourceChildren: treeChildren,
     migrateSourceExpanded: treeExpanded,
     migrateSourceLoading: treeLoading,
@@ -318,6 +396,7 @@ export function useMigrate({
     migratePercent,
     requestMigrateFolder,
     handleMigrateOpenChange,
+    toggleMigrateDirection,
     toggleMigrateFolder,
     toggleExpandMigrateFolder,
     toggleAllMigrateFolders,

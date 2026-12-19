@@ -22,6 +22,12 @@ interface Rect {
   height: number
 }
 
+interface ColorSample {
+  x: number
+  y: number
+  hex: string
+}
+
 type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
 
 interface DragState {
@@ -72,14 +78,21 @@ export default function ScreenshotOverlay() {
   const [error, setError] = useState('')
   const [favorited, setFavorited] = useState(false)
   const [favoriteBusy, setFavoriteBusy] = useState(false)
+  const [color, setColor] = useState<ColorSample | null>(null)
+  const [showColor, setShowColor] = useState(false)
+  const [copied, setCopied] = useState(false)
   const infoRef = useRef<CaptureInfo | null>(null)
   const backdropRef = useRef<HTMLImageElement | null>(null)
   const rectRef = useRef<Rect | null>(null)
   const dragRef = useRef<DragState | null>(null)
   const busyRef = useRef(false)
   const confirmRef = useRef<() => void>(() => {})
+  const colorRef = useRef<ColorSample | null>(null)
+  const copyColorRef = useRef<() => void>(() => {})
+  const copiedTimerRef = useRef<number | null>(null)
   infoRef.current = info
   rectRef.current = rect
+  colorRef.current = color
 
   useEffect(() => {
     let cancelled = false
@@ -114,6 +127,13 @@ export default function ScreenshotOverlay() {
       setHover(null)
       setFavorited(false)
       setFavoriteBusy(false)
+      setColor(null)
+      setShowColor(false)
+      setCopied(false)
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current)
+        copiedTimerRef.current = null
+      }
       setError('')
       if (event.payload) setInfo(event.payload)
     })
@@ -199,6 +219,76 @@ export default function ScreenshotOverlay() {
     }
   }, [])
 
+  // 实时接收光标下的颜色
+  useEffect(() => {
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    void listen<{ x: number; y: number; hex: string } | null>('screenshot-color', (event) => {
+      const payload = event.payload
+      const capture = infoRef.current
+      if (!payload || !capture) {
+        setColor(null)
+        return
+      }
+      const scaleX = capture.width / window.innerWidth
+      const scaleY = capture.height / window.innerHeight
+      setColor({ hex: payload.hex, x: payload.x / scaleX, y: payload.y / scaleY })
+    })
+      .then((fn) => {
+        if (disposed) fn()
+        else unlisten = fn
+      })
+      .catch(() => {})
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
+  }, [])
+
+  // 颜色变化后收起“已复制”反馈
+  useEffect(() => {
+    setCopied(false)
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current)
+      copiedTimerRef.current = null
+    }
+  }, [color?.hex])
+
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current)
+        copiedTimerRef.current = null
+      }
+    },
+    [],
+  )
+
+  // 按住 Ctrl 才显示取色文本
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Control') setShowColor(true)
+    }
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === 'Control') {
+        setShowColor(false)
+        setCopied(false)
+      }
+    }
+    const onBlur = () => {
+      setShowColor(false)
+      setCopied(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [])
+
   const scaleX = info ? info.width / window.innerWidth : 1
   const scaleY = info ? info.height / window.innerHeight : 1
 
@@ -231,6 +321,37 @@ export default function ScreenshotOverlay() {
     if (area) finish(area)
   }
   confirmRef.current = confirm
+
+  const copyColor = () => {
+    const sample = colorRef.current
+    if (!sample) return
+    const write = async () => {
+      try {
+        await navigator.clipboard.writeText(sample.hex)
+      } catch {
+        const input = document.createElement('textarea')
+        input.value = sample.hex
+        input.style.position = 'fixed'
+        input.style.opacity = '0'
+        document.body.appendChild(input)
+        input.focus()
+        input.select()
+        document.execCommand('copy')
+        input.remove()
+      }
+    }
+    void write()
+      .then(() => {
+        setCopied(true)
+        if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
+        copiedTimerRef.current = window.setTimeout(() => {
+          copiedTimerRef.current = null
+          setCopied(false)
+        }, 1200)
+      })
+      .catch((err) => setError(String(err)))
+  }
+  copyColorRef.current = copyColor
 
   const favorite = () => {
     const area = rectRef.current
@@ -311,6 +432,11 @@ export default function ScreenshotOverlay() {
         void api.startScreenshot().catch(() => {})
         return
       }
+      if (event.key.toLowerCase() === 'c' && !event.altKey && !event.metaKey) {
+        event.preventDefault()
+        if (!event.repeat) copyColorRef.current()
+        return
+      }
       if (event.key === 'Enter') confirmRef.current()
     }
     window.addEventListener('keydown', onKey)
@@ -330,6 +456,17 @@ export default function ScreenshotOverlay() {
       : Math.max(8, rect.top - 44)
     const left = clamp(rect.left + rect.width - 166, 8, window.innerWidth - 174)
     return { left, top }
+  })()
+
+  const colorTipStyle = (() => {
+    if (!color) return null
+    const left = clamp(color.x, 84, window.innerWidth - 84)
+    const below = color.y + 64 <= window.innerHeight
+    return {
+      left,
+      top: below ? color.y + 18 : color.y - 12,
+      transform: below ? 'translateX(-50%)' : 'translate(-50%, -100%)',
+    }
   })()
 
   return (
@@ -461,6 +598,13 @@ export default function ScreenshotOverlay() {
         />
       ) : (
         <div className="screenshot-dim" />
+      )}
+      {showColor && color && colorTipStyle && (
+        <div className="screenshot-color" style={colorTipStyle}>
+          <span className="screenshot-color-swatch" style={{ background: color.hex }} />
+          <span>{color.hex}</span>
+          {copied && <span className="screenshot-color-copied">{t('common.copied')}</span>}
+        </div>
       )}
       {rect && toolbarStyle && (
         <div

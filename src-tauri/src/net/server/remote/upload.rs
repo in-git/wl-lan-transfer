@@ -43,18 +43,40 @@ pub(in crate::net::server) async fn access_upload(
         return StatusCode::NOT_FOUND.into_response();
     }
 
-    let raw_name = headers
-        .get("x-file-name")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| urlencoding::decode(value).ok())
-        .map(|value| value.into_owned())
+    let decode_header = |key: &str| -> Option<String> {
+        headers
+            .get(key)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| urlencoding::decode(value).ok())
+            .map(|value| value.into_owned())
+    };
+    let raw_path = decode_header("x-file-rel-path")
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| decode_header("x-file-name"))
         .unwrap_or_else(|| format!("file_{}", crate::common::util::now_ms()));
-    let file_name = sanitize_file_name(&raw_name);
-    if file_name.is_empty() {
+    let mut segments: Vec<String> = Vec::new();
+    for segment in raw_path.split(['/', '\\']) {
+        let segment = segment.trim();
+        if segment.is_empty() || segment == "." || segment == ".." {
+            continue;
+        }
+        let safe = sanitize_file_name(segment);
+        if !safe.is_empty() && safe != "." && safe != ".." {
+            segments.push(safe);
+        }
+    }
+    let Some(file_name) = segments.pop() else {
         return StatusCode::BAD_REQUEST.into_response();
+    };
+    let mut parent_dir = target_dir.clone();
+    for segment in segments {
+        parent_dir.push(segment);
+    }
+    if parent_dir != target_dir && tokio::fs::create_dir_all(&parent_dir).await.is_err() {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
 
-    let Ok(target) = reserve_unique_path(&target_dir, &file_name) else {
+    let Ok(target) = reserve_unique_path(&parent_dir, &file_name) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     let Ok(mut file) = tokio::fs::File::create(&target).await else {

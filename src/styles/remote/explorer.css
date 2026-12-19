@@ -1450,14 +1450,66 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
 }
 
 .migrate-arrow {
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.migrate-swap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--label-2);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.migrate-swap-btn:hover {
+  background: var(--fill-strong);
+  color: var(--label);
+}
+
+.migrate-flow-svg {
+  display: block;
   color: var(--accent);
-  opacity: 0.65;
+  overflow: visible;
+}
+
+.migrate-flow-rail {
+  stroke-dasharray: 3 5;
+  animation: migrate-flow-rail 0.9s linear infinite;
+}
+
+.migrate-flow-arrow {
+  animation: migrate-flow-arrow 1.2s ease-in-out infinite;
+}
+
+@keyframes migrate-flow-rail {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+@keyframes migrate-flow-arrow {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 .migrate-pane {
@@ -1485,8 +1537,24 @@
 }
 
 .migrate-pane-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   color: var(--label);
   font-weight: 600;
+}
+
+.migrate-pane-device {
+  display: inline-flex;
+  flex: none;
+  color: var(--label-2);
+}
+
+.migrate-pane-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .migrate-pane-count {

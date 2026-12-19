@@ -92,6 +92,8 @@ export default function RemoteFilesView({
           id: selectedPeerId,
           name: onlinePeer?.nickname || trusted?.nickname || t('app.peerDevice'),
           online: Boolean(onlinePeer),
+          platform:
+            onlinePeer?.platform ?? (/^\d{6,12}$/.test(selectedPeerId ?? '') ? 'android' : 'windows'),
         }
       : null
   const session = selected ? remoteAccess[selected.id] ?? null : null
@@ -212,6 +214,7 @@ export default function RemoteFilesView({
             key={selected.id}
             peerId={selected.id}
             peerName={selected.name}
+            peerPlatform={selected.platform}
             roots={session.roots}
             onList={onListRemoteAccess}
             onCurrentPathChange={setCurrentPath}

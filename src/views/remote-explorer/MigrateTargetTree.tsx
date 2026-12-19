@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, HardDrive } from 'lucide-react'
 import {
   Tooltip,
@@ -6,7 +6,6 @@ import {
   TooltipTrigger,
 } from '../../components/ui/tooltip'
 import { useT } from '../../i18n'
-import { api } from '../../lib/api'
 import type { RemoteEntry } from '../../types'
 import MacFolderIcon from './MacFolderIcon'
 import { useVirtualRange } from './useVirtualRange'
@@ -19,14 +18,24 @@ interface TargetTreeRow {
 }
 
 interface MigrateTargetTreeProps {
+  title: string
+  icon?: ReactNode
   selectedPath: string
   onSelect: (path: string) => void
+  fetchRoots: () => Promise<RemoteEntry[]>
+  fetchChildren: (path: string) => Promise<RemoteEntry[]>
+  rootIcon?: 'drive' | 'folder'
 }
 
-/** 迁移目标：本机磁盘目录树，单选 */
+/** 迁移目标：目录树单选，可为本机目录或远程目录 */
 export default function MigrateTargetTree({
+  title,
+  icon,
   selectedPath,
   onSelect,
+  fetchRoots,
+  fetchChildren,
+  rootIcon = 'drive',
 }: MigrateTargetTreeProps) {
   const t = useT()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -40,8 +49,7 @@ export default function MigrateTargetTree({
   useEffect(() => {
     let alive = true
     setRootsLoading(true)
-    api
-      .listLocalFolders(null)
+    fetchRoots()
       .then((list) => {
         if (alive) setRoots(list)
       })
@@ -54,13 +62,14 @@ export default function MigrateTargetTree({
     return () => {
       alive = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const loadChildren = async (node: RemoteEntry) => {
     if (children[node.path] !== undefined || loading.has(node.path)) return
     setLoading((prev) => new Set(prev).add(node.path))
     try {
-      const list = await api.listLocalFolders(node.path)
+      const list = await fetchChildren(node.path)
       setChildren((prev) => ({ ...prev, [node.path]: list }))
     } catch (err) {
       setError(String(err))
@@ -133,7 +142,7 @@ export default function MigrateTargetTree({
             </TooltipContent>
           </Tooltip>
         )}
-        {depth === 0 ? (
+        {depth === 0 && rootIcon === 'drive' ? (
           <HardDrive size={15} className="migrate-tree-root-icon" />
         ) : (
           <MacFolderIcon size={15} />
@@ -151,11 +160,18 @@ export default function MigrateTargetTree({
   return (
     <div className="migrate-pane">
       <div className="migrate-pane-head">
-        <span className="migrate-pane-title">本机目录</span>
+        <span className="migrate-pane-title">
+          {icon && (
+            <span className="migrate-pane-device" aria-hidden="true">
+              {icon}
+            </span>
+          )}
+          <span className="migrate-pane-name">{title}</span>
+        </span>
       </div>
       {error && <div className="migrate-tree-error">{error}</div>}
       <div className="migrate-tree-wrap">
-        <div className="migrate-tree-scroll" ref={scrollRef} role="tree" aria-label="本机目标目录">
+        <div className="migrate-tree-scroll" ref={scrollRef} role="tree" aria-label={title}>
           {rootsLoading && <div className="migrate-tree-hint">正在读取…</div>}
           {!rootsLoading && !error && rows.length === 0 && (
             <div className="migrate-tree-hint">没有可用的文件夹</div>

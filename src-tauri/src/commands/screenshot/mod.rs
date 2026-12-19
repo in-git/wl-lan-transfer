@@ -1,4 +1,5 @@
 pub(crate) mod capture;
+mod color;
 pub(crate) mod finish;
 mod hover;
 pub(crate) mod hotkey;

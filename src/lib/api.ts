@@ -183,6 +183,8 @@ export const api = {
     }),
   listRemoteMigrationFiles: (peerId: string, groups: RemoteMigrationGroup[]) =>
     invoke<RemoteMigrationFile[]>('list_remote_migration_files', { peerId, groups }),
+  listLocalMigrationFiles: (groups: RemoteMigrationGroup[]) =>
+    invoke<RemoteMigrationFile[]>('list_local_migration_files', { groups }),
   remoteAccessPreviewUrl: (peerId: string, path: string) =>
     invoke<string>('remote_access_preview_url', { peerId, path }),
   remoteAccessAlive: (peerId: string) =>
@@ -241,6 +243,20 @@ export const api = {
   cancelSharedDownload: (id: string) => invoke<void>('cancel_shared_download', { id }),
   listLocalFolders: (path?: string | null) =>
     invoke<RemoteEntry[]>('list_local_folders', { path: path ?? null }),
+  listLocalEntries: (path?: string | null) =>
+    invoke<RemoteEntry[]>('list_local_entries', { path: path ?? null }),
+  uploadLocalFileToRemote: (
+    peerId: string,
+    targetDir: string,
+    localPath: string,
+    relPath: string,
+  ) =>
+    invoke<void>('upload_local_file_to_remote', {
+      peerId,
+      targetDir,
+      localPath,
+      relPath,
+    }),
   cancelReceive: (id: string, peerId: string) =>
     invoke<void>('cancel_receive', { id, peerId }),
   cancelSends: (ids: string[], peerId: string) =>

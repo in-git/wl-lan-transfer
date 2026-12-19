@@ -7,9 +7,12 @@ use tauri::{
 
 use crate::core::state::AppState;
 
+use super::color::start_color_tracker;
 use super::hover::start_hover_tracker;
 use super::overlay::ensure_overlay;
-use super::state::{capture_origin, capture_slot, stop_hover_tracker, timestamp, CaptureInfo};
+use super::state::{
+    capture_origin, capture_slot, stop_color_tracker, stop_hover_tracker, timestamp, CaptureInfo,
+};
 
 /// 截取整个虚拟桌面（含多显示器），并打开全屏框选窗口
 /// 点击截图按钮或按下快捷键后启动截图
@@ -27,6 +30,7 @@ pub async fn begin_capture(app: AppHandle, data_dir: PathBuf) -> Result<CaptureI
         let _ = std::fs::remove_file(old.path);
     }
     stop_hover_tracker();
+    stop_color_tracker();
 
     // 截屏与窗口创建并行，临时图用 BMP 避免 PNG 编码耗时
     let capture = tauri::async_runtime::spawn_blocking(move || {
@@ -75,6 +79,7 @@ pub async fn begin_capture(app: AppHandle, data_dir: PathBuf) -> Result<CaptureI
     let _ = app.emit_to("screenshot", "screenshot-refresh", info.clone());
     spawn_show_watchdog(overlay, info.path.clone());
     start_hover_tracker(&app);
+    start_color_tracker(&app, info.path.clone());
 
     Ok(info)
 }

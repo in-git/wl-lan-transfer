@@ -51,6 +51,7 @@ const GRID_PADDING = 20
 interface RemoteExplorerProps {
   peerId: string
   peerName: string
+  peerPlatform?: string
   roots: string[]
   onList: (peerId: string, path: string, enter?: boolean) => Promise<RemoteListing>
   onCurrentPathChange?: (path: string) => void
@@ -77,6 +78,7 @@ interface RemoteExplorerProps {
 export default function RemoteExplorer({
   peerId,
   peerName,
+  peerPlatform,
   roots,
   onList,
   onCurrentPathChange,
@@ -735,7 +737,12 @@ export default function RemoteExplorer({
         onDismissDownload={onDismissDownload}
       />
 
-      <MigrateDialog migrate={migrate} onToast={onToast} />
+      <MigrateDialog
+        migrate={migrate}
+        peerName={peerName}
+        peerPlatform={peerPlatform}
+        onToast={onToast}
+      />
 
       <QrCodeModal
         open={Boolean(qrTarget)}

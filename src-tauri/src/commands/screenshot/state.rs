@@ -31,6 +31,7 @@ pub struct CropRect {
 static CAPTURE: OnceLock<Mutex<Option<CaptureInfo>>> = OnceLock::new();
 static OVERLAY_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 static HOVER_STOP: OnceLock<Mutex<Option<Arc<AtomicBool>>>> = OnceLock::new();
+static COLOR_STOP: OnceLock<Mutex<Option<Arc<AtomicBool>>>> = OnceLock::new();
 static CAPTURE_ORIGIN: OnceLock<Mutex<(i32, i32)>> = OnceLock::new();
 
 pub(super) fn capture_slot() -> &'static Mutex<Option<CaptureInfo>> {
@@ -45,12 +46,22 @@ pub(super) fn hover_slot() -> &'static Mutex<Option<Arc<AtomicBool>>> {
     HOVER_STOP.get_or_init(|| Mutex::new(None))
 }
 
+pub(super) fn color_slot() -> &'static Mutex<Option<Arc<AtomicBool>>> {
+    COLOR_STOP.get_or_init(|| Mutex::new(None))
+}
+
 pub(super) fn capture_origin() -> &'static Mutex<(i32, i32)> {
     CAPTURE_ORIGIN.get_or_init(|| Mutex::new((0, 0)))
 }
 
 pub(super) fn stop_hover_tracker() {
     if let Some(stop) = hover_slot().lock().unwrap().take() {
+        stop.store(true, Ordering::Relaxed);
+    }
+}
+
+pub(super) fn stop_color_tracker() {
+    if let Some(stop) = color_slot().lock().unwrap().take() {
         stop.store(true, Ordering::Relaxed);
     }
 }

@@ -658,6 +658,85 @@ pub fn get_access_state(state: State<'_, Arc<AppState>>) -> AccessSnapshot {
     AccessSnapshot { sessions, shared }
 }
 
+/// 控制方本地目录树：path 为空返回磁盘根目录，列出目录下的文件夹和文件
+#[tauri::command]
+pub fn list_local_entries(path: Option<String>) -> Result<Vec<RemoteEntry>, String> {
+    match path {
+        Some(raw) if !raw.trim().is_empty() => {
+            let target = PathBuf::from(raw.trim())
+                .canonicalize()
+                .map_err(|_| t!("backend.commands.folderInaccessible"))?;
+            if !target.is_dir() {
+                return Err(t!("backend.commands.notAFolder"));
+            }
+            Ok(crate::net::access::list_dir(&target))
+        }
+        _ => Ok(crate::net::access::list_roots()),
+    }
+}
+
+/// 把单个本机文件按相对路径上传到远端目录，供反向迁移使用
+#[tauri::command]
+pub async fn upload_local_file_to_remote(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    peer_id: String,
+    target_dir: String,
+    local_path: String,
+    rel_path: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let session = inner
+        .access_sessions
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .cloned()
+        .ok_or_else(|| t!("backend.commands.remoteNotAuthorized"))?;
+    let url = format!(
+        "http://{}:{}/api/access/upload",
+        session.peer_ip, session.peer_port
+    );
+    let path = PathBuf::from(&local_path);
+    let meta = tokio::fs::metadata(&path)
+        .await
+        .map_err(|err| err.to_string())?;
+    let size = meta.len();
+    let mut file = tokio::fs::File::open(&path)
+        .await
+        .map_err(|err| err.to_string())?;
+    let stream = async_stream::stream! {
+        let mut buf = vec![0u8; 64 * 1024];
+        loop {
+            match tokio::io::AsyncReadExt::read(&mut file, &mut buf).await {
+                Ok(0) => break,
+                Ok(n) => yield Ok::<bytes::Bytes, std::io::Error>(bytes::Bytes::copy_from_slice(&buf[..n])),
+                Err(err) => { yield Err(err); break; }
+            }
+        }
+    };
+    let response = inner
+        .client
+        .post(&url)
+        .query(&[("token", session.token.as_str()), ("path", target_dir.as_str())])
+        .header("content-length", size.to_string())
+        .header("x-file-rel-path", urlencoding::encode(&rel_path).into_owned())
+        .header("content-type", "application/octet-stream")
+        .body(reqwest::Body::wrap_stream(stream))
+        .send()
+        .await
+        .map_err(|_| t!("common.peerUnreachable"))?;
+    let status = response.status();
+    if status.as_u16() == 403 {
+        server::revoke_peer_access(&app, &inner, &peer_id, &t!("common.accessRevoked"));
+        return Err(t!("common.accessRevoked"));
+    }
+    if !status.is_success() {
+        return Err(format!("upload failed: HTTP {}", status.as_u16()));
+    }
+    Ok(())
+}
+
 /// 共享方目录树：path 为空返回磁盘根目录，只列文件夹
 #[tauri::command]
 pub fn list_local_folders(path: Option<String>) -> Result<Vec<RemoteEntry>, String> {

@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use futures_util::stream::{self, StreamExt};
@@ -174,6 +174,90 @@ pub async fn list_remote_migration_files(
         }
     }
 
+    Ok(files)
+}
+
+fn collect_local_migration_files(
+    dir: &Path,
+    prefix: &str,
+    group_key: &str,
+    group_name: &str,
+    depth: usize,
+    files: &mut Vec<RemoteMigrationFile>,
+) -> Result<(), String> {
+    if depth > 32 {
+        return Err(t!("backend.commands.folderTooDeep"));
+    }
+    let read = std::fs::read_dir(dir).map_err(|err| err.to_string())?;
+    for entry in read.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if kind.is_dir() {
+            let next_prefix = format!("{}{}/", prefix, migration_segment(&name));
+            collect_local_migration_files(
+                &path,
+                &next_prefix,
+                group_key,
+                group_name,
+                depth + 1,
+                files,
+            )?;
+        } else if kind.is_file() {
+            let size = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+            files.push(RemoteMigrationFile {
+                path: path.to_string_lossy().to_string(),
+                name,
+                rel_dir: prefix.to_string(),
+                size,
+                group_key: group_key.to_string(),
+                group_name: group_name.to_string(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// 列出本机待迁移目录/文件下的全部文件，供反向迁移上传使用
+#[tauri::command]
+pub fn list_local_migration_files(
+    groups: Vec<RemoteMigrationGroup>,
+) -> Result<Vec<RemoteMigrationFile>, String> {
+    let mut files = Vec::new();
+    for group in groups {
+        if group.path.trim().is_empty() {
+            continue;
+        }
+        let path = PathBuf::from(&group.path);
+        if group.is_dir {
+            let prefix = format!("{}/", migration_segment(&group.name));
+            collect_local_migration_files(
+                &path,
+                &prefix,
+                &group.key,
+                &group.name,
+                0,
+                &mut files,
+            )?;
+        } else {
+            let size = std::fs::metadata(&path)
+                .map(|meta| meta.len())
+                .unwrap_or(group.size);
+            files.push(RemoteMigrationFile {
+                path: group.path,
+                name: group.name.clone(),
+                rel_dir: String::new(),
+                size,
+                group_key: group.key,
+                group_name: group.name,
+            });
+        }
+    }
     Ok(files)
 }
 

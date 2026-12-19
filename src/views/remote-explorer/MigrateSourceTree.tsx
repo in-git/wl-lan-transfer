@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, type ReactNode } from 'react'
 import { Check, ChevronRight, Minus } from 'lucide-react'
 import {
   Tooltip,
@@ -24,25 +24,31 @@ interface SourceTreeRow {
 }
 
 interface MigrateSourceTreeProps {
+  title: string
+  icon: ReactNode
   roots: RemoteEntry[]
   treeChildren: Record<string, RemoteEntry[]>
   expanded: Set<string>
   loading: Set<string>
   selected: Map<string, RemoteEntry>
   error: string
+  rootsLoading?: boolean
   onToggle: (node: RemoteEntry) => void
   onExpand: (node: RemoteEntry) => void
   onToggleAll: () => void
 }
 
-/** 迁移源：远程全部文件夹的勾选树 */
+/** 迁移源：文件夹和文件的勾选树 */
 export default function MigrateSourceTree({
+  title,
+  icon,
   roots,
   treeChildren,
   expanded,
   loading,
   selected,
   error,
+  rootsLoading = false,
   onToggle,
   onExpand,
   onToggleAll,
@@ -160,7 +166,12 @@ export default function MigrateSourceTree({
   return (
     <div className="migrate-pane">
       <div className="migrate-pane-head">
-        <span className="migrate-pane-title">迁移源</span>
+        <span className="migrate-pane-title">
+          <span className="migrate-pane-device" aria-hidden="true">
+            {icon}
+          </span>
+          <span className="migrate-pane-name">{title}</span>
+        </span>
         <span className="migrate-pane-count">已选 {selected.size} 项</span>
         <button
           type="button"
@@ -185,7 +196,8 @@ export default function MigrateSourceTree({
       {error && <div className="migrate-tree-error">{error}</div>}
       <div className="migrate-tree-wrap">
         <div className="migrate-tree-scroll" ref={scrollRef} role="tree" aria-label="迁移源文件夹">
-          {rows.length === 0 && (
+          {rootsLoading && <div className="migrate-tree-hint">正在读取…</div>}
+          {!rootsLoading && rows.length === 0 && (
             <div className="migrate-tree-hint">没有可迁移的文件夹</div>
           )}
           <div style={{ height: start * TREE_ROW_HEIGHT }} aria-hidden="true" />
