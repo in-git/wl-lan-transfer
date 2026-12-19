@@ -61,9 +61,10 @@ pub fn take_pending_share(
     crate::platform::shell_menu::take_pending(state.inner())
 }
 
-/// 修改接收目录，新传输立即生效并写入配置
+/// 修改接收目录，新传输立即生效并写入配置；位置变化时重启，让应用数据与临时文件目录生效
 #[tauri::command]
 pub fn set_download_dir(
+    app: AppHandle,
     path: String,
     state: State<'_, Arc<AppState>>,
 ) -> Result<SelfInfo, String> {
@@ -81,9 +82,20 @@ pub fn set_download_dir(
 
     let inner = state.inner().clone();
     let nickname = inner.nickname();
-    *inner.download_dir.write().unwrap() = canonical;
+    let changed = inner.download_dir.read().unwrap().as_path() != canonical.as_path();
+    *inner.download_dir.write().unwrap() = canonical.clone();
     util::save_config(&inner, &nickname);
+    if changed && crate::common::storage::relocate_download_dir(&inner, &nickname, &canonical)? {
+        restart_soon(app);
+    }
     Ok(util::self_info(&inner))
+}
+
+fn restart_soon(app: AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        app.restart();
+    });
 }
 
 /// 首次进入远程文件页时调用：在接收目录下创建 tmp 与截图子目录，并清理拖拽残留
@@ -331,18 +343,28 @@ pub async fn start_app(
     let inner = state.inner().clone();
     *inner.nickname.write().unwrap() = nickname.clone();
 
+    let mut relocated_dir: Option<PathBuf> = None;
     if let Some(path) = download_dir.filter(|path| !path.trim().is_empty()) {
         let target = PathBuf::from(path.trim());
         if target.exists() && !target.is_dir() {
             return Err(t!("backend.commands.notFolder"));
         }
         std::fs::create_dir_all(&target)
-        .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
+            .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
         let canonical = util::clean_windows_path(target.canonicalize().unwrap_or(target));
-        *inner.download_dir.write().unwrap() = canonical;
+        let changed = inner.download_dir.read().unwrap().as_path() != canonical.as_path();
+        *inner.download_dir.write().unwrap() = canonical.clone();
+        if changed {
+            relocated_dir = Some(canonical);
+        }
     }
 
     util::save_config(&inner, &nickname);
+
+    let should_restart = match relocated_dir {
+        Some(ref dir) => crate::common::storage::relocate_download_dir(&inner, &nickname, dir)?,
+        None => false,
+    };
 
     if !inner.started.swap(true, Ordering::SeqCst) {
         if let Err(err) = server::start(app.clone(), inner.clone()).await {
@@ -350,6 +372,10 @@ pub async fn start_app(
             return Err(err);
         }
         tauri::async_runtime::spawn(discovery::start(app.clone(), inner.clone()));
+    }
+
+    if should_restart {
+        restart_soon(app.clone());
     }
 
     Ok(util::self_info(&inner))
@@ -382,7 +408,7 @@ pub fn drag_debug_log(message: String) {
     use std::io::Write;
     let line = format!("[{}] [frontend] {message}\n", util::now_ms());
     eprintln!("{line}");
-    let path = std::env::temp_dir().join("lanlink-drag.log");
+    let path = crate::common::storage::app_temp_dir().join("lanlink-drag.log");
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = file.write_all(line.as_bytes());
     }

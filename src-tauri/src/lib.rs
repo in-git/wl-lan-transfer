@@ -22,6 +22,9 @@ pub fn run() {
     #[cfg(target_os = "windows")]
     std::env::set_var("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "00000000");
 
+    let mut context = tauri::generate_context!();
+    let startup_download_dir = crate::common::storage::prepare(&mut context);
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(paths) = crate::platform::shell_menu::parse_launch_args(&args) {
@@ -38,7 +41,7 @@ pub fn run() {
                 .app_name("文龙文件传输")
                 .build(),
         )
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
             let data_dir = handle
                 .path()
@@ -56,7 +59,7 @@ pub fn run() {
                 .as_deref()
                 .filter(|path| !path.trim().is_empty())
                 .map(PathBuf::from)
-                .unwrap_or_else(|| fallback_dir.clone());
+                .unwrap_or_else(|| startup_download_dir.clone().unwrap_or_else(|| fallback_dir.clone()));
             if std::fs::create_dir_all(&download_dir).is_err() {
                 download_dir = fallback_dir;
             }
@@ -292,7 +295,7 @@ pub fn run() {
             i18n::i18n_load,
             i18n::i18n_set_lang,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
 

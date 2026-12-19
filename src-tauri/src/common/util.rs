@@ -124,6 +124,11 @@ pub fn load_config(data_dir: &Path) -> Config {
 }
 
 pub fn save_config(state: &AppState, nickname: &str) {
+    save_config_to(&state.data_dir, state, nickname);
+    write_identity_anchor(&state.self_id);
+}
+
+pub fn save_config_to(data_dir: &Path, state: &AppState, nickname: &str) {
     let cfg = Config {
         self_id: state.self_id.clone(),
         nickname: nickname.to_string(),
@@ -140,9 +145,8 @@ pub fn save_config(state: &AppState, nickname: &str) {
             .load(std::sync::atomic::Ordering::SeqCst),
     };
     if let Ok(raw) = serde_json::to_string_pretty(&cfg) {
-        let _ = std::fs::write(state.data_dir.join("config.json"), raw);
+        let _ = std::fs::write(data_dir.join("config.json"), raw);
     }
-    write_identity_anchor(&state.self_id);
 }
 
 /// 取本机主网卡 IPv4 地址；结果缓存，避免并发请求反复做同步 UDP/网卡枚举
@@ -780,7 +784,7 @@ pub fn open_images(paths: &[String], start: &str) {
 
         use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-        let root = std::env::temp_dir().join("lanlink-image-preview");
+        let root = crate::common::storage::app_temp_dir().join("lanlink-image-preview");
         let _ = std::fs::create_dir_all(&root);
         // 清理一天前的预览目录，避免临时文件堆积
         if let Ok(entries) = std::fs::read_dir(&root) {

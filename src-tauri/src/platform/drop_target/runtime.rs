@@ -435,7 +435,10 @@ fn disable_webview_external_drop(app: &AppHandle) {
 pub fn install(app: AppHandle) {
     let data_dir = app.state::<Arc<AppState>>().data_dir.clone();
     cleanup_old_files(&data_dir);
-    let _ = fs::write(std::env::temp_dir().join("lanlink-drag.log"), "");
+    let _ = fs::write(
+        crate::common::storage::app_temp_dir().join("lanlink-drag.log"),
+        "",
+    );
     drag_log("install start");
     APP_HANDLE.with(|slot| {
         *slot.borrow_mut() = Some(app.clone());

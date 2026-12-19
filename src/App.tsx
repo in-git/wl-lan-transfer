@@ -693,8 +693,8 @@ export default function App() {
             downloadDir={lan.self.downloadDir}
             onClose={() => setSettingsOpen(false)}
             onSave={async (path, nickname) => {
-              await lan.setDownloadDir(path)
               if (nickname !== self.nickname) await lan.setNickname(nickname)
+              await lan.setDownloadDir(path)
             }}
             onReset={(deleteFiles) => {
               setSettingsOpen(false)

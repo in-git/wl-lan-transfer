@@ -5,7 +5,7 @@ use std::io::Write;
 pub(super) fn drag_log(message: &str) {
     let line = format!("[{}] [native] {message}\n", crate::common::util::now_ms());
     eprintln!("{line}");
-    let path = std::env::temp_dir().join("lanlink-drag.log");
+    let path = crate::common::storage::app_temp_dir().join("lanlink-drag.log");
     if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = file.write_all(line.as_bytes());
     }
