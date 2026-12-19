@@ -107,6 +107,7 @@ fun HomeScreen(
                             platform = "android",
                             isOnline = isServiceRunning,
                             size = 40.dp,
+                            isSelf = true,
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(

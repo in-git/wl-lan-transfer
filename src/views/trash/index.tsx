@@ -182,9 +182,12 @@ export default function TrashView({
     setDeleteFiles(false)
     void api
       .deleteTrashItems([target.id], withFiles)
-      .then(() => onChanged())
-      .catch((err) => {
-        onToast(String(err))
+      .then(() => {
+        onChanged()
+        onToast(t('trash.deleteSuccess'))
+      })
+      .catch(() => {
+        onToast(t('trash.deleteFailed'))
         // 后端拒绝时把条目放回列表，保持与回收站一致
         setItems((prev) => [target, ...prev])
         setTotal((prev) => prev + 1)
@@ -202,9 +205,12 @@ export default function TrashView({
     setClearDeleteFiles(false)
     void api
       .clearTrash(withFiles)
-      .then(() => onChanged())
-      .catch((err) => {
-        onToast(String(err))
+      .then(() => {
+        onChanged()
+        onToast(t('trash.deleteSuccess'))
+      })
+      .catch(() => {
+        onToast(t('trash.deleteFailed'))
         setItems(previous)
         setTotal(previousTotal)
       })
@@ -259,11 +265,11 @@ export default function TrashView({
               </Tooltip>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => setSortBy('time')}>
-                  <span className="flex min-w-0 flex-1">{t('ui.sortByDeleteTime')}</span>
+                  <span className="flex min-w-0 flex-1">{t('ui.sortTime')}</span>
                   {sortBy === 'time' ? <Check size={14} /> : null}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setSortBy('size')}>
-                  <span className="flex min-w-0 flex-1">{t('ui.sortByFileSize')}</span>
+                  <span className="flex min-w-0 flex-1">{t('ui.sortSize')}</span>
                   {sortBy === 'size' ? <Check size={14} /> : null}
                 </DropdownMenuItem>
               </DropdownMenuContent>

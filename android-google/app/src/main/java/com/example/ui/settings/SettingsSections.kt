@@ -275,6 +275,7 @@ private fun ProfileRow(
             platform = "android",
             isOnline = isOnline,
             size = 44.dp,
+            isSelf = true,
         )
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {

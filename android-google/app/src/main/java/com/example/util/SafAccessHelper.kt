@@ -46,6 +46,16 @@ object SafAccessHelper {
         return name?.takeIf { it.isNotBlank() } ?: (treeUri.lastPathSegment ?: AppStrings.get(R.string.label_folder))
     }
 
+    /** 获取当前写入目标文件夹的展示名称，用于迁入 toast */
+    fun folderDisplayName(context: Context, roots: List<Uri>, path: String): String {
+        val fallback = roots.firstOrNull()?.let { displayName(context, it) }
+            ?: AppStrings.get(R.string.label_folder)
+        if (path.isBlank()) return fallback
+        val uri = runCatching { Uri.parse(path) }.getOrNull() ?: return fallback
+        val documentUri = runCatching { treeToDocumentUri(uri) }.getOrNull() ?: uri
+        return queryName(context, documentUri)?.takeIf { it.isNotBlank() } ?: fallback
+    }
+
     private fun countSubDirs(context: Context, treeUri: Uri, documentId: String): Int {
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
         return runCatching {

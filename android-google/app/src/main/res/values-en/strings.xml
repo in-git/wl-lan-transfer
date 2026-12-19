@@ -466,4 +466,13 @@
     <string name="status_cache_cleared">Cleared</string>
     <string name="error_clear_cache_failed">Failed</string>
     <string name="dialog_clear_cache_message">Cache only</string>
+    <string name="remote_import_summary">The other device imported %1$s</string>
+    <string name="remote_import_separator">, </string>
+    <string name="remote_import_count_file">%1$d files</string>
+    <string name="remote_import_count_image">%1$d photos</string>
+    <string name="remote_import_count_video">%1$d videos</string>
+    <string name="remote_import_count_audio">%1$d audio</string>
+    <string name="remote_import_count_document">%1$d documents</string>
+    <string name="toast_remote_import_folder">Imported %2$s into %1$s</string>
+    <string name="toast_remote_import_merged">The other device sent %1$d files</string>
 </resources>

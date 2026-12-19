@@ -34,6 +34,7 @@ import com.example.data.prefs.UserProfile
 import com.example.util.AccessEntryNotFoundException
 import com.example.util.AccessPathDeniedException
 import com.example.util.AccessRootsHelper
+import com.example.util.AccessWriteResult
 import com.example.util.FileHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +64,12 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+/** 远程访问授权信息：token 对应的对端设备与授权目录 */
+data class AccessGrantInfo(
+    val peerDeviceCode: String,
+    val roots: List<String>,
+)
+
 class LanHttpServer(
     private val context: Context,
     private val peerDao: PeerDao,
@@ -81,7 +88,12 @@ class LanHttpServer(
     private val onAccessRequestCancel: suspend (AccessRequestCancelPayload) -> Unit = {},
     private val onAccessRevoke: suspend (AccessRevokePayload) -> Unit = {},
     private val onAccessEnded: suspend (AccessEndedPayload) -> Unit = {},
-    private val accessGrantProvider: (String) -> List<String>? = { null },
+    private val onAccessUploadCompleted: suspend (
+        token: String,
+        peerDeviceCode: String,
+        result: AccessWriteResult,
+    ) -> Unit = { _, _, _ -> },
+    private val accessGrantProvider: (String) -> AccessGrantInfo? = { null },
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -865,6 +877,7 @@ class LanHttpServer(
 
     private fun messagePreviewText(message: MessageEntity): String = when (message.messageType) {
         MessageType.TEXT.name -> message.textContent.replace("\n", " ").take(60)
+        MessageType.REMOTE_IMPORT.name -> message.textContent.replace("\n", " ").take(60)
         MessageType.IMAGE.name -> AppStrings.get(R.string.preview_image, message.fileName).take(60)
         MessageType.VIDEO.name -> AppStrings.get(R.string.preview_video, message.fileName).take(60)
         else -> AppStrings.get(R.string.preview_file, message.fileName).take(60)
@@ -1438,13 +1451,13 @@ class LanHttpServer(
     }
 
     private suspend fun handleAccessList(output: OutputStream, query: Map<String, String>) {
-        val roots = accessGrantProvider(query["token"].orEmpty())
-        if (roots == null) {
+        val grant = accessGrantProvider(query["token"].orEmpty())
+        if (grant == null) {
             sendJson(output, 403, ApiAckResponse(false, "授权已失效"))
             return
         }
         try {
-            val listing = AccessRootsHelper.list(context, roots, query["path"].orEmpty())
+            val listing = AccessRootsHelper.list(context, grant.roots, query["path"].orEmpty())
             sendJsonRaw(output, 200, json.encodeToString(RemoteListing.serializer(), listing))
         } catch (_: AccessPathDeniedException) {
             sendJson(output, 403, ApiAckResponse(false, AppStrings.get(R.string.error_path_not_authorized)))
@@ -1456,15 +1469,15 @@ class LanHttpServer(
     }
 
     private fun handleAccessDownload(output: OutputStream, query: Map<String, String>) {
-        val roots = accessGrantProvider(query["token"].orEmpty())
-        if (roots == null) {
+        val grant = accessGrantProvider(query["token"].orEmpty())
+        if (grant == null) {
             sendJson(output, 403, ApiAckResponse(false, "授权已失效"))
             return
         }
         val file = try {
             AccessRootsHelper.openFile(
                 context,
-                roots,
+                grant.roots,
                 query["path"].orEmpty(),
                 query["name"]?.takeIf { it.isNotEmpty() },
                 query["size"]?.toLongOrNull()?.takeIf { it >= 0L },
@@ -1482,14 +1495,15 @@ class LanHttpServer(
         sendFileStream(output, file)
     }
 
-    private fun handleAccessUpload(
+    private suspend fun handleAccessUpload(
         input: BufferedInputStream,
         output: OutputStream,
         query: Map<String, String>,
         headers: Map<String, String>,
     ) {
-        val roots = accessGrantProvider(query["token"].orEmpty())
-        if (roots == null) {
+        val token = query["token"].orEmpty()
+        val grant = accessGrantProvider(token)
+        if (grant == null) {
             sendJson(output, 403, ApiAckResponse(false, "授权已失效"))
             return
         }
@@ -1500,14 +1514,20 @@ class LanHttpServer(
         }
         val name = decodeHeader(headers["x-file-name"]).ifBlank { "file_${System.currentTimeMillis()}" }
         val mime = decodeHeader(headers["x-mime-type"]).ifBlank { FileHelper.guessMimeType(name) }
+        val targetPath = query["path"].orEmpty()
         try {
-            AccessRootsHelper.writeFile(
+            val result = AccessRootsHelper.writeFile(
                 context,
-                roots,
-                query["path"].orEmpty(),
+                grant.roots,
+                targetPath,
                 name,
                 mime,
                 LimitedInputStream(input, contentLength),
+            )
+            onAccessUploadCompleted(
+                token,
+                grant.peerDeviceCode,
+                result,
             )
             sendJson(output, 200, ApiAckResponse(true, "Uploaded", savedFileName = name))
         } catch (_: AccessPathDeniedException) {

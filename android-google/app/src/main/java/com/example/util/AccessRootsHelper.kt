@@ -24,6 +24,20 @@ import java.io.InputStream
 import java.util.Locale
 import org.json.JSONObject
 
+/** 远程迁入文件的分类，用于聊天卡片统计与 toast 提示 */
+enum class RemoteImportKind {
+    FILE,
+    IMAGE,
+    VIDEO,
+    AUDIO,
+    DOCUMENT,
+}
+
+data class AccessWriteResult(
+    val folderLabel: String,
+    val kind: RemoteImportKind,
+)
+
 /** 远程访问同时支持 SAF 文件夹、全部文件、系统媒体分类与已安装应用 */
 object AccessRootsHelper {
 
@@ -277,14 +291,17 @@ object AccessRootsHelper {
         name: String,
         mime: String,
         input: InputStream,
-    ) {
+    ): AccessWriteResult {
         val safeName = FileHelper.sanitizeFileName(name)
         val targetPath = path.ifBlank { roots.firstOrNull().orEmpty() }
         val media = mediaRoots.firstOrNull { targetPath == it.path || targetPath.startsWith("${it.path}/") }
         if (media != null) {
             if (media.path !in roots) throw AccessPathDeniedException()
             writeMediaStore(context, media.category, safeName, mime, input)
-            return
+            return AccessWriteResult(
+                folderLabel = mediaFolderLabel(media.category),
+                kind = mediaImportKind(media.category),
+            )
         }
         if (targetPath == APPS || targetPath.startsWith("$APPS/")) throw AccessPathDeniedException()
         if (targetPath == ALL_FILES || targetPath.startsWith("$ALL_FILES/")) {
@@ -297,15 +314,61 @@ object AccessRootsHelper {
             } catch (_: SecurityException) {
                 throw AccessPathDeniedException()
             }
-            return
+            return AccessWriteResult(
+                folderLabel = allFilesFolderLabel(targetPath),
+                kind = classifyImportKind(mime, safeName),
+            )
         }
         if (targetPath.startsWith(MEDIA_SCHEME) || targetPath.startsWith(APPS_SCHEME) ||
             targetPath.startsWith(ALL_FILES_SCHEME)
         ) {
             throw AccessEntryNotFoundException()
         }
-        SafAccessHelper.writeFile(context, safRoots(roots), targetPath, safeName, mime, input)
+        val safRoots = safRoots(roots)
+        SafAccessHelper.writeFile(context, safRoots, targetPath, safeName, mime, input)
+        return AccessWriteResult(
+            folderLabel = SafAccessHelper.folderDisplayName(context, safRoots, targetPath),
+            kind = classifyImportKind(mime, safeName),
+        )
     }
+
+    private fun mediaFolderLabel(category: MediaCategory): String = when (category) {
+        MediaCategory.ALL -> AppStrings.get(R.string.label_all)
+        MediaCategory.IMAGE -> AppStrings.get(R.string.label_album)
+        MediaCategory.VIDEO -> AppStrings.get(R.string.label_videos)
+        MediaCategory.AUDIO -> AppStrings.get(R.string.label_audio)
+        MediaCategory.DOCUMENT -> AppStrings.get(R.string.label_documents)
+        MediaCategory.ARCHIVE -> AppStrings.get(R.string.label_archives)
+        MediaCategory.APK -> AppStrings.get(R.string.label_apk)
+    }
+
+    private fun mediaImportKind(category: MediaCategory): RemoteImportKind = when (category) {
+        MediaCategory.IMAGE -> RemoteImportKind.IMAGE
+        MediaCategory.VIDEO -> RemoteImportKind.VIDEO
+        MediaCategory.AUDIO -> RemoteImportKind.AUDIO
+        MediaCategory.DOCUMENT -> RemoteImportKind.DOCUMENT
+        MediaCategory.ALL, MediaCategory.ARCHIVE, MediaCategory.APK -> RemoteImportKind.FILE
+    }
+
+    private fun allFilesFolderLabel(targetPath: String): String {
+        val relative = targetPath.removePrefix(ALL_FILES).trim('/')
+        return relative.substringAfterLast('/').takeIf { it.isNotBlank() }
+            ?: AppStrings.get(R.string.label_all_files)
+    }
+
+    private fun classifyImportKind(mime: String, fileName: String): RemoteImportKind {
+        if (FileHelper.isImageMimeOrExt(mime, fileName)) return RemoteImportKind.IMAGE
+        if (FileHelper.isVideoMimeOrExt(mime, fileName)) return RemoteImportKind.VIDEO
+        val mimeLower = mime.lowercase(Locale.ROOT)
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (mimeLower.startsWith("audio/") || ext in AUDIO_EXTENSIONS) return RemoteImportKind.AUDIO
+        if (FileHelper.fileCategory("", mime, fileName) == FileCategory.DOCUMENT) {
+            return RemoteImportKind.DOCUMENT
+        }
+        return RemoteImportKind.FILE
+    }
+
+    private val AUDIO_EXTENSIONS = setOf("mp3", "wav", "flac", "aac", "ogg", "m4a", "wma", "amr", "opus")
 
     private fun writeMediaStore(
         context: Context,

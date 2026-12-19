@@ -37,14 +37,9 @@ export function useTrashCleanupQueue(onToast: (text: string) => void) {
       if (payload.phase === 'canceled') {
         onToastRef.current(tRef.current('ui.cleanupCanceledToast', { count: payload.deleted }))
       } else if (payload.failed > 0) {
-        onToastRef.current(
-          tRef.current('ui.cleanupFailedToast', {
-            deleted: payload.deleted,
-            failed: payload.failed,
-          }),
-        )
+        onToastRef.current(tRef.current('trash.deleteFailed'))
       } else {
-        onToastRef.current(tRef.current('ui.cleanupDoneToast', { count: payload.deleted }))
+        onToastRef.current(tRef.current('trash.deleteSuccess'))
       }
     }).then((dispose) => {
       if (alive) off = dispose

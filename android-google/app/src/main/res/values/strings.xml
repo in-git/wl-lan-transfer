@@ -466,4 +466,13 @@
     <string name="status_cache_cleared">已清空</string>
     <string name="error_clear_cache_failed">清除失败</string>
     <string name="dialog_clear_cache_message">仅清传输缓存</string>
+    <string name="remote_import_summary">对方迁入了%1$s</string>
+    <string name="remote_import_separator">，</string>
+    <string name="remote_import_count_file">%1$d个文件</string>
+    <string name="remote_import_count_image">%1$d张图片</string>
+    <string name="remote_import_count_video">%1$d个视频</string>
+    <string name="remote_import_count_audio">%1$d个音频</string>
+    <string name="remote_import_count_document">%1$d个文档</string>
+    <string name="toast_remote_import_folder">向%1$s迁入了%2$s</string>
+    <string name="toast_remote_import_merged">对方发送了%1$d个文件</string>
 </resources>

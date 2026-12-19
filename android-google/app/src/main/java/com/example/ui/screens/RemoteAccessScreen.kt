@@ -204,10 +204,11 @@ fun RemoteAccessScreen(
     var migrating by remember(peerDeviceCode) { mutableStateOf(false) }
     var migrateStatus by remember(peerDeviceCode) { mutableStateOf("") }
     var importPickerVisible by remember(peerDeviceCode) { mutableStateOf(false) }
+    var importTargetPath by remember(peerDeviceCode) { mutableStateOf<String?>(null) }
     var importing by remember(peerDeviceCode) { mutableStateOf(false) }
     var importStatus by remember(peerDeviceCode) { mutableStateOf("") }
-    var sortField by remember(peerDeviceCode) { mutableStateOf(SortField.SYSTEM) }
-    var sortAsc by remember(peerDeviceCode) { mutableStateOf(true) }
+    var sortField by remember(peerDeviceCode) { mutableStateOf(SortField.DATE) }
+    var sortAsc by remember(peerDeviceCode) { mutableStateOf(false) }
     var viewMode by remember(peerDeviceCode) { mutableStateOf(RemoteViewMode.LIST) }
     var query by remember(peerDeviceCode) { mutableStateOf("") }
     var searchActive by remember(peerDeviceCode) { mutableStateOf(false) }
@@ -278,6 +279,9 @@ fun RemoteAccessScreen(
         sortRemoteEntries(filtered, sortField, sortAsc)
     }
     val selectedFiles = visibleEntries.filter { !it.isDir && it.path in selectedPaths }
+    val selectedFolders = visibleEntries.filter { it.isDir && it.path in selectedPaths }
+    val importFolderPath = selectedFolders.firstOrNull()?.path ?: currentPath
+    val canImport = importFolderPath.isNotBlank()
     val allSelected = visibleEntries.isNotEmpty() && visibleEntries.all { it.path in selectedPaths }
 
     val goUp = { if (pathStack.size > 1) pathStack = pathStack.dropLast(1) }
@@ -791,8 +795,13 @@ fun RemoteAccessScreen(
                             RemoteActionButton(
                                 icon = Icons.Outlined.ArrowUpward,
                                 label = AppStrings.get(R.string.action_migrate_in),
-                                enabled = !migrating && !importing,
-                                onClick = { importPickerVisible = true },
+                                enabled = canImport && !migrating && !importing,
+                                onClick = {
+                                    if (canImport) {
+                                        importTargetPath = importFolderPath
+                                        importPickerVisible = true
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -940,13 +949,19 @@ fun RemoteAccessScreen(
             LocalFilePickerScreen(
                 peerDeviceCode = peerDeviceCode,
                 viewModel = viewModel,
-                onBack = { importPickerVisible = false },
-                onSent = { importPickerVisible = false },
+                onBack = {
+                    importPickerVisible = false
+                    importTargetPath = null
+                },
+                onSent = {
+                    importPickerVisible = false
+                    importTargetPath = null
+                },
                 importMode = true,
                 onImport = { uris ->
                     importing = true
                     importStatus = AppStrings.get(R.string.status_importing, 0, uris.size)
-                    val targetPath = currentPath
+                    val targetPath = importTargetPath ?: currentPath
                     scope.launch {
                         var success = 0
                         var failed = 0

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Smartphone
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -377,6 +378,7 @@ fun HigAvatar(
     size: Dp = 44.dp,
     showStatusDot: Boolean = true,
     muted: Boolean = false,
+    isSelf: Boolean = false,
 ) {
     val colors = MiuixTheme.colorScheme
     val accent = if (muted) com.example.ui.theme.HigOfflineGray else colors.primary
@@ -391,10 +393,24 @@ fun HigAvatar(
             modifier = Modifier
                 .matchParentSize()
                 .clip(CircleShape)
-                .background(accent.copy(alpha = 0.12f)),
+                .background(if (isSelf) accent else accent.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
             when {
+                isSelf && !initial.isNullOrBlank() -> Text(
+                    text = initial,
+                    color = colors.onPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (size.value * 0.4f).sp,
+                )
+
+                isSelf -> Icon(
+                    imageVector = Icons.Outlined.Person,
+                    contentDescription = AppStrings.get(R.string.label_me),
+                    tint = colors.onPrimary,
+                    modifier = Modifier.size(size * 0.48f),
+                )
+
                 isDesktop -> Icon(
                     imageVector = Icons.Outlined.Computer,
                     contentDescription = AppStrings.get(R.string.label_desktop_device),

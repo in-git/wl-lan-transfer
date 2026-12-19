@@ -59,6 +59,7 @@ fun QqAvatar(
     size: Dp = 44.dp,
     showStatusDot: Boolean = true,
     modifier: Modifier = Modifier,
+    isSelf: Boolean = false,
 ) {
     com.example.ui.components.hig.HigAvatar(
         nickname = nickname,
@@ -67,6 +68,7 @@ fun QqAvatar(
         size = size,
         showStatusDot = showStatusDot,
         modifier = modifier,
+        isSelf = isSelf,
     )
 }
 

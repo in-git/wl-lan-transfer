@@ -36,7 +36,9 @@ import com.example.data.model.TransferStatus
 import com.example.data.prefs.UserPreferencesRepository
 import com.example.data.prefs.UserProfile
 import com.example.util.AccessRootsHelper
+import com.example.util.AccessWriteResult
 import com.example.util.FileHelper
+import com.example.util.RemoteImportKind
 import com.example.util.SafAccessHelper
 import java.io.File
 import java.security.SecureRandom
@@ -55,8 +57,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private const val KEY_PENDING_REVOCATIONS = "pending_codes"
+private const val REMOTE_IMPORT_TOAST_DEBOUNCE_MS = 600L
+private const val REMOTE_IMPORT_TOAST_MERGE_THRESHOLD = 3
 
 data class IncomingNotificationEvent(
     val peer: PeerEntity,
@@ -118,6 +124,33 @@ private data class AccessGrant(
     val roots: List<String>,
     val fromIp: String,
     val fromPort: Int,
+)
+
+private data class RemoteImportCounts(
+    val files: Int = 0,
+    val images: Int = 0,
+    val videos: Int = 0,
+    val audios: Int = 0,
+    val documents: Int = 0,
+) {
+    fun plus(kind: RemoteImportKind): RemoteImportCounts = when (kind) {
+        RemoteImportKind.FILE -> copy(files = files + 1)
+        RemoteImportKind.IMAGE -> copy(images = images + 1)
+        RemoteImportKind.VIDEO -> copy(videos = videos + 1)
+        RemoteImportKind.AUDIO -> copy(audios = audios + 1)
+        RemoteImportKind.DOCUMENT -> copy(documents = documents + 1)
+    }
+}
+
+private data class RemoteImportSessionState(
+    val messageId: String,
+    val createdAt: Long,
+    val counts: RemoteImportCounts,
+)
+
+private data class PendingImportToast(
+    val folderLabel: String,
+    val kind: RemoteImportKind,
 )
 
 /** 本机发起的绝对信任配对状态 */
@@ -221,6 +254,11 @@ class LanEngine(context: Context) {
     private val pendingAccessRequests = ConcurrentHashMap<String, PendingAccessRequest>()
     private val incomingAccessRequests = ConcurrentHashMap<String, IncomingAccessRequest>()
     private val accessGrants = ConcurrentHashMap<String, AccessGrant>()
+    private val remoteImportSessions = ConcurrentHashMap<String, RemoteImportSessionState>()
+    private val remoteImportMutex = Mutex()
+    private val importToastLock = Any()
+    private val pendingImportToasts = ArrayList<PendingImportToast>()
+    private var importToastJob: Job? = null
 
     private var absoluteTrustJob: Job? = null
 
@@ -260,7 +298,10 @@ class LanEngine(context: Context) {
         onAccessRequestCancel = { payload -> handleAccessRequestCancelPayload(payload) },
         onAccessRevoke = { payload -> handleAccessRevokePayload(payload) },
         onAccessEnded = { payload -> handleAccessEndedPayload(payload) },
-        accessGrantProvider = { token -> accessGrantRoots(token) },
+        onAccessUploadCompleted = { token, peerDeviceCode, result ->
+            handleAccessUploadCompleted(token, peerDeviceCode, result)
+        },
+        accessGrantProvider = { token -> accessGrantInfo(token) },
     )
 
     private val discoveryManager = LanDiscoveryManager(
@@ -327,7 +368,10 @@ class LanEngine(context: Context) {
                     .toSet()
                 val staleShared = accessGrants.keys.filter { it in offlineCodes }
                 if (staleShared.isNotEmpty()) {
-                    staleShared.forEach { accessGrants.remove(it) }
+                    val removedGrants = staleShared.mapNotNull { code ->
+                        accessGrants.remove(code)?.let { code to it }
+                    }
+                    removedGrants.forEach { (_, grant) -> finishRemoteImportSession(grant.token) }
                     publishSharedAccessPeers()
                     staleShared.forEach { code ->
                         val name = peers.firstOrNull { it.deviceCode == code }?.nickname
@@ -381,6 +425,7 @@ class LanEngine(context: Context) {
         httpServer.stop()
         pendingAccessRequests.clear()
         incomingAccessRequests.clear()
+        accessGrants.values.forEach { finishRemoteImportSession(it.token) }
         accessGrants.clear()
         publishSharedAccessPeers()
         _incomingAccessRequest.value = null
@@ -801,6 +846,7 @@ class LanEngine(context: Context) {
 
     private fun messagePreview(message: MessageEntity): String = when (message.messageType) {
         MessageType.TEXT.name -> message.textContent.replace("\n", " ").take(60)
+        MessageType.REMOTE_IMPORT.name -> message.textContent.replace("\n", " ").take(60)
         MessageType.IMAGE.name -> AppStrings.get(R.string.preview_image, message.fileName).take(60)
         MessageType.VIDEO.name -> AppStrings.get(R.string.preview_video, message.fileName).take(60)
         else -> AppStrings.get(R.string.preview_file, message.fileName).take(60)
@@ -877,7 +923,7 @@ class LanEngine(context: Context) {
 
     /** 取消信任后同时终止远程访问，避免旧授权继续可用 */
     private suspend fun revokeRemoteAccessFor(deviceCode: String, reason: String) {
-        accessGrants.remove(deviceCode)
+        accessGrants.remove(deviceCode)?.let { finishRemoteImportSession(it.token) }
         publishSharedAccessPeers()
         transferClient.remoteSession(deviceCode)?.let { session ->
             transferClient.revokeRemoteAccess(session, currentProfile.deviceCode)
@@ -1342,14 +1388,17 @@ class LanEngine(context: Context) {
             _incomingAccessRequest.value = null
         }
         if (approved) {
-            accessGrants[pending.fromDeviceCode] = AccessGrant(
-                token = token,
-                roots = normalizedRoots,
-                fromIp = pending.fromIp,
-                fromPort = pending.fromPort,
-            )
+            accessGrants.put(
+                pending.fromDeviceCode,
+                AccessGrant(
+                    token = token,
+                    roots = normalizedRoots,
+                    fromIp = pending.fromIp,
+                    fromPort = pending.fromPort,
+                ),
+            )?.let { finishRemoteImportSession(it.token) }
         } else {
-            accessGrants.remove(pending.fromDeviceCode)
+            accessGrants.remove(pending.fromDeviceCode)?.let { finishRemoteImportSession(it.token) }
         }
         publishSharedAccessPeers()
         return null
@@ -1359,6 +1408,7 @@ class LanEngine(context: Context) {
         val grant = accessGrants[payload.from] ?: return
         if (payload.token.isBlank() || grant.token == payload.token) {
             accessGrants.remove(payload.from)
+            finishRemoteImportSession(grant.token)
             publishSharedAccessPeers()
         }
     }
@@ -1379,6 +1429,7 @@ class LanEngine(context: Context) {
     /** 共享方主动断开控制方的远程访问 */
     suspend fun endSharedAccess(peerDeviceCode: String) {
         val grant = accessGrants.remove(peerDeviceCode) ?: return
+        finishRemoteImportSession(grant.token)
         publishSharedAccessPeers()
         val peer = peerDao.getPeer(peerDeviceCode)
         val peerIp = grant.fromIp.ifBlank { peer?.ipAddress ?: "" }
@@ -1398,9 +1449,135 @@ class LanEngine(context: Context) {
         _sharedAccessPeers.value = accessGrants.keys.toSet()
     }
 
-    private fun accessGrantRoots(token: String): List<String>? {
+    private fun accessGrantInfo(token: String): AccessGrantInfo? {
         if (token.isBlank()) return null
-        return accessGrants.values.firstOrNull { it.token == token }?.roots
+        val entry = accessGrants.entries.firstOrNull { it.value.token == token } ?: return null
+        return AccessGrantInfo(
+            peerDeviceCode = entry.key,
+            roots = entry.value.roots,
+        )
+    }
+
+    /** 控制方通过远程访问向本机迁入文件完成后：聚合聊天卡片并排队 toast */
+    private suspend fun handleAccessUploadCompleted(
+        token: String,
+        peerDeviceCode: String,
+        result: AccessWriteResult,
+    ) {
+        remoteImportMutex.withLock {
+            val now = System.currentTimeMillis()
+            val peer = peerDao.getPeer(peerDeviceCode)
+            val existingSession = remoteImportSessions[token]
+            val counts = existingSession?.counts?.plus(result.kind)
+                ?: RemoteImportCounts().plus(result.kind)
+            val summary = formatRemoteImportSummary(counts)
+            val messageId = existingSession?.messageId ?: UUID.randomUUID().toString()
+            val createdAt = existingSession?.createdAt ?: now
+            val existingMessage = messageDao.getMessage(messageId)
+            val message = (existingMessage ?: MessageEntity(
+                messageId = messageId,
+                peerDeviceCode = peerDeviceCode,
+                direction = MessageDirection.INCOMING.name,
+                messageType = MessageType.REMOTE_IMPORT.name,
+                textContent = summary,
+                transferStatus = TransferStatus.COMPLETED.name,
+                timestamp = createdAt,
+                senderName = peer?.nickname.orEmpty(),
+            )).copy(
+                textContent = summary,
+                transferStatus = TransferStatus.COMPLETED.name,
+            )
+            messageDao.upsertMessage(message)
+            remoteImportSessions[token] = RemoteImportSessionState(
+                messageId = messageId,
+                createdAt = createdAt,
+                counts = counts,
+            )
+            val isViewing = _activeChatPeerCode.value == peerDeviceCode
+            peerDao.updateLastMessage(
+                deviceCode = peerDeviceCode,
+                preview = summary.take(60),
+                timestamp = now,
+                incrementUnread = existingSession == null && !isViewing,
+            )
+            enqueueRemoteImportToast(
+                PendingImportToast(
+                    folderLabel = result.folderLabel,
+                    kind = result.kind,
+                ),
+            )
+        }
+    }
+
+    private fun formatRemoteImportSummary(counts: RemoteImportCounts): String =
+        AppStrings.get(
+            R.string.remote_import_summary,
+            formatImportParts(counts),
+        )
+
+    private fun formatImportParts(counts: RemoteImportCounts): String {
+        val parts = buildList {
+            if (counts.files > 0) add(AppStrings.get(R.string.remote_import_count_file, counts.files))
+            if (counts.images > 0) add(AppStrings.get(R.string.remote_import_count_image, counts.images))
+            if (counts.videos > 0) add(AppStrings.get(R.string.remote_import_count_video, counts.videos))
+            if (counts.audios > 0) add(AppStrings.get(R.string.remote_import_count_audio, counts.audios))
+            if (counts.documents > 0) {
+                add(AppStrings.get(R.string.remote_import_count_document, counts.documents))
+            }
+        }
+        return parts.joinToString(AppStrings.get(R.string.remote_import_separator))
+    }
+
+    private fun enqueueRemoteImportToast(entry: PendingImportToast) {
+        synchronized(importToastLock) {
+            pendingImportToasts += entry
+            importToastJob?.cancel()
+            importToastJob = engineScope.launch {
+                delay(REMOTE_IMPORT_TOAST_DEBOUNCE_MS)
+                flushPendingImportToasts(fromScheduledJob = true)
+            }
+        }
+    }
+
+    private fun flushPendingImportToasts(fromScheduledJob: Boolean = false) {
+        val batch = synchronized(importToastLock) {
+            if (pendingImportToasts.isEmpty()) return
+            val copy = pendingImportToasts.toList()
+            pendingImportToasts.clear()
+            if (!fromScheduledJob) {
+                importToastJob?.cancel()
+            }
+            importToastJob = null
+            copy
+        }
+        val visualCount = batch.count {
+            it.kind == RemoteImportKind.FILE ||
+                it.kind == RemoteImportKind.IMAGE ||
+                it.kind == RemoteImportKind.VIDEO
+        }
+        if (visualCount >= REMOTE_IMPORT_TOAST_MERGE_THRESHOLD) {
+            _sharedAccessAlerts.tryEmit(
+                AppStrings.get(R.string.toast_remote_import_merged, batch.size),
+            )
+            return
+        }
+        batch.groupBy { it.folderLabel }.forEach { (folderLabel, items) ->
+            val counts = items.fold(RemoteImportCounts()) { acc, item -> acc.plus(item.kind) }
+            _sharedAccessAlerts.tryEmit(
+                AppStrings.get(
+                    R.string.toast_remote_import_folder,
+                    folderLabel,
+                    formatImportParts(counts),
+                ),
+            )
+        }
+    }
+
+    /** 本次远程访问结束：停止更新当前卡片，后续会话将生成新的迁入消息 */
+    private fun finishRemoteImportSession(token: String) {
+        if (token.isBlank()) return
+        remoteImportSessions.remove(token)
+        flushPendingImportToasts()
     }
 
     private fun isAllowedAccessRoot(root: String): Boolean =

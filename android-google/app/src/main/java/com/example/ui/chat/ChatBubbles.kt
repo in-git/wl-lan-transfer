@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Pause
@@ -188,6 +189,12 @@ internal fun MessageRow(
                 FileHelper.isImageMimeOrExt(message.mimeType, message.fileName)
             val isRichHtml = isRichHtmlBubbleMessage(message)
             when {
+                message.messageType == MessageType.REMOTE_IMPORT.name -> {
+                    RemoteImportBubble(
+                        message = message,
+                        isOutgoing = isOutgoing,
+                    )
+                }
                 isRichHtml -> {
                     RichHtmlBubble(
                         message = message,
@@ -271,6 +278,40 @@ internal fun MessageRow(
                 isOnline = true,
                 size = avatarSize,
                 showStatusDot = false,
+                isSelf = true,
+            )
+        }
+    }
+}
+
+/** 远程设备向本机迁入文件时的独立统计卡片，同一次远程访问内只更新这一条消息 */
+@Composable
+internal fun RemoteImportBubble(
+    message: MessageEntity,
+    isOutgoing: Boolean = false,
+) {
+    Surface(
+        shape = HigShapes.large,
+        color = messageBubbleColor(isOutgoing, message.isImportant),
+        shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderColor),
+        modifier = Modifier.widthIn(max = 280.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.FolderOpen,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = message.textContent,
+                style = MiuixTheme.textStyles.body2,
+                color = messageTextColor(isOutgoing, message.isImportant),
             )
         }
     }
@@ -799,6 +840,7 @@ internal fun ImageGroupRow(
                     isOnline = true,
                     size = avatarSize,
                     showStatusDot = false,
+                    isSelf = true,
                 )
             }
         }
@@ -1122,8 +1164,9 @@ internal fun FileBubble(
                     Spacer(Modifier.width(10.dp))
                     Box(
                         modifier = Modifier
-                            .size(width = 34.dp, height = 42.dp)
+                            .size(42.dp)
                             .clip(HigShapes.small)
+                            .background(ChatFileCardColor)
                             .border(0.5.dp, BorderColor, HigShapes.small),
                         contentAlignment = Alignment.Center,
                     ) {
