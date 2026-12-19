@@ -1,6 +1,6 @@
-import HomePage from "@/components/HomePage";
+import HomeView from "@/views/home";
 import { softwareSchemas } from "@/lib/seo";
 
 export default function ZhHome() {
-  return <HomePage locale="zh" schema={softwareSchemas.zh} />;
+  return <HomeView locale="zh" schema={softwareSchemas.zh} />;
 }

@@ -1,5 +1,5 @@
-import { useState, type MouseEvent } from 'react'
-import { Copy, Download, ExternalLink, Maximize2, Minimize2, PencilLine, Send, Star } from 'lucide-react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { Check, Copy, Download, ExternalLink, Maximize2, Minimize2, PencilLine, Send, Star } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -55,6 +55,27 @@ export default function NotePreview({
   const [maximized, setMaximized] = useState(
     () => localStorage.getItem(NOTE_PREVIEW_MAX_KEY) === '1',
   )
+  const [copied, setCopied] = useState(false)
+  const copyTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    setCopied(false)
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = null
+    }
+  }, [open, note?.id])
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+        copyTimerRef.current = null
+      }
+    },
+    [],
+  )
+
   if (!note) return null
 
   const toggleMaximized = () => {
@@ -93,12 +114,19 @@ export default function NotePreview({
   }
   if (onCopy) {
     actions.push({
-      icon: Copy,
-      label: t('common.copy'),
-      tooltip: t('common.copy'),
+      icon: copied ? Check : Copy,
+      label: copied ? t('common.copied') : t('common.copy'),
+      tooltip: copied ? t('common.copied') : t('common.copy'),
+      className: copied ? 'copied' : undefined,
       onClick: (event) => {
         event.currentTarget.blur()
         onCopy()
+        setCopied(true)
+        if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+        copyTimerRef.current = window.setTimeout(() => {
+          copyTimerRef.current = null
+          setCopied(false)
+        }, 1500)
       },
     })
   }

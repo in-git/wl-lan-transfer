@@ -12,6 +12,7 @@ import SharedAccessView from './views/shared-access'
 import SidebarView from './views/sidebar'
 import TitleBar from './views/title-bar'
 import TrashView from './views/trash'
+import { IconLogo } from './components/Icons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -296,9 +297,12 @@ export default function App() {
     if (!lan.configReady || (configured && lan.starting)) {
       return (
         <AppFrame>
-          <div className="app-loading flex flex-1 flex-col items-center justify-center gap-3">
-            <div className="app-loading-mark" />
-            <span>{t('app.loading')}</span>
+          <div className="app-loading flex flex-1 flex-col items-center justify-center gap-4">
+            <IconLogo
+              size={72}
+              className="app-loading-mark drop-shadow-[0_12px_28px_rgba(10,132,255,0.2)]"
+            />
+            <span className="text-[13px] text-muted-foreground">{t('app.loading')}</span>
           </div>
         </AppFrame>
       )

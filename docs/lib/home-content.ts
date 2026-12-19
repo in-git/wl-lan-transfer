@@ -27,6 +27,10 @@ export interface HomeContent {
     title: string;
     subtitle: string;
   };
+  nextPageLabel: string;
+  demoPlaceholder: {
+    title: string;
+  };
   seoCopy: string;
   language: {
     href: string;
@@ -71,6 +75,10 @@ export const homeContent: Record<Locale, HomeContent> = {
       title: "在线传文件",
       subtitle: "暂未开放",
     },
+    nextPageLabel: "下一页",
+    demoPlaceholder: {
+      title: "演示占位",
+    },
     seoCopy:
       "文龙文件传输是一款开源免费的局域网传输工具：同一 Wi-Fi 下自动发现设备，Windows 与 Android 互传文件、图片、视频和消息；点对点直传不经过云端，无需注册登录。",
     language: {
@@ -113,6 +121,10 @@ export const homeContent: Record<Locale, HomeContent> = {
     online: {
       title: "Transfer Online",
       subtitle: "Not available yet",
+    },
+    nextPageLabel: "Next page",
+    demoPlaceholder: {
+      title: "Demo placeholder",
     },
     seoCopy:
       "Wenlong File Transfer is a free, open-source LAN file transfer tool. It automatically discovers devices on the same Wi-Fi and transfers files, photos, videos and messages between Windows and Android — peer-to-peer over your local network, with no cloud relay, no sign-up and no ads.",

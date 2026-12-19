@@ -1,4 +1,11 @@
 
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@source "../app";
+@source "../components";
+@source "../views";
+
     :root {
       --font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
     }
@@ -519,7 +526,7 @@
       line-height: 18px;
       padding: 40px 24px calc(18px + env(safe-area-inset-bottom));
       pointer-events: none;
-      position: fixed;
+      position: absolute;
       right: 0;
       z-index: 4;
     }
@@ -564,7 +571,7 @@
     }
 
     .lang-switcher {
-      position: fixed;
+      position: absolute;
       right: calc(18px + env(safe-area-inset-right));
       top: calc(18px + env(safe-area-inset-top));
       z-index: 6;
@@ -622,7 +629,6 @@
     @media (max-height: 740px) {
       .page {
         flex-direction: column;
-        overflow: auto;
       }
     }
 
@@ -630,7 +636,6 @@
       .page {
         flex-direction: column;
         min-height: 100dvh;
-        overflow: auto;
       }
 
       .content {

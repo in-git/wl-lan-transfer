@@ -1,5 +1,5 @@
-import type { RefObject } from 'react'
-import { Copy, Download, GripVertical, PencilLine, Send, Star, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Check, Copy, Download, GripVertical, PencilLine, Send, Star, Trash2 } from 'lucide-react'
 import { Reorder } from 'framer-motion'
 import FileActions from '../../components/file/FileActions'
 import {
@@ -62,6 +62,18 @@ export default function ImportantNoteCard({
 }: ImportantNoteCardProps) {
   const t = useT()
   const colorLabel = (color: NoteColorId) => t(`favorite.color.${color}`)
+  const [copied, setCopied] = useState(false)
+  const copyTimerRef = useRef<number | null>(null)
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+        copyTimerRef.current = null
+      }
+    },
+    [],
+  )
 
   const rich = isRichHtmlMessage(note.content)
   const markdownHtml = !rich && looksLikeMarkdown(note.content) ? markdownToHtml(note.content) : ''
@@ -155,10 +167,19 @@ export default function ImportantNoteCard({
                     onClick: () => onEdit(note),
                   },
                   {
-                    icon: Copy,
-                    label: t('favorite.copyNote'),
-                    tooltip: '',
-                    onClick: () => onCopy(note),
+                    icon: copied ? Check : Copy,
+                    label: copied ? t('common.copied') : t('favorite.copyNote'),
+                    tooltip: copied ? t('common.copied') : '',
+                    className: copied ? 'copied' : undefined,
+                    onClick: () => {
+                      onCopy(note)
+                      setCopied(true)
+                      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+                      copyTimerRef.current = window.setTimeout(() => {
+                        copyTimerRef.current = null
+                        setCopied(false)
+                      }, 1500)
+                    },
                   },
                   {
                     icon: Download,

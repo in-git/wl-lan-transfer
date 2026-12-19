@@ -322,6 +322,10 @@
   background: color-mix(in srgb, var(--note-ink) 12%, transparent);
 }
 
+.important-note .file-icon-btn.copied {
+  color: var(--accent);
+}
+
 .important-note .file-icon-btn.starred {
   color: #a86b00;
 }

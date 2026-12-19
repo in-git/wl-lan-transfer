@@ -1,6 +1,6 @@
-import HomePage from "@/components/HomePage";
+import HomeView from "@/views/home";
 import { softwareSchemas } from "@/lib/seo";
 
 export default function EnHome() {
-  return <HomePage locale="en" schema={softwareSchemas.en} />;
+  return <HomeView locale="en" schema={softwareSchemas.en} />;
 }
