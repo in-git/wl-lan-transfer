@@ -244,6 +244,7 @@ pub fn run() {
             commands::app::prepare_file_share,
             commands::files::open_url,
             commands::app::get_peers,
+            commands::app::drag_debug_log,
             commands::summary::get_app_summary,
             commands::messages::query::get_history_summaries,
             commands::messages::query::get_history_page,

@@ -214,7 +214,7 @@ export function useLanLink() {
 
   const trashCleanup = useTrashCleanupQueue(showToast)
 
-  const dragging = useLanEvents({
+  const { dragging, draggingImages } = useLanEvents({
     onPeers: applyPeers,
     onMessage: messages.handleIncoming,
     onMessages: messages.handleIncomingBatch,
@@ -474,6 +474,7 @@ export function useLanLink() {
     prefill,
     starting,
     dragging,
+    draggingImages: dragging && draggingImages,
     dragOverComposer: dropZone.dragOverComposer,
     dragOverRemote: dropZone.dragOverRemote,
     dragOverPeerId: dropZone.dragOverPeerId,

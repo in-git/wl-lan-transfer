@@ -23,6 +23,7 @@
 @import './hig/views.css';
 @import './hig/settings.css';
 @import './remote/devices.css';
+@import './image-drop-panel.css';
 @import './remote/access.css';
 @import './remote/explorer.css';
 @import './transfer/tasks.css';

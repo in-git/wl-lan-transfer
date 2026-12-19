@@ -355,6 +355,10 @@
   cursor: grabbing;
 }
 
+.chat-svg-image {
+  cursor: default;
+}
+
 .chat-image-size {
   position: absolute;
   top: 8px;

@@ -346,3 +346,15 @@ pub fn get_peers(state: State<'_, Arc<AppState>>) -> Vec<Peer> {
     list.sort_by(|a, b| a.nickname.cmp(&b.nickname));
     list
 }
+
+/// 前端拖拽调试日志：写入终端与临时目录 lanlink-drag.log
+#[tauri::command]
+pub fn drag_debug_log(message: String) {
+    use std::io::Write;
+    let line = format!("[{}] [frontend] {message}\n", util::now_ms());
+    eprintln!("{line}");
+    let path = std::env::temp_dir().join("lanlink-drag.log");
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = file.write_all(line.as_bytes());
+    }
+}

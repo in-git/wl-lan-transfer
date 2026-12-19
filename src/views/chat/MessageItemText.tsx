@@ -13,6 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/too
 import { isVideoLinkUrl, parseLinkText } from '../../lib/linkPreview'
 import { looksLikeMarkdown, markdownToHtml } from '../../lib/markdown'
 import { isRichHtmlMessage, plainTextFromRichHtml } from '../../lib/richHtml'
+import { extractSvgImage } from '../../lib/svgImage'
 import { useT } from '../../i18n'
 import { api } from '../../lib/api'
 import type { ChatMessage, LinkPreview } from '../../types'
@@ -91,12 +92,16 @@ export default function MessageItemText({
   const [previewOpen, setPreviewOpen] = useState(false)
   const [linkPreview, setLinkPreview] = useState<LinkPreview | null>(null)
   const [linkLoading, setLinkLoading] = useState(false)
+  const [svgFailed, setSvgFailed] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
   const [contentWidth, setContentWidth] = useState<number | null>(null)
   const [resizing, setResizing] = useState(false)
   const resizeState = useRef<{ startX: number; startWidth: number; grow: number; maxWidth: number } | null>(null)
 
-  useEffect(() => setTextExpanded(false), [message.id, message.text])
+  useEffect(() => {
+    setTextExpanded(false)
+    setSvgFailed(false)
+  }, [message.id, message.text])
 
   useLayoutEffect(() => {
     if (message.kind !== 'text') return
@@ -109,7 +114,14 @@ export default function MessageItemText({
     return () => observer.disconnect()
   }, [message.kind, message.text])
 
-  const textOverflowing = textHeight > TEXT_CLAMP_HEIGHT + 2
+  const svgImage = useMemo(
+    () =>
+      !svgFailed && message.kind === 'text' && !message.rich
+        ? extractSvgImage(message.text)
+        : null,
+    [message.kind, message.rich, message.text, svgFailed],
+  )
+  const textOverflowing = !svgImage && textHeight > TEXT_CLAMP_HEIGHT + 2
   const textClamped = textOverflowing && !textExpanded
   const textClampStyle = !textOverflowing || textExpanded
     ? undefined
@@ -130,10 +142,11 @@ export default function MessageItemText({
         : (message.text ?? '')
       : ''
   const textLength = plainText.length
+  const showTextActions = !message.rich && (textLength > 100 || Boolean(svgImage))
   const textFooterMeta =
-    moreButton || textLength > 200 ? (
+    moreButton || (!svgImage && textLength > 200) ? (
       <>
-        {textLength > 200 && (
+        {!svgImage && textLength > 200 && (
           <span className="msg-text-count">{t('chat.charCount', { count: textLength })}</span>
         )}
         {moreButton}
@@ -143,13 +156,13 @@ export default function MessageItemText({
   const parts = parseLinkText(message.text ?? '')
   const markdownHtml = useMemo(
     () =>
-      message.kind === 'text' && !message.rich && looksLikeMarkdown(message.text)
+      !svgImage && message.kind === 'text' && !message.rich && looksLikeMarkdown(message.text)
         ? markdownToHtml(message.text ?? '')
         : '',
-    [message.kind, message.rich, message.text],
+    [message.kind, message.rich, message.text, svgImage],
   )
   const videoUrl =
-    message.kind === 'text' && !message.rich && !markdownHtml
+    message.kind === 'text' && !message.rich && !svgImage && !markdownHtml
       ? (parts.find((part) => part.url && isVideoLinkUrl(part.url))?.url ?? null)
       : null
 
@@ -353,6 +366,18 @@ export default function MessageItemText({
                     ]}
                   />
                 </div>
+              ) : svgImage ? (
+                <div className="chat-image-stack chat-svg-stack">
+                  <div className="chat-image-only chat-svg-image">
+                    <img
+                      className="chat-image"
+                      src={svgImage.src}
+                      alt={t('chat.imageAlt')}
+                      draggable={false}
+                      onError={() => setSvgFailed(true)}
+                    />
+                  </div>
+                </div>
               ) : markdownHtml ? (
                 <div
                   className={`bubble text-bubble markdown-body${textClamped ? ' is-clamped' : ''}${resizing ? ' is-resizing' : ''}`}
@@ -460,9 +485,9 @@ export default function MessageItemText({
                   <TooltipContent>{linkPreview.title}</TooltipContent>
                 </Tooltip>
               )}
-              {!linkPreview && (textFooterMeta || (!message.rich && textLength > 100)) && (
+              {!linkPreview && (textFooterMeta || showTextActions) && (
                 <div className="msg-text-footer">
-                  {!message.rich && textLength > 100 && (
+                  {showTextActions && (
                     <IconActionBar
                       className="msg-text-actions"
                       actions={[
@@ -499,7 +524,9 @@ export default function MessageItemText({
                       ]}
                     />
                   )}
-                  <span className="msg-text-footer-meta">{textFooterMeta}</span>
+                  {textFooterMeta && (
+                    <span className="msg-text-footer-meta">{textFooterMeta}</span>
+                  )}
                 </div>
               )}
               <CardBusyOverlay active={deleting} />
