@@ -170,7 +170,7 @@
       height: auto;
       margin: 0 auto;
       max-width: 100%;
-      width: clamp(250px, 44vw, 560px);
+      width: clamp(320px, 60vw, 860px);
     }
 
     .subtitle {
