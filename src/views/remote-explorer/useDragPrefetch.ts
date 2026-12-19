@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { api } from '../../lib/api'
 import { toSelection } from './helpers'
 import type { RemoteEntry, RemoteSelectionItem } from '../../types'
 
@@ -16,21 +17,26 @@ export function useDragPrefetch({ peerId, onPrepareDrag }: UseDragPrefetchOption
 
   const dragKey = (items: RemoteEntry[]) => items.map((item) => item.path).join('|')
 
+  const allPathsExist = async (paths: string[]) => {
+    const states = await Promise.all(paths.map((path) => api.fileExists(path)))
+    return states.every(Boolean)
+  }
+
   /** 拖拽/复制前准备本地副本，多选时整体准备，复用进行中的请求 */
   const prepareDrag = (items: RemoteEntry[]) => {
     const key = dragKey(items)
-    const cached = dragCache.current[key]
-    if (cached) return Promise.resolve(cached)
     const pending = dragPreparing.current[key]
     if (pending) return pending
-    const promise = onPrepareDrag(peerId, items.map(toSelection))
-      .then((local) => {
-        if (local?.length) dragCache.current[key] = local
-        return local
-      })
-      .finally(() => {
-        delete dragPreparing.current[key]
-      })
+    const promise = (async () => {
+      const cached = dragCache.current[key]
+      if (cached && (await allPathsExist(cached))) return cached
+      if (cached) delete dragCache.current[key]
+      const local = await onPrepareDrag(peerId, items.map(toSelection))
+      if (local?.length) dragCache.current[key] = local
+      return local
+    })().finally(() => {
+      delete dragPreparing.current[key]
+    })
     dragPreparing.current[key] = promise
     return promise
   }

@@ -197,6 +197,20 @@
   height: 48px;
 }
 
+.important-entry-list .peer-item {
+  border-radius: 0;
+}
+
+.important-entry-list .peer-item:first-child {
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+}
+
+.important-entry-list .peer-item:last-child {
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+}
+
 .peer-item.shadow-item {
   height: 48px;
 }
