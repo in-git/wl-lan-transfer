@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { api } from '../../lib/api'
-import { fileExt, fileKind } from '../../lib/format'
+import { fileExt } from '../../lib/format'
 import { t } from '../../i18n'
 
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'heic', 'heif', 'ico'])

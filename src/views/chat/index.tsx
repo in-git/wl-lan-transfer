@@ -57,7 +57,6 @@ interface ChatViewProps {
   dropRequest?: DropRequest | null
   onBack: () => void
   onSendText: (text: string, rich?: boolean) => Promise<void>
-  onPickFiles: () => void
   onSendFiles: (
     peerId: string,
     paths: string[],
@@ -136,7 +135,6 @@ export default function ChatView({
   dropRequest,
   onBack,
   onSendText,
-  onPickFiles,
   onSendFiles,
   batchSessionActions,
   onOpen,

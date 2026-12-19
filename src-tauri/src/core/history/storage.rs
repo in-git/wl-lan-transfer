@@ -453,12 +453,6 @@ pub(crate) fn count_messages_file(path: &Path) -> usize {
         .sum()
 }
 
-/// 写入单个设备的历史文件；消息与 bulk 批次都为空时移除该设备文件
-#[allow(dead_code)]
-pub(super) fn write_peer_file(dir: &Path, peer_id: &str, messages: &[ChatMessage]) -> bool {
-    write_peer_file_with_bulk(dir, peer_id, messages, &[])
-}
-
 pub(super) fn write_peer_file_with_bulk(
     dir: &Path,
     peer_id: &str,
@@ -511,12 +505,6 @@ pub fn peer_history_files(dir: &Path) -> Vec<(String, PathBuf)> {
     }
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
-}
-
-/// 读取目录下所有设备历史文件
-#[allow(dead_code)]
-pub(super) fn load_peer_messages(dir: &Path) -> Vec<ChatMessage> {
-    load_peer_state(dir).0
 }
 
 /// 读取目录下所有设备历史文件，并一并取出 bulk 批次摘要记录

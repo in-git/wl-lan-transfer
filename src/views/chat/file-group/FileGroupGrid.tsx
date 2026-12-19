@@ -1,12 +1,10 @@
 import { QrCode, Save, Share2, Star } from 'lucide-react'
 import { ContextMenuContent, ContextMenuItem } from '../../../components/ui/context-menu'
-import FileTypeIcon from '../../../components/file/FileTypeIcon'
 import FileTile from '../../../components/file/FileTile'
 import FileGridMore from '../FileGridMore'
 import { useT } from '../../../i18n'
 import type { BatchUploadMessage, ChatMessage } from '../../../types'
 import type { FileGroupActionLock } from './types'
-import LazyPreview from './LazyPreview'
 import type { GridResizeHandlers } from './useGridResize'
 
 interface FileGroupGridProps {
@@ -57,7 +55,7 @@ export default function FileGroupGrid({
   onToggleFavorite,
 }: FileGroupGridProps) {
   const t = useT()
-  const { busy, pending, run } = lock
+  const { busy, run } = lock
   const startResize = resizeHandlers.onPointerDown
   const moveResize = resizeHandlers.onPointerMove
   const endResize = resizeHandlers.onPointerUp

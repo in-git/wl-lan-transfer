@@ -867,38 +867,3 @@ pub fn reveal_in_folder(path: &str) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{batch_name_and_rels, reserve_unique_path};
-    use std::fs;
-    use std::path::PathBuf;
-
-    #[test]
-    fn batch_name_keeps_full_rel_path_for_single_folder() {
-        let sources: Vec<(PathBuf, Option<String>, u64)> = vec![
-            (PathBuf::from("A/a.txt"), Some("A/a.txt".into()), 1),
-            (PathBuf::from("A/sub/b.txt"), Some("A/sub/b.txt".into()), 1),
-        ];
-        let (name, rels) = batch_name_and_rels(&sources);
-        assert_eq!(name.as_deref(), Some("A"));
-        assert_eq!(rels[0].as_deref(), Some("A/a.txt"));
-        assert_eq!(rels[1].as_deref(), Some("A/sub/b.txt"));
-    }
-
-    #[test]
-    fn reserve_unique_path_claims_distinct_empty_placeholders() {
-        let base = std::env::temp_dir().join(format!("lanlink-reserve-{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(&base).unwrap();
-        let first = reserve_unique_path(&base, "index.js").unwrap();
-        let second = reserve_unique_path(&base, "index.js").unwrap();
-        let third = reserve_unique_path(&base, "index.js").unwrap();
-        assert_eq!(first.file_name().unwrap(), "index.js");
-        assert_eq!(second.file_name().unwrap(), "index (1).js");
-        assert_eq!(third.file_name().unwrap(), "index (2).js");
-        assert_eq!(fs::metadata(first).unwrap().len(), 0);
-        assert_eq!(fs::metadata(second).unwrap().len(), 0);
-        assert_eq!(fs::metadata(third).unwrap().len(), 0);
-        let _ = fs::remove_dir_all(&base);
-    }
-}

@@ -144,11 +144,15 @@
     .hero-title {
       color: #fff;
       font-family: "PingFang SC", var(--font-family);
-      font-size: 48px;
+      font-size: clamp(32px, 6.2vw, 64px);
       font-weight: 500;
-      line-height: 72px;
+      line-height: 1.25;
       margin: 12px 0 0;
       white-space: nowrap;
+    }
+
+    .hero-title:lang(en) {
+      font-size: clamp(32px, 3.8vw, 54px);
     }
 
     .subtitle {

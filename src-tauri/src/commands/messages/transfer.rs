@@ -10,7 +10,7 @@ use crate::core::state::AppState;
 use crate::net::sender::{self, UploadPrepareEvent};
 use crate::t;
 
-use super::batch_retry::{note_batch_file_failed, note_batch_file_settled};
+use super::batch_retry::note_batch_file_failed;
 use super::common::RECALL_NOTIFY_TIMEOUT;
 
 /// 后台逐条通知对端删除对应接收卡片；失败不影响本地取消
@@ -650,38 +650,6 @@ pub async fn set_receive_paused(
     message.error_message = None;
     let stored = inner.history.upsert(message);
     let _ = app.emit("chat-message", &stored);
-    Ok(())
-}
-
-/// 文件已存在时用户选择取消：删除卡片并终止等待中的上传
-#[tauri::command]
-pub fn cancel_send(
-    app: AppHandle,
-    state: State<'_, Arc<AppState>>,
-    id: String,
-) -> Result<(), String> {
-    let inner = state.inner().clone();
-    let message = inner.history.get(&id);
-    inner.mark_upload_cancelled(&id);
-    inner.upload_scheduler.cancel_ids(&app, &[id.clone()]);
-    if let Some(control) = inner.send_control(&id) {
-        let _ = control.set_paused(false);
-    }
-    // 主任务若带着小批量 siblings，取消后 run_upload 不会执行，
-    // siblings 会永远停在 sending 让整批卡在"传输中"：这里一并结算掉
-    crate::net::uploader::settle_orphan_small_batch(&app, &inner, &id);
-    inner.history.remove(&id);
-    let _ = app.emit("message-removed", &id);
-    // 取消单个文件可能让本批凑齐终态：推进自动重传的收尾检查
-    if let Some(batch_id) = message.as_ref().and_then(|item| item.batch_id.as_deref()) {
-        note_batch_file_settled(&app, &inner, batch_id);
-    }
-    // 通知接收方同步取消：移除卡片并清理已落盘分片
-    if let Some(message) = message {
-        if let Some(peer) = inner.peers.lock().unwrap().get(&message.peer_id).cloned() {
-            crate::net::socket::spawn_transfer_control(&inner, &peer, "cancel", &id);
-        }
-    }
     Ok(())
 }
 

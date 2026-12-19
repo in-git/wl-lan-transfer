@@ -61,8 +61,6 @@ export const isImageEntry = (entry: RemoteEntry) =>
 export const isVideoEntry = (entry: RemoteEntry) =>
   !entry.isDir && VIDEO_EXTENSIONS.has(extensionOf(entry.name))
 
-/** 网格视图每批渲染数量，滚动到底部继续追加 */
-export const GRID_PAGE_SIZE = 60
 
 export const typeLabel = (entry: RemoteEntry) => {
   if (entry.isDir) return t('remote.folderType')

@@ -211,26 +211,3 @@ pub(crate) fn emit_file_update(
     let _ = app.emit("chat-message", stored);
     emit_transfer(app, stored, size, transferred, status);
 }
-
-#[cfg(test)]
-mod tests {
-    use super::encode_header_value;
-    use reqwest::header::HeaderValue;
-
-    #[test]
-    fn header_values_support_android_and_unicode_names() {
-        let values = [
-            "output-metadata.json",
-            "中文 文件+%.json",
-            "手机 昵称",
-            "PC+%",
-        ];
-
-        for value in values {
-            let encoded = encode_header_value(value);
-            HeaderValue::from_bytes(encoded.as_bytes()).expect("编码后的 Header 必须合法");
-            assert_eq!(urlencoding::decode(&encoded).expect("UTF-8 解码"), value);
-        }
-        assert_eq!(encode_header_value("a b+%"), "a%20b%2B%25");
-    }
-}

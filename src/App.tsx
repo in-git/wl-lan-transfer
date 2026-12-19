@@ -351,7 +351,6 @@ export default function App() {
             closeFavorites()
           }}
           onSendText={lan.sendText}
-          onPickFiles={lan.pickFiles}
           onSendFiles={async (peerId, paths, viaDrop, relPaths, knownFiles, batchSessionId) => {
             await lan.sendFilesTo(peerId, paths, {
               viaDrop,

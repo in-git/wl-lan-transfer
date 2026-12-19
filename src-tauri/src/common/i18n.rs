@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use calamine::{open_workbook_auto, open_workbook_auto_from_rs, Data, Range, Reader};
 use rust_xlsxwriter::Workbook;
@@ -16,9 +16,6 @@ const HEADERS: [&str; 4] = ["module", "key", "zh", "en"];
 
 static LANG_EN: AtomicBool = AtomicBool::new(false);
 static DICT: OnceLock<RwLock<HashMap<String, I18nRow>>> = OnceLock::new();
-/// 翻译 Excel 写入互斥锁，避免并发写坏文件
-static WRITE_LOCK: Mutex<()> = Mutex::new(());
-
 fn dict() -> &'static RwLock<HashMap<String, I18nRow>> {
     DICT.get_or_init(|| RwLock::new(HashMap::new()))
 }
@@ -99,14 +96,6 @@ pub struct I18nRow {
 #[serde(rename_all = "camelCase")]
 pub struct I18nPayload {
     pub rows: Vec<I18nRow>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct I18nImportResult {
-    pub added: usize,
-    pub updated: usize,
-    pub total: usize,
 }
 
 pub fn i18n_dir(data_dir: &Path) -> PathBuf {
@@ -291,84 +280,5 @@ pub fn i18n_set_lang(
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_title(&tr("app.name"));
     }
-    Ok(())
-}
-
-#[tauri::command]
-pub fn i18n_upsert_row(state: State<'_, Arc<AppState>>, row: I18nRow) -> Result<(), String> {
-    let key = row.key.trim().to_string();
-    if key.is_empty() {
-        return Err("翻译键名不能为空".to_string());
-    }
-    let mut normalized = row;
-    normalized.key = key;
-    let _guard = WRITE_LOCK.lock().unwrap();
-    let path = ensure_local_dict(&state.data_dir)?;
-    let mut rows = read_rows(&path)?;
-    if let Some(existing) = rows.iter_mut().find(|item| item.key == normalized.key) {
-        *existing = normalized;
-    } else {
-        rows.push(normalized);
-    }
-    write_rows(&path, &rows)?;
-    install_rows(rows);
-    Ok(())
-}
-
-#[tauri::command]
-pub fn i18n_delete_row(state: State<'_, Arc<AppState>>, key: String) -> Result<(), String> {
-    let _guard = WRITE_LOCK.lock().unwrap();
-    let path = ensure_local_dict(&state.data_dir)?;
-    let mut rows = read_rows(&path)?;
-    rows.retain(|row| row.key != key);
-    write_rows(&path, &rows)?;
-    install_rows(rows);
-    Ok(())
-}
-
-#[tauri::command]
-pub fn i18n_import(
-    state: State<'_, Arc<AppState>>,
-    path: String,
-) -> Result<I18nImportResult, String> {
-    let incoming = read_rows(Path::new(&path))?;
-    let _guard = WRITE_LOCK.lock().unwrap();
-    let local = ensure_local_dict(&state.data_dir)?;
-    let mut rows = read_rows(&local)?;
-    let mut added = 0usize;
-    let mut updated = 0usize;
-    for row in incoming {
-        if row.key.trim().is_empty() {
-            continue;
-        }
-        let key = row.key.trim().to_string();
-        if let Some(existing) = rows.iter_mut().find(|item| item.key == key) {
-            *existing = row;
-            updated += 1;
-        } else {
-            rows.push(row);
-            added += 1;
-        }
-    }
-    write_rows(&local, &rows)?;
-    install_rows(rows);
-    Ok(I18nImportResult {
-        added,
-        updated,
-        total: added + updated,
-    })
-}
-
-#[tauri::command]
-pub fn i18n_export(state: State<'_, Arc<AppState>>, path: String) -> Result<(), String> {
-    let local = ensure_local_dict(&state.data_dir)?;
-    let rows = read_rows(&local)?;
-    write_rows(Path::new(&path), &rows)
-}
-
-#[tauri::command]
-pub fn i18n_open_dir(state: State<'_, Arc<AppState>>) -> Result<(), String> {
-    let path = ensure_local_dict(&state.data_dir)?;
-    crate::common::util::reveal_in_folder(&path.to_string_lossy());
     Ok(())
 }

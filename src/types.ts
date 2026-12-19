@@ -613,13 +613,6 @@ export interface DropRequest {
   preSessionId?: string
 }
 
-export interface PcUpdateInfo {
-  version: string
-  downloadUrl: string
-  sha256: string
-  releaseNotes: string[]
-}
-
 export interface I18nRow {
   key: string
   zh: string
@@ -629,12 +622,6 @@ export interface I18nRow {
 
 export interface I18nPayload {
   rows: I18nRow[]
-}
-
-export interface I18nImportResult {
-  added: number
-  updated: number
-  total: number
 }
 
 /** 备份导出范围 */

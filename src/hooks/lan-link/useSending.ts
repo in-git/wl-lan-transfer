@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import { open } from '@tauri-apps/plugin-dialog'
 
 import { t } from '../../i18n'
 import { api, inspectFilesChunked } from '../../lib/api'
@@ -845,22 +844,6 @@ export function useSending({
     [showToast, upsertMessage],
   )
 
-  const pickFiles = useCallback(async () => {
-    const peerId = activeRef.current
-    if (!peerId) return
-    try {
-      const selected = await open({
-        multiple: true,
-        title: t('status.pickFilesTitle'),
-      })
-      if (!selected) return
-      const paths = Array.isArray(selected) ? selected : [selected]
-      if (paths.length > 0) await sendFilesTo(peerId, paths)
-    } catch (err) {
-      showToast(String(err))
-    }
-  }, [activeRef, sendFilesTo, showToast])
-
   return {
     fileSendConfirm,
     resolveFileSendConfirm,
@@ -880,6 +863,5 @@ export function useSending({
     sendMessagesTo,
     retrySend,
     retryReceive,
-    pickFiles,
   }
 }

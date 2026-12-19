@@ -51,12 +51,6 @@ export async function initI18n() {
   void api.i18nSetLang(lang).catch(() => {})
 }
 
-export async function reloadI18n() {
-  const payload = await api.i18nLoad()
-  applyRows(payload.rows)
-  return payload
-}
-
 export function t(key: string, vars?: Record<string, string | number>): string {
   const row = dict.get(key)
   const zh = row?.zh?.trim()

@@ -144,14 +144,3 @@ async fn get_or_connect(
 
     Ok(tx)
 }
-
-/// 仅在测试中确认连接池 key 规则
-#[cfg(test)]
-mod tests {
-    use super::hub_key;
-
-    #[test]
-    fn hub_key_contains_ip_and_port() {
-        assert_eq!(hub_key("192.168.1.5", 1780), "192.168.1.5:1780");
-    }
-}

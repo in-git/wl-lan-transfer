@@ -9,7 +9,6 @@ import type { RemoteEntry } from '../../types'
 
 interface ExplorerContextMenuProps {
   entry: RemoteEntry
-  targetItems: RemoteEntry[]
   zipping: boolean
   onOpen: () => void
   onDownload: () => void
@@ -20,7 +19,6 @@ interface ExplorerContextMenuProps {
 /** 列表行与网格卡片共用的右键菜单 */
 export default function ExplorerContextMenu({
   entry,
-  targetItems,
   zipping,
   onOpen,
   onDownload,

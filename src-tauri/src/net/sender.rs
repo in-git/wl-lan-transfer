@@ -7,7 +7,7 @@ use tauri::{AppHandle, Emitter};
 
 use super::uploader::{emit_transfer, new_group_id, UploadFileItem, UploadJob, UploadLane};
 use crate::core::history::BULK_PREVIEW_LIMIT;
-use crate::core::model::{ChatMessage, IncomingText, Peer, TransferEvent};
+use crate::core::model::{ChatMessage, IncomingText, Peer};
 use crate::core::state::{AppState, SendControl, SmallBatchFile};
 use crate::t;
 use crate::common::util::{
@@ -39,11 +39,6 @@ fn supports_small_batch(platform: &str) -> bool {
     let platform = platform.to_ascii_lowercase();
     platform.contains("win") || platform.contains("desktop") || platform.contains("pc")
 }
-
-/// 恢复整批上传时进度事件的分片大小，避免单次数万条 IPC 打满 WebView
-/// 注：上线自动续传已改为手动，保留供将来手动整批续传入口复用
-#[allow(dead_code)]
-const TRANSFER_EMIT_CHUNK: usize = 500;
 
 /// bulk 批次判定：批次总数超过阈值时明细不再逐条下发前端，由 batch-summary + 分页提供
 pub(crate) fn is_bulk_message(message: &ChatMessage) -> bool {
@@ -174,16 +169,6 @@ fn valid_sources_with_sizes(
     progress: Option<&PrepareProgress>,
 ) -> Vec<(PathBuf, Option<String>, u64)> {
     valid_sources_with_sizes_checked(sources, progress, &|| false).unwrap_or_default()
-}
-
-/// 可中止的有效性过滤与大小读取：每 500 条检查一次取消，bulk 建批在 stat 阶段即可终止
-#[allow(dead_code)]
-pub(crate) fn valid_sources_cancellable(
-    sources: Vec<(PathBuf, Option<String>)>,
-    progress: Option<&PrepareProgress>,
-    cancelled: &dyn Fn() -> bool,
-) -> Result<Vec<(PathBuf, Option<String>, u64)>, ()> {
-    valid_sources_with_sizes_checked(sources, progress, cancelled)
 }
 
 fn valid_sources_with_sizes_checked(
@@ -378,109 +363,6 @@ async fn flush_pending_files(app: &AppHandle, state: &Arc<AppState>, peer: &Peer
         }
     })
     .await;
-}
-
-/// 对端重新上线后，续传因断线暂停的发送文件
-/// 注：上线自动触发已移除，保留供将来手动整批续传入口复用
-#[allow(dead_code)]
-pub async fn resume_network_paused(app: &AppHandle, state: &Arc<AppState>, peer: &Peer) {
-    if peer.port == 0 || !state.try_begin_flush(&peer.id) {
-        return;
-    }
-    let queue_app = app.clone();
-    let queue_state = state.clone();
-    let queue_peer_id = peer.id.clone();
-    let app = app.clone();
-    let state = state.clone();
-    let peer = peer.clone();
-    // 整批恢复要逐文件 stat 源文件并写回历史：放到阻塞线程，
-    // 避免启动/上线时占用异步 worker 导致前端请求排队
-    let _ = tauri::async_runtime::spawn_blocking(move || {
-        let pending = state.history.network_paused_files(&peer.id);
-        if pending.is_empty() {
-            state.end_flush(&peer.id);
-            return;
-        }
-        let mut prepared: Vec<(ChatMessage, PathBuf, u64)> = Vec::new();
-        let mut failed: Vec<ChatMessage> = Vec::new();
-        for mut message in pending {
-            let Some(path) = message.file_path.clone().map(PathBuf::from) else {
-                continue;
-            };
-            let size = match std::fs::metadata(&path) {
-                Ok(meta) if meta.is_file() => meta.len(),
-                _ => {
-                    message.status = "failed".to_string();
-                    message.pause_reason = None;
-                    message.error_message = Some(t!("backend.commands.fileGone"));
-                    failed.push(message);
-                    continue;
-                }
-            };
-            message.file_size = Some(size);
-            message.status = "sending".to_string();
-            message.pause_reason = None;
-            message.error_message = None;
-            prepared.push((message, path, size));
-        }
-        let mut all: Vec<ChatMessage> =
-            prepared.iter().map(|(message, _, _)| message.clone()).collect();
-        all.extend(failed);
-        let stored = state.history.upsert_many(all);
-        if !stored.is_empty() {
-            emit_messages(&app, &stored);
-        }
-        let mut stored_iter = stored.into_iter();
-        let resumed: Vec<(ChatMessage, PathBuf, u64)> = prepared
-            .into_iter()
-            .filter_map(|(_, path, size)| stored_iter.next().map(|message| (message, path, size)))
-            .collect();
-        let events: Vec<TransferEvent> = resumed
-            .iter()
-            .filter(|(message, _, _)| !is_bulk_message(message))
-            .map(|(message, _, size)| TransferEvent {
-                id: message.id.clone(),
-                peer_id: message.peer_id.clone(),
-                direction: message.direction.clone(),
-                file_name: message.file_name.clone().unwrap_or_default(),
-                size: *size,
-                transferred: message.transferred,
-                status: "sending".to_string(),
-            })
-            .collect();
-        // 分片下发，避免单次数万条进度事件在 WebView 侧一次性展开
-        for chunk in events.chunks(TRANSFER_EMIT_CHUNK) {
-            let _ = app.emit("transfers", chunk);
-        }
-        let mut summary_batches: Vec<String> = Vec::new();
-        for (message, _, _) in &resumed {
-            if is_bulk_message(message) {
-                if let Some(batch_id) = message.batch_id.as_deref() {
-                    if !summary_batches.iter().any(|item| item == batch_id) {
-                        summary_batches.push(batch_id.to_string());
-                    }
-                }
-            }
-        }
-        for batch_id in summary_batches {
-            crate::core::events::notify_batch_summary(&app, &state, &batch_id);
-        }
-        for (message, path, size) in resumed {
-            // 排队中的任务还持有控制句柄：直接唤醒即可从断点继续，避免重复注册
-            if let Some(control) = state.send_control(&message.id) {
-                state.mark_resumed_wakeup(&message.id);
-                control.wake();
-                continue;
-            }
-            let _ = resume_send_file(&app, &state, &peer, path, message, size);
-        }
-        state.end_flush(&peer.id);
-    })
-    .await;
-    // 解冻该设备此前冻结的队列组，让仍在排队的批次继续取槽
-    queue_state
-        .upload_scheduler
-        .peer_online(&queue_app, &queue_state, &queue_peer_id);
 }
 
 /// 实际投递一条文本消息，requeue_on_error 为 true 时网络失败会退回待发队列
@@ -903,54 +785,6 @@ pub fn start_send_files(
     let prepared = prepare_batch_messages(peer, sources, batch_id, "sending", progress)?;
     let stored = state.history.upsert_many_owned(prepared);
     start_send_stored(app, state, Some(peer), stored)
-}
-
-/// 已 stat 的批量发送入口（bulk 通道复用）：写历史、按批次规则下发事件并加入发送队列。
-/// `peer` 为 None 表示对端离线，消息按 pending 写入待发队列。
-#[allow(dead_code)]
-pub fn start_send_prepared(
-    app: &AppHandle,
-    state: &Arc<AppState>,
-    peer: Option<&Peer>,
-    peer_id: &str,
-    sized: Vec<(PathBuf, Option<String>, u64)>,
-    batch_id: Option<String>,
-    progress: Option<&PrepareProgress>,
-    cancelled: Option<&dyn Fn() -> bool>,
-) -> Result<Vec<ChatMessage>, String> {
-    if sized.is_empty() {
-        return Err(t!("backend.sender.filesOnly"));
-    }
-    let online = peer.map(|item| item.port > 0).unwrap_or(false);
-    let (status, peer_name) = if online {
-        (
-            "sending",
-            peer.map(|item| item.nickname.clone()).unwrap_or_default(),
-        )
-    } else {
-        (
-            "pending",
-            state
-                .history
-                .peer_name(peer_id)
-                .unwrap_or_else(|| peer_id.to_string()),
-        )
-    };
-    let messages = build_file_messages(
-        peer_id,
-        &peer_name,
-        &sized,
-        batch_id,
-        status,
-        cancelled.unwrap_or(&|| false),
-    )
-    .map_err(|_| "__drop_cancelled__".to_string())?;
-    let stored = state.history.upsert_many_owned(messages);
-    if let Some(progress) = progress {
-        let bytes: u64 = sized.iter().map(|(_, _, size)| *size).sum();
-        progress(sized.len(), sized.len(), bytes);
-    }
-    start_send_stored(app, state, peer.filter(|_| online), stored)
 }
 
 /// 已写入历史的文件消息的统一出口：按 bulk / 普通批次下发事件并加入上传队列

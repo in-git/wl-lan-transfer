@@ -245,38 +245,6 @@ impl History {
         None
     }
 
-    /// 设备是否有因断线自动暂停的发送文件
-    /// 注：上线自动续传已改为手动，保留供将来手动整批续传入口复用
-    #[allow(dead_code)]
-    pub fn has_network_paused(&self, peer_id: &str) -> bool {
-        self.messages.lock().unwrap().iter().any(|message| {
-            message.peer_id == peer_id
-                && message.direction == "out"
-                && message.status == "paused"
-                && message.pause_reason.as_deref() == Some("network")
-        })
-    }
-
-    /// 指定设备因断线暂停的发送文件，按写入顺序升序
-    /// 注：上线自动续传已改为手动，保留供将来手动整批续传入口复用
-    #[allow(dead_code)]
-    pub fn network_paused_files(&self, peer_id: &str) -> Vec<ChatMessage> {
-        let messages = self.messages.lock().unwrap();
-        let mut list: Vec<ChatMessage> = messages
-            .iter()
-            .filter(|message| {
-                message.peer_id == peer_id
-                    && message.direction == "out"
-                    && message.kind == "file"
-                    && message.status == "paused"
-                    && message.pause_reason.as_deref() == Some("network")
-            })
-            .cloned()
-            .collect();
-        list.sort_by_key(|message| (message.seq, message.ts));
-        list
-    }
-
     /// 从历史记录中取该设备最近使用的昵称，离线发消息时用于展示
     pub fn peer_name(&self, peer_id: &str) -> Option<String> {
         if let Some(name) = self

@@ -26,7 +26,6 @@ import {
   rootName,
   toSelection,
   type Crumb,
-  type ExplorerLocation,
 } from './helpers'
 import type { MigrateControl } from './migrateTypes'
 import MigrateDialog from './MigrateDialog'
@@ -552,7 +551,6 @@ export default function RemoteExplorer({
     return (
       <ExplorerContextMenu
         entry={entry}
-        targetItems={targetItems}
         zipping={zipping}
         onOpen={() => void openEntry(entry)}
         onDownload={() => void downloadEntry(entry)}

@@ -5,12 +5,11 @@ use tauri::{AppHandle, Emitter};
 
 use crate::core::model::{ChatMessage, Peer, TransferEvent};
 use crate::core::state::{AppState, SendControl};
-use crate::net::sender::emit_messages;
 use crate::t;
 
 use super::chunked::chunked_upload;
 use super::common::{
-    clear_progress_throttle, emit_file_update, emit_transfer, large_chunk_quantum, queue_completion,
+    clear_progress_throttle, emit_file_update, large_chunk_quantum, queue_completion,
     SINGLE_UPLOAD_LIMIT, UploadOutcome,
 };
 use super::peer::{pause_outgoing_to_peer, peer_reachable};
@@ -82,83 +81,6 @@ impl Drop for SlotGuard {
     }
 }
 
-/// 兜底结算某个主任务遗留的小批量 siblings。
-/// siblings 没有独立调度任务，只有主任务的 run_upload 会结算它们；
-/// 主任务被取消或 panic 时这条链会断，siblings 带着 sending 状态和
-/// 已注册的 SendControl 永久滞留，既不被看门狗回收，也让整批卡在"传输中"。
-/// 这里主动取出并结算，正常结算路径调用时 map 已空、不会重复处理。
-pub(crate) fn settle_orphan_small_batch(app: &AppHandle, state: &Arc<AppState>, primary_id: &str) {
-    let siblings = state.take_small_batch(primary_id);
-    if siblings.is_empty() {
-        return;
-    }
-    let mut changed = Vec::new();
-    for file in siblings {
-        let id = file.id.clone();
-        if state.is_upload_cancelled(&id) {
-            state.clear_upload_cancel(&id);
-            clear_progress_throttle(&id);
-            continue;
-        }
-        let paused = file.control.is_paused()
-            || state
-                .history
-                .get(&id)
-                .map(|item| item.pause_reason.is_some())
-                .unwrap_or(false);
-        file.control.finish();
-        state.remove_send_control_if(&id, &file.control);
-        clear_progress_throttle(&id);
-        let Some(mut message) = state.history.get(&id) else {
-            continue;
-        };
-        if message.status == "canceled" {
-            continue;
-        }
-        let status = if paused { "paused" } else { "failed" };
-        message.status = status.to_string();
-        if paused {
-            message.pause_reason = Some(
-                message
-                    .pause_reason
-                    .clone()
-                    .unwrap_or_else(|| "user".to_string()),
-            );
-        } else {
-            message.error_message = Some(t!("chat.chat.sendFailed"));
-        }
-        changed.push(state.history.upsert(message));
-    }
-    if changed.is_empty() {
-        return;
-    }
-    emit_messages(app, &changed);
-    let mut summary_batches: Vec<String> = Vec::new();
-    for message in &changed {
-        let status = message.status.as_str();
-        if crate::net::sender::is_bulk_message(message) {
-            if let Some(batch_id) = message.batch_id.as_deref() {
-                if !summary_batches.iter().any(|item| item == batch_id) {
-                    summary_batches.push(batch_id.to_string());
-                }
-            }
-        } else {
-            emit_transfer(
-                app,
-                message,
-                message.file_size.unwrap_or(0),
-                message.transferred,
-                status,
-            );
-        }
-        if status == "failed" {
-            crate::commands::messages::note_batch_file_failed(app, state, message);
-        }
-    }
-    for batch_id in summary_batches {
-        crate::core::events::notify_batch_summary(app, state, &batch_id);
-    }
-}
 
 /// bulk 小文件组上传：按组上传并一次性结算历史计数，不逐文件写进度/事件
 async fn run_bulk_group(

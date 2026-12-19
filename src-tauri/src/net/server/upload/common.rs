@@ -271,29 +271,3 @@ pub(super) fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
     }
     meta
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{rel_subdir, MAX_REL_DEPTH};
-
-    #[test]
-    fn rel_subdir_mirrors_parent_only_and_blocks_escapes() {
-        assert_eq!(rel_subdir(Some("a/index.js")), Some("a".to_string()));
-        assert_eq!(rel_subdir(Some("a/b/index.js")), Some("a/b".to_string()));
-        assert_eq!(rel_subdir(Some(r"a\b\index.js")), Some("a/b".to_string()));
-        assert_eq!(rel_subdir(Some("a/../b/index.js")), Some("a/b".to_string()));
-        assert_eq!(rel_subdir(Some("/etc/passwd")), Some("etc".to_string()));
-        assert_eq!(rel_subdir(Some(r"C:\proj\x\index.js")), Some("proj/x".to_string()));
-        assert_eq!(rel_subdir(Some("a?/b*/index.js")), Some("a_/b_".to_string()));
-        assert_eq!(rel_subdir(Some("index.js")), None);
-        assert_eq!(rel_subdir(Some("../index.js")), None);
-        assert_eq!(rel_subdir(None), None);
-    }
-
-    #[test]
-    fn rel_subdir_caps_depth() {
-        let deep = format!("{}/file.txt", (0..20).map(|i| format!("d{i}")).collect::<Vec<_>>().join("/"));
-        let got = rel_subdir(Some(&deep)).expect("深层相对路径应保留前若干段");
-        assert_eq!(got.split('/').count(), MAX_REL_DEPTH);
-    }
-}

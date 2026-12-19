@@ -13,14 +13,6 @@ pub fn file_exists(path: String) -> bool {
     PathBuf::from(path).is_file()
 }
 
-#[tauri::command]
-pub fn file_size(path: String) -> Option<u64> {
-    PathBuf::from(path)
-        .metadata()
-        .ok()
-        .and_then(|m| if m.is_file() { Some(m.len()) } else { None })
-}
-
 #[derive(serde::Serialize)]
 pub struct FileMeta {
     path: String,
@@ -199,21 +191,6 @@ pub fn open_path(app: AppHandle, path: String) {
 #[tauri::command]
 pub fn open_images(app: AppHandle, paths: Vec<String>, start: String) {
     crate::platform::window::open_external(&app, || util::open_images(&paths, &start));
-}
-
-/// 启动 Windows 原生拖放，把文件拖出到资源管理器等外部程序；
-/// 同时显示透明拖放窗口，让应用自身窗口也能接收这次拖放（拖到输入框加入待发送区）
-#[tauri::command]
-pub fn start_native_drag(app: AppHandle, path: String) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    {
-        crate::platform::native_drag::start_native_drag(app, vec![PathBuf::from(&path)])
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = (app, path);
-        Ok(())
-    }
 }
 
 /// 读取系统剪贴板中的文件路径列表

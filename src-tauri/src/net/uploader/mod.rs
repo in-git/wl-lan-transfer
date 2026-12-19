@@ -12,4 +12,4 @@ pub(crate) use peer::pause_outgoing_to_peer;
 pub(crate) use scheduler::{
     new_group_id, UploadFileItem, UploadJob, UploadLane, UploadQueueSnapshot, WorkerOutcomeKind,
 };
-pub(crate) use worker::{settle_orphan_small_batch, spawn_upload};
+pub(crate) use worker::spawn_upload;

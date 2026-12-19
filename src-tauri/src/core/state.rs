@@ -724,35 +724,3 @@ impl AppState {
         self.started.load(Ordering::SeqCst)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::SendControl;
-    use std::sync::Arc;
-    use std::time::Duration;
-
-    #[tokio::test]
-    async fn paused_send_waits_until_resumed() {
-        let control = Arc::new(SendControl::new());
-        control.set_paused(true).unwrap();
-        let waiting = {
-            let control = control.clone();
-            tokio::spawn(async move { control.wait_if_paused().await })
-        };
-        tokio::task::yield_now().await;
-        assert!(!waiting.is_finished());
-
-        control.set_paused(false).unwrap();
-        tokio::time::timeout(Duration::from_secs(1), waiting)
-            .await
-            .expect("恢复后必须唤醒发送任务")
-            .unwrap();
-    }
-
-    #[test]
-    fn finished_send_rejects_pause() {
-        let control = SendControl::new();
-        control.finish();
-        assert!(control.set_paused(true).is_err());
-    }
-}

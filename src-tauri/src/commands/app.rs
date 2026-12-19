@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, State};
 
-use crate::core::model::{PcUpdateInfo, Peer, SelfInfo};
+use crate::core::model::{Peer, SelfInfo};
 use crate::core::state::AppState;
 use crate::common::util::{self, ConfigOut};
 use crate::net::{discovery, server};use crate::t;
@@ -199,15 +199,6 @@ pub fn prepare_file_share(
     ))
 }
 
-/// 从界面退出整个应用
-#[tauri::command]
-pub fn exit_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
-    // 退出前把合并写还没落盘的修改刷入磁盘
-    state.history.persist_now();
-    state.trash.persist_now();
-    app.exit(0);
-}
-
 /// 重置应用：清除全部模块的数据文件并重启；delete_files 为 true 时同时删除接收到的所有文件
 #[tauri::command]
 pub fn reset_app(app: AppHandle, state: State<'_, Arc<AppState>>, delete_files: Option<bool>) {
@@ -306,22 +297,6 @@ pub fn is_store_build() -> bool {
     crate::common::updater::is_store_packaged()
 }
 
-/// 检查局域网内其他电脑是否提供了更新版本
-#[tauri::command]
-pub async fn check_update(state: State<'_, Arc<AppState>>) -> Result<Option<PcUpdateInfo>, String> {
-    crate::common::updater::check_for_updates(state.inner()).await
-}
-
-/// 下载更新包并在退出后自动替换重启
-#[tauri::command]
-pub async fn install_update(
-    app: AppHandle,
-    state: State<'_, Arc<AppState>>,
-    info: PcUpdateInfo,
-) -> Result<(), String> {
-    crate::common::updater::install_update(&app, state.inner(), info).await
-}
-
 /// 填写昵称后进入主界面，并启动设备发现与 HTTP 服务
 #[tauri::command]
 pub async fn start_app(
@@ -363,11 +338,6 @@ pub async fn start_app(
     }
 
     Ok(util::self_info(&inner))
-}
-
-#[tauri::command]
-pub fn get_self(state: State<'_, Arc<AppState>>) -> SelfInfo {
-    util::self_info(&state)
 }
 
 #[tauri::command]

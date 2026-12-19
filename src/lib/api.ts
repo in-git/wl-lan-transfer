@@ -15,14 +15,11 @@ import type {
   ExportResult,
   FileMeta,
   HistoryPage,
-  I18nImportResult,
   I18nPayload,
-  I18nRow,
   ImportPreview,
   ImportResult,
   LinkPreview,
   Note,
-  PcUpdateInfo,
   Peer,
   RemoteEntry,
   RemoteListing,
@@ -55,7 +52,6 @@ const fetchConfig = (): Promise<ConfigOut> => {
 
 export const api = {
   getConfig: fetchConfig,
-  exitApp: () => invoke<void>('exit_app'),
   resetApp: (deleteFiles: boolean) => invoke<void>('reset_app', { deleteFiles }),
   startApp: (nickname: string, downloadDir?: string) =>
     invoke<SelfInfo>('start_app', { nickname, downloadDir }),
@@ -298,7 +294,6 @@ export const api = {
     invoke<string>('save_text_note', { text }),
   fileExists: (path: string) =>
     invoke<boolean>('file_exists', { path }).catch(() => false),
-  fileSize: (path: string) => invoke<number | null>('file_size', { path }),
   inspectFiles: (paths: string[]) => invoke<FileMeta[]>('inspect_files', { paths }),
   expandDropPaths: (paths: string[]) =>
     invoke<{ paths: string[]; relPaths: string[] }>('expand_drop_paths', { paths }),
@@ -315,7 +310,6 @@ export const api = {
     isAndroid
       ? Promise.resolve(window.open(url, '_blank', 'noopener,noreferrer'))
       : invoke<void>('open_url', { url }),
-  getSelf: () => invoke<SelfInfo>('get_self'),
   getPeers: () => invoke<Peer[]>('get_peers'),
   getAppSummary: () => invoke<AppSummary>('get_app_summary'),
   getHistorySummaries: () => invoke<ChatMessage[]>('get_history_summaries'),
@@ -353,16 +347,9 @@ export const api = {
       },
       onDragEnd ? (payload) => onDragEnd(payload.result) : undefined,
     ),
-  checkUpdate: () => invoke<PcUpdateInfo | null>('check_update'),
-  installUpdate: (info: PcUpdateInfo) => invoke<void>('install_update', { info }),
   isStoreBuild: () => invoke<boolean>('is_store_build'),
   i18nLoad: () => invoke<I18nPayload>('i18n_load'),
   i18nSetLang: (lang: string) => invoke<void>('i18n_set_lang', { lang }),
-  i18nUpsertRow: (row: I18nRow) => invoke<void>('i18n_upsert_row', { row }),
-  i18nDeleteRow: (key: string) => invoke<void>('i18n_delete_row', { key }),
-  i18nImport: (path: string) => invoke<I18nImportResult>('i18n_import', { path }),
-  i18nExport: (path: string) => invoke<void>('i18n_export', { path }),
-  i18nOpenDir: () => invoke<void>('i18n_open_dir'),
   dataUsage: () => invoke<DataUsage>('data_usage'),
   exportData: (
     target: string,

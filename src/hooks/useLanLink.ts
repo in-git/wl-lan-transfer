@@ -503,7 +503,6 @@ export function useLanLink() {
     refreshSummary: messages.refreshSummary,
     ensureFavoritesLoaded,
     setFavoritesVisible: messages.setFavoritesVisible,
-    pickFiles: sending.pickFiles,
     openFile: fileActions.openFile,
     revealFile: fileActions.revealFile,
     openFolder: fileActions.openFolder,

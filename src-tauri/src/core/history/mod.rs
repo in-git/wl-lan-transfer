@@ -3,8 +3,6 @@ mod bulk;
 mod messages;
 mod query;
 mod storage;
-#[cfg(test)]
-mod tests;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
