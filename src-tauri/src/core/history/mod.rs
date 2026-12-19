@@ -1,7 +1,10 @@
 pub(crate) mod batch;
 mod bulk;
+mod bulk_ops;
+mod favorite;
 mod messages;
 mod query;
+mod remove;
 mod storage;
 
 use std::collections::{HashMap, HashSet};
@@ -27,6 +30,27 @@ use storage::{
 pub(super) struct TransferClock {
     pub(super) last: Option<Instant>,
     pub(super) acc: Duration,
+}
+
+/// bulk 预览消息与轻量明细同步：保持不变时跳过写入
+pub(super) fn sync_preview_message(
+    messages: &mut [ChatMessage],
+    index: &HashMap<String, usize>,
+    message: &ChatMessage,
+) {
+    if let Some(&position) = index.get(&message.id) {
+        if let Some(existing) = messages.get_mut(position) {
+            if existing.id == message.id && is_bulk_candidate(existing) {
+                *existing = message.clone();
+            }
+            return;
+        }
+    }
+    if let Some(existing) = messages.iter_mut().find(|item| item.id == message.id) {
+        if is_bulk_candidate(existing) {
+            *existing = message.clone();
+        }
+    }
 }
 
 /// 是否属于走 bulk 轻量存储的文件消息（批次总数超过阈值且带批次号）
