@@ -143,9 +143,16 @@ export default function MigrateSourceTree({
           </span>
         )}
         <span className="migrate-tree-name">{node.name}</span>
-        {!node.isDir && node.size > 0 && (
-          <span className="migrate-tree-size">{formatSize(node.size)}</span>
-        )}
+        {node.isDir
+          ? node.childCount !== undefined &&
+            node.childCount >= 0 && (
+              <span className="migrate-tree-meta">
+                {t('remote.itemCount', { count: node.childCount })}
+              </span>
+            )
+          : node.size > 0 && (
+              <span className="migrate-tree-meta">{formatSize(node.size)}</span>
+            )}
       </div>
     )
   }

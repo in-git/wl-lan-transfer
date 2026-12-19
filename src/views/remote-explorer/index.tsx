@@ -44,7 +44,7 @@ export type { MigrateControl } from './migrateTypes'
 
 const LIST_ROW_HEIGHT = 32
 /** 网格自适应列宽参数，与 .remote-module .explorer-grid 的 minmax / gap / padding 保持一致 */
-const GRID_MIN_COLUMN = 148
+const GRID_MIN_COLUMN = 110
 const GRID_GAP = 18
 const GRID_PADDING = 20
 

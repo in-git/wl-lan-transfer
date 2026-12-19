@@ -139,6 +139,11 @@ export default function MigrateTargetTree({
           <MacFolderIcon size={15} />
         )}
         <span className="migrate-tree-name">{node.name}</span>
+        {node.childCount !== undefined && node.childCount >= 0 && (
+          <span className="migrate-tree-meta">
+            {t('remote.itemCount', { count: node.childCount })}
+          </span>
+        )}
       </div>
     )
   }
