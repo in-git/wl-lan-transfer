@@ -10,7 +10,6 @@
 mod extract;
 mod formats;
 mod hdrop;
-mod log;
 pub(crate) mod panel;
 mod probe;
 mod runtime;

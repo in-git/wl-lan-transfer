@@ -105,14 +105,17 @@ pub(crate) async fn send_batch_control<P: serde::Serialize + ?Sized>(
     let Some(peer) = peer else {
         return Err(t!("backend.commands.notifyPeerFailed"));
     };
-    let request = inner
-        .client
-        .post(format!("http://{}:{}{path}", peer.ip, peer.port))
-        .json(payload)
-        .send();
-    let sent = tokio::time::timeout(std::time::Duration::from_secs(3), request).await;
-    match sent {
-        Ok(Ok(response)) if response.status().is_success() => Ok(()),
-        _ => Err(t!("backend.commands.notifyPeerFailed")),
+    let url = format!("http://{}:{}{path}", peer.ip, peer.port);
+    // 批次暂停通知丢失会让接收端一直停在“接收中”：失败后重试一次再放弃
+    for _ in 0..2 {
+        let request = inner.client.post(&url).json(payload).send();
+        if let Ok(Ok(response)) =
+            tokio::time::timeout(std::time::Duration::from_secs(3), request).await
+        {
+            if response.status().is_success() {
+                return Ok(());
+            }
+        }
     }
+    Err(t!("backend.commands.notifyPeerFailed"))
 }

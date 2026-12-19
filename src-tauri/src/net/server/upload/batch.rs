@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
@@ -19,171 +20,54 @@ use crate::t;
 use super::chunked::remove_upload_meta;
 use super::common::{
     commit_received_file, emit_receive_update, is_bulk_total, queue_receive_completion,
-    receive_paths,
+    receive_paths_with_file_cached,
 };
 use super::super::ctx::Ctx;
 use super::super::peer::ensure_peer;
 
-/// PC 小文件批量接收：元数据在 x-lan-batch-meta 里按顺序列出，body 按同样顺序拼接。
-/// 一次请求完成多个小文件的落盘与事件上报，避免两万文件产生两万次 HTTP/IPC 开销。
-pub(in crate::net::server) async fn receive_batch_file(
-    State(ctx): State<Ctx>,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    req: Request,
-) -> Response {
-    const MAX_BATCH_FILES: usize = 256;
-    const MAX_BATCH_FILE_SIZE: u64 = 1024 * 1024;
+type PendingFile = (usize, PathBuf, PathBuf);
 
-    let metas = parse_batch_metas(req.headers(), &addr.ip().to_string());
-    if metas.is_empty() || metas.len() > MAX_BATCH_FILES {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(json!({ "ok": false, "error": "invalid batch meta" })),
-        )
-            .into_response();
+async fn cleanup_pending(pending: &[PendingFile]) {
+    for (_, _, temp) in pending {
+        let _ = tokio::fs::remove_file(temp).await;
     }
+}
 
-    let bulk_batch_id = bulk_batch_of(&metas);
-    if let Some(batch_id) = bulk_batch_id.as_deref() {
-        if ctx.state.is_receive_batch_cancelled(batch_id) {
-            return (
-                StatusCode::GONE,
-                Json(json!({ "ok": false, "error": "batch cancelled" })),
-            )
-                .into_response();
-        }
-    }
-    let bulk_declared_total = metas.first().and_then(|meta| meta.batch_total).unwrap_or(0);
-    let bulk_batch_name = metas.first().and_then(|meta| meta.batch_name.clone());
-    let bulk_from = metas
-        .first()
-        .map(|meta| (meta.from.clone(), meta.from_name.clone()))
-        .unwrap_or_default();
-    let mut preview_slots = bulk_batch_id
-        .as_deref()
-        .map(|batch_id| ctx.state.history.bulk_preview_slots(batch_id))
-        .unwrap_or(0);
+/// 流读取完成后统一提交：rename / 入库 / 事件不再阻塞 socket 主循环。
+async fn commit_written_files(
+    ctx: &Ctx,
+    metas: &[UploadMeta],
+    pending: Vec<PendingFile>,
+    preview_slots: &mut usize,
+) -> Result<
+    (Vec<ChatMessage>, Vec<TransferEvent>, u32, u64, Vec<String>),
+    (String, String, Vec<PendingFile>),
+> {
+    let mut messages = Vec::with_capacity(pending.len());
+    let mut events = Vec::with_capacity(pending.len());
     let mut written_count = 0u32;
     let mut written_bytes = 0u64;
-
-    let mut stream = req.into_body().into_data_stream();
-    let mut carry: Option<Bytes> = None;
-    let mut messages = Vec::with_capacity(metas.len());
-    let mut events = Vec::with_capacity(metas.len());
     let mut fresh_bulk_batches: Vec<String> = Vec::new();
-    let download_root = ctx.state.download_dir.read().unwrap().clone();
+    let bulk_batch_id = bulk_batch_of(metas);
+    let mut iter = pending.into_iter();
 
-    for meta in metas {
-        if meta.id.is_empty() || meta.size == 0 || meta.size > MAX_BATCH_FILE_SIZE {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({ "ok": false, "error": "invalid batch file" })),
-            )
-                .into_response();
-        }
-        ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
-        if ctx.state.is_upload_cancelled(&meta.id) {
-            // 已取消的文件仍需按长度消费 body，否则后续文件会错位
-            let mut left = meta.size;
-            if let Some(bytes) = carry.take() {
-                let take = left.min(bytes.len() as u64) as usize;
-                left -= take as u64;
-                if take < bytes.len() {
-                    carry = Some(bytes.slice(take..));
-                }
-            }
-            while left > 0 {
-                let Some(chunk) = stream.next().await else {
-                    return batch_error_response("cancel_read_body", "body ended early");
-                };
-                let bytes = match chunk {
-                    Ok(bytes) => bytes,
-                    Err(err) => return batch_error_response("cancel_read_body", &err.to_string()),
-                };
-                let take = left.min(bytes.len() as u64) as usize;
-                left -= take as u64;
-                if take < bytes.len() {
-                    carry = Some(bytes.slice(take..));
-                }
-            }
-            continue;
-        }
-
-        let device_dir = match ensure_peer_subdirs(&download_root, &meta.from_name, &meta.from) {
-            Ok(dir) => dir,
-            Err(err) => {
-                return batch_error_response("ensure_peer_subdirs", &err.to_string());
-            }
-        };
-        let (target_dir, temp_path) = match receive_paths(&device_dir, &meta, &meta.file_name).await {
-            Ok(paths) => paths,
-            Err(err) => {
-                return batch_error_response("receive_paths", &err);
-            }
-        };
-        let mut file = match tokio::fs::File::create(&temp_path).await {
-            Ok(file) => file,
-            Err(err) => {
-                return batch_error_response("create_temp", &err.to_string());
-            }
-        };
-        let mut left = meta.size;
-        if let Some(bytes) = carry.take() {
-            let take = left.min(bytes.len() as u64) as usize;
-            if let Err(err) = file.write_all(&bytes[..take]).await {
-                let _ = tokio::fs::remove_file(&temp_path).await;
-                return batch_error_response("write_carry", &err.to_string());
-            }
-            left -= take as u64;
-            if take < bytes.len() {
-                carry = Some(bytes.slice(take..));
-            }
-        }
-        while left > 0 {
-            let Some(chunk) = stream.next().await else {
-                let _ = tokio::fs::remove_file(&temp_path).await;
-                return batch_error_response("read_body", "body ended early");
-            };
-            let bytes = match chunk {
-                Ok(bytes) => bytes,
-                Err(err) => {
-                    let _ = tokio::fs::remove_file(&temp_path).await;
-                    return batch_error_response("read_body", &err.to_string());
-                }
-            };
-            let take = left.min(bytes.len() as u64) as usize;
-            if take == 0 {
-                continue;
-            }
-            if let Err(err) = file.write_all(&bytes[..take]).await {
-                let _ = tokio::fs::remove_file(&temp_path).await;
-                return batch_error_response("write_body", &err.to_string());
-            }
-            left -= take as u64;
-            if take < bytes.len() {
-                carry = Some(bytes.slice(take..));
-            }
-        }
-        if let Err(err) = file.flush().await {
-            let _ = tokio::fs::remove_file(&temp_path).await;
-            return batch_error_response("flush", &err.to_string());
-        }
-        drop(file);
+    while let Some((index, target_dir, temp_path)) = iter.next() {
+        let meta = &metas[index];
         let target = match commit_received_file(&target_dir, &temp_path, &meta.file_name).await {
             Ok(path) => path,
             Err(err) => {
                 let _ = tokio::fs::remove_file(&temp_path).await;
-                return batch_error_response("commit", &err);
+                let mut remaining = vec![(index, target_dir, temp_path)];
+                remaining.extend(iter);
+                return Err(("commit".to_string(), err, remaining));
             }
         };
-
-        let ts = now_ms();
         written_count = written_count.saturating_add(1);
         written_bytes = written_bytes.saturating_add(meta.size);
+        let ts = now_ms();
         if bulk_batch_id.is_some() {
-            // bulk 批次只保留前 40 条预览消息，其余文件只累计计数
-            if preview_slots > 0 {
-                preview_slots -= 1;
+            if *preview_slots > 0 {
+                *preview_slots -= 1;
                 messages.push(ChatMessage {
                     id: meta.id.clone(),
                     peer_id: meta.from.clone(),
@@ -249,15 +133,183 @@ pub(in crate::net::server) async fn receive_batch_file(
             status: "done".to_string(),
         });
         if is_bulk_total(meta.batch_total) {
-            if let Some(batch_id) = meta.batch_id.clone() {
-                if !ctx.state.history.batch_exists(&batch_id)
-                    && !fresh_bulk_batches.iter().any(|item| item == &batch_id)
+            if let Some(batch_id) = meta.batch_id.as_deref() {
+                if !ctx.state.history.batch_exists(batch_id)
+                    && !fresh_bulk_batches
+                        .iter()
+                        .any(|item| item.as_str() == batch_id)
                 {
-                    fresh_bulk_batches.push(batch_id);
+                    fresh_bulk_batches.push(batch_id.to_string());
                 }
             }
         }
     }
+    Ok((messages, events, written_count, written_bytes, fresh_bulk_batches))
+}
+
+/// PC 小文件批量接收：元数据在 x-lan-batch-meta 里按顺序列出，body 按同样顺序拼接。
+/// 一次请求完成多个小文件的落盘与事件上报，避免两万文件产生两万次 HTTP/IPC 开销。
+pub(in crate::net::server) async fn receive_batch_file(
+    State(ctx): State<Ctx>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    req: Request,
+) -> Response {
+    const MAX_BATCH_FILES: usize = 256;
+    const MAX_BATCH_FILE_SIZE: u64 = 1024 * 1024;
+
+    let metas = parse_batch_metas(req.headers(), &addr.ip().to_string());
+    if metas.is_empty() || metas.len() > MAX_BATCH_FILES {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "invalid batch meta" })),
+        )
+            .into_response();
+    }
+
+    let bulk_batch_id = bulk_batch_of(&metas);
+    if let Some(batch_id) = bulk_batch_id.as_deref() {
+        if ctx.state.is_receive_batch_cancelled(batch_id) {
+            return (
+                StatusCode::GONE,
+                Json(json!({ "ok": false, "error": "batch cancelled" })),
+            )
+                .into_response();
+        }
+    }
+    let bulk_declared_total = metas.first().and_then(|meta| meta.batch_total).unwrap_or(0);
+    let bulk_batch_name = metas.first().and_then(|meta| meta.batch_name.clone());
+    let bulk_from = metas
+        .first()
+        .map(|meta| (meta.from.clone(), meta.from_name.clone()))
+        .unwrap_or_default();
+    let mut preview_slots = bulk_batch_id
+        .as_deref()
+        .map(|batch_id| ctx.state.history.bulk_preview_slots(batch_id))
+        .unwrap_or(0);
+    let mut stream = req.into_body().into_data_stream();
+    let mut carry: Option<Bytes> = None;
+    let mut pending: Vec<PendingFile> = Vec::with_capacity(metas.len());
+    let download_root = ctx.state.download_dir.read().unwrap().clone();
+    let first = &metas[0];
+    let device_dir = match ensure_peer_subdirs(&download_root, &first.from_name, &first.from) {
+        Ok(dir) => dir,
+        Err(err) => return batch_error_response("ensure_peer_subdirs", &err.to_string()),
+    };
+    let mut created_dirs: HashSet<PathBuf> = HashSet::new();
+
+    for (index, meta) in metas.iter().enumerate() {
+        if meta.id.is_empty() || meta.size == 0 || meta.size > MAX_BATCH_FILE_SIZE {
+            cleanup_pending(&pending).await;
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": "invalid batch file" })),
+            )
+                .into_response();
+        }
+        ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
+        if ctx.state.is_upload_cancelled(&meta.id) {
+            // 已取消的文件仍需按长度消费 body，否则后续文件会错位
+            let mut left = meta.size;
+            if let Some(bytes) = carry.take() {
+                let take = left.min(bytes.len() as u64) as usize;
+                left -= take as u64;
+                if take < bytes.len() {
+                    carry = Some(bytes.slice(take..));
+                }
+            }
+            while left > 0 {
+                let Some(chunk) = stream.next().await else {
+                    cleanup_pending(&pending).await;
+                    return batch_error_response("cancel_read_body", "body ended early");
+                };
+                let bytes = match chunk {
+                    Ok(bytes) => bytes,
+                    Err(err) => {
+                        cleanup_pending(&pending).await;
+                        return batch_error_response("cancel_read_body", &err.to_string());
+                    }
+                };
+                let take = left.min(bytes.len() as u64) as usize;
+                left -= take as u64;
+                if take < bytes.len() {
+                    carry = Some(bytes.slice(take..));
+                }
+            }
+            continue;
+        }
+
+        let (target_dir, temp_path, mut file) = match receive_paths_with_file_cached(
+            &device_dir,
+            meta,
+            &meta.file_name,
+            &mut created_dirs,
+        )
+        .await
+        {
+            Ok(paths) => paths,
+            Err(err) => {
+                cleanup_pending(&pending).await;
+                return batch_error_response("receive_paths", &err);
+            }
+        };
+        let mut left = meta.size;
+        if let Some(bytes) = carry.take() {
+            let take = left.min(bytes.len() as u64) as usize;
+            if let Err(err) = file.write_all(&bytes[..take]).await {
+                let _ = tokio::fs::remove_file(&temp_path).await;
+                cleanup_pending(&pending).await;
+                return batch_error_response("write_carry", &err.to_string());
+            }
+            left -= take as u64;
+            if take < bytes.len() {
+                carry = Some(bytes.slice(take..));
+            }
+        }
+        while left > 0 {
+            let Some(chunk) = stream.next().await else {
+                let _ = tokio::fs::remove_file(&temp_path).await;
+                cleanup_pending(&pending).await;
+                return batch_error_response("read_body", "body ended early");
+            };
+            let bytes = match chunk {
+                Ok(bytes) => bytes,
+                Err(err) => {
+                    let _ = tokio::fs::remove_file(&temp_path).await;
+                    cleanup_pending(&pending).await;
+                    return batch_error_response("read_body", &err.to_string());
+                }
+            };
+            let take = left.min(bytes.len() as u64) as usize;
+            if take == 0 {
+                continue;
+            }
+            if let Err(err) = file.write_all(&bytes[..take]).await {
+                let _ = tokio::fs::remove_file(&temp_path).await;
+                cleanup_pending(&pending).await;
+                return batch_error_response("write_body", &err.to_string());
+            }
+            left -= take as u64;
+            if take < bytes.len() {
+                carry = Some(bytes.slice(take..));
+            }
+        }
+        if let Err(err) = file.flush().await {
+            let _ = tokio::fs::remove_file(&temp_path).await;
+            cleanup_pending(&pending).await;
+            return batch_error_response("flush", &err.to_string());
+        }
+        drop(file);
+        pending.push((index, target_dir, temp_path));
+    }
+
+    let (messages, events, written_count, written_bytes, fresh_bulk_batches) =
+        match commit_written_files(&ctx, &metas, pending, &mut preview_slots).await {
+            Ok(result) => result,
+            Err((step, err, remaining)) => {
+                cleanup_pending(&remaining).await;
+                return batch_error_response(&step, &err);
+            }
+        };
 
     if let Some(batch_id) = bulk_batch_id.as_deref() {
         if written_count > 0
@@ -437,6 +489,9 @@ pub(in crate::net::server) async fn pause_batch(State(ctx): State<Ctx>, Json(act
 /// 发送方发起的整批暂停 / 继续：把本端该批次的入站卡片与会话同步到相同状态。
 /// 接收方本地已自行暂停的文件以本地为准，不被发送方的“继续”覆盖。
 async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
+    // 暂停指令可能早于文件请求到达：先记住批次状态，后到的文件直接以暂停态建卡
+    ctx.state
+        .set_batch_sender_paused(&action.from, &action.batch_id, action.paused);
     let inbound: Vec<ChatMessage> = ctx
         .state
         .history
@@ -448,6 +503,7 @@ async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
         })
         .collect();
     if inbound.is_empty() {
+        crate::core::events::notify_batch_summary(&ctx.app, &ctx.state, &action.batch_id);
         return;
     }
     let ids: Vec<String> = inbound.iter().map(|message| message.id.clone()).collect();
@@ -483,8 +539,9 @@ async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
     let stored = ctx.state.history.upsert_many(changed);
     if !stored.is_empty() {
         crate::net::sender::emit_messages(&ctx.app, &stored);
-        crate::core::events::notify_batch_summary(&ctx.app, &ctx.state, &action.batch_id);
     }
+    // 本地暂停的文件不改变状态，但批次卡片仍需刷新为暂停
+    crate::core::events::notify_batch_summary(&ctx.app, &ctx.state, &action.batch_id);
 }
 
 /// 接收方请求：重试整批失败的文件，复用原消息从断点继续上传
@@ -533,6 +590,7 @@ pub(in crate::net::server) async fn batch_retrying(
 pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
     // 批次取消：清理自动重传标记，避免残留“重传中”状态卡住任一端卡片
     crate::commands::messages::clear_batch_retry(&ctx.app, &ctx.state, &action.batch_id);
+    ctx.state.clear_batch_pauses(&action.from, &action.batch_id);
     // 标记已取消的批次号：后续在途 bulk 批量请求不得再重建接收卡片
     if !action.batch_id.is_empty() {
         ctx.state.mark_receive_batch_cancelled(&action.batch_id);

@@ -13,7 +13,7 @@ pub(crate) use model::{
     new_group_id, UploadFileItem, UploadJob, UploadLane, UploadQueueGroup, UploadQueueSnapshot,
     WorkerOutcomeKind,
 };
-use model::{EVENT_INTERVAL, JobState, LARGE_SLOTS, SMALL_SLOTS};
+use model::{EVENT_INTERVAL, JobState, LARGE_SLOTS, MEDIUM_SLOTS, SMALL_SLOTS};
 use state::{pick_next, Group, Inner, Job};
 
 /// 全局上传调度器：队列是唯一事实来源，worker 数量受槽位限制。
@@ -26,7 +26,7 @@ impl UploadScheduler {
     pub fn new() -> Self {
         Self {
             inner: Mutex::new(Inner {
-                free: [SMALL_SLOTS, LARGE_SLOTS],
+                free: [SMALL_SLOTS, MEDIUM_SLOTS, LARGE_SLOTS],
                 ..Inner::default()
             }),
         }
@@ -58,6 +58,7 @@ impl UploadScheduler {
                             peer_id: first.peer_id.clone(),
                             batch_id: first.batch_id.clone(),
                             small: VecDeque::new(),
+                            medium: VecDeque::new(),
                             large: VecDeque::new(),
                             paused: HashSet::new(),
                             frozen: false,
@@ -390,8 +391,9 @@ impl UploadScheduler {
             groups,
             small_slots: SMALL_SLOTS,
             small_used: SMALL_SLOTS.saturating_sub(inner.free[0]),
-            large_slots: LARGE_SLOTS,
-            large_used: LARGE_SLOTS.saturating_sub(inner.free[1]),
+            large_slots: LARGE_SLOTS + MEDIUM_SLOTS,
+            large_used: (LARGE_SLOTS + MEDIUM_SLOTS)
+                .saturating_sub(inner.free[1].saturating_add(inner.free[2])),
             queued_files,
             running_files,
         }
@@ -412,7 +414,7 @@ impl UploadScheduler {
                     group.frozen_at = None;
                 }
             }
-            for lane in [UploadLane::Small, UploadLane::Large] {
+            for lane in [UploadLane::Small, UploadLane::Medium, UploadLane::Large] {
                 loop {
                     if inner.free[lane.index()] == 0 {
                         break;

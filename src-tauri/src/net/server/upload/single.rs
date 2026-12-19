@@ -70,13 +70,19 @@ pub(in crate::net::server) async fn receive_file(
     };
     let ts = now_ms();
     let sender_ts = if meta.ts > 0 { meta.ts } else { ts };
+    let message_id = if meta.id.is_empty() {
+        uuid::Uuid::new_v4().to_string()
+    } else {
+        meta.id.clone()
+    };
+    // 暂停通知可能早于本次请求到达，建卡时就用暂停态，避免一直显示接收中
+    let paused_at_start = ctx.state.is_sender_paused(&message_id)
+        || ctx.state.is_upload_paused(&message_id)
+        || ctx.state.is_batch_sender_paused(&meta.from, meta.batch_id.as_deref())
+        || ctx.state.is_batch_upload_paused(&meta.from, meta.batch_id.as_deref());
     // 先写 .part 到 cache/<时间目录>，收全后再改名落到 received/<时间目录>
     let mut message = ChatMessage {
-        id: if meta.id.is_empty() {
-            uuid::Uuid::new_v4().to_string()
-        } else {
-            meta.id.clone()
-        },
+        id: message_id.clone(),
         peer_id: meta.from.clone(),
         peer_name: meta.from_name.clone(),
         direction: "in".to_string(),
@@ -85,7 +91,7 @@ pub(in crate::net::server) async fn receive_file(
         file_name: Some(file_name.clone()),
         file_size: Some(meta.size),
         file_path: None,
-        status: "receiving".to_string(),
+        status: if paused_at_start { "paused" } else { "receiving" }.to_string(),
         ts,
         seq: 0,
         sender_ts,
@@ -98,7 +104,11 @@ pub(in crate::net::server) async fn receive_file(
         batch_name: meta.batch_name.clone(),
         batch_total: meta.batch_total,
         rel_path: meta.rel_path.clone(),
-        pause_reason: None,
+        pause_reason: if paused_at_start {
+            Some("user".to_string())
+        } else {
+            None
+        },
         retry_count: 0,
     };
 
@@ -129,7 +139,7 @@ pub(in crate::net::server) async fn receive_file(
             file_name: file_name.clone(),
             size: meta.size,
             transferred: 0,
-            status: "receiving".to_string(),
+            status: if paused_at_start { "paused" } else { "receiving" }.to_string(),
         },
     );
 
@@ -143,7 +153,53 @@ pub(in crate::net::server) async fn receive_file(
         let mut file = tokio::fs::File::create(&temp_path)
             .await
             .map_err(|err| t!("backend.server.createFileFailed", err = err))?;
-        while let Some(chunk) = stream.next().await {
+        let mut paused_reported = paused_at_start;
+        loop {
+            let next =
+                tokio::time::timeout(std::time::Duration::from_secs(15), stream.next()).await;
+            let chunk = match next {
+                Ok(Some(chunk)) => chunk,
+                Ok(None) => break,
+                Err(_) => {
+                    // 发送方暂停时连接会保持打开但不再有数据：保留连接并把状态固定为暂停
+                    let paused = ctx.state.is_sender_paused(&message.id)
+                        || ctx.state.is_upload_paused(&message.id)
+                        || ctx.state.is_batch_sender_paused(&meta.from, meta.batch_id.as_deref())
+                        || ctx.state.is_batch_upload_paused(&meta.from, meta.batch_id.as_deref());
+                    if !paused {
+                        return Err(t!("common.transferInterrupted"));
+                    }
+                    ctx.state.mark_receive_activity(&message.id);
+                    if !paused_reported {
+                        let stored = ctx
+                            .state
+                            .history
+                            .set_status(&message.id, "paused")
+                            .unwrap_or_else(|| {
+                                let mut paused_message = message.clone();
+                                paused_message.status = "paused".to_string();
+                                paused_message.transferred = written;
+                                ctx.state.history.upsert(paused_message)
+                            });
+                        emit_receive_update(
+                            &ctx.app,
+                            &ctx.state,
+                            &stored,
+                            TransferEvent {
+                                id: stored.id.clone(),
+                                peer_id: stored.peer_id.clone(),
+                                direction: "in".to_string(),
+                                file_name: stored.file_name.clone().unwrap_or_default(),
+                                size: meta.size.max(written),
+                                transferred: written,
+                                status: "paused".to_string(),
+                            },
+                        );
+                        paused_reported = true;
+                    }
+                    continue;
+                }
+            };
             let bytes = chunk.map_err(|err| t!("backend.server.receiveDataFailed", err = err))?;
             // 发送方已取消：立即停止落盘，避免取消后仍写入剩余在途数据
             if ctx.state.is_upload_cancelled(&message.id) {
@@ -164,7 +220,9 @@ pub(in crate::net::server) async fn receive_file(
                 last_emit = written;
                 // 发送方或接收方暂停期间到达的在途数据不覆盖暂停状态
                 let paused = ctx.state.is_upload_paused(&message.id)
-                    || ctx.state.is_sender_paused(&message.id);
+                    || ctx.state.is_sender_paused(&message.id)
+                    || ctx.state.is_batch_sender_paused(&meta.from, meta.batch_id.as_deref())
+                    || ctx.state.is_batch_upload_paused(&meta.from, meta.batch_id.as_deref());
                 let _ = ctx.app.emit(
                     "transfer",
                     TransferEvent {

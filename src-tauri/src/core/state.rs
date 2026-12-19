@@ -332,6 +332,10 @@ pub struct AppState {
     pub uploads: Arc<tokio::sync::Mutex<HashMap<String, crate::net::server::ctx::UploadSession>>>,
     /// 发送方主动暂停中的入站任务（socket 通知，无分片会话时也生效）
     sender_pauses: Mutex<HashSet<String>>,
+    /// 对方通知的整批暂停：暂停先于文件到达时，新建的入站任务直接显示暂停
+    sender_batch_pauses: Mutex<HashSet<String>>,
+    /// 本端主动暂停的整批接收：之后到达的文件不再回到接收中
+    batch_upload_pauses: Mutex<HashSet<String>>,
     /// 入站传输最近一次收到数据的时间，用于扫描长时间无进展的接收任务
     receive_activity: Mutex<HashMap<String, Instant>>,
     send_controls: Mutex<HashMap<String, Arc<SendControl>>>,
@@ -428,6 +432,8 @@ impl AppState {
             upload_pauses: Mutex::new(HashSet::new()),
             uploads: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
             sender_pauses: Mutex::new(HashSet::new()),
+            sender_batch_pauses: Mutex::new(HashSet::new()),
+            batch_upload_pauses: Mutex::new(HashSet::new()),
             receive_activity: Mutex::new(HashMap::new()),
             send_controls: Mutex::new(HashMap::new()),
             socket_hub: Mutex::new(HashMap::new()),
@@ -623,6 +629,56 @@ impl AppState {
 
     pub fn is_sender_paused(&self, id: &str) -> bool {
         self.sender_pauses.lock().unwrap().contains(id)
+    }
+
+    fn batch_pause_key(from: &str, batch_id: &str) -> String {
+        format!("{from}\u{0}{batch_id}")
+    }
+
+    /// 对方通知的整批暂停：覆盖暂停指令早于文件请求的竞态
+    pub fn set_batch_sender_paused(&self, from: &str, batch_id: &str, paused: bool) {
+        let mut pauses = self.sender_batch_pauses.lock().unwrap();
+        let key = Self::batch_pause_key(from, batch_id);
+        if paused {
+            pauses.insert(key);
+        } else {
+            pauses.remove(&key);
+        }
+    }
+
+    pub fn is_batch_sender_paused(&self, from: &str, batch_id: Option<&str>) -> bool {
+        batch_id.map_or(false, |id| {
+            self.sender_batch_pauses
+                .lock()
+                .unwrap()
+                .contains(&Self::batch_pause_key(from, id))
+        })
+    }
+
+    /// 本端暂停整批接收：后续到达的文件也保持暂停
+    pub fn set_batch_upload_paused(&self, from: &str, batch_id: &str, paused: bool) {
+        let mut pauses = self.batch_upload_pauses.lock().unwrap();
+        let key = Self::batch_pause_key(from, batch_id);
+        if paused {
+            pauses.insert(key);
+        } else {
+            pauses.remove(&key);
+        }
+    }
+
+    pub fn is_batch_upload_paused(&self, from: &str, batch_id: Option<&str>) -> bool {
+        batch_id.map_or(false, |id| {
+            self.batch_upload_pauses
+                .lock()
+                .unwrap()
+                .contains(&Self::batch_pause_key(from, id))
+        })
+    }
+
+    pub fn clear_batch_pauses(&self, from: &str, batch_id: &str) {
+        let key = Self::batch_pause_key(from, batch_id);
+        self.sender_batch_pauses.lock().unwrap().remove(&key);
+        self.batch_upload_pauses.lock().unwrap().remove(&key);
     }
 
     /// 记录入站传输的最新活跃时间

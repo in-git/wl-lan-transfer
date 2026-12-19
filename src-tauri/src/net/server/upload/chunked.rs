@@ -507,6 +507,11 @@ async fn begin_upload(
         })?;
     let ts = now_ms();
     let sender_ts = if meta.ts > 0 { meta.ts } else { ts };
+    // 暂停通知早于 /api/upload/init 或首片到达时，会话直接以暂停态建立
+    let paused_at_start = ctx.state.is_sender_paused(&id)
+        || ctx.state.is_upload_paused(&id)
+        || ctx.state.is_batch_sender_paused(&meta.from, meta.batch_id.as_deref())
+        || ctx.state.is_batch_upload_paused(&meta.from, meta.batch_id.as_deref());
     let message = ChatMessage {
         id: id.clone(),
         peer_id: meta.from.clone(),
@@ -517,7 +522,7 @@ async fn begin_upload(
         file_name: Some(file_name.clone()),
         file_size: Some(meta.size),
         file_path: None,
-        status: "receiving".to_string(),
+        status: if paused_at_start { "paused" } else { "receiving" }.to_string(),
         ts,
         seq: 0,
         sender_ts,
@@ -530,7 +535,11 @@ async fn begin_upload(
         batch_name: meta.batch_name.clone(),
         batch_total: meta.batch_total,
         rel_path: meta.rel_path.clone(),
-        pause_reason: None,
+        pause_reason: if paused_at_start {
+            Some("user".to_string())
+        } else {
+            None
+        },
         retry_count: 0,
     };
 
@@ -560,7 +569,7 @@ async fn begin_upload(
             file_name: file_name.clone(),
             size: meta.size,
             transferred: 0,
-            status: "receiving".to_string(),
+            status: if paused_at_start { "paused" } else { "receiving" }.to_string(),
         },
     );
 
@@ -575,8 +584,8 @@ async fn begin_upload(
         auto_complete,
         last_chunk_ts: now_ms(),
         interrupted: false,
-        sender_paused: false,
-        sender_paused_at: 0,
+        sender_paused: paused_at_start && !ctx.state.is_upload_paused(&id),
+        sender_paused_at: if paused_at_start { now_ms() } else { 0 },
         chunk_size: DEFAULT_CHUNK_SIZE,
         parallel: false,
         received_chunks: Vec::new(),

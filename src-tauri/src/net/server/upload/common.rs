@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -5,10 +6,11 @@ use std::sync::{Arc, Mutex as StdMutex};
 use axum::http::HeaderMap;
 use base64::Engine;
 use tauri::{AppHandle, Emitter};
+use tokio::fs::File;
 
 use crate::common::util::{
-    now_ms, peer_subdir_time_dir, reserve_unique_path, sanitize_file_name, BULK_BATCH_THRESHOLD,
-    PEER_SUBDIR_CACHE, PEER_SUBDIR_RECEIVED,
+    now_ms, peer_subdir_time_dir, reserve_unique_file, reserve_unique_path, sanitize_file_name,
+    BULK_BATCH_THRESHOLD, PEER_SUBDIR_CACHE, PEER_SUBDIR_RECEIVED,
 };
 use crate::core::model::{ChatMessage, TransferEvent, UploadMeta};
 use crate::core::state::AppState;
@@ -177,12 +179,30 @@ fn rel_subdir(rel_path: Option<&str>) -> Option<String> {
 }
 
 /// 接收文件的正式目录：<设备目录>/received/<时间目录>/<相对路径父目录>
-async fn received_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
+fn received_dir_path(base: &Path, meta: &UploadMeta) -> PathBuf {
     let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
     let mut dir = peer_subdir_time_dir(base, PEER_SUBDIR_RECEIVED, ts);
     if let Some(sub) = rel_subdir(meta.rel_path.as_deref()) {
         dir = dir.join(sub);
     }
+    dir
+}
+
+fn temp_dir_path(base: &Path, ts_ms: i64) -> PathBuf {
+    peer_subdir_time_dir(base, PEER_SUBDIR_CACHE, ts_ms)
+}
+
+async fn ensure_dir_cached(created: &mut HashSet<PathBuf>, dir: &Path) -> Result<(), String> {
+    if !created.insert(dir.to_path_buf()) {
+        return Ok(());
+    }
+    tokio::fs::create_dir_all(dir)
+        .await
+        .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))
+}
+
+async fn received_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
+    let dir = received_dir_path(base, meta);
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
@@ -192,7 +212,7 @@ async fn received_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, String>
 /// 原子占用断点续传临时文件：<设备目录>/cache/<时间目录>/<文件名>.part。
 /// create_new 保证并发同名文件不会拿到同一个临时路径互相截断。
 async fn reserve_temp_path(base: &Path, ts_ms: i64, file_name: &str) -> Result<PathBuf, String> {
-    let dir = peer_subdir_time_dir(base, PEER_SUBDIR_CACHE, ts_ms);
+    let dir = temp_dir_path(base, ts_ms);
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
@@ -207,6 +227,24 @@ pub(super) async fn receive_paths(base: &Path, meta: &UploadMeta, file_name: &st
     let dir = received_dir(base, meta).await?;
     let temp = reserve_temp_path(base, ts, file_name).await?;
     Ok((dir, temp))
+}
+
+/// 批量接收专用：同批内目录只创建一次，并直接返回 create_new 得到的句柄，避免重复打开临时文件。
+pub(super) async fn receive_paths_with_file_cached(
+    base: &Path,
+    meta: &UploadMeta,
+    file_name: &str,
+    created: &mut HashSet<PathBuf>,
+) -> Result<(PathBuf, PathBuf, File), String> {
+    let target_dir = received_dir_path(base, meta);
+    ensure_dir_cached(created, &target_dir).await?;
+    let ts = if meta.ts > 0 { meta.ts } else { now_ms() };
+    let temp_dir = temp_dir_path(base, ts);
+    ensure_dir_cached(created, &temp_dir).await?;
+    let (temp_path, std_file) = reserve_unique_file(&temp_dir, &format!("{file_name}.part"))
+        .map_err(|err| t!("backend.server.createTempFileFailed", err = err))?;
+    let file = File::from_std(std_file);
+    Ok((target_dir, temp_path, file))
 }
 
 /// 原子占用正式路径并把临时文件改名落盘，返回最终路径。

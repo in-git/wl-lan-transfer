@@ -16,6 +16,7 @@ pub(super) struct Group {
     pub peer_id: String,
     pub batch_id: Option<String>,
     pub small: VecDeque<String>,
+    pub medium: VecDeque<String>,
     pub large: VecDeque<String>,
     pub paused: HashSet<String>,
     pub frozen: bool,
@@ -27,6 +28,7 @@ impl Group {
     pub(super) fn lane_mut(&mut self, lane: UploadLane) -> &mut VecDeque<String> {
         match lane {
             UploadLane::Small => &mut self.small,
+            UploadLane::Medium => &mut self.medium,
             UploadLane::Large => &mut self.large,
         }
     }
@@ -51,9 +53,9 @@ pub(super) struct Inner {
     pub running: HashSet<String>,
     /// 派发用的完整任务参数，与轻量队列状态分离
     pub payloads: HashMap<String, UploadJob>,
-    pub free: [usize; 2],
+    pub free: [usize; 3],
     /// 各通道的轮询游标
-    pub cursor: [usize; 2],
+    pub cursor: [usize; 3],
     pub last_event: Option<Instant>,
 }
 
@@ -67,7 +69,10 @@ impl Inner {
                 .groups
                 .get(id)
                 .map(|group| {
-                    group.small.is_empty() && group.large.is_empty() && group.paused.is_empty()
+                    group.small.is_empty()
+                        && group.medium.is_empty()
+                        && group.large.is_empty()
+                        && group.paused.is_empty()
                 })
                 .unwrap_or(false);
             // 在途任务已从 deque 移出，仍要保留组直到 worker 收尾
@@ -76,10 +81,11 @@ impl Inner {
         let keep: HashSet<&str> = self.order.iter().map(|id| id.as_str()).collect();
         self.groups.retain(|id, _| keep.contains(id.as_str()));
         if self.order.is_empty() {
-            self.cursor = [0, 0];
+            self.cursor = [0, 0, 0];
         } else {
-            self.cursor[0] %= self.order.len();
-            self.cursor[1] %= self.order.len();
+            for cursor in &mut self.cursor {
+                *cursor %= self.order.len();
+            }
         }
     }
 }

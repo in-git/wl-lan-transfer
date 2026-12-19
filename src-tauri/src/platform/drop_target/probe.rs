@@ -9,7 +9,6 @@ use windows::Win32::System::Ole::ReleaseStgMedium;
 use windows::Win32::UI::Shell::{DragQueryFileW, FILEDESCRIPTORW, HDROP};
 
 use super::formats::{clipboard_format, format_etc, has_format, wide_file_name};
-use super::log::drag_log;
 use super::{CF_DIBV5_FORMAT, CF_DIB_FORMAT, CF_HDROP_FORMAT, IMAGE_PROBE_LIMIT, MAGIC_PROBE_LIMIT};
 
 pub(super) fn can_accept(data: &IDataObject) -> bool {
@@ -36,17 +35,7 @@ pub(super) fn should_show_drop_panel(data: &IDataObject) -> bool {
     } else {
         virtual_names_contain_image(data)
     };
-    let show = image_format || has_hdrop || virtual_image;
-    let preview: Vec<String> = paths
-        .iter()
-        .take(5)
-        .map(|path| path.to_string_lossy().to_string())
-        .collect();
-    drag_log(&format!(
-        "probe imageFormat={image_format} hdropCount={} paths={preview:?} virtualImage={virtual_image} show={show}",
-        paths.len()
-    ));
-    show
+    image_format || has_hdrop || virtual_image
 }
 
 fn has_image_format(data: &IDataObject) -> bool {

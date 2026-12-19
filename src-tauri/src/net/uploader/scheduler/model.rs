@@ -6,8 +6,10 @@ use serde::Serialize;
 
 use crate::core::state::SendControl;
 
-/// 小文件通道并发槽：单个文件开销远大于 payload，提高并发才能跑满局域网
+/// 小文件通道并发槽：合批上传，单个请求承载多个小文件
 pub(crate) const SMALL_SLOTS: usize = 32;
+/// 中等文件通道并发槽：避免 1MB~100MB 文件占用小文件合批槽
+pub(crate) const MEDIUM_SLOTS: usize = 6;
 /// 大文件通道并发槽：分片上传，按量子让出槽位，避免长期独占
 pub(crate) const LARGE_SLOTS: usize = 2;
 /// 队列快照事件最小间隔，避免上万文件逐个结束时打爆 WebView
@@ -20,6 +22,7 @@ pub(crate) const FREEZE_RETRY_INTERVAL: Duration = Duration::from_secs(10);
 #[serde(rename_all = "camelCase")]
 pub enum UploadLane {
     Small,
+    Medium,
     Large,
 }
 
@@ -27,6 +30,8 @@ impl UploadLane {
     pub fn for_size(size: u64) -> Self {
         if size >= crate::net::uploader::SINGLE_UPLOAD_LIMIT {
             Self::Large
+        } else if size >= crate::net::sender::SMALL_BATCH_FILE_LIMIT {
+            Self::Medium
         } else {
             Self::Small
         }
@@ -35,13 +40,15 @@ impl UploadLane {
     pub(super) fn index(self) -> usize {
         match self {
             Self::Small => 0,
-            Self::Large => 1,
+            Self::Medium => 1,
+            Self::Large => 2,
         }
     }
 
     pub(super) fn slots(self) -> usize {
         match self {
             Self::Small => SMALL_SLOTS,
+            Self::Medium => MEDIUM_SLOTS,
             Self::Large => LARGE_SLOTS,
         }
     }

@@ -18,15 +18,14 @@ use windows::Win32::System::Ole::{
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetPropW, GetWindow, IsWindow, EVENT_OBJECT_CREATE, EVENT_OBJECT_PARENTCHANGE,
-    GW_CHILD, GW_HWNDNEXT, WINEVENT_OUTOFCONTEXT,
+    GetPropW, GetWindow, IsWindow, EVENT_OBJECT_CREATE, EVENT_OBJECT_PARENTCHANGE, GW_CHILD,
+    GW_HWNDNEXT, WINEVENT_OUTOFCONTEXT,
 };
 
 use crate::core::state::AppState;
 
 use super::extract::extract_files;
 use super::hdrop::{drop_hint, parse_hdrop_wide, read_hdrop_bytes, HdropHeader};
-use super::log::drag_log;
 use super::panel;
 use super::probe::{can_accept, should_show_drop_panel};
 
@@ -113,11 +112,6 @@ impl IDropTarget_Impl for DropTarget_Impl {
         let data = pdataobj.as_ref();
         let accepted = data.map(can_accept).unwrap_or(false);
         let has_image = accepted && data.map(should_show_drop_panel).unwrap_or(false);
-        drag_log(&format!(
-            "DragEnter surface={} hasData={} accepted={accepted} hasImage={has_image}",
-            self.surface.as_str(),
-            data.is_some()
-        ));
         self.accepted.store(accepted, Ordering::SeqCst);
         self.last_over_ms.store(0, Ordering::SeqCst);
         unsafe {
@@ -163,12 +157,6 @@ impl IDropTarget_Impl for DropTarget_Impl {
                     // 节流上报拖拽位置，供前端判断是否悬停在输入框区域并显示拖放提示
                     let now = crate::common::util::now_ms().max(0) as u64;
                     let last = self.last_over_ms.load(Ordering::SeqCst);
-                    if last == 0 {
-                        drag_log(&format!(
-                            "DragOver main first x={} y={} accepted={accepted}",
-                            pt.x, pt.y
-                        ));
-                    }
                     if now.saturating_sub(last) >= 50 {
                         self.last_over_ms.store(now, Ordering::SeqCst);
                         let _ =
@@ -185,7 +173,6 @@ impl IDropTarget_Impl for DropTarget_Impl {
     }
 
     fn DragLeave(&self) -> windows::core::Result<()> {
-        drag_log(&format!("DragLeave surface={}", self.surface.as_str()));
         self.accepted.store(false, Ordering::SeqCst);
         self.last_over_ms.store(0, Ordering::SeqCst);
         match self.surface {
@@ -214,12 +201,6 @@ impl IDropTarget_Impl for DropTarget_Impl {
         _pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         let accepted = self.accepted.swap(false, Ordering::SeqCst);
-        drag_log(&format!(
-            "Drop surface={} accepted={accepted} x={} y={}",
-            self.surface.as_str(),
-            pt.x,
-            pt.y
-        ));
         if !accepted {
             return Ok(());
         }
@@ -233,10 +214,6 @@ impl IDropTarget_Impl for DropTarget_Impl {
         } else {
             None
         };
-        drag_log(&format!(
-            "Drop target surface={surface} peer={}",
-            peer_id.as_deref().unwrap_or("-")
-        ));
         // 落到桌面悬浮面板后把主窗口带到前台，沿用当前会话发送
         if self.surface == Surface::Panel {
             let app = self.app.clone();
@@ -344,7 +321,6 @@ fn run_drop(
     } else {
         crate::common::util::expand_paths_with_rels(paths)
     };
-    drag_log(&format!("run_drop expanded={}", expanded.len()));
     if expanded.is_empty() {
         let _ = app.emit("notice", crate::common::i18n::tr("backend.drag.dropUnsupported"));
     } else {
@@ -384,38 +360,22 @@ fn run_drop(
 /// 导致我们的 DragEnter / DragOver / Drop 始终收不到回调。
 fn disable_webview_for(app: &AppHandle, label: &str) -> u32 {
     let Some(window) = app.get_webview_window(label) else {
-        drag_log(&format!("disable webview external drop: {label} unavailable"));
         return 0;
     };
-    let label_owned = label.to_string();
     let pid_slot = Arc::new(std::sync::atomic::AtomicU32::new(0));
     let pid_for_callback = pid_slot.clone();
     let result = window.with_webview(move |webview| {
         let controller = webview.controller();
-        let label = label_owned.as_str();
-        match controller.cast::<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller4>() {
-            Ok(controller4) => {
-                let set = unsafe { controller4.SetAllowExternalDrop(false) };
-                drag_log(&format!("SetAllowExternalDrop({label}, false) -> {set:?}"));
-            }
-            Err(err) => {
-                drag_log(&format!("cast ICoreWebView2Controller4 failed ({label}): {err:?}"));
-            }
+        if let Ok(controller4) = controller.cast::<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller4>() {
+            let _ = unsafe { controller4.SetAllowExternalDrop(false) };
         }
         let mut browser_pid = 0u32;
-        match unsafe { controller.CoreWebView2() } {
-            Ok(core) => match unsafe { core.BrowserProcessId(&mut browser_pid) } {
-                Ok(()) => {}
-                Err(err) => drag_log(&format!("BrowserProcessId failed ({label}): {err:?}")),
-            },
-            Err(err) => drag_log(&format!("CoreWebView2 failed ({label}): {err:?}")),
+        if let Ok(core) = unsafe { controller.CoreWebView2() } {
+            let _ = unsafe { core.BrowserProcessId(&mut browser_pid) };
         }
         pid_for_callback.store(browser_pid, Ordering::SeqCst);
-        drag_log(&format!("webview {label} browserPid={browser_pid}"));
     });
-    if let Err(err) = result {
-        drag_log(&format!("with_webview failed ({label}): {err:?}"));
-    }
+    let _ = result;
     pid_slot.load(Ordering::SeqCst)
 }
 
@@ -435,11 +395,6 @@ fn disable_webview_external_drop(app: &AppHandle) {
 pub fn install(app: AppHandle) {
     let data_dir = app.state::<Arc<AppState>>().data_dir.clone();
     cleanup_old_files(&data_dir);
-    let _ = fs::write(
-        crate::common::storage::app_temp_dir().join("lanlink-drag.log"),
-        "",
-    );
-    drag_log("install start");
     APP_HANDLE.with(|slot| {
         *slot.borrow_mut() = Some(app.clone());
     });
@@ -529,17 +484,11 @@ fn inject_inner(app: &AppHandle) -> bool {
             targets.retain(|&key, _| unsafe { IsWindow(Some(HWND(key as *mut c_void))) }.as_bool());
             for child in children {
                 let key = child.0 as isize;
-                let class = window_class(child);
                 if let Some(entry) = targets.get(&key) {
                     let prop = drop_target_prop(child);
                     if prop == entry.raw {
                         continue;
                     }
-                    drag_log(&format!(
-                        "inject target lost surface={} hwnd={key:#x} class={class} prop={prop:#x} expected={:#x}",
-                        surface.as_str(),
-                        entry.raw
-                    ));
                     targets.remove(&key);
                 }
                 // 撤销 WebView2/Chromium 已注册的 target；未注册时失败也继续注册自己的。
@@ -552,23 +501,9 @@ fn inject_inner(app: &AppHandle) -> bool {
                 }
                 .into();
                 let raw = target.as_raw() as isize;
-                match unsafe { RegisterDragDrop(child, &target) } {
-                    Ok(()) => {
-                        let prop = drop_target_prop(child);
-                        let prop_verified = prop != 0 && prop == raw;
-                        drag_log(&format!(
-                            "inject registered surface={} hwnd={key:#x} class={class} target={raw:#x} prop={prop:#x} verified={prop_verified}",
-                            surface.as_str()
-                        ));
-                        targets.insert(key, TargetEntry { _target: target, raw });
-                        injected = true;
-                    }
-                    Err(err) => {
-                        drag_log(&format!(
-                            "inject register FAILED surface={} hwnd={key:#x} class={class} err={err:?}",
-                            surface.as_str()
-                        ));
-                    }
+                if unsafe { RegisterDragDrop(child, &target) }.is_ok() {
+                    targets.insert(key, TargetEntry { _target: target, raw });
+                    injected = true;
                 }
             }
         });
@@ -605,9 +540,6 @@ fn install_win_event_hook(browser_pid: u32) {
         WIN_EVENT_HOOK_PIDS.with(|pids| {
             pids.borrow_mut().remove(&browser_pid);
         });
-        drag_log(&format!("SetWinEventHook FAILED browserPid={browser_pid}"));
-    } else {
-        drag_log(&format!("SetWinEventHook ok browserPid={browser_pid}"));
     }
 }
 
@@ -624,12 +556,6 @@ unsafe extern "system" fn win_event_proc(
     if let Some(app) = app {
         let _ = inject(&app);
     }
-}
-
-fn window_class(hwnd: HWND) -> String {
-    let mut buffer = [0u16; 128];
-    let length = unsafe { GetClassNameW(hwnd, &mut buffer) } as usize;
-    String::from_utf16_lossy(&buffer[..length.min(buffer.len())])
 }
 
 fn collect_children(parent: HWND, out: &mut Vec<HWND>, depth: usize) {

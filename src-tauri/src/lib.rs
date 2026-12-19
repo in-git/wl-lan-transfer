@@ -250,7 +250,6 @@ pub fn run() {
             commands::app::prepare_file_share,
             commands::files::open_url,
             commands::app::get_peers,
-            commands::app::drag_debug_log,
             commands::app::set_drag_panel_layout,
             commands::summary::get_app_summary,
             commands::messages::query::get_history_summaries,

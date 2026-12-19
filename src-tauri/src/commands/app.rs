@@ -455,15 +455,3 @@ pub fn set_drag_panel_layout(
     #[cfg(not(target_os = "windows"))]
     let _ = (tabbar, list, items, scale);
 }
-
-/// 前端拖拽调试日志：写入终端与临时目录 lanlink-drag.log
-#[tauri::command]
-pub fn drag_debug_log(message: String) {
-    use std::io::Write;
-    let line = format!("[{}] [frontend] {message}\n", util::now_ms());
-    eprintln!("{line}");
-    let path = crate::common::storage::app_temp_dir().join("lanlink-drag.log");
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = file.write_all(line.as_bytes());
-    }
-}

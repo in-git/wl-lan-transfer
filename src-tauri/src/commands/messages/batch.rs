@@ -28,6 +28,8 @@ pub async fn set_receive_batch_paused(
         .filter(|message| matches!(message.status.as_str(), "receiving" | "paused"))
         .collect();
     let ids: Vec<String> = targets.iter().map(|message| message.id.clone()).collect();
+    // 后到的同批次文件也直接建为暂停态，避免暂停后卡片又被刷成接收中
+    inner.set_batch_upload_paused(&peer_id, &batch_id, paused);
     let bulk = targets
         .first()
         .map(crate::net::sender::is_bulk_message)
@@ -53,6 +55,7 @@ pub async fn set_receive_batch_paused(
     };
     if let Err(err) = send_batch_control(&inner, &peer_id, "/api/batch/pause", &payload).await {
         // 对方没收到暂停指令就不改本地状态，避免界面显示暂停但文件还在传
+        inner.set_batch_upload_paused(&peer_id, &batch_id, !paused);
         for id in ids {
             inner.set_upload_paused(&id, !paused);
             if let Some(stored) = inner
@@ -81,6 +84,7 @@ pub async fn cancel_receive_batch(
     peer_id: String,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
+    inner.clear_batch_pauses(&peer_id, &batch_id);
     let is_bulk = inner.history.is_bulk_batch(&batch_id);
     let targets: Vec<ChatMessage> = if is_bulk {
         inner.history.bulk_preview(&batch_id).unwrap_or_default()
@@ -153,10 +157,11 @@ fn pause_send_batch(
     // 对端不在线时“继续”不能把文件置为 sending：没有上传任务会一直悬着，
     // 应回到 pending 待发队列，等上线广播后自动补发
     let online = peer.as_ref().map(|item| item.port > 0).unwrap_or(false);
-    // 已经开始传输的文件需要通知对方同步暂停；排队中的文件轮到时自然会停在闸门前
-    let started: Vec<String> = targets
+    // 所有已拿到上传句柄的文件都要通知对方，不能用 transferred > 0 过滤：
+    // 小文件不产生中间进度，暂停时 transferred 仍为 0，漏发会让接收端一直显示接收中
+    let active_ids: Vec<String> = targets
         .iter()
-        .filter(|message| message.transferred > 0)
+        .filter(|message| inner.send_control(&message.id).is_some())
         .map(|message| message.id.clone())
         .collect();
     // 断线暂停后原上传任务已结束：继续时按文件重新拉起断点续传
@@ -231,7 +236,7 @@ fn pause_send_batch(
     }
     if let Some(peer) = peer {
         // 在途文件的逐条推送：接收端立即冻结分片会话，避免看门狗把暂停误判为中断
-        for id in started {
+        for id in active_ids {
             crate::net::socket::spawn_transfer_control(
                 inner,
                 &peer,

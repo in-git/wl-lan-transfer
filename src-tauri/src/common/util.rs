@@ -579,7 +579,10 @@ pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {    let name = sanit
 
 /// 原子占用一个不重名的文件路径：用 create_new 保证并发请求不会拿到相同路径。
 /// 返回的占位文件为空文件，调用方随后写入或删除它。
-pub fn reserve_unique_path(dir: &Path, file_name: &str) -> std::io::Result<PathBuf> {
+pub fn reserve_unique_file(
+    dir: &Path,
+    file_name: &str,
+) -> std::io::Result<(PathBuf, std::fs::File)> {
     let name = sanitize_file_name(file_name);
     let p = Path::new(&name);
     let stem_fallback = crate::common::i18n::tr("common.file");
@@ -601,7 +604,7 @@ pub fn reserve_unique_path(dir: &Path, file_name: &str) -> std::io::Result<PathB
             .create_new(true)
             .open(&candidate)
         {
-            Ok(_) => return Ok(candidate),
+            Ok(file) => return Ok((candidate, file)),
             Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(err) => return Err(err),
         }
@@ -610,6 +613,13 @@ pub fn reserve_unique_path(dir: &Path, file_name: &str) -> std::io::Result<PathB
         std::io::ErrorKind::AlreadyExists,
         "too many duplicate file names",
     ))
+}
+
+pub fn reserve_unique_path(dir: &Path, file_name: &str) -> std::io::Result<PathBuf> {
+    reserve_unique_file(dir, file_name).map(|(path, file)| {
+        drop(file);
+        path
+    })
 }
 
 pub fn self_info(state: &AppState) -> SelfInfo {

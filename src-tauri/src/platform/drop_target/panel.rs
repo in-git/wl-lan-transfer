@@ -28,8 +28,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::platform::{DragPanelItemRect, DragPanelRect};
 
-use super::log::drag_log;
-
 pub(crate) const PANEL_LABEL: &str = "drag-panel";
 const PANEL_WIDTH: f64 = 372.0;
 const PANEL_HEIGHT: f64 = 300.0;
@@ -69,55 +67,14 @@ static SCROLL_ARMED: AtomicBool = AtomicBool::new(false);
 static PANEL_SHOWN: AtomicBool = AtomicBool::new(false);
 static SHOW_GENERATION: AtomicU64 = AtomicU64::new(0);
 static LAST_OVER_MS: AtomicU64 = AtomicU64::new(0);
-static LAST_LAYOUT_LOG: Mutex<String> = Mutex::new(String::new());
 
 /// 面板前端上报 tabbar、设备列表视口、设备项矩形与缩放系数
 pub(crate) fn set_layout(
-    tabbar: Option<DragPanelRect>,
+    _tabbar: Option<DragPanelRect>,
     list: Option<DragPanelRect>,
     items: Vec<DragPanelItemRect>,
     scale: f64,
 ) {
-    let rect_desc = |rect: &DragPanelRect| {
-        format!(
-            "[{:.0},{:.0},{:.0},{:.0}]",
-            rect.left, rect.top, rect.right, rect.bottom
-        )
-    };
-    let tabbar_desc = tabbar.as_ref().map(rect_desc).unwrap_or_else(|| "none".into());
-    let list_desc = list.as_ref().map(rect_desc).unwrap_or_else(|| "none".into());
-    let items_desc: Vec<String> = items
-        .iter()
-        .take(4)
-        .map(|item| {
-            format!(
-                "{}:[{:.0},{:.0},{:.0},{:.0}]",
-                item.id, item.left, item.top, item.right, item.bottom
-            )
-        })
-        .collect();
-    // 滚动时设备项矩形每帧都会变化，只在实际切换 tab / 展开状态 / 设备集合时记录布局日志
-    let key = format!(
-        "{tabbar_desc}|{list_desc}|{}|{}",
-        items.len(),
-        items.first().map(|item| item.id.as_str()).unwrap_or("")
-    );
-    let changed = {
-        let mut last = LAST_LAYOUT_LOG.lock().unwrap();
-        if *last == key {
-            false
-        } else {
-            *last = key;
-            true
-        }
-    };
-    if changed {
-        drag_log(&format!(
-            "panel layout tabbar={tabbar_desc} list={list_desc} items={} scale={scale} first=[{}]",
-            items.len(),
-            items_desc.join(", ")
-        ));
-    }
     *PANEL_LAYOUT.lock().unwrap() = Some(PanelLayout {
         list,
         items,
@@ -153,13 +110,9 @@ fn ensure_window(app: &AppHandle) -> Option<WebviewWindow> {
             apply_no_activate(&window);
             // 原生窗口保持隐藏，仅预热 WebView 首帧，拖拽时显示无需等待
             let _ = window.as_ref().show();
-            drag_log("panel window created");
             Some(window)
         }
-        Err(err) => {
-            drag_log(&format!("panel window create FAILED: {err:?}"));
-            None
-        }
+        Err(_) => None,
     }
 }
 
@@ -178,15 +131,10 @@ fn apply_no_activate(window: &WebviewWindow) {
 /// 空白处拖动（框选）不显示
 fn spawn_drag_watcher(app: AppHandle) {
     std::thread::spawn(move || {
-        if unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_err() {
-            drag_log("panel watcher CoInitializeEx FAILED");
-        }
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let automation: Option<IUIAutomation> = unsafe {
             CoCreateInstance(&CUIAutomation, None::<&IUnknown>, CLSCTX_INPROC_SERVER).ok()
         };
-        if automation.is_none() {
-            drag_log("panel watcher UI Automation unavailable");
-        }
         let mut was_pressed = false;
         let mut eligible = false;
         let mut shown = false;
@@ -342,16 +290,11 @@ fn set_hover(app: &AppHandle, peer_id: Option<String>) {
     }
     *hover = peer_id.clone();
     drop(hover);
-    drag_log(&format!(
-        "panel hover peer={}",
-        peer_id.as_deref().unwrap_or("-")
-    ));
     let _ = app.emit("drag-panel-hover", PanelHoverPayload { peer_id });
 }
 
 fn set_scrolling(app: &AppHandle, scrolling: bool) {
     if PANEL_SCROLLING.swap(scrolling, Ordering::SeqCst) != scrolling {
-        drag_log(&format!("panel scroll={scrolling}"));
         let _ = app.emit("drag-panel-scroll", scrolling);
     }
 }
@@ -470,21 +413,17 @@ fn show_panel(app: &AppHandle, generation: u64) {
     reset_interaction(app);
     PANEL_SHOWN.store(true, Ordering::SeqCst);
     PANEL_OPEN.store(true, Ordering::SeqCst);
-    drag_log("panel shown");
     let _ = app.emit("drag-panel-show", generation);
 }
 
 pub(crate) fn hide_panel(app: &AppHandle) {
-    let was_shown = PANEL_SHOWN.swap(false, Ordering::SeqCst);
+    PANEL_SHOWN.store(false, Ordering::SeqCst);
     PANEL_OPEN.store(false, Ordering::SeqCst);
     reset_interaction(app);
     if let Some(window) = app.get_webview_window(PANEL_LABEL) {
         if let Ok(hwnd) = window.hwnd() {
             let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
         }
-    }
-    if was_shown {
-        drag_log("panel hidden");
     }
 }
 

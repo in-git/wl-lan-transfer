@@ -16,11 +16,14 @@ use crate::common::util::{
 
 /// 大批量消息分片下发：单条事件最多携带 200 条，避免数 MB JSON 一次性序列化并阻塞 WebView
 const MESSAGE_EMIT_CHUNK: usize = 200;
-/// PC→PC 小文件批量请求：吞吐优先，每组最多 128 个文件 / 8MB。
+/// PC→PC 小文件批量请求：吞吐优先，每组最多 240 个文件 / 8MB。
 /// 接收端单批允许 256 个文件、单文件 1MB，这里留出余量。
-pub(crate) const SMALL_BATCH_MAX_FILES: usize = 128;
+pub(crate) const SMALL_BATCH_MAX_FILES: usize = 240;
 pub(crate) const SMALL_BATCH_MAX_BYTES: u64 = 8 * 1024 * 1024;
 pub(crate) const SMALL_BATCH_FILE_LIMIT: u64 = 1024 * 1024;
+/// bulk 后台扫描窗口：更大窗口减少轮询与事件次数，仍保持边扫边传。
+const BULK_SCAN_CHUNK: usize = 1024;
+const BULK_CANCEL_CHECK_INTERVAL: usize = 256;
 
 /// 批量准备进度回调：(已处理数, 总数, 已处理字节)
 pub(crate) type PrepareProgress = dyn Fn(usize, usize, u64) + Send + Sync;
@@ -624,9 +627,9 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
         let mut untracked_count: u32 = 0;
         let mut untracked_bytes: u64 = 0;
         let mut processed = 0usize;
-        while processed < 512 {
+        while processed < BULK_SCAN_CHUNK {
             if processed > 0
-                && processed % 128 == 0
+                && processed % BULK_CANCEL_CHECK_INTERVAL == 0
                 && bulk_scan_cancelled(state, &batch_id, &token)
             {
                 cancelled = true;

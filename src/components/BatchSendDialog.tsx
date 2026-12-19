@@ -110,8 +110,9 @@ function BatchProgressPanel({
   onSetPaused: (batchId: string, paused: boolean) => void | Promise<void>
 }) {
   const t = useT()
-  const { busy, pending, run } = useTransferActionLock()
+  const { busy, run } = useTransferActionLock()
   const panelRef = useRef<HTMLDivElement>(null)
+  const [busyAction, setBusyAction] = useState<'pause' | 'cancel' | null>(null)
   const [stats, setStats] = useState<BatchStats>(() => computeBatchStats(batch, state))
   const lastStatsAtRef = useRef(0)
   const statsTimerRef = useRef<number | null>(null)
@@ -169,6 +170,16 @@ function BatchProgressPanel({
   const speedText = active && percent < 100 ? formatSpeedFixed(speed) : ''
   const canPause = Boolean(state.batchId) && !state.preparing && !finished
   const label = queueLabel(group, stats, t)
+
+  const startAction = (
+    kind: 'pause' | 'cancel',
+    key: string,
+    action: () => void | Promise<void>,
+  ) => {
+    if (busy) return
+    setBusyAction(kind)
+    void run(key, action).finally(() => setBusyAction(null))
+  }
 
   return (
     <div
@@ -242,11 +253,11 @@ function BatchProgressPanel({
         <Button
           variant="outline"
           className="h-8 min-w-24"
-          disabled={!canPause || busy}
-          loading={pending === `pause:${state.sessionId}`}
+          disabled={!canPause || busy || busyAction !== null}
+          loading={busyAction === 'pause'}
           onClick={() => {
             if (state.batchId) {
-              void run(`pause:${state.sessionId}`, () =>
+              startAction('pause', `pause:${state.sessionId}`, () =>
                 onSetPaused(state.batchId!, !resumeAvailable),
               )
             }
@@ -258,9 +269,9 @@ function BatchProgressPanel({
         <Button
           variant="destructive"
           className="h-8 min-w-24 modal-danger-btn"
-          disabled={busy}
-          loading={pending === `cancel:${state.sessionId}`}
-          onClick={() => void run(`cancel:${state.sessionId}`, () => onCancel())}
+          disabled={busy || busyAction !== null}
+          loading={busyAction === 'cancel'}
+          onClick={() => startAction('cancel', `cancel:${state.sessionId}`, () => onCancel())}
         >
           {t('common.cancel')}
         </Button>
