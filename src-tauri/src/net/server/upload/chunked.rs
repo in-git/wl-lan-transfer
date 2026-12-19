@@ -276,6 +276,7 @@ pub(in crate::net::server) async fn restore_uploads(ctx: &Ctx) {
         }
         session.interrupted = true;
         session.message.status = "paused".to_string();
+        session.message.pause_reason = Some("network".to_string());
         session.message.error_message = Some(t!("common.transferInterrupted"));
         let stored = ctx.state.history.upsert(session.message.clone());
         session.message = stored.clone();
@@ -343,6 +344,7 @@ pub(in crate::net::server) fn spawn_upload_watchdog(ctx: Ctx) {
                     if now - session.last_chunk_ts > 15_000 {
                         session.interrupted = true;
                         session.message.status = "paused".to_string();
+                        session.message.pause_reason = Some("network".to_string());
                         session.message.error_message = Some(t!("common.transferInterrupted"));
                         interrupted.push((id.clone(), session.clone()));
                     }

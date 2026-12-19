@@ -591,9 +591,13 @@ pub async fn retry_receive(
         return Err(t!("backend.commands.retryRejected"));
     }
     inner.clear_upload_cancel(&id);
+    // 清掉此前暂停留下的标记：否则会话仍以暂停态重建，resume_incoming 也会被挡
+    inner.set_upload_paused(&id, false);
+    inner.set_sender_paused(&id, false);
     // 给发送方留出重新发起上传的时间，避免紧接着的扫描又判失败
     inner.mark_receive_activity(&id);
     message.status = "receiving".to_string();
+    message.pause_reason = None;
     message.error_message = None;
     let stored = inner.history.upsert(message.clone());
     let _ = app.emit("chat-message", &stored);

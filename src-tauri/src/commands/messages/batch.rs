@@ -419,19 +419,21 @@ pub async fn retry_receive_batch(
     };
     send_batch_control(&inner, &peer_id, "/api/batch/retry", &payload).await?;
     // 对方已重新开始上传：本地失败文件回到接收中，避免扫描再次判失败
+    // 必须清掉此前暂停留下的标记，否则新会话仍以暂停态建卡，重试等于没做
+    inner.clear_batch_pauses(&peer_id, &batch_id);
     let mut changed = Vec::new();
-    let targets: Vec<ChatMessage> = if inner.history.is_bulk_batch(&batch_id) {
-        inner.history.bulk_preview(&batch_id).unwrap_or_default()
-    } else {
-        inner.history.batch_messages(&batch_id, "in")
-    };
+    // bulk 批次只有前 40 条进预览，用 batch_messages 覆盖全部轻量明细
+    let targets = inner.history.batch_messages(&batch_id, "in");
     for mut message in targets {
         if !matches!(message.status.as_str(), "failed" | "paused") {
             continue;
         }
         inner.clear_upload_cancel(&message.id);
+        inner.set_upload_paused(&message.id, false);
+        inner.set_sender_paused(&message.id, false);
         inner.mark_receive_activity(&message.id);
         message.status = "receiving".to_string();
+        message.pause_reason = None;
         message.error_message = None;
         changed.push(message);
     }

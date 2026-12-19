@@ -337,7 +337,10 @@ export default function BatchSendDialog({
   )
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[color-mix(in_srgb,var(--system-bg)_78%,transparent)] p-8 backdrop-blur-[20px] backdrop-saturate-[1.2]">
+    <div
+      data-tauri-drag-region="deep"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-[color-mix(in_srgb,var(--system-bg)_78%,transparent)] p-8 backdrop-blur-[20px] backdrop-saturate-[1.2]"
+    >
       <Tooltip>
         <TooltipTrigger asChild>
           <button
@@ -373,7 +376,10 @@ export default function BatchSendDialog({
           onClose={onClose}
         />
         {failureLogs.length > 0 && (
-          <div className="max-h-32 w-full overflow-y-auto rounded-[10px] border border-border bg-card/80 p-2 text-left text-[11px] leading-4 text-label-3">
+          <div
+            data-tauri-drag-region="false"
+            className="max-h-32 w-full overflow-y-auto rounded-[10px] border border-border bg-card/80 p-2 text-left text-[11px] leading-4 text-label-3"
+          >
             {failureLogs.map((file) => (
               <div key={file.id} className="flex gap-2">
                 <span className="w-24 shrink-0 truncate text-destructive">

@@ -262,6 +262,7 @@ pub(in crate::net::server) async fn receive_file(
         // 消息仍保留暂停态与已收字节数，重试由发送端从头重传。
         let _ = tokio::fs::remove_file(&temp_path).await;
         message.status = "paused".to_string();
+        message.pause_reason = Some("network".to_string());
         message.error_message = Some(t!("common.transferInterrupted"));
         message.file_size = Some(written.max(message.file_size.unwrap_or_default()));
         ctx.state.clear_receive_activity(&message.id);
