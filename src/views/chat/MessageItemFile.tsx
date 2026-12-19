@@ -118,6 +118,14 @@ export default function MessageItemFile({
   // 后端状态回执后以真实状态为准
   useEffect(() => setPendingPaused(null), [message.status])
 
+  /** 暂停 / 继续点击后立即冻结动画与进度，不等后端回执 */
+  const togglePaused = (paused: boolean, action: () => void | Promise<void>) => {
+    setPendingPaused(paused)
+    void Promise.resolve()
+      .then(action)
+      .catch(() => setPendingPaused(null))
+  }
+
   const size = message.fileSize ?? 0
   const tier = fileTier(size)
   const transferred = message.transferred ?? (message.status === 'done' ? size : 0)
@@ -217,7 +225,8 @@ export default function MessageItemFile({
           label: pausedNow ? t('task.resume') : t('task.pause'),
           tooltip: pausedNow ? t('task.resume') : t('task.pause'),
           disabled: !peerOnline,
-          onClick: () => onSetReceivePaused(message.id, !pausedNow),
+          onClick: () =>
+            togglePaused(!pausedNow, () => onSetReceivePaused(message.id, !pausedNow)),
         },
       ]
     : []
@@ -302,7 +311,7 @@ export default function MessageItemFile({
       label: pausedNow ? t('chat.resumeSend') : t('chat.pauseSend'),
       tooltip: pausedNow ? t('chat.resumeSend') : t('chat.pauseSend'),
       disabled: !peerOnline,
-      onClick: () => onSetSendPaused(message.id, !pausedNow),
+      onClick: () => togglePaused(!pausedNow, () => onSetSendPaused(message.id, !pausedNow)),
     })
   }
   // 小 / 中文件发送中 / 暂停时可取消，不必只靠暂停
@@ -328,13 +337,14 @@ export default function MessageItemFile({
                   label: largePauseLabel,
                   tooltip: largePauseLabel,
                   disabled: !peerOnline,
-                  onClick: () => {
-                    if (isOut) {
-                      onSetSendPaused(message.id, !pausedNow)
-                    } else {
-                      onSetReceivePaused(message.id, !pausedNow)
-                    }
-                  },
+                  onClick: () =>
+                    togglePaused(!pausedNow, () => {
+                      if (isOut) {
+                        onSetSendPaused(message.id, !pausedNow)
+                      } else {
+                        onSetReceivePaused(message.id, !pausedNow)
+                      }
+                    }),
                 } satisfies FileAction,
               ]),
           // 重传只在发送方显示，默认常驻底部栏

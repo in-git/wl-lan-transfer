@@ -27,7 +27,10 @@ pub async fn set_receive_batch_paused(
         .into_iter()
         .filter(|message| matches!(message.status.as_str(), "receiving" | "paused"))
         .collect();
-    let ids: Vec<String> = targets.iter().map(|message| message.id.clone()).collect();
+    let ids: Vec<(String, Option<String>)> = targets
+        .iter()
+        .map(|message| (message.id.clone(), message.pause_reason.clone()))
+        .collect();
     // 后到的同批次文件也直接建为暂停态，避免暂停后卡片又被刷成接收中
     inner.set_batch_upload_paused(&peer_id, &batch_id, paused);
     let bulk = targets
@@ -39,6 +42,11 @@ pub async fn set_receive_batch_paused(
         inner.set_upload_paused(&message.id, paused);
         let mut message = message;
         message.status = if paused { "paused" } else { "receiving" }.to_string();
+        message.pause_reason = if paused {
+            Some("user".to_string())
+        } else {
+            None
+        };
         message.error_message = None;
         let stored = inner.history.upsert(message);
         if !bulk {
@@ -56,15 +64,21 @@ pub async fn set_receive_batch_paused(
     if let Err(err) = send_batch_control(&inner, &peer_id, "/api/batch/pause", &payload).await {
         // 对方没收到暂停指令就不改本地状态，避免界面显示暂停但文件还在传
         inner.set_batch_upload_paused(&peer_id, &batch_id, !paused);
-        for id in ids {
+        for (id, reason) in ids {
             inner.set_upload_paused(&id, !paused);
-            if let Some(stored) = inner
-                .history
-                .set_status(&id, if paused { "receiving" } else { "paused" })
-            {
-                if !bulk {
-                    let _ = app.emit("chat-message", &stored);
-                }
+            let Some(mut stored) = inner.history.get(&id) else {
+                continue;
+            };
+            // 已取消是终态，回滚不能把它改回暂停 / 接收中
+            if stored.status == "canceled" {
+                continue;
+            }
+            stored.status = if paused { "receiving" } else { "paused" }.to_string();
+            stored.pause_reason = reason;
+            stored.error_message = None;
+            let stored = inner.history.upsert(stored);
+            if !bulk {
+                let _ = app.emit("chat-message", &stored);
             }
         }
         if bulk {

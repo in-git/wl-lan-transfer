@@ -26,6 +26,7 @@ interface BatchStats {
   pending: number
   paused: number
   networkPaused: number
+  settled: number
   known: number
   active: boolean
   finished: boolean
@@ -56,6 +57,7 @@ function computeBatchStats(batch: BatchSummary | undefined, state: BatchSendStat
     pending,
     paused,
     networkPaused,
+    settled,
     known: total,
     active:
       Boolean(batch?.retrying) || total > settled + pending + paused + networkPaused,
@@ -101,6 +103,7 @@ function BatchProgressPanel({
   peerPlatform,
   onCancel,
   onSetPaused,
+  onClose,
 }: {
   state: BatchSendState
   batch?: BatchSummary
@@ -108,11 +111,15 @@ function BatchProgressPanel({
   peerPlatform?: string
   onCancel: () => void | Promise<void>
   onSetPaused: (batchId: string, paused: boolean) => void | Promise<void>
+  onClose: (sessionId: string) => void
 }) {
   const t = useT()
   const { busy, run } = useTransferActionLock()
   const panelRef = useRef<HTMLDivElement>(null)
-  const [busyAction, setBusyAction] = useState<'pause' | 'cancel' | null>(null)
+  const [busyAction, setBusyAction] = useState<'pause' | 'cancel' | 'close' | null>(null)
+  // 点击暂停 / 继续后立即冻结界面，不等后端回执；后端状态追上后再交回摘要驱动
+  const [pauseOverride, setPauseOverride] = useState<boolean | null>(null)
+  const [heldProgress, setHeldProgress] = useState<{ done: number; transferred: number } | null>(null)
   const [stats, setStats] = useState<BatchStats>(() => computeBatchStats(batch, state))
   const lastStatsAtRef = useRef(0)
   const statsTimerRef = useRef<number | null>(null)
@@ -144,24 +151,33 @@ function BatchProgressPanel({
   const totalBytes = batch?.totalBytes ?? state.totalBytes ?? 0
   const { done, failed, transferred, known } = stats
   const preparing = Boolean(state.preparing)
-  const shownDone = done
-  const shownTransferred = transferred
+  const shownDone = heldProgress?.done ?? done
+  const shownTransferred = heldProgress?.transferred ?? transferred
   const pendingCount = stats.pending
   const pausedCount = stats.paused
   const networkPausedCount = stats.networkPaused
   const knownAll = Boolean(batch) || Boolean(state.preparing)
-  // 准备阶段的"已扫描文件数"只用于上方计数，不能驱动传输进度条
-  const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
-  const queued = done + failed === 0 && known === total && pendingCount === total && total > 0
+  const unsettled = Math.max(0, total - stats.settled)
+  const allPaused = unsettled > 0 && pausedCount + networkPausedCount >= unsettled
   const paused = pausedCount > 0
+  const pausedUI = pauseOverride ?? allPaused
+  // 准备阶段的"已扫描文件数"只用于上方计数，不能驱动传输进度条
+  const percent = total > 0 ? Math.min(100, Math.round((shownDone / total) * 100)) : 0
+  const queued = done + failed === 0 && known === total && pendingCount === total && total > 0
   // 网络暂停也允许一键继续；此时按钮显示“继续”但状态仍显示为“等待对方”
   const resumeAvailable = paused || networkPausedCount > 0
-  const active = stats.active
+  const active = !pausedUI && stats.active
   const speed = useTransferSpeed(transferred, active)
   const finished = !state.preparing && stats.finished
   const waiting = !finished && !active && !queued && pendingCount > 0 && known === total
   const frozen = Boolean(group?.frozen)
-  const frozenUI = queued || paused || waiting || frozen
+  const frozenUI = queued || pausedUI || waiting || frozen
+
+  useEffect(() => {
+    if (pauseOverride === null) return
+    const confirmed = pauseOverride ? allPaused : !allPaused && networkPausedCount === 0
+    if (confirmed) setPauseOverride(null)
+  }, [pauseOverride, allPaused, networkPausedCount])
 
   useEffect(() => {
     panelRef.current?.focus()
@@ -169,10 +185,12 @@ function BatchProgressPanel({
 
   const speedText = active && percent < 100 ? formatSpeedFixed(speed) : ''
   const canPause = Boolean(state.batchId) && !state.preparing && !finished
-  const label = queueLabel(group, stats, t)
+  const label = pauseOverride
+    ? t(pauseOverride ? 'ui.batchPaused' : 'ui.batchTransferring')
+    : queueLabel(group, stats, t)
 
   const startAction = (
-    kind: 'pause' | 'cancel',
+    kind: 'pause' | 'cancel' | 'close',
     key: string,
     action: () => void | Promise<void>,
   ) => {
@@ -240,12 +258,12 @@ function BatchProgressPanel({
         {failed > 0 && (
           <span className="text-destructive">{t('ui.batchFailedCount', { count: failed })}</span>
         )}
-        {!paused &&
+        {!pausedUI &&
           label !== t('ui.batchWaitingPeer') &&
           (queued || waiting || frozen || networkPausedCount > 0) && (
             <span className="font-sans text-warning">{t('ui.batchWaitingPeer')}</span>
           )}
-        {paused && !frozen && (
+        {(paused || pauseOverride === true) && !frozen && (
           <span className="font-sans text-warning">{t('ui.batchPaused')}</span>
         )}
       </div>
@@ -257,9 +275,20 @@ function BatchProgressPanel({
           loading={busyAction === 'pause'}
           onClick={() => {
             if (state.batchId) {
-              startAction('pause', `pause:${state.sessionId}`, () =>
-                onSetPaused(state.batchId!, !resumeAvailable),
+              const nextPaused = !resumeAvailable
+              setPauseOverride(nextPaused)
+              setHeldProgress(
+                nextPaused ? { done: stats.done, transferred: stats.transferred } : null,
               )
+              startAction('pause', `pause:${state.sessionId}`, async () => {
+                try {
+                  await onSetPaused(state.batchId!, nextPaused)
+                } catch (err) {
+                  setPauseOverride(null)
+                  setHeldProgress(null)
+                  throw err
+                }
+              })
             }
           }}
         >
@@ -267,13 +296,17 @@ function BatchProgressPanel({
           {t(resumeAvailable ? 'ui.batchResume' : 'ui.batchPause')}
         </Button>
         <Button
-          variant="destructive"
-          className="h-8 min-w-24 modal-danger-btn"
+          variant={finished ? 'default' : 'destructive'}
+          className={cn('h-8 min-w-24', !finished && 'modal-danger-btn')}
           disabled={busy || busyAction !== null}
-          loading={busyAction === 'cancel'}
-          onClick={() => startAction('cancel', `cancel:${state.sessionId}`, () => onCancel())}
+          loading={busyAction === (finished ? 'close' : 'cancel')}
+          onClick={() =>
+            finished
+              ? startAction('close', `close:${state.sessionId}`, () => onClose(state.sessionId))
+              : startAction('cancel', `cancel:${state.sessionId}`, () => onCancel())
+          }
         >
-          {t('common.cancel')}
+          {t(finished ? 'common.done' : 'common.cancel')}
         </Button>
       </div>
     </div>
@@ -294,27 +327,14 @@ export default function BatchSendDialog({
   const t = useT()
   const { busy, pending, run } = useTransferActionLock()
   const visible = sessions.filter((session) => !session.dismissed)
-  // 批次任务全部结算（完成 / 失败 / 缺失 / 取消）后自动关闭对应模态框
-  useEffect(() => {
-    for (const session of visible) {
-      if (session.preparing) continue
-      const summary = session.batchId ? summaries[session.batchId] : undefined
-      if (summary?.scanning) continue
-      // 批次在扫描/准备阶段因无有效文件被后端移除时直接关闭模态框
-      if (session.batchId && !summary) {
-        onClose(session.sessionId)
-        continue
-      }
-      if (computeBatchStats(summary, session).finished) {
-        onClose(session.sessionId)
-      }
-    }
-  }, [visible, summaries, onClose])
   if (visible.length === 0) return null
   const active = visible.find((session) => session.sessionId === activeId) ?? visible[0]
   const group = queue?.groups.find((item) => item.batchId === active.batchId)
   const others = visible.filter((session) => session.sessionId !== active.sessionId)
   const peerPlatform = peers?.find((peer) => peer.id === active.peerId)?.platform
+  const failureLogs = (active.batchId ? summaries[active.batchId]?.previewFiles ?? [] : []).filter(
+    (file) => file.status === 'failed' && file.errorMessage,
+  )
 
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[color-mix(in_srgb,var(--system-bg)_78%,transparent)] p-8 backdrop-blur-[20px] backdrop-saturate-[1.2]">
@@ -350,7 +370,20 @@ export default function BatchSendDialog({
           peerPlatform={peerPlatform}
           onCancel={() => onCancel(active.sessionId)}
           onSetPaused={onSetPaused}
+          onClose={onClose}
         />
+        {failureLogs.length > 0 && (
+          <div className="max-h-32 w-full overflow-y-auto rounded-[10px] border border-border bg-card/80 p-2 text-left text-[11px] leading-4 text-label-3">
+            {failureLogs.map((file) => (
+              <div key={file.id} className="flex gap-2">
+                <span className="w-24 shrink-0 truncate text-destructive">
+                  {file.fileName ?? file.id}
+                </span>
+                <span className="min-w-0 flex-1 break-all">{file.errorMessage}</span>
+              </div>
+            ))}
+          </div>
+        )}
         {visible.length > 1 && (
           <div className="w-full rounded-[12px] border border-border bg-card/80 p-2.5 text-left">
             <div className="mb-2 flex items-center justify-between text-xs text-label-3">

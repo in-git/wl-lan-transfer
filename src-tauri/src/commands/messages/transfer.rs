@@ -666,6 +666,11 @@ pub async fn set_receive_paused(
     }
 
     message.status = if paused { "paused" } else { "receiving" }.to_string();
+    message.pause_reason = if paused {
+        Some("user".to_string())
+    } else {
+        None
+    };
     message.error_message = None;
     let stored = inner.history.upsert(message);
     let _ = app.emit("chat-message", &stored);

@@ -73,12 +73,19 @@ export function getFileGroupView({
   const networkPausedFiles =
     batch.networkPaused ??
     files.filter((file) => file.status === 'paused' && file.pauseReason === 'network').length
+  // 未完成文件全部暂停时即为暂停态：在途文件回执可能晚于批次暂停命令，
+  // 此时不能因为还残留一个 receiving 状态就继续转圈、继续动进度
+  const settledFiles =
+    doneFiles + failed + canceledFiles + missingFilesByStatus + abandonedFiles
+  const unfinishedFiles = Math.max(0, batch.total - settledFiles)
+  const allPaused =
+    unfinishedFiles > 0 && pausedFiles + networkPausedFiles >= unfinishedFiles
   /** 接收卡片状态：进行中优先于失败统计，避免传输途中误报 */
-  const batchPaused = pausedFiles > 0 && !receivingNow
-  const baseRecvState: BatchRecvState = receivingNow
-    ? 'receiving'
-    : batchPaused
-      ? 'paused'
+  const batchPaused = pausedFiles > 0 && (allPaused || !receivingNow)
+  const baseRecvState: BatchRecvState = batchPaused
+    ? 'paused'
+    : receivingNow
+      ? 'receiving'
       : networkPausedFiles > 0
         ? 'waiting'
         : retrying

@@ -80,17 +80,13 @@ export default function FileGroupGrid({
           </div>
           {tiles.map((file) => {
             const missing = Boolean(file.filePath && missingFiles.has(file.filePath))
-            const size = file.fileSize ?? 0
-            const percent = size > 0 ? Math.min(100, Math.round(((file.transferred ?? (file.status === 'done' ? size : 0)) / size) * 100)) : 0
             const badge = missing
               ? t('chat.expiredShort')
               : file.status === 'canceled'
                 ? t('chat.canceledShort')
                 : file.status === 'failed'
                   ? t('chat.failedShort')
-                  : file.status === 'sending' || file.status === 'receiving' || file.status === 'paused'
-                    ? `${percent}%`
-                    : ''
+                  : ''
             const canUse = Boolean(file.filePath && !missing)
             // 已取消的文件仅保留删除，不提供打开 / 另存为 / 分享等操作
             const fileCanceled = file.status === 'canceled'

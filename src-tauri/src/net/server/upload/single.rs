@@ -419,13 +419,48 @@ pub(in crate::net::server) async fn pause_upload(
         let from_receiver = action.from.is_empty() || message.peer_id == action.from;
         let active = message.status == "sending" || message.status == "paused";
         if from_receiver && message.direction == "out" && active {
+            // 大文件在暂停后被 worker 收尾并销毁控制句柄，继续时必须从断点重新拉起
+            let mut restarted = None;
             if let Some(control) = ctx.state.send_control(&action.id) {
                 let _ = control.set_paused(action.paused);
+            } else if !action.paused {
+                if let Some(path) = message.file_path.clone().map(PathBuf::from) {
+                    if let Ok(meta) = std::fs::metadata(&path) {
+                        if meta.is_file() {
+                            message.file_size = Some(meta.len());
+                            restarted = Some((path, meta.len()));
+                        }
+                    }
+                }
             }
             message.status = if action.paused { "paused" } else { "sending" }.to_string();
+            message.pause_reason = if action.paused {
+                Some("user".to_string())
+            } else {
+                None
+            };
             message.error_message = None;
             let stored = ctx.state.history.upsert(message);
             emit_receive_message_update(&ctx.app, &ctx.state, &stored);
+            if let Some((path, size)) = restarted {
+                let peer = ctx
+                    .state
+                    .peers
+                    .lock()
+                    .unwrap()
+                    .get(&stored.peer_id)
+                    .cloned();
+                if let Some(peer) = peer.filter(|item| item.port > 0) {
+                    let _ = crate::net::sender::resume_send_file(
+                        &ctx.app,
+                        &ctx.state,
+                        &peer,
+                        path,
+                        stored.clone(),
+                        size,
+                    );
+                }
+            }
         }
     }
     Json(json!({ "ok": true }))

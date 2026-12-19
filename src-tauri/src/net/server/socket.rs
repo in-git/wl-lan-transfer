@@ -70,6 +70,7 @@ async fn pause_incoming(ctx: &Ctx, id: &str) {
     session.sender_paused = true;
     session.sender_paused_at = now_ms();
     session.message.status = "paused".to_string();
+    session.message.pause_reason = Some("user".to_string());
     session.message.error_message = None;
     let snapshot = session.clone();
     drop(uploads);
@@ -111,6 +112,7 @@ async fn resume_incoming(ctx: &Ctx, id: &str) {
     session.sender_paused = false;
     session.interrupted = false;
     session.message.status = "receiving".to_string();
+    session.message.pause_reason = None;
     session.message.error_message = None;
     let snapshot = session.clone();
     drop(uploads);
@@ -180,6 +182,11 @@ async fn update_history_status(ctx: &Ctx, id: &str, status: &str) {
         return;
     }
     message.status = status.to_string();
+    message.pause_reason = if status == "paused" {
+        Some("user".to_string())
+    } else {
+        None
+    };
     message.error_message = None;
     let stored = ctx.state.history.upsert(message.clone());
     let _ = ctx.app.emit("chat-message", &stored);

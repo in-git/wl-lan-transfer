@@ -516,11 +516,13 @@ async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
                     session.sender_paused = true;
                     session.sender_paused_at = now_ms();
                     session.message.status = "paused".to_string();
+                    session.message.pause_reason = Some("user".to_string());
                 } else if !ctx.state.is_upload_paused(id) {
                     // 接收方自己也在暂停的文件保持原状态，不被发送方的继续覆盖
                     session.sender_paused = false;
                     session.interrupted = false;
                     session.message.status = "receiving".to_string();
+                    session.message.pause_reason = None;
                 }
                 session.message.error_message = None;
             }
@@ -533,6 +535,11 @@ async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
         }
         ctx.state.set_sender_paused(&message.id, action.paused);
         message.status = if action.paused { "paused" } else { "receiving" }.to_string();
+        message.pause_reason = if action.paused {
+            Some("user".to_string())
+        } else {
+            None
+        };
         message.error_message = None;
         changed.push(message);
     }
