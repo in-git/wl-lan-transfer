@@ -33,6 +33,9 @@ pub struct Config {
     /// 是否启用全局截图快捷键
     #[serde(default = "default_true")]
     pub screenshot_enabled: bool,
+    /// 是否启用桌面拖拽放置面板
+    #[serde(default = "default_true")]
+    pub drag_panel_enabled: bool,
 }
 
 fn default_true() -> bool {
@@ -75,6 +78,7 @@ pub struct ConfigOut {
     pub context_menu_enabled: bool,
     pub screenshot_hotkey: String,
     pub screenshot_enabled: bool,
+    pub drag_panel_enabled: bool,
 }
 
 /// Windows canonicalize() 会返回 \\?\ 前缀路径，界面显示和配置文件都不需要它。
@@ -115,6 +119,7 @@ pub fn load_config(data_dir: &Path) -> Config {
         context_menu: false,
         screenshot_hotkey: default_hotkey(),
         screenshot_enabled: true,
+        drag_panel_enabled: true,
     }
 }
 
@@ -129,6 +134,9 @@ pub fn save_config(state: &AppState, nickname: &str) {
         screenshot_hotkey: state.screenshot_hotkey.read().unwrap().clone(),
         screenshot_enabled: state
             .screenshot_enabled
+            .load(std::sync::atomic::Ordering::SeqCst),
+        drag_panel_enabled: state
+            .drag_panel_enabled
             .load(std::sync::atomic::Ordering::SeqCst),
     };
     if let Ok(raw) = serde_json::to_string_pretty(&cfg) {

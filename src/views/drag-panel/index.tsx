@@ -17,7 +17,7 @@ import { loadDeviceAliases } from '../../lib/deviceAliases'
 import { loadShadowPeers } from '../../lib/shadowPeers'
 import type { Peer, ShadowPeer, TrustedPeer } from '../../types'
 
-type TabKey = 'all' | 'shadow' | 'trusted' | 'stranger'
+type TabKey = 'all' | 'trusted' | 'stranger'
 type DeviceGroup = Exclude<TabKey, 'all'>
 
 interface PanelDevice {
@@ -42,7 +42,7 @@ function inferPlatform(id: string): string {
   return /^\d{6,12}$/.test(id) ? 'android' : 'windows'
 }
 
-/** Windows 桌面右下角拖拽面板：顶部 tabbar + 设备网格，悬停 tabbar 自动展开 */
+/** Windows 桌面右下角拖拽面板：顶部 tabbar + 设备网格，默认展示全部设备，固定高度 */
 export default function DragPanel() {
   const t = useT()
   const [peers, setPeers] = useState<Peer[]>([])
@@ -51,18 +51,23 @@ export default function DragPanel() {
   const [shadowPeers, setShadowPeers] = useState<ShadowPeer[]>(() => loadShadowPeers())
   const [aliases, setAliases] = useState<Record<string, string>>(() => loadDeviceAliases())
   const [activeTab, setActiveTab] = useState<TabKey>('all')
-  const [open, setOpen] = useState(false)
   const [hoverPeerId, setHoverPeerId] = useState<string | null>(null)
   const [scrolling, setScrolling] = useState(false)
 
   const tabbarRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const itemRefs = useRef(new Map<string, HTMLDivElement>())
+  const tabRefs = useRef(new Map<TabKey, HTMLButtonElement>())
   const reportRaf = useRef<number | null>(null)
 
   const setItemRef = useCallback((id: string, node: HTMLDivElement | null) => {
     if (node) itemRefs.current.set(id, node)
     else itemRefs.current.delete(id)
+  }, [])
+
+  const setTabRef = useCallback((key: TabKey, node: HTMLButtonElement | null) => {
+    if (node) tabRefs.current.set(key, node)
+    else tabRefs.current.delete(key)
   }, [])
 
   const refresh = useCallback(async () => {
@@ -97,12 +102,28 @@ export default function DragPanel() {
     void refresh()
     register<number>('drag-panel-show', () => {
       setActiveTab('all')
-      setOpen(false)
       setHoverPeerId(null)
       setScrolling(false)
+      if (listRef.current) listRef.current.scrollTop = 0
       void refresh()
     })
-    register<boolean>('drag-panel-open', (value) => setOpen(Boolean(value)))
+    register<{ x?: number; y?: number }>('drag-panel-over', (payload) => {
+      if (typeof payload?.x !== 'number' || typeof payload?.y !== 'number') return
+      const scale = window.devicePixelRatio || 1
+      for (const [key, node] of tabRefs.current) {
+        if (!node.isConnected) continue
+        const rect = node.getBoundingClientRect()
+        if (
+          payload.x >= rect.left * scale &&
+          payload.x <= rect.right * scale &&
+          payload.y >= rect.top * scale &&
+          payload.y <= rect.bottom * scale
+        ) {
+          setActiveTab(key)
+          break
+        }
+      }
+    })
     register<{ peerId?: string | null } | null>('drag-panel-hover', (payload) =>
       setHoverPeerId(payload?.peerId ?? null),
     )
@@ -133,24 +154,10 @@ export default function DragPanel() {
   )
   const shadowIds = useMemo(() => new Set(shadowPeers.map((peer) => peer.id)), [shadowPeers])
 
-  const shadowItems = useMemo<PanelDevice[]>(() => {
-    const ordered = [
-      ...shadowPeers.filter((peer) => peer.pinned),
-      ...shadowPeers.filter((peer) => !peer.pinned),
-    ]
-    return ordered.map((peer, index) => ({
-      id: peer.id,
-      name: aliases[peer.id] || peer.name || t('sidebar.shadowName', { n: index + 1 }),
-      online: true,
-      platform: 'windows',
-      level: 0,
-      group: 'shadow',
-    }))
-  }, [shadowPeers, aliases, t])
-
   const trustedItems = useMemo<PanelDevice[]>(
     () =>
       [...trustedPeers]
+        .filter((peer) => !shadowIds.has(peer.id))
         .sort(
           (a, b) =>
             Number(onlineById.has(b.id)) - Number(onlineById.has(a.id)) || b.level - a.level,
@@ -166,7 +173,7 @@ export default function DragPanel() {
             group: 'trusted',
           }
         }),
-    [trustedPeers, onlineById, aliases],
+    [trustedPeers, shadowIds, onlineById, aliases],
   )
 
   const strangerItems = useMemo<PanelDevice[]>(() => {
@@ -193,21 +200,19 @@ export default function DragPanel() {
   }, [peers, offline, trustedIds, shadowIds, aliases])
 
   const allItems = useMemo(
-    () => [...shadowItems, ...trustedItems, ...strangerItems],
-    [shadowItems, trustedItems, strangerItems],
+    () => [...trustedItems, ...strangerItems],
+    [trustedItems, strangerItems],
   )
 
   const visibleItems = useMemo(() => {
-    if (activeTab === 'shadow') return shadowItems
     if (activeTab === 'trusted') return trustedItems
     if (activeTab === 'stranger') return strangerItems
     return allItems
-  }, [activeTab, allItems, shadowItems, trustedItems, strangerItems])
+  }, [activeTab, allItems, trustedItems, strangerItems])
 
   const tabs: Array<{ key: TabKey; label: string }> = useMemo(
     () => [
       { key: 'all', label: t('devicePicker.all') },
-      { key: 'shadow', label: t('sidebar.shadowDevices') },
       { key: 'trusted', label: t('sidebar.trustedDevices', { count: trustedItems.length }) },
       { key: 'stranger', label: t('sidebar.strangerDevices', { count: strangerItems.length }) },
     ],
@@ -227,10 +232,10 @@ export default function DragPanel() {
       }
     }
     const tabbar = toRect(tabbarRef.current)
-    const list = open ? toRect(listRef.current) : null
+    const list = toRect(listRef.current)
     const items: Array<LayoutRect & { id: string }> = []
     const listElement = listRef.current
-    if (open && listElement) {
+    if (listElement) {
       const listRect = listElement.getBoundingClientRect()
       itemRefs.current.forEach((node, id) => {
         if (!node.isConnected) return
@@ -248,7 +253,7 @@ export default function DragPanel() {
       })
     }
     void invoke('set_drag_panel_layout', { tabbar, list, items, scale }).catch(() => {})
-  }, [open])
+  }, [])
 
   const scheduleReport = useCallback(() => {
     if (reportRaf.current !== null) return
@@ -260,7 +265,7 @@ export default function DragPanel() {
 
   useLayoutEffect(() => {
     scheduleReport()
-  }, [open, activeTab, visibleItems, scheduleReport])
+  }, [activeTab, visibleItems, scheduleReport])
 
   useEffect(() => {
     const observer = new ResizeObserver(() => scheduleReport())
@@ -271,7 +276,7 @@ export default function DragPanel() {
       observer.disconnect()
       window.removeEventListener('resize', scheduleReport)
     }
-  }, [open, scheduleReport])
+  }, [scheduleReport])
 
   useEffect(() => {
     return () => {
@@ -284,7 +289,7 @@ export default function DragPanel() {
   }, [activeTab])
 
   useEffect(() => {
-    if (!open || !scrolling) return
+    if (!scrolling) return
     let raf = 0
     let last = 0
     const step = (now: number) => {
@@ -308,60 +313,60 @@ export default function DragPanel() {
       window.clearTimeout(timer)
       if (raf) cancelAnimationFrame(raf)
     }
-  }, [open, scrolling])
+  }, [scrolling])
 
   return (
     <div className="drag-panel-shell">
-      <div className={`drag-panel-card${open ? ' is-open' : ''}`}>
+      <div className="drag-panel-card">
         <div className="drag-panel-tabs" ref={tabbarRef} role="tablist">
           {tabs.map((tab) => (
             <button
               key={tab.key}
+              ref={(node) => setTabRef(tab.key, node)}
               type="button"
               role="tab"
               aria-selected={activeTab === tab.key}
               className={`drag-panel-tab${activeTab === tab.key ? ' active' : ''}`}
+              onMouseEnter={() => setActiveTab(tab.key)}
               onClick={() => setActiveTab(tab.key)}
             >
               {tab.label}
             </button>
           ))}
         </div>
-        {open && (
-          <div className="drag-panel-list" ref={listRef} role="list" onScroll={scheduleReport}>
-            {visibleItems.map((item) => (
-              <div
-                key={item.id}
-                ref={(node) => setItemRef(item.id, node)}
-                role="listitem"
-                data-peer-id={item.id}
-                className={`drag-panel-device${item.online ? '' : ' offline'}${
-                  hoverPeerId === item.id ? ' is-hover' : ''
-                }`}
-              >
-                <span className="drag-panel-avatar">
-                  <Avatar
-                    name={item.name}
-                    size={34}
-                    status={item.online ? 'online' : 'offline'}
-                    platform={item.platform ?? inferPlatform(item.id)}
-                  />
-                  {item.level > 0 && (
-                    <span className="drag-panel-level" aria-hidden="true">
-                      <ShieldCheck size={11} strokeWidth={2.2} />
-                    </span>
-                  )}
-                </span>
-                <span className="drag-panel-name" title={item.name}>
-                  {item.name}
-                </span>
-              </div>
-            ))}
-            {visibleItems.length === 0 && (
-              <div className="drag-panel-empty">{t('devicePicker.empty')}</div>
-            )}
-          </div>
-        )}
+        <div className="drag-panel-list" ref={listRef} role="list" onScroll={scheduleReport}>
+          {visibleItems.map((item) => (
+            <div
+              key={item.id}
+              ref={(node) => setItemRef(item.id, node)}
+              role="listitem"
+              data-peer-id={item.id}
+              className={`drag-panel-device${item.online ? '' : ' offline'}${
+                hoverPeerId === item.id ? ' is-hover' : ''
+              }`}
+            >
+              <span className="drag-panel-avatar">
+                <Avatar
+                  name={item.name}
+                  size={34}
+                  status={item.online ? 'online' : 'offline'}
+                  platform={item.platform ?? inferPlatform(item.id)}
+                />
+                {item.level > 0 && (
+                  <span className="drag-panel-level" aria-hidden="true">
+                    <ShieldCheck size={11} strokeWidth={2.2} />
+                  </span>
+                )}
+              </span>
+              <span className="drag-panel-name" title={item.name}>
+                {item.name}
+              </span>
+            </div>
+          ))}
+          {visibleItems.length === 0 && (
+            <div className="drag-panel-empty">{t('devicePicker.empty')}</div>
+          )}
+        </div>
       </div>
     </div>
   )

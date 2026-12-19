@@ -18,6 +18,7 @@ pub fn get_config(state: State<'_, Arc<AppState>>) -> ConfigOut {
         context_menu_enabled: state.context_menu.load(Ordering::SeqCst),
         screenshot_hotkey: state.screenshot_hotkey.read().unwrap().clone(),
         screenshot_enabled: state.screenshot_enabled.load(Ordering::SeqCst),
+        drag_panel_enabled: state.drag_panel_enabled.load(Ordering::SeqCst),
     }
 }
 
@@ -36,6 +37,20 @@ pub fn set_context_menu(
         crate::platform::shell_menu::disable();
     }
     Ok(())
+}
+
+/// 开关桌面拖拽放置面板，关闭后拖拽文件时不再显示
+#[tauri::command]
+pub fn set_drag_panel_enabled(app: AppHandle, state: State<'_, Arc<AppState>>, enabled: bool) {
+    let inner = state.inner().clone();
+    inner.drag_panel_enabled.store(enabled, Ordering::SeqCst);
+    util::save_config(&inner, &inner.nickname());
+    #[cfg(target_os = "windows")]
+    if !enabled {
+        crate::platform::drop_target::panel::hide_panel(&app);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = app;
 }
 
 /// 取出右键菜单「选择设备」发起的待处理分享，交给前端弹出设备选择器

@@ -85,6 +85,7 @@ export default function SettingsView({
   const [accessAlert, setAccessAlert] = useState(isAccessAlertEnabled)
   const [autoStart, setAutoStart] = useState(false)
   const [contextMenu, setContextMenu] = useState(false)
+  const [dragPanel, setDragPanel] = useState(true)
   const [storeBuild, setStoreBuild] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
 
@@ -129,6 +130,7 @@ export default function SettingsView({
       .getConfig()
       .then((config) => {
         setContextMenu(config.contextMenuEnabled)
+        setDragPanel(config.dragPanelEnabled)
         applyConfig(config)
       })
       .catch(() => {})
@@ -222,6 +224,16 @@ export default function SettingsView({
     }
   }
 
+  const toggleDragPanel = async (value: boolean) => {
+    setDragPanel(value)
+    try {
+      await api.setDragPanelEnabled(value)
+    } catch (err) {
+      setDragPanel(!value)
+      setError(String(err))
+    }
+  }
+
   const toggleAutoStart = async (value: boolean) => {
     setAutoStart(value)
     try {
@@ -308,6 +320,15 @@ export default function SettingsView({
               label={t('settings.contextMenu')}
               checked={contextMenu}
               onChange={(v) => void toggleContextMenu(v)}
+            />
+          </QqRow>
+        )}
+        {!isAndroid && (
+          <QqRow label={t('settings.dragPanel')}>
+            <QqSwitch
+              label={t('settings.dragPanel')}
+              checked={dragPanel}
+              onChange={(v) => void toggleDragPanel(v)}
             />
           </QqRow>
         )}

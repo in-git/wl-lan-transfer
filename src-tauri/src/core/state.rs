@@ -278,6 +278,8 @@ pub struct AppState {
     pub screenshot_hotkey: RwLock<String>,
     /// 是否启用全局截图快捷键
     pub screenshot_enabled: AtomicBool,
+    /// 是否启用桌面拖拽放置面板
+    pub drag_panel_enabled: AtomicBool,
     pub pending_share: Mutex<Option<PendingShare>>,
     /// 外部拖入展开结果：按 token 暂存，前端分片拉取后再走原有发送流程
     pub pending_drops: Mutex<HashMap<String, DroppedBatch>>,
@@ -392,6 +394,7 @@ impl AppState {
             context_menu: AtomicBool::new(config.context_menu),
             screenshot_hotkey: RwLock::new(config.screenshot_hotkey),
             screenshot_enabled: AtomicBool::new(config.screenshot_enabled),
+            drag_panel_enabled: AtomicBool::new(config.drag_panel_enabled),
             pending_share: Mutex::new(None),
             pending_drops: Mutex::new(HashMap::new()),
             drop_seq: AtomicU64::new(0),

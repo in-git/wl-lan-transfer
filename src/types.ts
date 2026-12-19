@@ -497,6 +497,7 @@ export interface ConfigOut {
   contextMenuEnabled: boolean
   screenshotHotkey: string
   screenshotEnabled: boolean
+  dragPanelEnabled: boolean
 }
 
 /** 右键菜单「分享到其他设备」待处理请求 */

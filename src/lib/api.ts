@@ -58,6 +58,8 @@ export const api = {
   setDownloadDir: (path: string) => invoke<SelfInfo>('set_download_dir', { path }),
   setNickname: (nickname: string) => invoke<SelfInfo>('set_nickname', { nickname }),
   setContextMenu: (enabled: boolean) => invoke<void>('set_context_menu', { enabled }),
+  setDragPanelEnabled: (enabled: boolean) =>
+    invoke<void>('set_drag_panel_enabled', { enabled }),
   setScreenshotHotkey: (hotkey: string) => invoke<void>('set_screenshot_hotkey', { hotkey }),
   setScreenshotEnabled: (enabled: boolean) =>
     invoke<void>('set_screenshot_enabled', { enabled }),

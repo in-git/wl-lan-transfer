@@ -22,17 +22,12 @@
   display: flex;
   flex-direction: column;
   width: 100%;
+  height: 100%;
   overflow: hidden;
   border: 1px solid var(--separator);
   border-radius: 6px;
-  background: var(--glass-strong);
+  background: var(--system-bg);
   box-shadow: var(--shadow-menu);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-}
-
-.drag-panel-card.is-open {
-  height: 100%;
 }
 
 .drag-panel-tabs {
@@ -44,7 +39,7 @@
   padding: 0 6px;
   box-sizing: border-box;
   border-bottom: 1px solid var(--separator);
-  background: var(--glass-strong);
+  background: transparent;
 }
 
 .drag-panel-tab {
@@ -165,7 +160,7 @@
   border-radius: 50%;
   background: var(--accent);
   color: var(--color-primary-foreground, white);
-  box-shadow: 0 0 0 1.5px var(--glass-strong);
+  box-shadow: 0 0 0 1.5px var(--system-bg);
 }
 
 .drag-panel-name {

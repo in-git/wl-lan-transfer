@@ -155,6 +155,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::app::get_config,
             commands::app::set_context_menu,
+            commands::app::set_drag_panel_enabled,
             commands::app::take_pending_share,
             commands::app::start_app,
             commands::app::set_download_dir,

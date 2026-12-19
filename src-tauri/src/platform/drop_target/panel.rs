@@ -34,7 +34,6 @@ const SCROLL_ZONE: f64 = 44.0;
 
 #[derive(Clone)]
 struct PanelLayout {
-    tabbar: Option<DragPanelRect>,
     list: Option<DragPanelRect>,
     items: Vec<DragPanelItemRect>,
     scale: f64,
@@ -57,13 +56,11 @@ static PANEL_LAYOUT: Mutex<Option<PanelLayout>> = Mutex::new(None);
 static PANEL_HOVER: Mutex<Option<String>> = Mutex::new(None);
 static PANEL_OPEN: AtomicBool = AtomicBool::new(false);
 static PANEL_SCROLLING: AtomicBool = AtomicBool::new(false);
-/// 展开后指针需先离开底部滚动区，再次进入才触发滚动，避免展开瞬间停在旧 tabbar 位置时误滚
+/// 鼠标进入底部滚动区前需先经过非滚动区，避免进入面板瞬间即误滚
 static SCROLL_ARMED: AtomicBool = AtomicBool::new(false);
 static PANEL_SHOWN: AtomicBool = AtomicBool::new(false);
 static SHOW_GENERATION: AtomicU64 = AtomicU64::new(0);
 static LAST_OVER_MS: AtomicU64 = AtomicU64::new(0);
-/// 上一次 DragOver 的客户区坐标：展开瞬间鼠标仍停在旧 tabbar 位置，不能立刻当作主动移入底部滚动区
-static LAST_POINT: Mutex<Option<(i32, i32)>> = Mutex::new(None);
 static LAST_LAYOUT_LOG: Mutex<String> = Mutex::new(String::new());
 
 /// 面板前端上报 tabbar、设备列表视口、设备项矩形与缩放系数
@@ -114,7 +111,6 @@ pub(crate) fn set_layout(
         ));
     }
     *PANEL_LAYOUT.lock().unwrap() = Some(PanelLayout {
-        tabbar,
         list,
         items,
         scale,
@@ -286,13 +282,6 @@ fn in_item(point: POINT, item: &DragPanelItemRect) -> bool {
     x >= item.left && x <= item.right && y >= item.top && y <= item.bottom
 }
 
-fn set_open(app: &AppHandle, open: bool) {
-    if PANEL_OPEN.swap(open, Ordering::SeqCst) != open {
-        drag_log(&format!("panel open={open}"));
-        let _ = app.emit("drag-panel-open", open);
-    }
-}
-
 fn set_hover(app: &AppHandle, peer_id: Option<String>) {
     let mut hover = PANEL_HOVER.lock().unwrap();
     if *hover == peer_id {
@@ -315,9 +304,7 @@ fn set_scrolling(app: &AppHandle, scrolling: bool) {
 }
 
 fn reset_interaction(app: &AppHandle) {
-    *LAST_POINT.lock().unwrap() = None;
     SCROLL_ARMED.store(false, Ordering::SeqCst);
-    set_open(app, false);
     set_hover(app, None);
     set_scrolling(app, false);
 }
@@ -343,44 +330,6 @@ pub(super) fn handle_drag_over(app: &AppHandle, screen_x: i32, screen_y: i32) {
         );
     }
     let layout = PANEL_LAYOUT.lock().unwrap().clone();
-    let on_tabbar = layout
-        .as_ref()
-        .and_then(|layout| layout.tabbar.as_ref())
-        .map(|tabbar| in_rect(point, tabbar))
-        .unwrap_or(false);
-    let was_open = PANEL_OPEN.load(Ordering::SeqCst);
-    if !was_open {
-        if !on_tabbar {
-            set_hover(app, None);
-            set_scrolling(app, false);
-            return;
-        }
-        set_open(app, true);
-        // 展开后鼠标仍停在旧 tabbar 位置，先以该点为基准，移动一段距离后才响应悬停/滚动
-        *LAST_POINT.lock().unwrap() = Some((point.x, point.y));
-        set_hover(app, None);
-        set_scrolling(app, false);
-        return;
-    }
-    let moved = {
-        let mut last = LAST_POINT.lock().unwrap();
-        match *last {
-            Some(prev) => {
-                let moved = (point.x - prev.0).abs() + (point.y - prev.1).abs() >= 4;
-                if moved {
-                    *last = Some((point.x, point.y));
-                }
-                moved
-            }
-            None => {
-                *last = Some((point.x, point.y));
-                false
-            }
-        }
-    };
-    if !moved {
-        return;
-    }
     let mut hover = None;
     let mut scrolling = false;
     if let Some(layout) = layout.as_ref() {
@@ -438,6 +387,14 @@ fn show_panel(app: &AppHandle, generation: u64) {
     if SHOW_GENERATION.load(Ordering::SeqCst) != generation {
         return;
     }
+    if !app
+        .state::<std::sync::Arc<crate::core::state::AppState>>()
+        .drag_panel_enabled
+        .load(Ordering::SeqCst)
+    {
+        hide_panel(app);
+        return;
+    }
     let Some(window) = ensure_window(app) else {
         return;
     };
@@ -459,12 +416,14 @@ fn show_panel(app: &AppHandle, generation: u64) {
     }
     reset_interaction(app);
     PANEL_SHOWN.store(true, Ordering::SeqCst);
+    PANEL_OPEN.store(true, Ordering::SeqCst);
     drag_log("panel shown");
     let _ = app.emit("drag-panel-show", generation);
 }
 
-fn hide_panel(app: &AppHandle) {
+pub(crate) fn hide_panel(app: &AppHandle) {
     let was_shown = PANEL_SHOWN.swap(false, Ordering::SeqCst);
+    PANEL_OPEN.store(false, Ordering::SeqCst);
     reset_interaction(app);
     if let Some(window) = app.get_webview_window(PANEL_LABEL) {
         if let Ok(hwnd) = window.hwnd() {
