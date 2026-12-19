@@ -475,4 +475,5 @@
     <string name="remote_import_count_document">%1$d个文档</string>
     <string name="toast_remote_import_folder">向%1$s迁入了%2$s</string>
     <string name="toast_remote_import_merged">对方发送了%1$d个文件</string>
+    <string name="status_share_ended">共享已结束</string>
 </resources>

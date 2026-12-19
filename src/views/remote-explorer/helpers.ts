@@ -11,6 +11,17 @@ export interface ExplorerLocation {
   path: string
 }
 
+export type TimeSortOrder = 'desc' | 'asc' | null
+
+export const sortByTime = (list: RemoteEntry[], order: TimeSortOrder): RemoteEntry[] => {
+  if (!order) return list
+  const direction = order === 'desc' ? -1 : 1
+  return [...list].sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
+    return ((Number(a.modified) || 0) - (Number(b.modified) || 0)) * direction
+  })
+}
+
 export const rootName = (path: string) =>
   path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
 

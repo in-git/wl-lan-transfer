@@ -9,7 +9,7 @@ import type { ChatMessage } from '../../types'
 
 /** 消息复制内容与富文本剪贴板写入 */
 export function useMessageClipboard(message: ChatMessage) {
-  const isFile = message.kind !== 'text'
+  const isFile = message.kind === 'file'
   const richHtml = isRichHtmlMessage(message.text)
     ? sanitizeRichHtml(message.text as string)
     : ''

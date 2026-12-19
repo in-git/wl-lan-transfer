@@ -371,7 +371,10 @@ class LanEngine(context: Context) {
                     val removedGrants = staleShared.mapNotNull { code ->
                         accessGrants.remove(code)?.let { code to it }
                     }
-                    removedGrants.forEach { (_, grant) -> finishRemoteImportSession(grant.token) }
+                    removedGrants.forEach { (code, grant) ->
+                        finishRemoteImportSession(grant.token)
+                        recordShareEndedNotice(code)
+                    }
                     publishSharedAccessPeers()
                     staleShared.forEach { code ->
                         val name = peers.firstOrNull { it.deviceCode == code }?.nickname
@@ -397,8 +400,12 @@ class LanEngine(context: Context) {
                 }
                 offlineCodes.forEach { deviceCode ->
                     if (_remoteAccess.value.containsKey(deviceCode)) {
+                        val wasGranted =
+                            _remoteAccess.value[deviceCode]?.status == RemoteAccessStatus.GRANTED ||
+                                transferClient.remoteSession(deviceCode) != null
                         transferClient.clearRemoteSession(deviceCode)
                         _remoteAccess.value = _remoteAccess.value - deviceCode
+                        if (wasGranted) recordShareEndedNotice(deviceCode)
                     }
                 }
             }
@@ -847,6 +854,7 @@ class LanEngine(context: Context) {
     private fun messagePreview(message: MessageEntity): String = when (message.messageType) {
         MessageType.TEXT.name -> message.textContent.replace("\n", " ").take(60)
         MessageType.REMOTE_IMPORT.name -> message.textContent.replace("\n", " ").take(60)
+        MessageType.SHARE_ENDED.name -> message.textContent.replace("\n", " ").take(60)
         MessageType.IMAGE.name -> AppStrings.get(R.string.preview_image, message.fileName).take(60)
         MessageType.VIDEO.name -> AppStrings.get(R.string.preview_video, message.fileName).take(60)
         else -> AppStrings.get(R.string.preview_file, message.fileName).take(60)
@@ -923,14 +931,23 @@ class LanEngine(context: Context) {
 
     /** 取消信任后同时终止远程访问，避免旧授权继续可用 */
     private suspend fun revokeRemoteAccessFor(deviceCode: String, reason: String) {
-        accessGrants.remove(deviceCode)?.let { finishRemoteImportSession(it.token) }
+        val removedGrant = accessGrants.remove(deviceCode)
+        removedGrant?.let { finishRemoteImportSession(it.token) }
         publishSharedAccessPeers()
+        var hadRemoteSession = false
         transferClient.remoteSession(deviceCode)?.let { session ->
+            hadRemoteSession = true
             transferClient.revokeRemoteAccess(session, currentProfile.deviceCode)
             transferClient.clearRemoteSession(deviceCode)
         }
         if (_remoteAccess.value.containsKey(deviceCode)) {
+            if (_remoteAccess.value[deviceCode]?.status == RemoteAccessStatus.GRANTED) {
+                hadRemoteSession = true
+            }
             updateRemoteAccessState(deviceCode, RemoteAccessStatus.REVOKED, message = reason)
+        }
+        if (removedGrant != null || hadRemoteSession) {
+            recordShareEndedNotice(deviceCode)
         }
     }
 
@@ -1183,6 +1200,7 @@ class LanEngine(context: Context) {
         transferClient.clearRemoteSession(peerDeviceCode)
         _remoteAccess.value = _remoteAccess.value - peerDeviceCode
         if (session != null) {
+            recordShareEndedNotice(peerDeviceCode)
             engineScope.launch {
                 transferClient.revokeRemoteAccess(session, currentProfile.deviceCode)
             }
@@ -1249,12 +1267,15 @@ class LanEngine(context: Context) {
 
     private fun handleRemoteAccessFailure(peerDeviceCode: String, result: Result<*>) {
         if (result.exceptionOrNull() is RemoteAccessRevokedException) {
+            val hadSession = transferClient.remoteSession(peerDeviceCode) != null ||
+                _remoteAccess.value[peerDeviceCode]?.status == RemoteAccessStatus.GRANTED
             transferClient.clearRemoteSession(peerDeviceCode)
             updateRemoteAccessState(
                 peerDeviceCode,
                 RemoteAccessStatus.REVOKED,
                 message = AppStrings.get(R.string.error_access_revoked),
             )
+            if (hadSession) recordShareEndedNotice(peerDeviceCode)
         }
     }
 
@@ -1410,6 +1431,7 @@ class LanEngine(context: Context) {
             accessGrants.remove(payload.from)
             finishRemoteImportSession(grant.token)
             publishSharedAccessPeers()
+            recordShareEndedNotice(payload.from)
         }
     }
 
@@ -1424,6 +1446,7 @@ class LanEngine(context: Context) {
             RemoteAccessStatus.REVOKED,
             message = AppStrings.get(R.string.error_access_revoked),
         )
+        recordShareEndedNotice(payload.from)
     }
 
     /** 共享方主动断开控制方的远程访问 */
@@ -1431,6 +1454,7 @@ class LanEngine(context: Context) {
         val grant = accessGrants.remove(peerDeviceCode) ?: return
         finishRemoteImportSession(grant.token)
         publishSharedAccessPeers()
+        recordShareEndedNotice(peerDeviceCode)
         val peer = peerDao.getPeer(peerDeviceCode)
         val peerIp = grant.fromIp.ifBlank { peer?.ipAddress ?: "" }
         val peerPort = if (grant.fromPort > 0) grant.fromPort else (peer?.httpPort ?: 0)
@@ -1447,6 +1471,36 @@ class LanEngine(context: Context) {
 
     private fun publishSharedAccessPeers() {
         _sharedAccessPeers.value = accessGrants.keys.toSet()
+    }
+
+    /** 共享结束：在对方聊天流中插入一条居中标签消息 */
+    private fun recordShareEndedNotice(peerDeviceCode: String) {
+        if (peerDeviceCode.isBlank()) return
+        engineScope.launch {
+            val now = System.currentTimeMillis()
+            val last = messageDao.getLastMessageForPeer(peerDeviceCode)
+            if (last != null &&
+                last.messageType == MessageType.SHARE_ENDED.name &&
+                now - last.timestamp < 1000L
+            ) {
+                return@launch
+            }
+            val peer = peerDao.getPeer(peerDeviceCode)
+            val text = AppStrings.get(R.string.status_share_ended)
+            messageDao.upsertMessage(
+                MessageEntity(
+                    messageId = UUID.randomUUID().toString(),
+                    peerDeviceCode = peerDeviceCode,
+                    direction = MessageDirection.INCOMING.name,
+                    messageType = MessageType.SHARE_ENDED.name,
+                    textContent = text,
+                    transferStatus = TransferStatus.COMPLETED.name,
+                    timestamp = now,
+                    senderName = peer?.nickname.orEmpty(),
+                ),
+            )
+            peerDao.updateLastMessage(peerDeviceCode, text, now, false)
+        }
     }
 
     private fun accessGrantInfo(token: String): AccessGrantInfo? {

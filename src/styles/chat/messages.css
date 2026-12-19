@@ -785,3 +785,22 @@
   max-width: 100%;
   max-height: 240px;
 }
+
+/* 共享方收到的远程迁入统计卡片 */
+.remote-import-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.remote-import-card-icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.msg-row.out .remote-import-card-icon {
+  color: #fff;
+}

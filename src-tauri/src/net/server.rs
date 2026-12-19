@@ -42,7 +42,7 @@ use self::upload::{
     upload_chunk, upload_complete, upload_init,
 };
 
-pub(crate) use self::remote::{record_shared_activity, revoke_peer_access};
+pub(crate) use self::remote::{finish_remote_import_session, record_shared_activity, revoke_peer_access};
 pub(crate) use self::upload::discard_upload_session;
 
 /// 启动内置 HTTP 服务（文件传输 + 对外接口），返回实际监听端口

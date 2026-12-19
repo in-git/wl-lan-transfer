@@ -231,7 +231,8 @@ export default function App() {
   const favoriteFileItems = useMemo(
     () =>
       lan.favoriteFiles.filter(
-        (message) => message.kind !== 'text' && !isRichTextFileName(message.fileName),
+        (message) =>
+          message.kind === 'file' && !isRichTextFileName(message.fileName),
       ),
     [lan.favoriteFiles],
   )
@@ -492,6 +493,7 @@ export default function App() {
           onToast={lan.showToast}
           onSaveAs={lan.saveAs}
           dropActive={lan.dragOverRemote}
+          remoteUpload={lan.remoteUpload}
           remoteTasks={Object.values(lan.remoteDownloads)}
           onPauseDownload={lan.pauseRemoteDownload}
           onResumeDownload={lan.resumeRemoteDownload}

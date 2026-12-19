@@ -1103,7 +1103,6 @@
 
 .explorer-view-toggle {
   gap: 4px;
-  margin-left: auto;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1127,7 +1126,8 @@
   box-shadow: none;
 }
 
-.explorer-selection-tools {
+.explorer-selection-tools,
+.explorer-tools {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -1135,6 +1135,7 @@
 }
 
 .explorer-selection-tools .explorer-tool,
+.explorer-tools .explorer-tool,
 .explorer-tool.explorer-upload-tool {
   background: var(--fill);
 }

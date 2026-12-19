@@ -51,6 +51,14 @@ pub(in crate::net::server) fn grant_for_token(ctx: &Ctx, token: &str) -> Option<
         })
 }
 
+/// 共享授权结束时清理迁入会话：后续新授权会生成新的卡片消息
+pub(crate) fn finish_remote_import_session(state: &AppState, token: &str) {
+    if token.trim().is_empty() {
+        return;
+    }
+    state.remote_import_sessions.lock().unwrap().remove(token);
+}
+
 /// 记录共享方操作轨迹并推送给前端
 pub(crate) fn record_shared_activity(
     app: &AppHandle,

@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
 use crate::net::access::{
-    AccessGrant, AccessSession, IncomingAccessRequest, OutgoingAccessRequest, SharedActivityEvent,
+    AccessGrant, AccessSession, IncomingAccessRequest, OutgoingAccessRequest, RemoteImportSession,
+    SharedActivityEvent,
 };
 use crate::core::batch_favorites::BatchFavorites;
 use crate::core::history::History;
@@ -311,6 +312,8 @@ pub struct AppState {
     pub access_outgoing: Mutex<HashMap<String, OutgoingAccessRequest>>,
     /// 远程访问：本机作为共享方保存的授权，按被授权设备 ID
     pub access_grants: Mutex<HashMap<String, AccessGrant>>,
+    /// 远程访问：共享方收到的文件迁入会话，按授权 token 聚合到同一条消息
+    pub remote_import_sessions: Mutex<HashMap<String, RemoteImportSession>>,
     /// 远程访问：本机作为控制方保存的会话，按对方设备 ID
     pub access_sessions: Mutex<HashMap<String, AccessSession>>,
     /// 远程访问：本机发起的下载任务，按任务 ID
@@ -414,6 +417,7 @@ impl AppState {
             access_requests: Mutex::new(HashMap::new()),
             access_outgoing: Mutex::new(HashMap::new()),
             access_grants: Mutex::new(HashMap::new()),
+            remote_import_sessions: Mutex::new(HashMap::new()),
             access_sessions: Mutex::new(HashMap::new()),
             remote_downloads: Mutex::new(HashMap::new()),
             shared_downloads: Mutex::new(HashMap::new()),

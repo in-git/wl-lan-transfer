@@ -475,4 +475,5 @@
     <string name="remote_import_count_document">%1$d documents</string>
     <string name="toast_remote_import_folder">Imported %2$s into %1$s</string>
     <string name="toast_remote_import_merged">The other device sent %1$d files</string>
+    <string name="status_share_ended">Sharing ended</string>
 </resources>

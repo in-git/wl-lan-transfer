@@ -188,9 +188,8 @@ object SafAccessHelper {
         val (treeUri, documentUri) = resolveRoot(context, roots, path)
             ?: throw AccessPathDeniedException()
         val meta = queryFileMeta(context, documentUri)
-        if (meta?.isDir == true) throw AccessEntryNotFoundException()
         val rootDocumentUri = treeToDocumentUri(treeUri) ?: throw AccessPathDeniedException()
-        val parent = if (rootDocumentUri == documentUri) {
+        val parent = if (meta?.isDir == true || rootDocumentUri == documentUri) {
             documentUri
         } else {
             val documentId = runCatching { DocumentsContract.getDocumentId(documentUri) }

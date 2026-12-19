@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -24,8 +25,10 @@ import ExplorerToolbar from './ExplorerToolbar'
 import ExplorerTree from './ExplorerTree'
 import {
   rootName,
+  sortByTime,
   toSelection,
   type Crumb,
+  type TimeSortOrder,
 } from './helpers'
 import type { MigrateControl } from './migrateTypes'
 import MigrateDialog from './MigrateDialog'
@@ -54,6 +57,7 @@ interface RemoteExplorerProps {
   roots: string[]
   onList: (peerId: string, path: string, enter?: boolean) => Promise<RemoteListing>
   onCurrentPathChange?: (path: string) => void
+  uploadSignal?: { peerId: string; path: string; seq: number } | null
   onPreviewUrl: (peerId: string, path: string) => Promise<string>
   onDownload: (peerId: string, path: string, name?: string, open?: boolean) => Promise<string | null>
   onStartDownload: (peerId: string, path: string, name?: string) => Promise<string | null>
@@ -81,6 +85,7 @@ export default function RemoteExplorer({
   roots,
   onList,
   onCurrentPathChange,
+  uploadSignal,
   onPreviewUrl,
   onDownload,
   onStartDownload,
@@ -101,7 +106,7 @@ export default function RemoteExplorer({
 }: RemoteExplorerProps) {
   const t = useT()
   const [currentPath, setCurrentPath] = useState('')
-  const [entries, setEntries] = useState<RemoteEntry[]>([])
+  const [rawEntries, setRawEntries] = useState<RemoteEntry[]>([])
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set())
   const [hasSelection, setHasSelection] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -113,6 +118,8 @@ export default function RemoteExplorer({
   const [uploading, setUploading] = useState(false)
 
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
+  const [sortOrder, setSortOrder] = useState<TimeSortOrder>(null)
+  const entries = useMemo(() => sortByTime(rawEntries, sortOrder), [rawEntries, sortOrder])
   const [qrTarget, setQrTarget] = useState<{ path: string; title: string } | null>(null)
   /** 通过根目录列表获取真实显示名（安卓为 content URI，需用对方返回的名称） */
   const [listedRoots, setListedRoots] = useState<RemoteEntry[] | null>(null)
@@ -194,20 +201,30 @@ export default function RemoteExplorer({
     setError('')
     setHasSelection(path !== '')
     if (!path) {
-      setEntries([])
+      setRawEntries([])
       setLoading(false)
       return
     }
     setLoading(true)
     try {
-      setEntries(await fetchListing(path, enter))
+      setRawEntries(await fetchListing(path, enter))
     } catch (err) {
-      setEntries([])
+      setRawEntries([])
       setError(String(err))
     } finally {
       setLoading(false)
     }
   }
+
+  const uploadSignalSeq = uploadSignal?.seq ?? 0
+  useEffect(() => {
+    if (!uploadSignal || uploadSignal.peerId !== peerId) return
+    const target = uploadSignal.path
+    if (!target || target !== currentPathRef.current) return
+    delete listingCache.current[target]
+    void loadPath(target)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uploadSignalSeq, peerId])
 
   const { crumbs, applyLocation, goBack, goForward, canBack, canForward } = useExplorerHistory({
     initialCrumbs: [{ name: t('remote.authorizedFolders'), path: '' }],
@@ -283,6 +300,10 @@ export default function RemoteExplorer({
     if (!hasSelection) return
     delete listingCache.current[currentPath]
     void loadPath(currentPath)
+  }
+
+  const toggleSort = () => {
+    setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))
   }
 
   const uploadPaths = async (targetPath: string, paths: string[]) => {
@@ -570,6 +591,7 @@ export default function RemoteExplorer({
         loading={loading}
         uploading={uploading}
         viewMode={viewMode}
+        sortOrder={sortOrder}
         zipping={zipping || queueing}
         selectedCount={selectedPaths.size}
         singleFileSelected={
@@ -578,6 +600,7 @@ export default function RemoteExplorer({
         onBack={goBack}
         onForward={goForward}
         onRefresh={refresh}
+        onToggleSort={toggleSort}
         onGoTo={goTo}
         onChangeView={setViewMode}
         onUploadFiles={() => void uploadFiles()}

@@ -4,6 +4,7 @@ import { useT } from '../../i18n'
 import { formatTime } from '../../lib/format'
 import MessageContextMenu from './MessageContextMenu'
 import MessageItemFile from './MessageItemFile'
+import MessageItemRemoteImport from './MessageItemRemoteImport'
 import MessageItemText from './MessageItemText'
 import { useMessageClipboard } from './useMessageClipboard'
 import type { ChatMessage } from '../../types'
@@ -88,7 +89,16 @@ export default function MessageItem({
 
   return (
     <>
-      {isFile ? (
+      {message.kind === 'remote_import' ? (
+        <MessageItemRemoteImport
+          message={message}
+          displayName={displayName}
+          time={time}
+          isOut={isOut}
+          menu={menu}
+          deleting={deleting}
+        />
+      ) : isFile ? (
         <MessageItemFile
           message={message}
           displayName={displayName}

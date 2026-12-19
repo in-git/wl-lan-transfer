@@ -25,6 +25,7 @@ enum class MessageType {
     VIDEO,
     FILE,
     REMOTE_IMPORT,
+    SHARE_ENDED,
 }
 
 enum class TransferStatus {

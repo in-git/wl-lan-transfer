@@ -242,7 +242,7 @@ export interface ChatMessage {
   peerId: string
   peerName: string
   direction: 'in' | 'out'
-  kind: 'text' | 'file'
+  kind: 'text' | 'file' | 'remote_import'
   text?: string | null
   fileName?: string | null
   fileSize?: number | null

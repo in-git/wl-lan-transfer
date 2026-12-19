@@ -19,7 +19,7 @@ export function getFavoriteFilesView({
   mode,
   colorFilter,
 }: GetFavoriteFilesViewArgs) {
-  const fileMessages = files.filter((file) => file.kind !== 'text')
+  const fileMessages = files.filter((file) => file.kind === 'file')
   /** 收藏页分组视图：批次收藏一条记录一组，旧数据仍按消息聚合 */
   const fileGroups: FavoriteFileGroup[] = [
     ...batchFavorites.map((record) => ({

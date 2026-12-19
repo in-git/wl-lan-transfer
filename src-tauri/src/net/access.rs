@@ -233,6 +233,46 @@ pub struct AccessGrant {
     pub last_seen: i64,
 }
 
+/// 远程迁入文件分类：用于共享文件消息卡片的统计
+#[derive(Clone, Copy)]
+pub enum RemoteImportKind {
+    File,
+    Image,
+    Video,
+    Audio,
+    Document,
+}
+
+/// 单次共享授权内的迁入文件计数
+#[derive(Clone, Default)]
+pub struct RemoteImportCounts {
+    pub files: u32,
+    pub images: u32,
+    pub videos: u32,
+    pub audios: u32,
+    pub documents: u32,
+}
+
+impl RemoteImportCounts {
+    pub fn add(&mut self, kind: RemoteImportKind) {
+        match kind {
+            RemoteImportKind::File => self.files += 1,
+            RemoteImportKind::Image => self.images += 1,
+            RemoteImportKind::Video => self.videos += 1,
+            RemoteImportKind::Audio => self.audios += 1,
+            RemoteImportKind::Document => self.documents += 1,
+        }
+    }
+}
+
+/// 一次共享授权对应的迁入消息：同 token 内只更新同一条消息
+#[derive(Clone)]
+pub struct RemoteImportSession {
+    pub message_id: String,
+    pub created_at: i64,
+    pub counts: RemoteImportCounts,
+}
+
 /// 控制方保存的远程会话
 #[derive(Clone)]
 pub struct AccessSession {

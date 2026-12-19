@@ -227,6 +227,11 @@ internal fun MessageRow(
                         onToggleImportant = { onToggleImportant(message) },
                         onDelete = { onDeleteMessage(message) },
                         onForward = { onForwardMessage(message) },
+                        onRecall = if (isOutgoing) {
+                            { onRecallMessage(message) }
+                        } else {
+                            null
+                        },
                     )
                 }
                 isImage -> {
@@ -237,6 +242,11 @@ internal fun MessageRow(
                         onToggleImportant = { onToggleImportant(message) },
                         onDelete = { onDeleteMessage(message) },
                         onForward = { onForwardMessage(message) },
+                        onRecall = if (isOutgoing) {
+                            { onRecallMessage(message) }
+                        } else {
+                            null
+                        },
                     )
                 }
                 else -> {
@@ -247,6 +257,11 @@ internal fun MessageRow(
                         onToggleImportant = { onToggleImportant(message) },
                         onDelete = { onDeleteMessage(message) },
                         onForward = { onForwardMessage(message) },
+                        onRecall = if (isOutgoing) {
+                            { onRecallMessage(message) }
+                        } else {
+                            null
+                        },
                         onRetry = { onRetrySend(message) },
                         onSetPaused = { paused -> onSetTransferPaused(message, paused) },
                         onCancel = { onCancelTransfer(message) },
@@ -597,6 +612,7 @@ internal fun ImageBubble(
     onToggleImportant: () -> Unit,
     onDelete: () -> Unit,
     onForward: () -> Unit,
+    onRecall: (() -> Unit)? = null,
 ) {
     val model: Any? = remember(message.localPath) { messageLocalModel(message) }
     val canPreview = canPreviewMedia(message, isOutgoing, model)
@@ -708,6 +724,7 @@ internal fun ImageBubble(
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
             onForward = onForward,
+            onRecall = onRecall,
         )
     }
 }
@@ -723,6 +740,7 @@ internal fun ImageGroupRow(
     onToggleImportant: (MessageEntity) -> Unit,
     onDelete: (MessageEntity) -> Unit,
     onForward: (MessageEntity) -> Unit,
+    onRecallMessage: (MessageEntity) -> Unit,
     onToggleAllImportant: (Boolean) -> Unit,
     onShareAll: () -> Unit,
     onDeleteAll: () -> Unit,
@@ -856,6 +874,11 @@ internal fun ImageGroupRow(
             onToggleImportant = { onToggleImportant(activeMessage) },
             onDelete = { onDelete(activeMessage) },
             onForward = { onForward(activeMessage) },
+            onRecall = if (isOutgoing) {
+                { onRecallMessage(activeMessage) }
+            } else {
+                null
+            },
         )
     }
 }
@@ -938,6 +961,7 @@ internal fun VideoBubble(
     onToggleImportant: () -> Unit,
     onDelete: () -> Unit,
     onForward: () -> Unit,
+    onRecall: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val model: Any? = remember(message.localPath) { messageLocalModel(message) }
@@ -1075,6 +1099,7 @@ internal fun VideoBubble(
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
             onForward = onForward,
+            onRecall = onRecall,
         )
     }
 }
@@ -1088,6 +1113,7 @@ internal fun FileBubble(
     onToggleImportant: () -> Unit,
     onDelete: () -> Unit,
     onForward: () -> Unit,
+    onRecall: (() -> Unit)? = null,
     onRetry: () -> Unit,
     onSetPaused: (Boolean) -> Unit,
     onCancel: () -> Unit,
@@ -1254,6 +1280,7 @@ internal fun FileBubble(
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
             onForward = onForward,
+            onRecall = onRecall,
         )
     }
 }

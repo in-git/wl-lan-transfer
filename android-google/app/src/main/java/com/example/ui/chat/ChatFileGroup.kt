@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.example.data.local.MessageEntity
 import com.example.data.local.PeerEntity
+import com.example.data.model.MessageDirection
 import com.example.data.model.TransferStatus
 import com.example.ui.components.QqAvatar
 import com.example.ui.components.fileKindColor
@@ -97,8 +98,10 @@ internal fun FileGroupRow(
     onToggleAllImportant: (Boolean) -> Unit,
     onShareAll: () -> Unit,
     onDeleteAll: () -> Unit,
+    onRecall: ((MessageEntity) -> Unit)? = null,
 ) {
     val totalSize = remember(messages) { messages.sumOf { it.fileSizeBytes } }
+    val isOutgoing = messages.firstOrNull()?.direction == MessageDirection.OUTGOING.name
     val overflow = messages.size > FileGridMaxCells
     val shownCount = if (overflow) FileGridMaxCells - 1 else messages.size
     val slots: List<MessageEntity?> = remember(messages) {
@@ -176,6 +179,11 @@ internal fun FileGroupRow(
                                         onToggleImportant = { onToggleImportant(message) },
                                         onDelete = { onDelete(message) },
                                         onForward = { onForward(message) },
+                                        onRecall = if (isOutgoing) {
+                                            onRecall?.let { recall -> { recall(message) } }
+                                        } else {
+                                            null
+                                        },
                                     )
                                 }
                             }
@@ -224,6 +232,7 @@ private fun FileGridCell(
     onToggleImportant: () -> Unit,
     onDelete: () -> Unit,
     onForward: () -> Unit,
+    onRecall: (() -> Unit)? = null,
 ) {
     val kind = remember(message.mimeType, message.fileName) {
         fileKindOf(message.mimeType, message.fileName)
@@ -311,6 +320,7 @@ private fun FileGridCell(
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
             onForward = onForward,
+            onRecall = onRecall,
         )
     }
 }
@@ -361,6 +371,7 @@ internal fun FileGroupDialog(
     onToggleImportant: (MessageEntity) -> Unit,
     onDelete: (MessageEntity) -> Unit,
     onForward: ((MessageEntity) -> Unit)? = null,
+    onRecall: ((MessageEntity) -> Unit)? = null,
 ) {
     OverlayDialog(
         show = true,
@@ -388,6 +399,9 @@ internal fun FileGroupDialog(
                         onToggleImportant = { onToggleImportant(message) },
                         onDelete = { onDelete(message) },
                         onForward = onForward?.let { forward -> { forward(message) } },
+                        onRecall = onRecall
+                            ?.takeIf { message.direction == MessageDirection.OUTGOING.name }
+                            ?.let { recall -> { recall(message) } },
                     )
                 }
             }
@@ -411,6 +425,7 @@ private fun FileDialogCell(
     onToggleImportant: () -> Unit,
     onDelete: () -> Unit,
     onForward: (() -> Unit)?,
+    onRecall: (() -> Unit)? = null,
 ) {
     val kind = remember(message.mimeType, message.fileName) {
         fileKindOf(message.mimeType, message.fileName)
@@ -502,6 +517,7 @@ private fun FileDialogCell(
             onToggleImportant = onToggleImportant,
             onDelete = onDelete,
             onForward = onForward,
+            onRecall = onRecall,
         )
     }
 }

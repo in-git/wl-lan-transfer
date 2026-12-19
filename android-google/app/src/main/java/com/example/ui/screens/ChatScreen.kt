@@ -85,6 +85,7 @@ import com.example.ui.LanViewModel
 import com.example.ui.chat.ChatDisplayItem
 import com.example.ui.chat.ChatInputBar
 import com.example.ui.chat.ChatRecallNotice
+import com.example.ui.chat.ChatSystemLabel
 import com.example.ui.chat.ChatTimeHeader
 import com.example.ui.chat.DeleteMessageDialog
 import com.example.ui.chat.DeleteMessagesDialog
@@ -257,6 +258,14 @@ fun ChatScreen(
         } else {
             pendingDelete = message
         }
+    }
+    val recallMessage: (MessageEntity) -> Unit = { message ->
+        if (message.batchId.isNotBlank()) {
+            viewModel.recallBatch(message)
+        } else {
+            viewModel.recallMessage(message)
+        }
+        Toast.makeText(context, AppStrings.get(R.string.status_recalled), Toast.LENGTH_SHORT).show()
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -529,7 +538,15 @@ fun ChatScreen(
                             when (item) {
                                 is ChatDisplayItem.Notice -> ChatRecallNotice(text = item.notice.text)
 
-                                is ChatDisplayItem.Single -> MessageRow(
+                                is ChatDisplayItem.Single -> if (
+                                    item.message.messageType == MessageType.SHARE_ENDED.name
+                                ) {
+                                    ChatSystemLabel(
+                                        text = item.message.textContent.ifBlank {
+                                            AppStrings.get(R.string.status_share_ended)
+                                        },
+                                    )
+                                } else MessageRow(
                                     message = item.message,
                                     peer = peer,
                                     ownNickname = profile.nickname,
@@ -537,14 +554,7 @@ fun ChatScreen(
                                     onImageClick = { model -> openImagePreview(model, item.message) },
                                     onVideoClick = { model -> previewVideoModel = model },
                                     onFileClick = openFile,
-                                    onRecallMessage = { message ->
-                                        if (message.batchId.isNotBlank()) {
-                                            viewModel.recallBatch(message)
-                                        } else {
-                                            viewModel.recallMessage(message)
-                                        }
-                                        Toast.makeText(context, AppStrings.get(R.string.status_recalled), Toast.LENGTH_SHORT).show()
-                                    },
+                                    onRecallMessage = recallMessage,
                                     onDeleteMessage = { message ->
                                         requestDeleteMessage(message)
                                     },
@@ -589,6 +599,7 @@ fun ChatScreen(
                                     onDeleteAll = {
                                         pendingDeleteAll = item.messages
                                     },
+                                    onRecall = recallMessage,
                                 )
 
                                 is ChatDisplayItem.Images -> ImageGroupRow(
@@ -606,6 +617,7 @@ fun ChatScreen(
                                     onForward = { message ->
                                         forwardSource = message
                                     },
+                                    onRecallMessage = recallMessage,
                                     onToggleAllImportant = { important ->
                                         viewModel.setMessagesImportant(item.messages, important)
                                     },
@@ -778,6 +790,16 @@ fun ChatScreen(
             onForward = { message ->
                 openedFileGroup = null
                 forwardSource = message
+            },
+            onRecall = { message ->
+                recallMessage(message)
+                openedFileGroup = openedFileGroup?.filterNot {
+                    if (message.batchId.isNotBlank()) {
+                        it.batchId == message.batchId
+                    } else {
+                        it.messageId == message.messageId
+                    }
+                }
             },
         )
     }

@@ -11,8 +11,10 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
+import java.io.File
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -50,6 +52,12 @@ data class ImageBucket(
     val name: String,
     val relativePath: String,
     val count: Int,
+)
+
+/** 图片相册在设备上的真实位置：relativePath 是相对共享存储根目录的目录 */
+data class ImageAlbumTarget(
+    val name: String,
+    val relativePath: String,
 )
 
 data class MediaCategorySummary(
@@ -189,6 +197,73 @@ object MediaLibraryRepository {
         queryImages(context, bucketId).filter { item ->
             month == null || monthKeyOf(bestDateOf(item)) == month
         }
+    }
+
+    /** 把相册路径里的桶 id 还原为展示名与真实相对目录，供按当前浏览路径写入使用 */
+    fun resolveImageAlbum(context: Context, bucketId: String): ImageAlbumTarget? {
+        val normalized = bucketId.trim()
+        if (normalized.isEmpty() || normalized.length > 64) return null
+        if (normalized.any { !it.isLetterOrDigit() && it != '-' && it != '_' }) return null
+        val selection: String
+        val args: Array<String>?
+        if (normalized == UNCLASSIFIED_BUCKET_ID) {
+            selection = "(${MediaStore.MediaColumns.BUCKET_ID} IS NULL OR " +
+                "${MediaStore.MediaColumns.BUCKET_ID} = 0 OR " +
+                "${MediaStore.MediaColumns.BUCKET_ID} = '')"
+            args = null
+        } else {
+            selection = "${MediaStore.MediaColumns.BUCKET_ID} = ?"
+            args = arrayOf(normalized)
+        }
+        val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            arrayOf(
+                MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
+                MediaStore.MediaColumns.RELATIVE_PATH,
+            )
+        } else {
+            arrayOf(
+                MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
+                MediaStore.MediaColumns.DATA,
+            )
+        }
+        val cursor = runCatching {
+            context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                args,
+                "${MediaStore.MediaColumns.DATE_TAKEN} DESC, ${MediaStore.MediaColumns._ID} DESC",
+            )
+        }.getOrNull() ?: return null
+        return cursor.use { c ->
+            if (!c.moveToFirst()) return@use null
+            val rawName = c.stringAt(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME).orEmpty().trim()
+            val relative = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                c.stringAt(MediaStore.MediaColumns.RELATIVE_PATH).orEmpty()
+            } else {
+                relativePathOfData(c.stringAt(MediaStore.MediaColumns.DATA).orEmpty())
+            }
+            val clean = normalizeRelativeDir(relative)
+            ImageAlbumTarget(
+                name = displayBucketName(rawName, clean),
+                relativePath = clean,
+            )
+        }
+    }
+
+    private fun relativePathOfData(dataPath: String): String {
+        if (dataPath.isBlank()) return ""
+        val base = runCatching {
+            Environment.getExternalStorageDirectory().canonicalPath
+        }.getOrNull() ?: return ""
+        val parent = runCatching { File(dataPath).parentFile?.canonicalPath }.getOrNull() ?: return ""
+        return if (parent.startsWith("$base/")) parent.removePrefix("$base/") else ""
+    }
+
+    private fun normalizeRelativeDir(raw: String): String {
+        val segments = raw.replace('\\', '/').split('/').map { it.trim() }
+        if (segments.any { it == ".." }) return ""
+        return segments.filter { it.isNotEmpty() && it != "." }.joinToString("/")
     }
 
     fun bestDateOf(item: MediaItem): Long = when {

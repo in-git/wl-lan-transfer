@@ -382,7 +382,7 @@ export default function ChatView({
       const items = isGroup(group) ? group.previewFiles : [group]
       return items.some((item) => {
         const content =
-          item.kind === 'text'
+          item.kind === 'text' || item.kind === 'remote_import'
             ? isRichHtmlMessage(item.text)
               ? plainTextFromRichHtml(item.text as string)
               : (item.text ?? '')
@@ -422,7 +422,7 @@ export default function ChatView({
     const seen = new Set<string>()
     const paths: string[] = []
     for (const item of messages) {
-      if (item.kind === 'text' || !item.filePath) continue
+      if (item.kind !== 'file' || !item.filePath) continue
       if (fileKind(item.fileName ?? '') !== 'image') continue
       if (seen.has(item.filePath)) continue
       seen.add(item.filePath)

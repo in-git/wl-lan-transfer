@@ -188,7 +188,7 @@ pub async fn respond_remote_access(
         .collect();
 
     if approved {
-        inner.access_grants.lock().unwrap().insert(
+        let replaced = inner.access_grants.lock().unwrap().insert(
             pending.from.clone(),
             AccessGrant {
                 token: token.clone(),
@@ -199,6 +199,9 @@ pub async fn respond_remote_access(
                 last_seen: util::now_ms(),
             },
         );
+        if let Some(old) = replaced {
+            server::finish_remote_import_session(&inner, &old.token);
+        }
     }
 
     let payload = AccessRespondPayload {
@@ -227,6 +230,7 @@ pub async fn respond_remote_access(
     if !notify_ok {
         if approved {
             inner.access_grants.lock().unwrap().remove(&pending.from);
+            server::finish_remote_import_session(&inner, &token);
         }
         // 通知失败即申请作废：清理本地记录并放行，
         // 避免共享方前端弹窗因等不到结果而无法关闭
@@ -257,6 +261,7 @@ pub async fn respond_remote_access(
         // 重新选择目录被拒绝时，同步撤销此前的共享授权
         if pending.reselect {
             if let Some(grant) = inner.access_grants.lock().unwrap().remove(&pending.from) {
+                server::finish_remote_import_session(&inner, &grant.token);
                 let roots: Vec<String> = grant
                     .roots
                     .iter()
@@ -299,6 +304,7 @@ pub async fn disconnect_remote_access(
         .unwrap()
         .remove(&peer_id)
         .ok_or_else(|| t!("backend.commands.deviceNotInSession"))?;
+    server::finish_remote_import_session(&inner, &grant.token);
     let roots: Vec<String> = grant
         .roots
         .iter()

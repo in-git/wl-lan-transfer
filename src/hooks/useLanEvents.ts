@@ -220,6 +220,8 @@ export function useLanEvents({
   }
   /** 已提醒过的文件批次，同一批多文件只响一次 */
   const playedBatches = useRef(new Map<string, number>())
+  /** 已提醒过的迁入消息：同一授权内更新同一条消息时不重复响铃 */
+  const playedRemoteImports = useRef(new Set<string>())
   /** 无批次 ID 时的同设备提醒节流时间 */
   const lastSoundAt = useRef(new Map<string, number>())
   /** 文件消息合并缓冲，避免上万文件逐条触发 setState */
@@ -258,7 +260,12 @@ export function useLanEvents({
           const payload = value as ChatMessage
           if (payload.direction === 'in') {
             const now = Date.now()
-            if (payload.kind === 'file') {
+            if (payload.kind === 'remote_import') {
+              if (!playedRemoteImports.current.has(payload.id)) {
+                playedRemoteImports.current.add(payload.id)
+                playIncomingSound()
+              }
+            } else if (payload.kind === 'file') {
               const batchId = payload.batchId ?? ''
               if (batchId) {
                 const played = playedBatches.current

@@ -878,6 +878,7 @@ class LanHttpServer(
     private fun messagePreviewText(message: MessageEntity): String = when (message.messageType) {
         MessageType.TEXT.name -> message.textContent.replace("\n", " ").take(60)
         MessageType.REMOTE_IMPORT.name -> message.textContent.replace("\n", " ").take(60)
+        MessageType.SHARE_ENDED.name -> message.textContent.replace("\n", " ").take(60)
         MessageType.IMAGE.name -> AppStrings.get(R.string.preview_image, message.fileName).take(60)
         MessageType.VIDEO.name -> AppStrings.get(R.string.preview_video, message.fileName).take(60)
         else -> AppStrings.get(R.string.preview_file, message.fileName).take(60)

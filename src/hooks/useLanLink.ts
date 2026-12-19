@@ -479,6 +479,7 @@ export function useLanLink() {
     dragOverPeerId: dropZone.dragOverPeerId,
     dragOverSection: dropZone.dragOverSection,
     dragOverSidebar: dropZone.dragOverSidebar,
+    remoteUpload: dropZone.remoteUpload,
     dropRequest,
     toast,
     showToast,

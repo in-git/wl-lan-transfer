@@ -96,7 +96,7 @@ pub async fn get_app_summary(state: State<'_, Arc<AppState>>) -> Result<AppSumma
                 for message in messages {
                     if message.favorited {
                         favorite_items += 1;
-                        if message.kind != "text"
+                        if message.kind == "file"
                             && !is_rich_text_file(message.file_name.as_deref())
                         {
                             favorite_files += 1;

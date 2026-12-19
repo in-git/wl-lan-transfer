@@ -46,6 +46,7 @@ interface RemoteFilesViewProps {
   onToast: (text: string) => void
   onSaveAs: (path: string, fileName?: string) => Promise<void>
   dropActive?: boolean
+  remoteUpload?: { peerId: string; path: string; seq: number } | null
   remoteTasks: RemoteDownloadEvent[]
   onPauseDownload: (id: string) => void
   onResumeDownload: (id: string) => void
@@ -76,6 +77,7 @@ export default function RemoteFilesView({
   onToast,
   onSaveAs,
   dropActive,
+  remoteUpload,
   remoteTasks,
   onPauseDownload,
   onResumeDownload,
@@ -218,6 +220,7 @@ export default function RemoteFilesView({
             roots={session.roots}
             onList={onListRemoteAccess}
             onCurrentPathChange={setCurrentPath}
+            uploadSignal={remoteUpload}
             onPreviewUrl={onPreviewUrl}
             onDownload={onDownloadRemoteFile}
             onStartDownload={onStartRemoteDownload}

@@ -130,6 +130,28 @@ internal fun ChatRecallNotice(text: String) {
     }
 }
 
+/** 系统状态标签：居中显示轻量提示，样式与时间分割接近 */
+@Composable
+internal fun ChatSystemLabel(text: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 16.sp),
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                .padding(horizontal = 10.dp, vertical = 3.dp),
+        )
+    }
+}
+
 @Composable
 internal fun EmojiPanel(
     onEmoji: (String) -> Unit,

@@ -15,7 +15,7 @@ use crate::t;
 
 use super::super::ctx::Ctx;
 use super::super::peer::ensure_peer;
-use super::common::record_shared_activity;
+use super::common::{finish_remote_import_session, record_shared_activity};
 use super::watchdog::spawn_session_keepalive;
 
 /// 取消信任后立即终止双方的远程访问关系
@@ -27,6 +27,7 @@ pub(crate) fn revoke_peer_access(
 ) {
     let grant = state.access_grants.lock().unwrap().remove(peer_id);
     if let Some(grant) = grant {
+        finish_remote_import_session(state, &grant.token);
         let roots = grant
             .roots
             .iter()
@@ -280,6 +281,7 @@ pub(in crate::net::server) async fn access_revoke(
         }
     };
     if let Some(grant) = removed {
+        finish_remote_import_session(&ctx.state, &grant.token);
         record_shared_activity(
             &ctx.app,
             &ctx.state,

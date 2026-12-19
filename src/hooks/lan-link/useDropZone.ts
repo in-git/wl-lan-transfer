@@ -75,6 +75,17 @@ export function useDropZone({
   const [dragOverSection, setDragOverSection] = useState<string | null>(null)
   /** 外部/原生拖拽是否仍停留在侧边栏内 */
   const [dragOverSidebar, setDragOverSidebar] = useState(false)
+  /** 拖入远端目录上传成功后的刷新信号，供远程文件模块刷新当前目录 */
+  const [remoteUpload, setRemoteUpload] = useState<{
+    peerId: string
+    path: string
+    seq: number
+  } | null>(null)
+  const remoteUploadSeqRef = useRef(0)
+  const notifyRemoteUploaded = useCallback((peerId: string, path: string) => {
+    remoteUploadSeqRef.current += 1
+    setRemoteUpload({ peerId, path, seq: remoteUploadSeqRef.current })
+  }, [])
 
   const dropRequestIdRef = useRef(0)
   /** 当前是否为应用内发起的原生拖拽，避免在消息区松手时误发送 */
@@ -207,6 +218,9 @@ export function useDropZone({
           .uploadRemoteAccessFiles(remoteTarget.peerId, remoteTarget.path, paths)
           .then((result) => {
             showToast(remoteUploadText(result.uploaded, result.failed.length))
+            if (result.uploaded > 0) {
+              notifyRemoteUploaded(remoteTarget.peerId, remoteTarget.path)
+            }
           })
           .catch(() => showToast(remoteUploadText(0, paths.length)))
         return
@@ -254,6 +268,7 @@ export function useDropZone({
       dropPendingSession,
       sendDirect,
       updateBatchSession,
+      notifyRemoteUploaded,
     ],
   )
 
@@ -306,6 +321,9 @@ export function useDropZone({
           .uploadRemoteAccessDropBatch(remoteTarget.peerId, remoteTarget.path, token)
           .then((result) => {
             showToast(remoteUploadText(result.uploaded, result.failed.length))
+            if (result.uploaded > 0) {
+              notifyRemoteUploaded(remoteTarget.peerId, remoteTarget.path)
+            }
           })
           .catch(() => showToast(remoteUploadText(0, count)))
         return
@@ -327,7 +345,7 @@ export function useDropZone({
       if (pending && !sessionId) dropBatch(pending.sessionId)
       void sendDropBatch(peerId, token, count, sessionId)
     },
-    [activeRef, dropBatch, openChat, sendDropBatch, showToast, updateBatchSession],
+    [activeRef, dropBatch, openChat, sendDropBatch, showToast, updateBatchSession, notifyRemoteUploaded],
   )
 
   /**
@@ -406,6 +424,7 @@ export function useDropZone({
     dragOverSection,
     dragOverSidebar,
     selfDragRef,
+    remoteUpload,
     handleDrop,
     handleDropStarted,
     handleBulkDrop,

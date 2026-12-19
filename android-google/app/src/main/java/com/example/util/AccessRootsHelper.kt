@@ -297,10 +297,37 @@ object AccessRootsHelper {
         val media = mediaRoots.firstOrNull { targetPath == it.path || targetPath.startsWith("${it.path}/") }
         if (media != null) {
             if (media.path !in roots) throw AccessPathDeniedException()
-            writeMediaStore(context, media.category, safeName, mime, input)
+            val albumId = if (
+                media.category == MediaCategory.IMAGE &&
+                targetPath.startsWith("$MEDIA_IMAGES_ALBUM/")
+            ) {
+                targetPath.removePrefix("$MEDIA_IMAGES_ALBUM/")
+            } else {
+                null
+            }
+            val album = if (albumId != null) {
+                MediaLibraryRepository.resolveImageAlbum(context, albumId)
+                    ?.takeIf { it.relativePath.isNotBlank() }
+                    ?: throw AccessEntryNotFoundException()
+            } else {
+                null
+            }
+            writeMediaStore(
+                context,
+                media.category,
+                safeName,
+                mime,
+                input,
+                targetRelativeDir = album?.relativePath?.takeIf { it.isNotBlank() },
+            )
             return AccessWriteResult(
-                folderLabel = mediaFolderLabel(media.category),
-                kind = mediaImportKind(media.category),
+                folderLabel = album?.name?.takeIf { it.isNotBlank() }
+                    ?: mediaFolderLabel(media.category),
+                kind = if (album != null) {
+                    classifyImportKind(mime, safeName)
+                } else {
+                    mediaImportKind(media.category)
+                },
             )
         }
         if (targetPath == APPS || targetPath.startsWith("$APPS/")) throw AccessPathDeniedException()
@@ -370,24 +397,46 @@ object AccessRootsHelper {
 
     private val AUDIO_EXTENSIONS = setOf("mp3", "wav", "flac", "aac", "ogg", "m4a", "wma", "amr", "opus")
 
+    private fun normalizeRelativeDir(raw: String): String {
+        val segments = raw.replace('\\', '/').split('/').map { it.trim() }
+        if (segments.any { it == ".." }) return ""
+        return segments.filter { it.isNotEmpty() && it != "." }.joinToString("/")
+    }
+
+    private fun mediaCollectionForMime(mime: String): Uri {
+        val lower = mime.lowercase(Locale.ROOT)
+        return when {
+            lower.startsWith("image/") -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            lower.startsWith("video/") -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            lower.startsWith("audio/") -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            else -> MediaStore.Files.getContentUri("external")
+        }
+    }
+
     private fun writeMediaStore(
         context: Context,
         category: MediaCategory,
         name: String,
         mime: String,
         input: InputStream,
+        targetRelativeDir: String? = null,
     ) {
-        val collection = when (category) {
-            MediaCategory.IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-            MediaCategory.VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-            MediaCategory.AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI
-            } else {
-                MediaStore.Files.getContentUri("external")
+        val overrideDir = targetRelativeDir?.let(::normalizeRelativeDir)?.takeIf { it.isNotEmpty() }
+        val collection = if (overrideDir != null) {
+            mediaCollectionForMime(mime)
+        } else {
+            when (category) {
+                MediaCategory.IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                MediaCategory.VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                MediaCategory.AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                } else {
+                    MediaStore.Files.getContentUri("external")
+                }
             }
         }
-        val relativePath = when (category) {
+        val relativePath = overrideDir ?: when (category) {
             MediaCategory.IMAGE -> Environment.DIRECTORY_PICTURES
             MediaCategory.VIDEO -> Environment.DIRECTORY_MOVIES
             MediaCategory.AUDIO -> Environment.DIRECTORY_MUSIC
@@ -398,7 +447,7 @@ object AccessRootsHelper {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$relativePath/")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             } else {
                 @Suppress("DEPRECATION")
