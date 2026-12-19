@@ -75,6 +75,15 @@ pub async fn cancel_sends(
             })
             .collect();
         let _ = app.emit("transfers", &events);
+        let root = inner.download_dir.read().unwrap().clone();
+        for message in &updated {
+            if let Some(path) = message.file_path.as_deref() {
+                crate::commands::files::cleanup_temp_clipboard_path(
+                    &root,
+                    std::path::Path::new(path),
+                );
+            }
+        }
     }
     notify_peer_upload_cancel(inner, peer_id, ids);
     Ok(())

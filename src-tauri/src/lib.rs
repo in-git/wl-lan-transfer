@@ -49,6 +49,7 @@ pub fn run() {
                 .expect(&crate::common::i18n::tr("backend.app.dataDirMissing"));
             std::fs::create_dir_all(&data_dir)?;
             let _ = crate::common::i18n::initialize(&data_dir);
+            crate::commands::screenshot::cleanup_stale_temp_files(&data_dir);
 
             let mut config = util::load_config(&data_dir);
             let fallback_dir = dirs::download_dir()
@@ -123,7 +124,6 @@ pub fn run() {
             // 默认全局快捷键触发截图，可在设置中重新录制
             crate::commands::screenshot::spawn_screenshot_hotkey(
                 handle.clone(),
-                data_dir.clone(),
                 screenshot_hotkey,
                 screenshot_enabled,
             );
@@ -272,11 +272,13 @@ pub fn run() {
             commands::files::open_images,
             commands::app::is_store_build,
             commands::files::clipboard_files,
+            commands::files::clipboard_screenshot_images,
             commands::files::expand_drop_paths,
             commands::files::take_drop_batch,
             commands::files::discard_drop_batch,
             commands::files::copy_files_to_clipboard,
             commands::files::save_clipboard_image,
+            commands::files::cleanup_clipboard_images,
             commands::files::save_rich_html_file,
             commands::files::save_text_note,
             commands::files::peer_folder_info,

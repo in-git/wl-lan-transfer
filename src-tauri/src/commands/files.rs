@@ -371,7 +371,8 @@ pub fn copy_files_to_clipboard(paths: Vec<String>) -> Result<(), String> {
     }
 }
 
-/// 将前端粘贴的图片（data URL）保存到应用数据目录，返回可直接用于发送的文件路径。
+/// 将前端粘贴的图片（data URL）保存到设备 cache/clipboard 临时目录，返回可直接用于发送的文件路径。
+/// 发送完成或取消后由清理逻辑删除；不属于长期文件，也不写入 shared。
 /// 不走 PowerShell 读剪贴板，避免剪贴板中是图片时读 FileDropList 阻塞窗口。
 #[tauri::command]
 pub fn save_clipboard_image(
@@ -408,13 +409,124 @@ pub fn save_clipboard_image(
     let root = state.download_dir.read().unwrap().clone();
     let device_dir = util::ensure_peer_subdirs(&root, &peer_name, &peer_id)
         .map_err(|err| t!("backend.commands.createImageDirFailed", err = err))?;
-    let dir = util::peer_subdir_time_dir(&device_dir, util::PEER_SUBDIR_SHARED, util::now_ms());
+    let dir = device_dir
+        .join(util::PEER_SUBDIR_CACHE)
+        .join("clipboard");
     std::fs::create_dir_all(&dir).map_err(|err| t!("backend.commands.createImageDirFailed", err = err))?;
     let file_name = format!("paste-{}.{}", util::now_ms(), ext);
     let target = util::unique_path(&dir, &file_name);
     std::fs::write(&target, &bytes).map_err(|err| t!("backend.commands.saveImageFailed", err = err))?;
 
     Ok(target.to_string_lossy().to_string())
+}
+
+/// 判断路径是否为本应用保存的临时剪贴板图片（位于设备 cache/clipboard 下）
+pub(crate) fn is_temp_clipboard_path(root: &std::path::Path, path: &std::path::Path) -> bool {
+    let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let path_abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let Ok(rel) = path_abs.strip_prefix(&root) else {
+        return false;
+    };
+    let mut parts = rel.components();
+    let Some(_device) = parts.next() else { return false };
+    let Some(sub) = parts.next() else { return false };
+    let Some(clip) = parts.next() else { return false };
+    if sub.as_os_str() != std::ffi::OsStr::new(util::PEER_SUBDIR_CACHE)
+        || clip.as_os_str() != std::ffi::OsStr::new("clipboard")
+    {
+        return false;
+    }
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| name.starts_with("paste-"))
+        .unwrap_or(false)
+}
+
+/// 仅删除临时剪贴板图片，不触碰 shared / received 或长期截图
+pub(crate) fn cleanup_temp_clipboard_path(root: &std::path::Path, path: &std::path::Path) {
+    if is_temp_clipboard_path(root, path) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// 待发送区移除 / 切换会话时清理未发送的临时剪贴板图片
+#[tauri::command]
+pub fn cleanup_clipboard_images(
+    paths: Vec<String>,
+    state: State<'_, Arc<AppState>>,
+) -> Result<(), String> {
+    let root = state.download_dir.read().unwrap().clone();
+    for raw in paths {
+        cleanup_temp_clipboard_path(&root, std::path::Path::new(&raw));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn clipboard_file_drop_paths() -> Vec<PathBuf> {
+    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+    use windows::Win32::System::Ole::CF_HDROP;
+    use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+
+    unsafe {
+        let mut opened = false;
+        for _ in 0..5 {
+            if OpenClipboard(None).is_ok() {
+                opened = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if !opened {
+            return Vec::new();
+        }
+        let mut paths = Vec::new();
+        if let Ok(handle) = GetClipboardData(CF_HDROP.0 as u32) {
+            let hdrop = HDROP(handle.0 as *mut core::ffi::c_void);
+            let count = DragQueryFileW(hdrop, u32::MAX, None);
+            for index in 0..count {
+                let length = DragQueryFileW(hdrop, index, None) as usize;
+                if length == 0 {
+                    continue;
+                }
+                let mut buffer = vec![0u16; length + 1];
+                if DragQueryFileW(hdrop, index, Some(&mut buffer)) > 0 {
+                    paths.push(PathBuf::from(String::from_utf16_lossy(&buffer[..length])));
+                }
+            }
+        }
+        let _ = CloseClipboard();
+        paths
+    }
+}
+
+/// 读取剪贴板 CF_HDROP 中属于本应用长期截图目录（<接收目录>/screenshots）的文件路径，
+/// 供前端粘贴截图时直接发送原文件，避免再复制一份临时图
+#[tauri::command]
+pub fn clipboard_screenshot_images(state: State<'_, Arc<AppState>>) -> Vec<String> {
+    #[cfg(target_os = "windows")]
+    {
+        let root = state.download_dir.read().unwrap().clone();
+        let Ok(root) = std::fs::canonicalize(&root) else {
+            return Vec::new();
+        };
+        let screenshots = root.join("screenshots");
+        clipboard_file_drop_paths()
+            .into_iter()
+            .filter(|path| path.is_file())
+            .filter(|path| {
+                std::fs::canonicalize(path)
+                    .map(|abs| abs.starts_with(&screenshots))
+                    .unwrap_or(false)
+            })
+            .map(|path| path.to_string_lossy().to_string())
+            .collect()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = state;
+        Vec::new()
+    }
 }
 
 /// 将富文本消息保存为独立 HTML 文件，复用普通文件发送链路传给对端。

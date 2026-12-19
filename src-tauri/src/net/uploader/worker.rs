@@ -208,6 +208,8 @@ async fn run_upload(
         Ok(UploadOutcome::Requeue) => unreachable!("已提前返回"),
         Ok(UploadOutcome::Done) => {
             state.take_resumed_wakeup(&message.id);
+            let root = state.download_dir.read().unwrap().clone();
+            crate::commands::files::cleanup_temp_clipboard_path(&root, &path);
             let stored = state
                 .history
                 .update_transfer(&message.id, size, "done")
@@ -266,6 +268,8 @@ async fn run_upload(
             if state.is_upload_cancelled(&message.id) {
                 state.take_resumed_wakeup(&message.id);
                 state.clear_upload_cancel(&message.id);
+                let root = state.download_dir.read().unwrap().clone();
+                crate::commands::files::cleanup_temp_clipboard_path(&root, &path);
                 if !siblings.is_empty() {
                     finish_small_batch_error(&app, &state, siblings);
                 }

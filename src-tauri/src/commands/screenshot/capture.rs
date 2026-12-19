@@ -1,41 +1,35 @@
-use std::path::PathBuf;
-use std::sync::Arc;
-
 use tauri::{
-    AppHandle, Emitter, PhysicalPosition, PhysicalSize, Position, Size, State, WebviewWindow,
+    AppHandle, Emitter, PhysicalPosition, PhysicalSize, Position, Size, WebviewWindow,
 };
-
-use crate::core::state::AppState;
 
 use super::color::start_color_tracker;
 use super::hover::start_hover_tracker;
 use super::overlay::ensure_overlay;
 use super::state::{
-    capture_origin, capture_slot, stop_color_tracker, stop_hover_tracker, timestamp, CaptureInfo,
+    capture_origin, capture_slot, clear_crop_cache, stop_color_tracker, stop_hover_tracker,
+    timestamp, CaptureInfo,
 };
 
 /// 截取整个虚拟桌面（含多显示器），并打开全屏框选窗口
 /// 点击截图按钮或按下快捷键后启动截图
 #[tauri::command]
-pub async fn start_screenshot(
-    app: AppHandle,
-    state: State<'_, Arc<AppState>>,
-) -> Result<CaptureInfo, String> {
-    begin_capture(app, state.data_dir.clone()).await
+pub async fn start_screenshot(app: AppHandle) -> Result<CaptureInfo, String> {
+    begin_capture(app).await
 }
 
 /// 启动截图核心逻辑：截屏、复用浮层并展示
-pub async fn begin_capture(app: AppHandle, data_dir: PathBuf) -> Result<CaptureInfo, String> {
+pub async fn begin_capture(app: AppHandle) -> Result<CaptureInfo, String> {
     if let Some(old) = capture_slot().lock().unwrap().take() {
         let _ = std::fs::remove_file(old.path);
     }
+    clear_crop_cache();
     stop_hover_tracker();
     stop_color_tracker();
 
     // 截屏与窗口创建并行，临时图用 BMP 避免 PNG 编码耗时
     let capture = tauri::async_runtime::spawn_blocking(move || {
         let (image, x, y) = capture_virtual_screen()?;
-        let dir = data_dir.join("screenshots");
+        let dir = crate::common::storage::app_temp_dir().join("screenshots");
         std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
         let full_path = dir.join(format!("full-{}.bmp", timestamp()));
         image
@@ -66,6 +60,7 @@ pub async fn begin_capture(app: AppHandle, data_dir: PathBuf) -> Result<CaptureI
     if let Some(old) = capture_slot().lock().unwrap().replace(info.clone()) {
         let _ = std::fs::remove_file(old.path);
     }
+    clear_crop_cache();
     *capture_origin().lock().unwrap() = (x, y);
 
     overlay

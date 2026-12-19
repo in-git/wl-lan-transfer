@@ -328,6 +328,15 @@ pub async fn cancel_send_batch(
         for chunk in events.chunks(500) {
             let _ = app.emit("transfers", chunk);
         }
+        let root = inner.download_dir.read().unwrap().clone();
+        for message in &updated {
+            if let Some(path) = message.file_path.as_deref() {
+                crate::commands::files::cleanup_temp_clipboard_path(
+                    &root,
+                    std::path::Path::new(path),
+                );
+            }
+        }
         if updated
             .iter()
             .any(crate::net::sender::is_bulk_message)

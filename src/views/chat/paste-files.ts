@@ -57,6 +57,8 @@ export interface PasteFilesOptions {
   buildPending: (paths: string[], viaDrop?: boolean, relPaths?: (string | null)[]) => Promise<PendingFile[]>
   appendPending: (files: PendingFile[], peerId: string) => void
   showToast?: (message: string) => void
+  /** 标记外部剪贴板图片生成的临时文件，便于移除 / 切换会话时清理 */
+  markTempPaths?: (paths: string[]) => void
   /** 本次加入的来源是拖入 */
   viaDrop?: boolean
 }
@@ -107,7 +109,7 @@ function collectLanlinkPaths(clipboard: DataTransfer): string[] {
  * 返回 true 表示事件已消费，调用方应 preventDefault 且不要再插入纯文本。
  */
 export function handlePasteFiles(options: PasteFilesOptions): boolean {
-  const { clipboard, expectedPeerId, expectedPeerName, beginPaste, endPaste, buildPending, appendPending, showToast, viaDrop } = options
+  const { clipboard, expectedPeerId, expectedPeerName, beginPaste, endPaste, buildPending, appendPending, showToast, markTempPaths, viaDrop } = options
   if (!clipboard) return false
 
   const imageFiles = collectImageFiles(clipboard)
@@ -120,6 +122,12 @@ export function handlePasteFiles(options: PasteFilesOptions): boolean {
   void (async () => {
     try {
       if (imageFiles.length > 0) {
+        // 剪贴板是本应用截图（CF_HDROP 指向长期 screenshots 目录）时直接发送原文件
+        const screenshots = await api.clipboardScreenshotImages().catch(() => [])
+        if (screenshots.length > 0) {
+          appendPending(await buildPending(screenshots, viaDrop), expectedPeerId)
+          return
+        }
         const results = await Promise.allSettled(
           imageFiles.map(async (file) => {
             const dataUrl = normalizeImageDataUrl(await readFileAsDataUrl(file), file)
@@ -129,6 +137,7 @@ export function handlePasteFiles(options: PasteFilesOptions): boolean {
         const saved = results.flatMap((result) =>
           result.status === 'fulfilled' ? [result.value] : [],
         )
+        if (saved.length > 0) markTempPaths?.(saved)
         const failed = results.length - saved.length
         if (failed) showToast?.(t('chat.pasteImagesFailed', { count: failed }))
         appendPending(await buildPending(saved, viaDrop), expectedPeerId)

@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -214,7 +213,6 @@ fn apply_hotkey(_spec: HotkeySpec, _enabled: bool) -> Result<(), String> {
 #[cfg(target_os = "windows")]
 pub fn spawn_screenshot_hotkey(
     app: AppHandle,
-    data_dir: PathBuf,
     initial: String,
     enabled: bool,
 ) {
@@ -255,9 +253,8 @@ pub fn spawn_screenshot_hotkey(
                     }
                 }
                 let app = app.clone();
-                let dir = data_dir.clone();
                 tauri::async_runtime::spawn(async move {
-                    let _ = begin_capture(app, dir).await;
+                    let _ = begin_capture(app).await;
                 });
             } else if message.message == HK_RELOAD_MSG {
                 let Some(change) = hotkey_change().lock().unwrap().take() else {
@@ -304,7 +301,6 @@ pub fn spawn_screenshot_hotkey(
 #[cfg(not(target_os = "windows"))]
 pub fn spawn_screenshot_hotkey(
     _app: AppHandle,
-    _data_dir: PathBuf,
     _initial: String,
     _enabled: bool,
 ) {

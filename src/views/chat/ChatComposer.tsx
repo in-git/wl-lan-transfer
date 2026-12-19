@@ -82,7 +82,7 @@ interface ChatComposerProps {
     relPaths?: (string | null)[],
     knownFiles?: { path: string; size?: number }[],
     batchSessionId?: string,
-  ) => Promise<void>
+  ) => Promise<boolean | void>
   onSendMessages: (peerId: string, messages: ChatMessage[]) => void
   onShowToast?: (msg: string) => void
   batchSessionActions: BatchSessionActions
@@ -116,6 +116,8 @@ export default function ChatComposer({
   const richInputRef = useRef<HTMLDivElement>(null)
   const textInputRef = useRef<HTMLTextAreaElement>(null)
   const pendingFilesRef = useRef<PendingFile[]>([])
+  /** 外部剪贴板图片生成的临时文件路径，发送前移交、移除 / 切换会话时清理 */
+  const tempClipboardPathsRef = useRef<Set<string>>(new Set())
   const peerIdRef = useRef(peer.id)
   const pastePreparingRef = useRef(0)
   const handledDropIdRef = useRef(0)
@@ -128,6 +130,18 @@ export default function ChatComposer({
   const richHtmlRef = useRef('')
   peerIdRef.current = peer.id
   pendingFilesRef.current = pendingFiles
+
+  const trackTempPaths = (paths: string[]) => {
+    for (const path of paths) tempClipboardPathsRef.current.add(path)
+  }
+
+  const cleanupTempPaths = (paths: string[]) => {
+    const removable: string[] = []
+    for (const path of paths) {
+      if (tempClipboardPathsRef.current.delete(path)) removable.push(path)
+    }
+    if (removable.length > 0) void api.cleanupClipboardImages(removable).catch(() => {})
+  }
 
   const syncRichComposer = () => {
     const el = richInputRef.current
@@ -212,6 +226,7 @@ export default function ChatComposer({
     }
     setText('')
     clearRichComposer()
+    cleanupTempPaths(Array.from(tempClipboardPathsRef.current))
     setPendingFiles([])
     pendingFilesRef.current = []
     pendingIndexRef.current.clear()
@@ -227,6 +242,7 @@ export default function ChatComposer({
         batchActionsRef.current.drop(preBatchSessionRef.current)
         preBatchSessionRef.current = null
       }
+      cleanupTempPaths(Array.from(tempClipboardPathsRef.current))
     },
     [],
   )
@@ -360,6 +376,7 @@ export default function ChatComposer({
       buildPending,
       appendPending,
       showToast: onShowToast,
+      markTempPaths: trackTempPaths,
       viaDrop: true,
     })
     if (handled || !internal) return
@@ -428,6 +445,7 @@ export default function ChatComposer({
         buildPending,
         appendPending,
         showToast: onShowToast,
+        markTempPaths: trackTempPaths,
       })
       if (handled) {
         event.preventDefault()
@@ -565,11 +583,14 @@ export default function ChatComposer({
 
   /** 识别为 SVG 的输入内容先落成 .svg 文件，再走图片文件发送 */
   const sendSvgContent = async (svg: SvgImage) => {
+    let path = ''
     try {
       const dataUrl = toSvgBase64DataUrl(svg.svg)
-      const path = await api.saveClipboardImage(dataUrl, peer.id, peer.name)
-      await onSendFiles(peer.id, [path])
+      path = await api.saveClipboardImage(dataUrl, peer.id, peer.name)
+      const sent = await onSendFiles(peer.id, [path])
+      if (sent === false) void api.cleanupClipboardImages([path]).catch(() => {})
     } catch (err) {
+      if (path) void api.cleanupClipboardImages([path]).catch(() => {})
       onShowToast?.(String(err))
     }
   }
@@ -614,15 +635,26 @@ export default function ChatComposer({
     // 预建会话随本次发送移交，由 sendFilesTo 复用，卸载/切会话时不再清理
     const batchSessionId = preBatchSessionRef.current ?? undefined
     preBatchSessionRef.current = null
+    // 临时剪贴板图片随本次发送移交后端，成功后自动删除；未真正开始发送时由前端兜底清理
+    const tempPaths = paths.filter((path) => tempClipboardPathsRef.current.has(path))
+    for (const path of tempPaths) tempClipboardPathsRef.current.delete(path)
     // 把待发送区已扫描的元信息一并传出，避免发送前再次全量 inspect
-    await onSendFiles(
-      peer.id,
-      paths,
-      viaDrop,
-      relPaths,
-      files.map((file) => ({ path: file.path, size: file.size })),
-      batchSessionId,
-    )
+    try {
+      const sent = await onSendFiles(
+        peer.id,
+        paths,
+        viaDrop,
+        relPaths,
+        files.map((file) => ({ path: file.path, size: file.size })),
+        batchSessionId,
+      )
+      if (sent === false && tempPaths.length > 0) {
+        void api.cleanupClipboardImages(tempPaths).catch(() => {})
+      }
+    } catch (err) {
+      if (tempPaths.length > 0) void api.cleanupClipboardImages(tempPaths).catch(() => {})
+      throw err
+    }
   }
 
   /** 统一发送：先文本后附件串行落库，保证聊天顺序与提交顺序一致 */
@@ -653,6 +685,7 @@ export default function ChatComposer({
 
   const removePending = (path: string) => {
     if (!pendingIndexRef.current.has(path)) return
+    cleanupTempPaths([path])
     pendingIndexRef.current.delete(path)
     setPendingFiles((prev) => {
       const next = prev.filter((f) => f.path !== path)
@@ -709,6 +742,7 @@ export default function ChatComposer({
       buildPending,
       appendPending,
       showToast: onShowToast,
+      markTempPaths: trackTempPaths,
     })
     if (handled) event.preventDefault()
   }

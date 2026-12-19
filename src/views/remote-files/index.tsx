@@ -119,7 +119,7 @@ export default function RemoteFilesView({
     return () => window.clearInterval(timer)
   }, [pendingDeadline])
 
-  // 首次进入远程文件页时初始化接收目录下的 tmp 与 截图 子目录
+  // 首次进入远程文件页时初始化接收目录下的 tmp 与 screenshots 子目录
   useEffect(() => {
     api.ensureReceiveWorkspace().catch(() => {})
   }, [])

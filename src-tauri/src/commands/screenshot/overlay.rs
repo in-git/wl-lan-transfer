@@ -1,6 +1,6 @@
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-use super::state::{capture_slot, overlay_lock, stop_color_tracker, stop_hover_tracker};
+use super::state::{capture_slot, clear_crop_cache, overlay_lock, stop_color_tracker, stop_hover_tracker};
 
 /// 复用常驻的框选窗口，首次创建或后续直接返回
 pub(crate) fn ensure_overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
@@ -72,6 +72,7 @@ pub(super) fn hide_overlay(app: &AppHandle) {
 pub(crate) fn handle_overlay_closed(_app: &AppHandle) {
     stop_hover_tracker();
     stop_color_tracker();
+    clear_crop_cache();
     if let Some(info) = capture_slot().lock().unwrap().take() {
         let _ = std::fs::remove_file(std::path::PathBuf::from(info.path));
     }

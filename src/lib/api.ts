@@ -273,6 +273,10 @@ export const api = {
     invoke<string>('save_file_as', { source, target }),
   saveClipboardImage: (dataUrl: string, peerId: string, peerName: string) =>
     invoke<string>('save_clipboard_image', { dataUrl, peerId, peerName }),
+  clipboardScreenshotImages: () =>
+    invoke<string[]>('clipboard_screenshot_images'),
+  cleanupClipboardImages: (paths: string[]) =>
+    invoke<void>('cleanup_clipboard_images', { paths }),
   startScreenshot: () =>
     invoke<{ path: string; width: number; height: number }>('start_screenshot'),
   screenshotCapture: () =>

@@ -105,7 +105,7 @@ pub fn ensure_receive_workspace(state: State<'_, Arc<AppState>>) -> Result<(), S
     let root = inner.download_dir.read().unwrap().clone();
     std::fs::create_dir_all(root.join("tmp"))
         .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
-    std::fs::create_dir_all(root.join("截图"))
+    std::fs::create_dir_all(root.join("screenshots"))
         .map_err(|err| t!("backend.commands.createFolderFailed", err = err))?;
     // 旧版双击打开远程文件的缓存目录（内置英文名），保留创建以兼容已有文件
     std::fs::create_dir_all(root.join("SharedFolder"))

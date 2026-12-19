@@ -357,7 +357,7 @@ export default function App() {
           }}
           onSendText={lan.sendText}
           onSendFiles={async (peerId, paths, viaDrop, relPaths, knownFiles, batchSessionId) => {
-            await lan.sendFilesTo(peerId, paths, {
+            return lan.sendFilesTo(peerId, paths, {
               viaDrop,
               relPaths: relPaths ?? undefined,
               knownFiles,

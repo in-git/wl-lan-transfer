@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tauri::{AppHandle, State};
@@ -6,7 +6,10 @@ use tauri::{AppHandle, State};
 use crate::core::state::AppState;
 
 use super::overlay::{disable_transitions, hide_overlay};
-use super::state::{capture_origin, capture_slot, timestamp, CaptureInfo, CropRect};
+use super::state::{
+    cached_crop_path, capture_origin, capture_slot, clear_crop_cache, remember_crop_path,
+    timestamp, CaptureInfo, CropRect,
+};
 
 /// 框选窗口读取当前截图信息
 #[tauri::command]
@@ -20,7 +23,59 @@ pub fn disable_window_transitions(window: tauri::WebviewWindow) {
     disable_transitions(&window);
 }
 
-/// 按框选区域裁剪并保存截图，完成后通知主窗口插入待发送预览
+/// 将裁剪结果写入长期截图目录，并记住当前选区对应的成品文件。
+/// 同一选区后续的收藏 / 钉图 / 确认直接复用该文件，不重复裁剪编码。
+fn ensure_finished_screenshot(
+    info: &CaptureInfo,
+    download_dir: &Path,
+    rect: &CropRect,
+) -> Result<(PathBuf, image::DynamicImage), String> {
+    use image::ImageEncoder;
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+
+    if let Some(cached) = cached_crop_path(&info.path, rect) {
+        let image = image::open(&cached)
+            .map_err(|err| crate::t!("backend.screenshot.readFailed", err = err))?;
+        return Ok((cached, image));
+    }
+
+    let image = image::open(&info.path)
+        .map_err(|err| crate::t!("backend.screenshot.readFailed", err = err))?;
+    let x = rect.x.min(image.width().saturating_sub(1));
+    let y = rect.y.min(image.height().saturating_sub(1));
+    let width = rect.width.min(image.width() - x).max(1);
+    let height = rect.height.min(image.height() - y).max(1);
+    let cropped = image.crop_imm(x, y, width, height);
+
+    let dir = download_dir.join("screenshots");
+    std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+    let file_name = format!("screenshot-{}.png", timestamp());
+    let target = crate::common::util::unique_path(&dir, &file_name);
+    {
+        let file = std::fs::File::create(&target)
+            .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
+        let writer = std::io::BufWriter::new(file);
+        PngEncoder::new_with_quality(writer, CompressionType::Fast, FilterType::Sub)
+            .write_image(
+                cropped.as_bytes(),
+                cropped.width(),
+                cropped.height(),
+                cropped.color().into(),
+            )
+            .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
+    }
+    remember_crop_path(&info.path, rect, &target);
+    Ok((target, cropped))
+}
+
+/// 结束本次框选会话：删除全屏临时图并清空选区缓存
+fn end_capture_session(info: &CaptureInfo) {
+    let _ = std::fs::remove_file(&info.path);
+    clear_crop_cache();
+    *capture_slot().lock().unwrap() = None;
+}
+
+/// 按框选区域裁剪并保存截图到接收目录 screenshots，完成后通知主窗口插入待发送预览
 #[tauri::command]
 pub async fn finish_screenshot(
     app: AppHandle,
@@ -32,42 +87,13 @@ pub async fn finish_screenshot(
         .unwrap()
         .clone()
         .ok_or_else(|| crate::t!("backend.screenshot.expired"))?;
-    let data_dir = state.data_dir.clone();
+    let download_dir = state.download_dir.read().unwrap().clone();
 
     // 裁剪、编码与剪贴板写入均为阻塞操作，放到后台线程避免卡住主线程
     let task = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
-        use image::ImageEncoder;
-        use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-
-        let image = image::open(&info.path)
-            .map_err(|err| crate::t!("backend.screenshot.readFailed", err = err))?;
-
-        let x = rect.x.min(image.width().saturating_sub(1));
-        let y = rect.y.min(image.height().saturating_sub(1));
-        let width = rect.width.min(image.width() - x).max(1);
-        let height = rect.height.min(image.height() - y).max(1);
-
-        let dir = data_dir.join("screenshots");
-        std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
-        let target = dir.join(format!("screenshot-{}.png", timestamp()));
-        let cropped = image.crop_imm(x, y, width, height);
-        {
-            let file = std::fs::File::create(&target)
-                .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
-            let writer = std::io::BufWriter::new(file);
-            PngEncoder::new_with_quality(writer, CompressionType::Fast, FilterType::Sub)
-                .write_image(
-                    cropped.as_bytes(),
-                    cropped.width(),
-                    cropped.height(),
-                    cropped.color().into(),
-                )
-                .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
-        }
+        let (target, cropped) = ensure_finished_screenshot(&info, &download_dir, &rect)?;
         let _ = copy_image_to_clipboard(&cropped, Some(&target));
-
-        let _ = std::fs::remove_file(&info.path);
-        *capture_slot().lock().unwrap() = None;
+        end_capture_session(&info);
         Ok(target.to_string_lossy().to_string())
     });
 
@@ -79,7 +105,7 @@ pub async fn finish_screenshot(
     Ok(path)
 }
 
-/// 把框选区域压缩后收藏为富文本便签
+/// 把框选区域压缩后收藏为富文本便签，并在 favorite_screenshots 额外保存一份成品
 #[tauri::command]
 pub fn favorite_screenshot(
     state: State<'_, Arc<AppState>>,
@@ -95,13 +121,19 @@ pub fn favorite_screenshot(
         .unwrap()
         .clone()
         .ok_or_else(|| crate::t!("backend.screenshot.expired"))?;
-    let image = image::open(&info.path)
-        .map_err(|err| crate::t!("backend.screenshot.readFailed", err = err))?;
-    let x = rect.x.min(image.width().saturating_sub(1));
-    let y = rect.y.min(image.height().saturating_sub(1));
-    let width = rect.width.min(image.width() - x).max(1);
-    let height = rect.height.min(image.height() - y).max(1);
-    let cropped = image.crop_imm(x, y, width, height);
+    let download_dir = state.download_dir.read().unwrap().clone();
+    let (target, cropped) = ensure_finished_screenshot(&info, &download_dir, &rect)?;
+
+    let fav_dir = download_dir.join("favorite_screenshots");
+    std::fs::create_dir_all(&fav_dir).map_err(|err| err.to_string())?;
+    let fav_name = target
+        .file_name()
+        .ok_or_else(|| crate::t!("backend.screenshot.saveFailed", err = "missing file name"))?;
+    let fav_target = fav_dir.join(fav_name);
+    if !fav_target.is_file() {
+        std::fs::copy(&target, &fav_target)
+            .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
+    }
 
     let max = 1600u32;
     let (crop_w, crop_h) = (cropped.width(), cropped.height());
@@ -122,7 +154,12 @@ pub fn favorite_screenshot(
 
     let mut bytes = Vec::new();
     JpegEncoder::new_with_quality(&mut bytes, 82)
-        .write_image(rgb.as_raw(), rgb.width(), rgb.height(), image::ExtendedColorType::Rgb8)
+        .write_image(
+            rgb.as_raw(),
+            rgb.width(),
+            rgb.height(),
+            image::ExtendedColorType::Rgb8,
+        )
         .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
     let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
     let content = format!(
@@ -139,7 +176,7 @@ pub fn favorite_screenshot(
     Ok(())
 }
 
-/// 把框选区域保存为 PNG 到接收目录的截图文件夹，返回图片路径与屏幕物理坐标/尺寸，
+/// 把框选区域保存为 PNG 到接收目录的 screenshots 文件夹，返回图片路径与屏幕物理坐标/尺寸，
 /// 贴图窗口由前端创建（Rust 异步命令里建窗口在 Windows 上会阻塞死锁）
 #[tauri::command]
 pub async fn pin_screenshot(
@@ -153,47 +190,17 @@ pub async fn pin_screenshot(
         .clone()
         .ok_or_else(|| crate::t!("backend.screenshot.expired"))?;
     let (origin_x, origin_y) = *capture_origin().lock().unwrap();
-    let receive_dir = state.download_dir.read().unwrap().clone();
-    let full_path = info.path.clone();
+    let download_dir = state.download_dir.read().unwrap().clone();
+    let crop_rect = rect.clone();
 
     // 裁剪与编码为阻塞操作，放到后台线程避免卡住主线程
     let task = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
-        use image::ImageEncoder;
-        use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-
-        let image = image::open(&full_path)
-            .map_err(|err| crate::t!("backend.screenshot.readFailed", err = err))?;
-        let x = rect.x.min(image.width().saturating_sub(1));
-        let y = rect.y.min(image.height().saturating_sub(1));
-        let width = rect.width.min(image.width() - x).max(1);
-        let height = rect.height.min(image.height() - y).max(1);
-        let cropped = image.crop_imm(x, y, width, height);
-
-        // 贴图存入接收目录下的截图文件夹，作为截图记录保留
-        let dir = receive_dir.join("截图");
-        std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
-        let target = dir.join(format!("screenshot-{}.png", timestamp()));
-        {
-            let file = std::fs::File::create(&target)
-                .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
-            let writer = std::io::BufWriter::new(file);
-            PngEncoder::new_with_quality(writer, CompressionType::Fast, FilterType::Sub)
-                .write_image(
-                    cropped.as_bytes(),
-                    cropped.width(),
-                    cropped.height(),
-                    cropped.color().into(),
-                )
-                .map_err(|err| crate::t!("backend.screenshot.saveFailed", err = err))?;
-        }
+        let (target, _) = ensure_finished_screenshot(&info, &download_dir, &crop_rect)?;
+        end_capture_session(&info);
         Ok(target.to_string_lossy().to_string())
     });
 
     let path = task.await.map_err(|err| err.to_string())??;
-
-    // 钉完即退出框选会话：清理临时全屏图；默认不拉起主窗口
-    let _ = std::fs::remove_file(&info.path);
-    *capture_slot().lock().unwrap() = None;
     hide_overlay(&app);
 
     Ok(serde_json::json!({
@@ -208,6 +215,7 @@ pub async fn pin_screenshot(
 /// 取消截图：删除临时文件并隐藏框选窗口
 #[tauri::command]
 pub fn cancel_screenshot(app: AppHandle) {
+    clear_crop_cache();
     if let Some(info) = capture_slot().lock().unwrap().take() {
         let _ = std::fs::remove_file(PathBuf::from(info.path));
     }

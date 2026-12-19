@@ -164,6 +164,8 @@ pub(super) fn finish_small_batch_success(app: &AppHandle, state: &Arc<AppState>,
         if state.is_upload_cancelled(&id) {
             state.clear_upload_cancel(&id);
             clear_progress_throttle(&id);
+            let root = state.download_dir.read().unwrap().clone();
+            crate::commands::files::cleanup_temp_clipboard_path(&root, &file.path);
             continue;
         }
         file.control.finish();
@@ -182,6 +184,8 @@ pub(super) fn finish_small_batch_success(app: &AppHandle, state: &Arc<AppState>,
         let Some(stored) = stored else {
             continue;
         };
+        let root = state.download_dir.read().unwrap().clone();
+        crate::commands::files::cleanup_temp_clipboard_path(&root, &file.path);
         queue_completion(
             app,
             state,
@@ -216,6 +220,8 @@ fn settle_small_batch_file(
     if state.is_upload_cancelled(&id) {
         state.clear_upload_cancel(&id);
         clear_progress_throttle(&id);
+        let root = state.download_dir.read().unwrap().clone();
+        crate::commands::files::cleanup_temp_clipboard_path(&root, &file.path);
         return None;
     }
     clear_progress_throttle(&id);

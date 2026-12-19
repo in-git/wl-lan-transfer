@@ -64,7 +64,7 @@ interface ChatViewProps {
     relPaths?: (string | null)[],
     knownFiles?: { path: string; size?: number }[],
     batchSessionId?: string,
-  ) => Promise<void>
+  ) => Promise<boolean | void>
   batchSessionActions: BatchSessionActions
   onOpen: (path: string) => void
   onFileOpening?: () => void
