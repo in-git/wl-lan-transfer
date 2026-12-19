@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, Download, Globe } from "lucide-react";
-import { FaAndroid, FaGithub, FaWindows } from "react-icons/fa";
-import { SiBilibili } from "react-icons/si";
+import { FaAndroid, FaWindows } from "react-icons/fa";
 import ScrollDownButton from "@/components/ui/ScrollDownButton";
 import { homeContent, type Locale } from "@/lib/home-content";
 import {
@@ -19,10 +18,10 @@ import {
 interface HeroScreenProps {
   locale: Locale;
   schema: Record<string, unknown>;
-  nextTargetId: string;
+  onNextPage: () => void;
 }
 
-export default function HeroScreen({ locale, schema, nextTargetId }: HeroScreenProps) {
+export default function HeroScreen({ locale, schema, onNextPage }: HeroScreenProps) {
   const content = homeContent[locale];
   const [menuOpen, setMenuOpen] = useState(false);
   const [dropUp, setDropUp] = useState(false);
@@ -135,7 +134,7 @@ export default function HeroScreen({ locale, schema, nextTargetId }: HeroScreenP
         dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
       />
 
-      <section className="page snap-start snap-always" data-lv-theme-force="dark">
+      <section className="page" data-lv-theme-force="dark">
         <div className="media" aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -286,8 +285,8 @@ export default function HeroScreen({ locale, schema, nextTargetId }: HeroScreenP
         </section>
 
         <ScrollDownButton
-          targetId={nextTargetId}
           label={content.nextPageLabel}
+          onNext={onNextPage}
           className="absolute bottom-[calc(92px+env(safe-area-inset-bottom))] left-1/2 z-[4] -translate-x-1/2"
         />
 
@@ -303,49 +302,6 @@ export default function HeroScreen({ locale, schema, nextTargetId }: HeroScreenP
             <span>{content.language.text}</span>
           </a>
         </div>
-
-        <footer className="site-footer">
-          <a
-            className="footer-link"
-            href="https://beian.mps.gov.cn/#/query/webSearch?code=44011202003613"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              className="footer-icon footer-icon-badge"
-              src={assetPath("/assets/beian-gongan.png")}
-              alt=""
-              width="15"
-              height="16"
-            />
-            粤公网安备44011202003613号
-          </a>
-          <span className="footer-divider" aria-hidden="true"></span>
-          <a
-            className="footer-link"
-            href="https://github.com/in-git/wl-lan-transfer"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <FaGithub className="footer-icon" aria-hidden="true" />
-            <span>{content.footer.openSource}</span>
-          </a>
-          <span className="footer-divider" aria-hidden="true"></span>
-          <a
-            className="footer-link"
-            href="https://space.bilibili.com/3706965849016893"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <SiBilibili className="footer-icon" aria-hidden="true" />
-            <span>{content.footer.bilibili}</span>
-          </a>
-          <span className="footer-divider" aria-hidden="true"></span>
-          <a className="footer-link" href={assetPath("/privacy.html")}>
-            <span>{content.footer.privacy}</span>
-          </a>
-        </footer>
       </section>
 
       <div

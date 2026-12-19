@@ -1,4 +1,5 @@
 
+@layer theme, base, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 
@@ -10,10 +11,12 @@
       --font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
+    @layer base {
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
     }
 
     html, body {
@@ -514,9 +517,9 @@
 
     .site-footer {
       align-items: center;
-      background: linear-gradient(to top, rgba(5, 8, 10, .62), transparent);
+      background: linear-gradient(to top, rgba(243, 245, 255, .94), rgba(243, 245, 255, 0));
       bottom: 0;
-      color: hsla(0, 0%, 100%, .5);
+      color: rgba(29, 33, 41, .5);
       display: flex;
       flex-wrap: wrap;
       font-size: 12px;
@@ -555,17 +558,17 @@
 
     .footer-link:hover,
     .footer-link:focus-visible {
-      color: rgba(255, 255, 255, .92);
+      color: #1d2129;
     }
 
     .footer-link:focus-visible {
       border-radius: 3px;
-      outline: 2px solid #fff;
+      outline: 2px solid #1d2129;
       outline-offset: 3px;
     }
 
     .footer-divider {
-      background: hsla(0, 0%, 100%, .22);
+      background: rgba(29, 33, 41, .16);
       height: 10px;
       width: 1px;
     }
