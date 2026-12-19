@@ -7,9 +7,17 @@ use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
+use windows::core::IUnknown;
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, ScreenToClient, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
+};
+use windows::Win32::UI::Accessibility::{
+    IUIAutomation, CUIAutomation, UIA_DataItemControlTypeId, UIA_ListItemControlTypeId,
+    UIA_TreeItemControlTypeId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -166,9 +174,19 @@ fn apply_no_activate(window: &WebviewWindow) {
     }
 }
 
-/// 轮询全局左键拖动：从资源管理器 / 桌面文件区域开始拖动时显示右下角面板
+/// 轮询全局左键拖动：从资源管理器 / 桌面文件图标上开始拖动时才显示右下角面板，
+/// 空白处拖动（框选）不显示
 fn spawn_drag_watcher(app: AppHandle) {
     std::thread::spawn(move || {
+        if unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_err() {
+            drag_log("panel watcher CoInitializeEx FAILED");
+        }
+        let automation: Option<IUIAutomation> = unsafe {
+            CoCreateInstance(&CUIAutomation, None::<&IUnknown>, CLSCTX_INPROC_SERVER).ok()
+        };
+        if automation.is_none() {
+            drag_log("panel watcher UI Automation unavailable");
+        }
         let mut was_pressed = false;
         let mut eligible = false;
         let mut shown = false;
@@ -184,7 +202,8 @@ fn spawn_drag_watcher(app: AppHandle) {
                 let mut point = POINT::default();
                 if unsafe { GetCursorPos(&mut point) }.is_ok() {
                     start = point;
-                    eligible = cursor_on_file_window(point);
+                    eligible = cursor_on_file_window(point)
+                        && cursor_on_file_item(automation.as_ref(), point);
                 }
             } else if pressed && eligible && !shown {
                 let mut point = POINT::default();
@@ -245,6 +264,40 @@ fn cursor_on_file_window(point: POINT) -> bool {
         window_class(root).as_str(),
         "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW"
     )
+}
+
+/// 光标下方是否是可拖拽的文件项（图标 / 文件名）；空白区域返回 false。
+/// 只通过跨进程 UIA 查询，不能向其他进程窗口发送带本地指针的 LVM_* 消息。
+fn cursor_on_file_item(automation: Option<&IUIAutomation>, point: POINT) -> bool {
+    let Some(automation) = automation else {
+        return false;
+    };
+    let Ok(element) = (unsafe { automation.ElementFromPoint(point) }) else {
+        return false;
+    };
+    let Ok(walker) = (unsafe { automation.ControlViewWalker() }) else {
+        return false;
+    };
+    let mut current = Some(element);
+    for _ in 0..6 {
+        let Some(element) = current else {
+            break;
+        };
+        let Ok(control_type) = (unsafe { element.CurrentControlType() }) else {
+            break;
+        };
+        if is_file_item_control(control_type.0) {
+            return true;
+        }
+        current = unsafe { walker.GetParentElement(&element) }.ok();
+    }
+    false
+}
+
+fn is_file_item_control(control_type: i32) -> bool {
+    control_type == UIA_ListItemControlTypeId.0
+        || control_type == UIA_DataItemControlTypeId.0
+        || control_type == UIA_TreeItemControlTypeId.0
 }
 
 fn window_class(hwnd: HWND) -> String {

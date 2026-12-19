@@ -5,6 +5,7 @@ import FileGroupItem from './FileGroupItem'
 import MessageItem from './MessageItem'
 import { EmptyChatAnimation } from '../../components/animations'
 import { IconPaperclip } from '../../components/Icons'
+import { Button } from '../../components/ui/button'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import { useT } from '../../i18n'
 import type {
@@ -14,9 +15,19 @@ import type {
   SystemNotice,
 } from '../../types'
 
+/** 本机撤回消息的居中提示：点击重新编辑后回填输入框 */
+export interface RecallNotice {
+  id: string
+  ts: number
+  text: string
+  rich: boolean
+  reedited?: boolean
+}
+
 export type ChatStreamEntry =
   | { key: string; ts: number; group: ChatMessage | BatchUploadMessage }
   | { key: string; ts: number; notice: SystemNotice }
+  | { key: string; ts: number; recallNotice: RecallNotice }
 
 interface ChatMessageListProps {
   peer: ConversationTarget
@@ -47,6 +58,8 @@ interface ChatMessageListProps {
   onDelete: (id: string, peerId: string, recall: boolean) => void
   onDeleteMany: (ids: string[], peerId: string, recall: boolean) => void
   onDeleteBatch: (batchId: string, peerId: string, recall: boolean) => void
+  /** 点击撤回提示中的「重新编辑」 */
+  onReeditRecall: (notice: RecallNotice) => void
   deletingIds: Set<string>
   deletingBatchIds: Set<string>
   onDownload: (path: string) => void
@@ -102,6 +115,7 @@ export default function ChatMessageList({
   onDelete,
   onDeleteMany,
   onDeleteBatch,
+  onReeditRecall,
   deletingIds,
   deletingBatchIds,
   onDownload,
@@ -133,7 +147,7 @@ export default function ChatMessageList({
   const filePaths = useMemo(() => {
     const paths: string[] = []
     for (const entry of streamEntries) {
-      if ('notice' in entry) continue
+      if (!('group' in entry)) continue
       const group = entry.group
       if (group.kind === 'batch') {
         for (const file of group.previewFiles) if (file.filePath) paths.push(file.filePath)
@@ -209,6 +223,21 @@ export default function ChatMessageList({
               <div key={entry.key} className="flex justify-center py-[3px]" role="status">
                 <span className="max-w-[78%] rounded-full bg-[var(--fill)] px-2.5 py-[3px] text-center text-[11px] leading-[1.5] text-[color:var(--label-3)]">
                   {entry.notice.text}
+                </span>
+              </div>
+            ) : 'recallNotice' in entry ? (
+              <div key={entry.key} className="flex justify-center py-[3px]" role="status">
+                <span className="inline-flex max-w-[78%] items-center gap-1.5 rounded-full bg-[var(--fill)] px-2.5 py-[3px] text-center text-[11px] leading-[1.5] text-[color:var(--label-3)]">
+                  <span>{t('status.selfRecallNotice')}</span>
+                  {!entry.recallNotice.reedited && (
+                    <Button
+                      variant="link"
+                      className="h-auto p-0 text-[11px] leading-[1.5] font-normal"
+                      onClick={() => onReeditRecall(entry.recallNotice)}
+                    >
+                      {t('chat.reedit')}
+                    </Button>
+                  )}
                 </span>
               </div>
             ) : entry.group.kind === 'batch' ? (

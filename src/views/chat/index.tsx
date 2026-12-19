@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import ChatComposer, { type BatchSessionActions, type RecallDraft } from './ChatComposer'
 import ChatHeader from './ChatHeader'
-import ChatMessageList, { type ChatStreamEntry } from './ChatMessageList'
+import ChatMessageList, { type ChatStreamEntry, type RecallNotice } from './ChatMessageList'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -189,6 +189,13 @@ export default function ChatView({
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [recallDraft, setRecallDraft] = useState<RecallDraft | null>(null)
+  const [recallNoticesByPeer, setRecallNoticesByPeer] = useState<
+    Record<string, RecallNotice[]>
+  >({})
+  const recallNotices = useMemo(
+    () => recallNoticesByPeer[peer.id] ?? [],
+    [recallNoticesByPeer, peer.id],
+  )
   const { pickDevice } = useDevicePicker()
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -403,10 +410,13 @@ export default function ChatView({
       for (const notice of notices) {
         entries.push({ key: notice.id, ts: notice.ts, notice })
       }
+      for (const recallNotice of recallNotices) {
+        entries.push({ key: recallNotice.id, ts: recallNotice.ts, recallNotice })
+      }
     }
     entries.sort((a, b) => a.ts - b.ts)
     return entries
-  }, [visibleGroups, notices, searchActive])
+  }, [visibleGroups, notices, recallNotices, searchActive])
   // 当前页所有图片，点击任意图片时交给系统查看器统一翻看
   const pageImages = useMemo(() => {
     const seen = new Set<string>()
@@ -431,21 +441,54 @@ export default function ChatView({
     setRecallDraft(null)
   }, [peer.id])
 
-  /** 撤回消息：先把原内容交给输入框回填，再执行删除 */
+  /** 撤回消息：在聊天流中插入居中提示，点击「重新编辑」后再回填输入框 */
   const handleDelete = (id: string, peerId: string, recall: boolean) => {
     if (recall) {
       const target = messages.find((message) => message.id === id)
       const text = target?.text ?? ''
       if (target?.kind === 'text' && target.direction === 'out' && text) {
-        setRecallDraft({
-          key: `${id}-${Date.now()}`,
-          peerId,
+        const notice: RecallNotice = {
+          id: `recall-${id}`,
+          ts: target.ts,
           text,
           rich: Boolean(target.rich || isRichHtmlMessage(text)),
-        })
+        }
+        setRecallNoticesByPeer((prev) => ({
+          ...prev,
+          [peerId]: [...(prev[peerId] ?? []), notice],
+        }))
       }
     }
     return onDelete(id, peerId, recall)
+  }
+
+  /** 撤回提示点击「重新编辑」：按原类型回填输入框，并收起本次入口 */
+  const handleReeditRecall = (notice: RecallNotice) => {
+    setRecallDraft({
+      key: `${notice.id}-${Date.now()}`,
+      peerId: peer.id,
+      text: notice.text,
+      rich: notice.rich,
+    })
+    setRecallNoticesByPeer((prev) => {
+      const list = prev[peer.id]
+      if (!list) return prev
+      return {
+        ...prev,
+        [peer.id]: list.map((item) =>
+          item.id === notice.id ? { ...item, reedited: true } : item,
+        ),
+      }
+    })
+  }
+
+  const clearRecallNotices = (peerId: string) => {
+    setRecallNoticesByPeer((prev) => {
+      if (!(peerId in prev)) return prev
+      const next = { ...prev }
+      delete next[peerId]
+      return next
+    })
   }
 
   const sendToDevice = async (items: ChatMessage[]) => {
@@ -509,7 +552,7 @@ export default function ChatView({
         peer={peer}
         selfName={self.nickname}
         messagesCount={messages.length}
-        noticesCount={notices.length}
+        noticesCount={notices.length + recallNotices.length}
         hasMore={hasMore}
         loadingMore={loadingMore}
         loadFailed={loadFailed}
@@ -534,6 +577,7 @@ export default function ChatView({
         onDelete={handleDelete}
         onDeleteMany={onDeleteMany}
         onDeleteBatch={onDeleteBatch}
+        onReeditRecall={handleReeditRecall}
         deletingIds={deletingIds}
         deletingBatchIds={deletingBatchIds}
         onDownload={onDownload}
@@ -612,6 +656,7 @@ export default function ChatView({
               className="modal-danger-btn"
               onClick={() => {
                 onClear(peer.id, clearFolders)
+                clearRecallNotices(peer.id)
                 setClearOpen(false)
               }}
             >
