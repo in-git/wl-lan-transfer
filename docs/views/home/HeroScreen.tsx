@@ -175,13 +175,26 @@ export default function HeroScreen({ locale, schema, onNextPage }: HeroScreenPro
                 alt={content.productName}
               />
             </a>
-            <span className="brand-divider" aria-hidden="true"></span>
             <div className="product-name" id="desktop-download-title">
               {content.productName}
             </div>
           </div>
 
-          <h1 className="hero-title">{content.heroTitle}</h1>
+          <h1 className="hero-title">
+            {content.heroTitleImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                className="hero-title-image"
+                src={assetPath(content.heroTitleImage)}
+                alt={content.heroTitle}
+                width="1080"
+                height="266"
+                fetchPriority="high"
+              />
+            ) : (
+              content.heroTitle
+            )}
+          </h1>
           <p className="subtitle">{content.subtitle}</p>
 
           <div className="downloads" role="group" aria-label={content.downloadsLabel}>

@@ -3,6 +3,7 @@ export type Locale = "zh" | "en";
 export interface HomeContent {
   productName: string;
   heroTitle: string;
+  heroTitleImage?: string;
   subtitle: string;
   downloadsLabel: string;
   homeLabel: string;
@@ -53,6 +54,7 @@ export const homeContent: Record<Locale, HomeContent> = {
   zh: {
     productName: "文龙文件传输",
     heroTitle: "传文件，如此简单",
+    heroTitleImage: "/assets/hero-title.png",
     subtitle:
       "手机PC多端互传，无需注册登录免费无广，开源安全，局域网自动发现设备",
     downloadsLabel: "下载客户端",
