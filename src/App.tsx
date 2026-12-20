@@ -33,7 +33,7 @@ import { api } from './lib/api'
 import { useT } from './i18n'
 import { useLanLink } from './hooks/useLanLink'
 import { TransferActionLockProvider } from './hooks/useTransferActionLock'
-import { DeleteConfirmDialog } from './hooks/useDeleteConfirm'
+import { DeleteConfirmDialog } from './components/DeleteConfirmDialog'
 import { useWindowSize } from './hooks/useWindowSize'
 import type { ChatMessage, FileSendConfirm, ShareRequest } from './types'
 
@@ -577,7 +577,7 @@ export default function App() {
             }}
           />
 
-          <main className="chat-area">{renderMain()}</main>
+          <main className="chat-area flex h-full min-h-0 min-w-0 flex-1 flex-col bg-card">{renderMain()}</main>
 
           {lan.toast && (
             <div

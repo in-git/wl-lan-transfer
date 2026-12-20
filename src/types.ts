@@ -649,6 +649,12 @@ export interface DropRequest {
   preSessionId?: string
 }
 
+/** 拖入事件来源：主窗口落点或桌面拖拽面板命中的目标设备 */
+export interface DropRoute {
+  surface?: string
+  peerId?: string | null
+}
+
 export interface I18nRow {
   key: string
   zh: string

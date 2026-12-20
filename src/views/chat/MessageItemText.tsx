@@ -237,7 +237,7 @@ export default function MessageItemText({
     part.url ? (
       <a
         key={index}
-        className="bubble-link"
+        className={`bubble-link underline underline-offset-2 cursor-pointer ${isOut ? 'text-white' : 'text-primary'}`}
         href={part.url}
         title={t('chat.openInBrowser')}
         onClick={(event) => {
@@ -255,16 +255,16 @@ export default function MessageItemText({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div className={`msg-row ${isOut ? 'out' : 'in'}${message.favorited ? ' favorited' : ''}`} data-message-ids={message.id}>
+        <div className={`msg-row flex items-start gap-2 mb-4 animate-[spring-in_320ms_var(--spring)_both] ${isOut ? 'out flex-row-reverse' : 'in'}${message.favorited ? ' favorited' : ''}`} data-message-ids={message.id}>
           <Avatar name={displayName} size={36} />
-          <div className={`msg-body${message.rich || textOverflowing ? ' is-resizable' : ''}`}>
-            <div className="msg-meta">
+          <div className={`msg-body relative flex min-w-0 max-w-[min(560px,78%)] flex-col ${isOut ? 'items-end' : 'items-start'}${message.rich || textOverflowing ? ' is-resizable' : ''}`}>
+            <div className={`msg-meta mx-1 mt-0 mb-1 text-[12px] text-muted-foreground${isOut ? ' text-right' : ''}`}>
               {isOut ? (
                 <>
                   <span className="msg-time">{time} · </span>
                   {message.favorited && (
                     <>
-                      <span className="msg-favorite" aria-label={t('chat.favorite')}>
+                      <span className="msg-favorite inline-flex items-center [vertical-align:-2px] text-favorite" aria-label={t('chat.favorite')}>
                         <Star size={11} fill="currentColor" />
                       </span>
                       {' · '}
@@ -272,7 +272,7 @@ export default function MessageItemText({
                   )}
                   {message.favorited ? (
                     <>
-                      <span className="msg-name-first">{displayName.slice(0, 1)}</span>
+                      <span className="msg-name-first font-semibold text-favorite">{displayName.slice(0, 1)}</span>
                       {displayName.slice(1)}
                     </>
                   ) : (
@@ -283,7 +283,7 @@ export default function MessageItemText({
                 <>
                   {message.favorited ? (
                     <>
-                      <span className="msg-name-first">{displayName.slice(0, 1)}</span>
+                      <span className="msg-name-first font-semibold text-favorite">{displayName.slice(0, 1)}</span>
                       {displayName.slice(1)}
                     </>
                   ) : (
@@ -292,7 +292,7 @@ export default function MessageItemText({
                   {message.favorited && (
                     <>
                       {' · '}
-                      <span className="msg-favorite" aria-label={t('chat.favorite')}>
+                      <span className="msg-favorite inline-flex items-center [vertical-align:-2px] text-favorite" aria-label={t('chat.favorite')}>
                         <Star size={11} fill="currentColor" />
                       </span>
                     </>
@@ -303,7 +303,7 @@ export default function MessageItemText({
               {isOut && message.status === 'pending' && (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className="msg-pending" aria-label={t('chat.peerNotOnline')}>
+                    <span className="msg-pending ml-1 inline-flex items-center [vertical-align:-2px] text-destructive" aria-label={t('chat.peerNotOnline')}>
                       <AlertCircle size={12} />
                     </span>
                   </TooltipTrigger>
@@ -314,7 +314,7 @@ export default function MessageItemText({
             <div className={`msg-hover-zone${isOut ? ' out' : ''}`}>
               {message.rich ? (
                 <div
-                  className={`rich-text-card${resizing ? ' is-resizing' : ''}`}
+                  className={`rich-text-card relative flex max-h-[var(--messages-wrap-height,70vh)] w-[340px] max-w-full flex-col gap-2 rounded-[12px] border border-separator bg-file-item p-3${resizing ? ' is-resizing' : ''}`}
                   style={contentWidth ? { width: contentWidth } : undefined}
                   onClick={(event) => {
                     if ((event.target as HTMLElement).closest('a[href], button, .rich-text-resize-handle')) return
@@ -322,7 +322,7 @@ export default function MessageItemText({
                   }}
                 >
                   <div
-                    className={`rich-text-resize-handle ${isOut ? 'is-left' : 'is-right'}`}
+                    className={`rich-text-resize-handle absolute inset-y-0 z-4 flex w-4 touch-none items-center justify-center cursor-col-resize ${isOut ? 'is-left -left-2' : 'is-right -right-2'}`}
                     role="separator"
                     aria-orientation="vertical"
                     onPointerDown={startCardResize}
@@ -330,11 +330,11 @@ export default function MessageItemText({
                     onPointerUp={endCardResize}
                     onPointerCancel={endCardResize}
                   >
-                    <span />
+                    <span className="block h-9 w-1 rounded-full bg-label-3 opacity-0 transition-[width,height,opacity,background-color] duration-[160ms] ease-spring" />
                   </div>
                   <div
                     ref={contentRef}
-                    className={`rich-text-content${textClamped ? ' is-clamped' : ''}`}
+                    className={`rich-text-content relative text-[14px] leading-[1.65] whitespace-normal break-all text-foreground [overflow-wrap:anywhere] min-h-0 overflow-y-auto${textClamped ? ' is-clamped' : ''}`}
                     style={textClampStyle}
                     onClick={(event) => {
                       const link = (event.target as HTMLElement).closest('a[href]')
@@ -378,14 +378,14 @@ export default function MessageItemText({
                 />
               ) : markdownHtml ? (
                 <div
-                  className={`bubble text-bubble markdown-body${textClamped ? ' is-clamped' : ''}${resizing ? ' is-resizing' : ''}`}
+                  className={`bubble text-bubble markdown-body relative rounded-[12px] border px-3 py-2 text-[14px] leading-[1.6] break-all [overflow-wrap:anywhere] whitespace-normal ${isOut ? 'bg-bubble-out text-white border-transparent' : 'bg-card border-separator'}${textClamped ? ' is-clamped' : ''}${resizing ? ' is-resizing' : ''}`}
                   style={contentWidth ? { width: contentWidth } : undefined}
                   onDoubleClick={onCopy}
                   onClick={openLink}
                 >
                   {(textOverflowing || resizing) && (
                     <div
-                      className={`rich-text-resize-handle ${isOut ? 'is-left' : 'is-right'}`}
+                      className={`rich-text-resize-handle absolute inset-y-0 z-4 flex w-4 touch-none items-center justify-center cursor-col-resize ${isOut ? 'is-left -left-2' : 'is-right -right-2'}`}
                       role="separator"
                       aria-orientation="vertical"
                       onPointerDown={startCardResize}
@@ -393,7 +393,7 @@ export default function MessageItemText({
                       onPointerUp={endCardResize}
                       onPointerCancel={endCardResize}
                     >
-                      <span />
+                      <span className="block h-9 w-1 rounded-full bg-label-3 opacity-0 transition-[width,height,opacity,background-color] duration-[160ms] ease-spring" />
                     </div>
                   )}
                   <div
@@ -428,13 +428,13 @@ export default function MessageItemText({
                 </div>
               ) : linkPreview ? null : (
                 <div
-                  className={`bubble text-bubble${textClamped ? ' is-clamped' : ''}${resizing ? ' is-resizing' : ''}`}
+                  className={`bubble text-bubble relative rounded-[12px] border px-3 py-2 text-[14px] leading-[1.6] break-all [overflow-wrap:anywhere] whitespace-pre-wrap ${isOut ? 'bg-bubble-out text-white border-transparent' : 'bg-card border-separator'}${textClamped ? ' is-clamped' : ''}${resizing ? ' is-resizing' : ''}`}
                   style={contentWidth ? { width: contentWidth } : undefined}
                   onDoubleClick={onCopy}
                 >
                   {(textOverflowing || resizing) && (
                     <div
-                      className={`rich-text-resize-handle ${isOut ? 'is-left' : 'is-right'}`}
+                      className={`rich-text-resize-handle absolute inset-y-0 z-4 flex w-4 touch-none items-center justify-center cursor-col-resize ${isOut ? 'is-left -left-2' : 'is-right -right-2'}`}
                       role="separator"
                       aria-orientation="vertical"
                       onPointerDown={startCardResize}
@@ -442,7 +442,7 @@ export default function MessageItemText({
                       onPointerUp={endCardResize}
                       onPointerCancel={endCardResize}
                     >
-                      <span />
+                      <span className="block h-9 w-1 rounded-full bg-label-3 opacity-0 transition-[width,height,opacity,background-color] duration-[160ms] ease-spring" />
                     </div>
                   )}
                   <div ref={contentRef} className="bubble-text-inner" style={textClampStyle}>

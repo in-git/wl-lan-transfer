@@ -23,10 +23,10 @@ export default function CanceledBatchRow({
   onDelete,
 }: CanceledBatchRowProps) {
   return (
-      <div className="msg-row out">
+      <div className="msg-row flex items-start gap-2 mb-4 animate-[spring-in_320ms_var(--spring)_both] out flex-row-reverse">
         <Avatar name={displayName} size={36} />
-        <div className="msg-body">
-          <div className="msg-meta">
+        <div className="msg-body relative flex min-w-0 max-w-[min(560px,78%)] flex-col items-end">
+          <div className="msg-meta mx-1 mt-0 mb-1 text-[12px] text-muted-foreground text-right">
             <span className="msg-time">{formatTime(first.senderTs || first.ts)} · </span>
             {displayName}
           </div>

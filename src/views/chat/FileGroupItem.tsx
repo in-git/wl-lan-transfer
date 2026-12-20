@@ -213,18 +213,18 @@ export default function FileGroupItem(props: FileGroupItemProps) {
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <div
-            className={`msg-row ${isOut ? 'out' : 'in'}${view.allFavorited ? ' favorited' : ''}`}
+            className={`msg-row flex items-start gap-2 mb-4 animate-[spring-in_320ms_var(--spring)_both] ${isOut ? 'out flex-row-reverse' : 'in'}${view.allFavorited ? ' favorited' : ''}`}
             data-message-ids={files.map((file) => file.id).join(' ')}
           >
             <Avatar name={displayName} size={36} />
-            <div className="msg-body is-file-grid">
-              <div className="msg-meta">
+            <div className={`msg-body relative flex min-w-0 max-w-[min(560px,78%)] flex-col ${isOut ? 'items-end' : 'items-start'} is-file-grid`}>
+              <div className={`msg-meta mx-1 mt-0 mb-1 text-[12px] text-muted-foreground${isOut ? ' text-right' : ''}`}>
                 {isOut ? (
                   <>
                     <span className="msg-time">{formatTime(first.senderTs || first.ts)} · </span>
                     {view.allFavorited && (
                       <>
-                        <span className="msg-favorite" aria-label={t('chat.favorite')}>
+                        <span className="msg-favorite inline-flex items-center [vertical-align:-2px] text-favorite" aria-label={t('chat.favorite')}>
                           <Star size={11} fill="currentColor" />
                         </span>
                         {' · '}
@@ -232,7 +232,7 @@ export default function FileGroupItem(props: FileGroupItemProps) {
                     )}
                     {view.allFavorited ? (
                       <>
-                        <span className="msg-name-first">{displayName.slice(0, 1)}</span>
+                        <span className="msg-name-first font-semibold text-favorite">{displayName.slice(0, 1)}</span>
                         {displayName.slice(1)}
                       </>
                     ) : (
@@ -243,7 +243,7 @@ export default function FileGroupItem(props: FileGroupItemProps) {
                   <>
                     {view.allFavorited ? (
                       <>
-                        <span className="msg-name-first">{displayName.slice(0, 1)}</span>
+                        <span className="msg-name-first font-semibold text-favorite">{displayName.slice(0, 1)}</span>
                         {displayName.slice(1)}
                       </>
                     ) : (
@@ -252,7 +252,7 @@ export default function FileGroupItem(props: FileGroupItemProps) {
                     {view.allFavorited && (
                       <>
                         {' · '}
-                        <span className="msg-favorite" aria-label={t('chat.favorite')}>
+                        <span className="msg-favorite inline-flex items-center [vertical-align:-2px] text-favorite" aria-label={t('chat.favorite')}>
                           <Star size={11} fill="currentColor" />
                         </span>
                       </>

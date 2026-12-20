@@ -36,10 +36,10 @@ export default function BulkSummaryCard({
     ? 'bg-[color-mix(in_srgb,var(--system-orange)_14%,transparent)] text-[var(--system-orange)]'
     : 'bg-[var(--accent-soft)] text-[var(--accent)]'
   return (
-    <div className={`msg-row ${isOut ? 'out' : 'in'}`}>
+    <div className={`msg-row flex items-start gap-2 mb-4 animate-[spring-in_320ms_var(--spring)_both] ${isOut ? 'out flex-row-reverse' : 'in'}`}>
       <Avatar name={displayName} size={36} />
-      <div className="msg-body">
-        <div className="msg-meta">
+      <div className={`msg-body relative flex min-w-0 max-w-[min(560px,78%)] flex-col ${isOut ? 'items-end' : 'items-start'} is-bulk-summary`}>
+        <div className={`msg-meta mx-1 mt-0 mb-1 text-[12px] text-muted-foreground${isOut ? ' text-right' : ''}`}>
           <span className="msg-time">{formatTime(first.senderTs || first.ts)} · </span>
           {displayName}
         </div>
@@ -84,7 +84,7 @@ export default function BulkSummaryCard({
             ))}
           </div>
         </div>
-        {actions}
+        {actions ? <div className="w-[320px] max-w-full">{actions}</div> : null}
       </div>
     </div>
   )

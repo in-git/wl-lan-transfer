@@ -3,15 +3,12 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { getLang, t } from '../../i18n'
 import { api } from '../../lib/api'
 import { listenShared } from '../../lib/tauriEvents'
-import type { DropRequest, RemoteUploadProgress } from '../../types'
-import type { DropRoute } from '../useLanEvents'
-import { COMPOSER_DROP_ZONE, DROP_BATCH_PREVIEW_THRESHOLD } from './constants'
-import {
-  dropPeerAt,
-  elementAt,
-  remoteDropTargetAt,
-  type RemoteDropTarget,
-} from './dragUtils'
+import { DROP_BATCH_PREVIEW_THRESHOLD } from '../../lib/constants'
+import { dropPeerAt, elementAt, remoteDropTargetAt, type RemoteDropTarget } from '../../lib/dragUtils'
+import type { DropRequest, DropRoute, RemoteUploadProgress } from '../../types'
+
+/** 距窗口底部小于该距离视为输入框（composer）拖放区域 */
+const COMPOSER_DROP_ZONE = 280
 
 /** 词条存在用户本地库，新增 key 无法即时生效，这里内联保证大批量拖入一定有即时反馈 */
 const dropReceivedText = (count: number) =>

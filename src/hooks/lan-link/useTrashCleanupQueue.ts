@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { api } from '../lib/api'
-import { listenShared as listen } from '../lib/tauriEvents'
-import { useT } from '../i18n'
-import type { TrashCleanupEvent } from '../types'
+import { api } from '../../lib/api'
+import { listenShared as listen } from '../../lib/tauriEvents'
+import { useT } from '../../i18n'
+import type { TrashCleanupEvent } from '../../types'
 
 /**
  * 全局回收站文件删除队列：常驻于应用外壳，离开回收站也继续显示进度。

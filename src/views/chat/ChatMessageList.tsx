@@ -170,19 +170,19 @@ export default function ChatMessageList({
   }, [])
 
   return (
-    <div className="messages-wrap" ref={wrapRef}>
+    <div className="messages-wrap relative flex min-h-0 flex-1 flex-col" ref={wrapRef}>
       {accessPending && (
-        <div className="chat-access-countdown" role="status" aria-live="polite">
-          <Loader2 size={15} className="spin" />
-          <span className="chat-access-countdown-text">
+        <div className="chat-access-countdown mx-6 mt-3 flex shrink-0 items-center gap-2 rounded-[10px] border border-separator bg-card px-3 py-2 text-[12px] leading-[1.4] text-muted-foreground" role="status" aria-live="polite">
+          <Loader2 size={15} className="spin text-primary" />
+          <span className="chat-access-countdown-text min-w-0 flex-1 truncate">
             {t('remote.waitingConfirm', { name: peer.name })}
           </span>
-          <span className="chat-access-countdown-time">
+          <span className="chat-access-countdown-time font-semibold tabular-nums text-foreground">
             {t('format.seconds', { n: accessLeft })}
           </span>
           <button
             type="button"
-            className="chat-access-countdown-cancel"
+            className="chat-access-countdown-cancel bg-transparent p-0 text-[12px] font-medium text-primary! hover:underline"
             onClick={() => onStopRemoteAccess(peer.id)}
           >
             {t('remote.cancelRequest')}
@@ -190,14 +190,14 @@ export default function ChatMessageList({
         </div>
       )}
       <div
-        className="messages"
+        className="messages relative min-h-0 flex-1 overflow-y-auto bg-background px-6 pt-5 pb-6"
         ref={scrollRef}
         role="log"
         aria-label={t('chat.chatWith', { name: peer.name })}
         onScroll={onScroll}
       >
         {(hasMore || loadingMore || loadFailed) && (
-          <div className="chat-load-more">
+          <div className="chat-load-more flex justify-center pt-1 pb-3">
             <button
               type="button"
               className="settings-outline-btn"
@@ -209,13 +209,13 @@ export default function ChatMessageList({
           </div>
         )}
         {messagesCount === 0 && noticesCount === 0 ? (
-          <div className="chat-empty">
+          <div className="chat-empty flex h-full flex-col items-center justify-center gap-2 text-label-3">
             <EmptyChatAnimation />
           </div>
         ) : visibleGroups.length === 0 && (searchActive || noticesCount === 0) ? (
-          <div className="chat-empty">
-            <p>{t('chat.noMatches')}</p>
-            <span>{t('chat.tryAnotherKeyword')}</span>
+          <div className="chat-empty flex h-full flex-col items-center justify-center gap-2 text-label-3">
+            <p className="m-0 text-[15px] font-semibold text-muted-foreground">{t('chat.noMatches')}</p>
+            <span className="text-[12px]">{t('chat.tryAnotherKeyword')}</span>
           </div>
         ) : (
           streamEntries.map((entry) =>
@@ -307,7 +307,7 @@ export default function ChatMessageList({
         )}
       </div>
       {unreadMessage && (
-        <button type="button" className="new-message-pill" onClick={onJumpToNewMessage}>
+        <button type="button" className="new-message-pill absolute bottom-4 left-1/2 z-5 -translate-x-1/2 rounded-full border! border-[color-mix(in_srgb,var(--accent)_35%,transparent)]! bg-primary! px-3.5! py-1.5! text-[12px] font-medium leading-[1.4] text-white! shadow-[0_6px_18px_rgba(0,0,0,0.18)] hover:brightness-[1.06]" onClick={onJumpToNewMessage}>
           {unreadMessage.count > 1
             ? t('chat.newMessagesCount', { count: unreadMessage.count })
             : t('chat.newMessages')}

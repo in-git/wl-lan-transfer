@@ -520,7 +520,7 @@ export default function ChatView({
   }, [accessDeadline])
 
   return (
-    <section className={`chat-panel${peer.online ? '' : ' offline'}`}>
+    <section className={`chat-panel flex h-full min-h-0 flex-col${peer.online ? '' : ' offline'}`}>
       <ChatHeader
         peer={peer}
         hasMessages={messages.length > 0}

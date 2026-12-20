@@ -20,10 +20,11 @@ import type {
   TrustRevokedEvent,
   TrustResultEvent,
   UploadPrepareEvent,
+  DropRoute,
 } from '../types'
 import { collectDropBatch } from '../lib/api'
 import { playIncomingSound } from '../lib/sound'
-import { BULK_BATCH_THRESHOLD } from './lan-link/constants'
+import { BULK_BATCH_THRESHOLD } from '../lib/constants'
 
 /** 同一批次提醒记录的保留时间 */
 const BATCH_NOTICE_TTL = 600_000
@@ -35,12 +36,6 @@ const FILE_MESSAGE_BATCH_DELAY = 80
 const BATCH_MESSAGE_FLUSH_DELAY = 80
 /** 合并缓冲达到该数量立即下发，避免长时间不刷新；批量暂停 / 继续一次会重发整批状态 */
 const BATCH_MESSAGE_FLUSH_LIMIT = 10_000
-
-/** 拖入事件来源：主窗口落点或桌面拖拽面板命中的目标设备 */
-export interface DropRoute {
-  surface?: string
-  peerId?: string | null
-}
 
 interface LanEventsOptions {
   onPeers: (peers: Peer[]) => void

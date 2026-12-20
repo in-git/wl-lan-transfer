@@ -68,7 +68,7 @@ export default function FileGroupGrid({
           aria-label={t('chat.fileCount', { count: batch.total })}
         >
           <div
-            className={`rich-text-resize-handle ${isOut ? 'is-left' : 'is-right'}`}
+            className={`rich-text-resize-handle absolute inset-y-0 z-4 flex w-4 touch-none items-center justify-center cursor-col-resize ${isOut ? 'is-left -left-2' : 'is-right -right-2'}`}
             role="separator"
             aria-orientation="vertical"
             onPointerDown={startResize}
@@ -76,7 +76,7 @@ export default function FileGroupGrid({
             onPointerUp={endResize}
             onPointerCancel={endResize}
           >
-            <span />
+            <span className="block h-9 w-1 rounded-full bg-label-3 opacity-0 transition-[width,height,opacity,background-color] duration-[160ms] ease-spring" />
           </div>
           {tiles.map((file) => {
             const missing = Boolean(file.filePath && missingFiles.has(file.filePath))

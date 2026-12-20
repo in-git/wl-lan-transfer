@@ -130,12 +130,12 @@ export default function ImportantNoteCard({
             <ImportantNoteMedia note={note} text={text} onDeleteNote={onDeleteNote}>
               {rich ? (
                 <div
-                  className="important-note-rich rich-text-content"
+                  className="important-note-rich rich-text-content relative text-[14px] leading-[1.65] whitespace-normal break-all text-foreground [overflow-wrap:anywhere]"
                   dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(note.content) }}
                 />
               ) : markdownHtml ? (
                 <div
-                  className="important-note-rich rich-text-content markdown-body"
+                  className="important-note-rich rich-text-content relative text-[14px] leading-[1.65] whitespace-normal break-all text-foreground [overflow-wrap:anywhere] markdown-body"
                   dangerouslySetInnerHTML={{ __html: markdownHtml }}
                 />
               ) : text ? (

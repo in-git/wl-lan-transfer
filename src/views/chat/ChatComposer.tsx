@@ -35,7 +35,7 @@ import {
   readImageAsDataUrl,
 } from './chat-composer/helpers'
 import { useComposerHeight } from './chat-composer/useComposerHeight'
-import { DROP_BATCH_PREVIEW_THRESHOLD } from '../../hooks/lan-link/constants'
+import { DROP_BATCH_PREVIEW_THRESHOLD } from '../../lib/constants'
 import type { ChatMessage, ConversationTarget, DropRequest, Note } from '../../types'
 
 /** 撤回消息回填到输入框的草稿 */

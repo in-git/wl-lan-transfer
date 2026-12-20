@@ -2,7 +2,7 @@
 export default function EmptyChatAnimation() {
   return (
     <svg
-      className="chat-empty-anim"
+      className="chat-empty-anim block h-auto w-[176px] overflow-visible"
       viewBox="0 0 200 120"
       width="176"
       height="106"
@@ -32,7 +32,7 @@ export default function EmptyChatAnimation() {
         <path d="M134 42h18M134 50h26" />
       </g>
       <path
-        className="sf-trail"
+        className="sf-trail opacity-40 [stroke-dasharray:3_7]"
         d="M80 50h40"
         fill="none"
         stroke="var(--label-3)"
@@ -40,7 +40,7 @@ export default function EmptyChatAnimation() {
         strokeLinecap="round"
       />
       <rect
-        className="sf-packet sf-p1"
+        className="sf-packet sf-p1 opacity-0"
         x="80"
         y="47.5"
         width="8"
@@ -49,7 +49,7 @@ export default function EmptyChatAnimation() {
         fill="var(--accent)"
       />
       <rect
-        className="sf-packet sf-p2 rtl"
+        className="sf-packet sf-p2 rtl opacity-0"
         x="114"
         y="47.5"
         width="8"
@@ -58,7 +58,7 @@ export default function EmptyChatAnimation() {
         fill="var(--accent)"
       />
       <rect
-        className="sf-packet sf-p3"
+        className="sf-packet sf-p3 opacity-0"
         x="80"
         y="47.5"
         width="8"

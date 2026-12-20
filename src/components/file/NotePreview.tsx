@@ -191,7 +191,7 @@ export default function NotePreview({
         >
           {rich || markdown ? (
             <div
-              className={`rich-text-content${markdown ? ' markdown-body' : ''}`}
+              className={`rich-text-content relative text-[14px] leading-[1.65] whitespace-normal break-all text-foreground [overflow-wrap:anywhere]${markdown ? ' markdown-body' : ''}`}
               onClick={openLink}
               dangerouslySetInnerHTML={{ __html: html }}
             />
@@ -201,7 +201,7 @@ export default function NotePreview({
                 part.url ? (
                   <a
                     key={index}
-                    className="bubble-link"
+                    className="bubble-link text-primary underline underline-offset-2 cursor-pointer"
                     href={part.url}
                     onClick={(event) => {
                       event.preventDefault()
