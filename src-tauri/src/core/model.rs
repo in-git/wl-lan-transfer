@@ -349,6 +349,37 @@ pub struct TrashCleanupEvent {
     pub failed: usize,
 }
 
+/// 批次内失败文件的明细：供进度弹窗展示与逐个重试
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchFailedFile {
+    pub id: String,
+    #[serde(default)]
+    pub file_name: Option<String>,
+    #[serde(default)]
+    pub file_size: Option<u64>,
+    #[serde(default)]
+    pub file_path: Option<String>,
+    #[serde(default)]
+    pub error_message: Option<String>,
+}
+
+impl BatchFailedFile {
+    pub fn from_message(message: &ChatMessage) -> Self {
+        Self {
+            id: message.id.clone(),
+            file_name: message.file_name.clone(),
+            file_size: message.file_size,
+            file_path: message.file_path.clone(),
+            error_message: message.error_message.clone(),
+        }
+    }
+
+    pub fn is_failure_status(status: &str) -> bool {
+        matches!(status, "failed" | "abandoned")
+    }
+}
+
 /// 聊天页中文件批次的摘要，只带宫格预览所需的少量文件
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -394,6 +425,9 @@ pub struct BatchSummary {
     /// 后台仍在扫描/加入文件：扫描结束前不能判定整批完成
     #[serde(default)]
     pub scanning: bool,
+    /// 当前失败文件明细：记录路径、大小、名称与失败原因
+    #[serde(default)]
+    pub failed_files: Vec<BatchFailedFile>,
     pub preview_files: Vec<ChatMessage>,
 }
 

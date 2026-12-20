@@ -186,7 +186,7 @@ async fn run_bulk_group(
         Ok(()) => state.history.bulk_group_settled(&batch_id, &pairs, "done"),
         Err(err) => {
             let detail = if err.trim().is_empty() {
-                t!("chat.chat.sendFailed").to_string()
+                t!("chat.sendFailed").to_string()
             } else {
                 err
             };
@@ -420,9 +420,9 @@ async fn run_upload(
             }
             // 失败时保留已落盘的传输进度，重试可从断点继续；带上真实原因便于定位
             let reason = if err.trim().is_empty() {
-                t!("chat.chat.sendFailed")
+                t!("chat.sendFailed")
             } else {
-                format!("{}: {}", t!("chat.chat.sendFailed"), err)
+                format!("{}: {}", t!("chat.sendFailed"), err)
             };
             let stored = state
                 .history

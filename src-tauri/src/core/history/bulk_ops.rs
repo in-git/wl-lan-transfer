@@ -344,6 +344,7 @@ impl History {
                 };
                 self.assign_seq(&mut message);
                 let entry = BulkEntry::from_message(&message);
+                batch.sync_failed_entry(&entry);
                 batch.entries.insert(id.clone(), entry);
             }
         }
@@ -351,6 +352,7 @@ impl History {
             batch.counts.active = batch.counts.active.saturating_sub(untracked_failed);
             batch.counts.failed = batch.counts.failed.saturating_add(untracked_failed);
         }
+        // 失败明细追加前先按条目状态同步，保证摘要里的列表完整
         for message in &preview_updates {
             sync_preview_message(&mut messages, &index, message);
         }
@@ -490,6 +492,7 @@ impl History {
         batch.counts.network_paused = 0;
         batch.counts.failed = 0;
         batch.pending_files.clear();
+        batch.failed_files.clear();
         for entry in batch.entries.values_mut() {
             if matches!(
                 entry.status.as_str(),
@@ -549,6 +552,7 @@ impl History {
                     preview_ids: Vec::new(),
                     entries: HashMap::new(),
                     pending_files: Default::default(),
+                    failed_files: Vec::new(),
                 },
             );
         }
@@ -645,6 +649,7 @@ mod tests {
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
                 pending_files: Default::default(),
+                failed_files: Default::default(),
             },
         );
         let files = vec![
@@ -704,6 +709,7 @@ mod tests {
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
                 pending_files: Default::default(),
+                failed_files: Default::default(),
             },
         );
         let files = vec![
@@ -783,6 +789,7 @@ mod tests {
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
                 pending_files: pending,
+                failed_files: Default::default(),
             },
         );
         history.bulk_group_started("batch-1", &["batch-1-1".to_string()]);
@@ -825,6 +832,7 @@ mod tests {
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
                 pending_files: Default::default(),
+                failed_files: Default::default(),
             },
         );
         history.bulk_resume_untracked_network("batch-1");

@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::core::model::ChatMessage;
+use crate::core::model::{BatchFailedFile, ChatMessage};
 
 pub use storage::{history_dir, peer_history_files, peer_history_path};
 pub(crate) use storage::{
@@ -252,6 +252,7 @@ impl History {
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
                 pending_files: Default::default(),
+                failed_files: Vec::new(),
             };
             // 上次退出时未完成的传输统一转为失败：发送端在途 / 排队 / 断线暂停，接收端在途接收
             // 已取消是终态：取消时计数已归为 canceled，不能再转回 failed 露出重试入口
@@ -358,6 +359,21 @@ impl History {
                 next_seq += 1;
                 batch.entries.insert(entry.id.clone(), entry);
                 needs_save = true;
+            }
+            if !batch.canceled {
+                let entries: Vec<BulkEntry> = batch.entries.values().cloned().collect();
+                for entry in &entries {
+                    if BatchFailedFile::is_failure_status(&entry.status) {
+                        batch.sync_failed_entry(entry);
+                    }
+                }
+                for item in &record.failed_files {
+                    if !batch.entries.contains_key(&item.id)
+                        && !batch.failed_files.iter().any(|failed| failed.id == item.id)
+                    {
+                        batch.failed_files.push(item.clone());
+                    }
+                }
             }
             preview_ids_by_batch.insert(
                 record.batch_id.clone(),

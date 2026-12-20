@@ -271,7 +271,7 @@ pub(super) fn finish_small_batch_error(
         let status = if paused { "paused" } else { "failed" };
         let stored = settle_small_batch_file(app, state, file, status, |message| {
             if !paused {
-                message.error_message = Some(t!("chat.chat.sendFailed"));
+                message.error_message = Some(t!("chat.sendFailed"));
             }
         });
         // 与单文件失败路径对齐：失败结算后推进重试轮次的收尾检查，

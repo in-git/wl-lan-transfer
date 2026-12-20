@@ -525,6 +525,15 @@ export interface ConversationTarget {
   platform?: string
 }
 
+/** 批次内失败文件明细：供进度弹窗展示与逐个重试 */
+export interface BatchFailedFile {
+  id: string
+  fileName?: string | null
+  fileSize?: number | null
+  filePath?: string | null
+  errorMessage?: string | null
+}
+
 export interface BatchSummary {
   batchId: string
   /** 批量文件夹名，空值表示未命名 */
@@ -554,6 +563,8 @@ export interface BatchSummary {
   retrying?: boolean
   /** 后台仍在扫描 / 加入文件：扫描结束前不能判定整批完成 */
   scanning?: boolean
+  /** 当前失败文件明细：路径、大小、名称与失败原因 */
+  failedFiles?: BatchFailedFile[]
   previewFiles: ChatMessage[]
 }
 

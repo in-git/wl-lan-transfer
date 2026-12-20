@@ -242,6 +242,7 @@ pub fn run() {
             commands::messages::batch::set_send_batch_paused,
             commands::messages::batch::cancel_send_batch,
             commands::messages::batch::retry_send_batch,
+            commands::messages::batch::retry_send_batch_file,
             commands::messages::batch::retry_receive_batch,
             commands::files::download_file,
             commands::files::save_file_as,

@@ -2,7 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use crate::core::model::{BatchFilesPage, BatchPageMeta, BatchSummary, ChatMessage};
+use crate::core::model::{
+    BatchFailedFile, BatchFilesPage, BatchPageMeta, BatchSummary, ChatMessage,
+};
 
 use super::{History, BATCH_RETRY_TTL_SECS};
 
@@ -60,6 +62,7 @@ pub(super) struct BatchIndex {
     /// 各 announced total 值出现的次数：取最大仍存活的作为批次总数
     announced: HashMap<u32, usize>,
     batch_name: Option<String>,
+    failed_files: Vec<BatchFailedFile>,
     preview: Vec<ChatMessage>,
 }
 
@@ -138,6 +141,9 @@ impl BatchIndex {
         let stat = BatchStat::from_message(message);
         self.ids.push(message.id.clone());
         self.add_stat(&stat);
+        if BatchFailedFile::is_failure_status(&message.status) {
+            self.failed_files.push(BatchFailedFile::from_message(message));
+        }
         if self.preview.len() < PREVIEW_LIMIT {
             self.preview.push(message.clone());
         }
@@ -147,6 +153,21 @@ impl BatchIndex {
         let new_stat = BatchStat::from_message(message);
         self.sub_stat(old);
         self.add_stat(&new_stat);
+        let was_failed = BatchFailedFile::is_failure_status(&old.status);
+        let is_failed = BatchFailedFile::is_failure_status(&message.status);
+        match (was_failed, is_failed) {
+            (true, false) => self.remove_failed(&message.id),
+            (false, true) => self
+                .failed_files
+                .push(BatchFailedFile::from_message(message)),
+            (true, true) => {
+                if let Some(slot) = self.failed_files.iter_mut().find(|item| item.id == message.id)
+                {
+                    *slot = BatchFailedFile::from_message(message);
+                }
+            }
+            (false, false) => {}
+        }
         if let Some(slot) = self.preview.iter_mut().find(|item| item.id == message.id) {
             *slot = message.clone();
         }
@@ -154,11 +175,20 @@ impl BatchIndex {
 
     pub(super) fn remove(&mut self, id: &str, stat: &BatchStat) {
         self.sub_stat(stat);
+        if BatchFailedFile::is_failure_status(&stat.status) {
+            self.remove_failed(id);
+        }
         if let Some(position) = self.ids.iter().position(|item| item == id) {
             self.ids.remove(position);
         }
         if let Some(position) = self.preview.iter().position(|item| item.id == id) {
             self.preview.remove(position);
+        }
+    }
+
+    fn remove_failed(&mut self, id: &str) {
+        if let Some(position) = self.failed_files.iter().position(|item| item.id == id) {
+            self.failed_files.remove(position);
         }
     }
 
@@ -223,6 +253,7 @@ impl BatchIndex {
             pending: self.pending,
             retrying,
             scanning: false,
+            failed_files: self.failed_files.clone(),
             preview_files: self.preview.clone(),
         })
     }
@@ -472,6 +503,7 @@ impl History {
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
                 pending_files: std::collections::BTreeMap::new(),
+                failed_files: Vec::new(),
             },
         );
         drop(bulks);
@@ -720,6 +752,7 @@ pub(super) fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: 
     let mut incoming = false;
     let mut active = false;
     let mut batch_name: Option<String> = None;
+    let mut failed_files: Vec<BatchFailedFile> = Vec::new();
     let mut preview_files: Vec<ChatMessage> = Vec::with_capacity(PREVIEW_LIMIT);
     // messages 全程按 (seq, ts) 有序，顺序遍历即可保持预览文件的原始顺序
     for message in messages {
@@ -759,6 +792,9 @@ pub(super) fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: 
                 .clone()
                 .filter(|name| !name.trim().is_empty());
         }
+        if BatchFailedFile::is_failure_status(&message.status) {
+            failed_files.push(BatchFailedFile::from_message(message));
+        }
         if preview_files.len() < PREVIEW_LIMIT {
             preview_files.push(message.clone());
         }
@@ -792,6 +828,7 @@ pub(super) fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: 
         pending,
         retrying,
         scanning: false,
+        failed_files,
         preview_files,
     })
 }

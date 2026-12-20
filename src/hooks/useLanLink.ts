@@ -532,6 +532,7 @@ export function useLanLink() {
     setSendBatchPaused: fileActions.setSendBatchPaused,
     cancelSendBatch: fileActions.cancelSendBatch,
     retryBatch: fileActions.retryBatch,
+    retryBatchFile: fileActions.retryBatchFile,
     openUrl: fileActions.openUrl,
     prefillDownloadDir,
     configReady,

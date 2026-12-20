@@ -2,7 +2,9 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use crate::core::model::{BatchFilesPage, BatchPageMeta, BatchSummary, ChatMessage};
+use crate::core::model::{
+    BatchFailedFile, BatchFilesPage, BatchPageMeta, BatchSummary, ChatMessage,
+};
 
 /// bulk 批次仅保留前 40 条文件作为预览，其余明细不写入历史
 pub(crate) const BULK_PREVIEW_LIMIT: usize = 40;
@@ -107,6 +109,8 @@ pub(super) struct BulkBatch {
     pub entries: HashMap<String, BulkEntry>,
     /// 尚未完成且无明细的小文件：仅用于重启后恢复可重试路径，按扫描序号排序
     pub pending_files: BTreeMap<u32, PendingBulkFile>,
+    /// 失败文件明细：失败 / 放弃时记录并持久化，前端据此展示与逐个重试
+    pub failed_files: Vec<BatchFailedFile>,
 }
 
 impl BulkBatch {
@@ -130,6 +134,7 @@ impl BulkBatch {
             preview_ids: Vec::new(),
             entries: HashMap::new(),
             pending_files: BTreeMap::new(),
+            failed_files: Vec::new(),
         }
     }
 
@@ -205,6 +210,31 @@ impl BulkBatch {
         }
     }
 
+    fn failed_file_from_entry(entry: &BulkEntry) -> BatchFailedFile {
+        BatchFailedFile {
+            id: entry.id.clone(),
+            file_name: entry.file_name.clone(),
+            file_size: entry.file_size,
+            file_path: entry.file_path.clone(),
+            error_message: entry.error_message.clone(),
+        }
+    }
+
+    /// 按条目当前状态同步失败明细：失败 / 放弃时写入或更新，其余状态移除
+    pub(super) fn sync_failed_entry(&mut self, entry: &BulkEntry) {
+        let failed = BatchFailedFile::is_failure_status(&entry.status);
+        let existing = self.failed_files.iter().position(|item| item.id == entry.id);
+        if failed {
+            let item = Self::failed_file_from_entry(entry);
+            match existing {
+                Some(position) => self.failed_files[position] = item,
+                None => self.failed_files.push(item),
+            }
+        } else if let Some(position) = existing {
+            self.failed_files.remove(position);
+        }
+    }
+
     pub(super) fn add_entry(&mut self, entry: &BulkEntry) {
         self.live_count = self.live_count.saturating_add(1);
         self.apply_stat(&entry.status, entry.pause_reason.as_deref(), true);
@@ -213,6 +243,9 @@ impl BulkBatch {
             entry.transferred,
             true,
         );
+        if BatchFailedFile::is_failure_status(&entry.status) {
+            self.sync_failed_entry(entry);
+        }
         if self.seq == 0 {
             self.seq = entry.seq;
         }
@@ -229,6 +262,15 @@ impl BulkBatch {
             entry.transferred,
             false,
         );
+        if BatchFailedFile::is_failure_status(&entry.status) {
+            if let Some(position) = self
+                .failed_files
+                .iter()
+                .position(|item| item.id == entry.id)
+            {
+                self.failed_files.remove(position);
+            }
+        }
     }
 
     pub(super) fn update_entry(&mut self, old: &BulkEntry, new: &BulkEntry) {
@@ -244,6 +286,11 @@ impl BulkBatch {
             new.transferred,
             true,
         );
+        if BatchFailedFile::is_failure_status(&old.status)
+            || BatchFailedFile::is_failure_status(&new.status)
+        {
+            self.sync_failed_entry(new);
+        }
     }
 
     /// 掉线暂停：没有轻量明细的小文件只计入批次计数，需单独从待发 / 在途移入网络暂停
@@ -331,6 +378,7 @@ impl BulkBatch {
         if total <= 1 {
             return None;
         }
+        let failed_files = self.failed_files.clone();
         Some(BatchSummary {
             batch_id: self.batch_id.clone(),
             batch_name: self.batch_name.clone(),
@@ -347,6 +395,7 @@ impl BulkBatch {
             pending: self.counts.pending as usize,
             retrying,
             scanning: self.scanning,
+            failed_files,
             preview_files: self.preview_messages(),
         })
     }

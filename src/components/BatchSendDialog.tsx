@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Pause, Play, RotateCcw, X } from 'lucide-react'
+import { Loader2, Pause, Play, RotateCcw, X, Check, Copy } from 'lucide-react'
 import { Button } from './ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { cn } from '../lib/utils'
@@ -10,6 +10,7 @@ import { useTransferActionLock } from '../hooks/useTransferActionLock'
 import { useT } from '../i18n'
 import { useVirtualRange } from '../views/remote-explorer/useVirtualRange'
 import type {
+  BatchFailedFile,
   BatchSendState,
   BatchSummary,
   Peer,
@@ -19,6 +20,52 @@ import type {
 
 const STATS_SYNC_MS = 200
 const QUEUE_ROW_HEIGHT = 32
+const FAILED_ROW_HEIGHT = 40
+
+function compactPath(path: string | null | undefined): string {
+  if (!path) return '-'
+  const normalized = path.replace(/\\/g, '/')
+  const parts = normalized.split('/').filter(Boolean)
+  if (parts.length === 0) return normalized
+  const last = parts[parts.length - 1]
+  if (/^[A-Za-z]:$/.test(parts[0])) {
+    const drive = parts[0].toLowerCase()
+    return parts.length <= 2 ? `${drive}:/${last}` : `${drive}:/..../${last}`
+  }
+  if (normalized.startsWith('/')) {
+    return parts.length <= 1 ? `/${last}` : `/..../${last}`
+  }
+  return parts.length <= 1 ? last : `..../${last}`
+}
+
+function minimalFailureReason(
+  raw: string | null | undefined,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  let reason = (raw ?? '').trim()
+  if (!reason) return t('chat.sendFailed')
+  if (reason === 'chat.chat.sendFailed') {
+    reason = t('chat.sendFailed')
+  } else if (/^[a-z][\w-]*(\.[\w-]+)+$/i.test(reason)) {
+    const translated = t(reason)
+    if (translated && translated !== reason) reason = translated
+  }
+  const prefix = t('chat.sendFailed')
+  const prefixes = [`${prefix}:`, `${prefix}：`]
+  let stripped = true
+  while (stripped) {
+    stripped = false
+    for (const item of prefixes) {
+      if (reason.startsWith(item)) {
+        reason = reason.slice(item.length).trim()
+        stripped = true
+      }
+    }
+  }
+  const newline = reason.indexOf('\n')
+  if (newline >= 0) reason = reason.slice(0, newline).trim()
+  return reason || prefix
+}
 
 interface BatchStats {
   done: number
@@ -77,6 +124,7 @@ interface BatchSendDialogProps {
   onCancel: (sessionId: string) => void | Promise<void>
   onSetPaused: (batchId: string, paused: boolean) => void | Promise<void>
   onRetry: (batchId: string, peerId: string) => void | Promise<void>
+  onRetryFile: (batchId: string, id: string) => void | Promise<void>
   onClose: (sessionId: string) => void
 }
 
@@ -107,6 +155,7 @@ function BatchProgressPanel({
   onCancel,
   onSetPaused,
   onRetry,
+  onRetryFile,
   onClose,
 }: {
   state: BatchSendState
@@ -116,12 +165,52 @@ function BatchProgressPanel({
   onCancel: () => void | Promise<void>
   onSetPaused: (batchId: string, paused: boolean) => void | Promise<void>
   onRetry: () => void | Promise<void>
+  onRetryFile: (id: string) => void | Promise<void>
   onClose: (sessionId: string) => void
 }) {
   const t = useT()
   const { busy, run } = useTransferActionLock()
   const panelRef = useRef<HTMLDivElement>(null)
   const [busyAction, setBusyAction] = useState<'pause' | 'cancel' | 'close' | 'retry' | null>(null)
+  const [retryingFileId, setRetryingFileId] = useState<string | null>(null)
+  const failedFiles = batch?.failedFiles ?? []
+  const failedScrollRef = useRef<HTMLDivElement>(null)
+  const { start: failedStart, end: failedEnd } = useVirtualRange(
+    failedScrollRef,
+    failedFiles.length,
+    FAILED_ROW_HEIGHT,
+  )
+  const [copiedFileId, setCopiedFileId] = useState<string | null>(null)
+  const copyTimerRef = useRef<number | null>(null)
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    },
+    [],
+  )
+
+  const copyPath = async (file: BatchFailedFile) => {
+    const value = file.filePath
+    if (!value) return
+    try {
+      await navigator.clipboard.writeText(value)
+    } catch {
+      const input = document.createElement('textarea')
+      input.value = value
+      input.style.position = 'fixed'
+      input.style.opacity = '0'
+      document.body.appendChild(input)
+      input.select()
+      document.execCommand('copy')
+      input.remove()
+    }
+    setCopiedFileId(file.id)
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = null
+      setCopiedFileId(null)
+    }, 1500)
+  }
   // 点击暂停 / 继续后立即冻结界面，不等后端回执；后端状态追上后再交回摘要驱动
   const [pauseOverride, setPauseOverride] = useState<boolean | null>(null)
   const [heldProgress, setHeldProgress] = useState<{ done: number; transferred: number } | null>(null)
@@ -204,9 +293,15 @@ function BatchProgressPanel({
     void run(key, action).finally(() => setBusyAction(null))
   }
 
+  const startFileRetry = (id: string) => {
+    if (busy) return
+    setRetryingFileId(id)
+    void run(`retry-file:${id}`, () => onRetryFile(id)).finally(() => setRetryingFileId(null))
+  }
+
   return (
     <div
-      className="flex w-[min(460px,100%)] flex-col items-center gap-3 text-center outline-none"
+      className="flex w-full flex-col items-center gap-3 text-center outline-none"
       ref={panelRef}
       role="dialog"
       aria-modal="true"
@@ -243,7 +338,7 @@ function BatchProgressPanel({
       </div>
       <div
         className={cn(
-          'h-1.5 w-full overflow-hidden rounded-full bg-fill-strong',
+          'h-1.5 w-full max-w-[460px] overflow-hidden rounded-full bg-fill-strong',
           frozenUI && '[&>span]:bg-warning',
         )}
       >
@@ -272,6 +367,83 @@ function BatchProgressPanel({
           <span className="font-sans text-warning">{t('ui.batchPaused')}</span>
         )}
       </div>
+      {failedFiles.length > 0 && (
+        <div className="w-full overflow-hidden rounded-[12px] border border-border bg-card/80 text-left">
+          <div className="grid grid-cols-[minmax(0,200px)_minmax(0,1fr)_32px] items-center gap-x-2 border-b border-border px-2.5 py-1.5 text-xs text-label-3">
+            <span className="truncate font-medium">{t('ui.batchFilePath')}</span>
+            <span className="truncate font-medium">{t('ui.batchFailedReason')}</span>
+            <span className="text-center font-medium">{t('ui.batchAction')}</span>
+          </div>
+          <div
+            ref={failedScrollRef}
+            className="max-h-[min(28vh,220px)] overflow-y-auto overscroll-contain"
+          >
+            <div
+              className="relative w-full"
+              style={{ height: failedFiles.length * FAILED_ROW_HEIGHT }}
+            >
+              {failedFiles.slice(failedStart, failedEnd).map((file, offset) => {
+                const index = failedStart + offset
+                const reason = minimalFailureReason(file.errorMessage, t)
+                const copied = copiedFileId === file.id
+                return (
+                  <div
+                    key={file.id}
+                    className="absolute inset-x-0 top-0 grid grid-cols-[minmax(0,200px)_minmax(0,1fr)_32px] items-center gap-x-2 border-b border-border/60 px-2.5 text-xs"
+                    style={{
+                      transform: `translateY(${index * FAILED_ROW_HEIGHT}px)`,
+                      height: FAILED_ROW_HEIGHT,
+                    }}
+                  >
+                    <div className="flex min-w-0 flex-col justify-center">
+                      <button
+                        type="button"
+                        className="flex min-w-0 items-center gap-1 text-left font-mono text-[11px] text-label-2 transition-colors hover:text-foreground disabled:pointer-events-none"
+                        title={file.filePath ?? undefined}
+                        aria-label={copied ? t('common.copied') : t('common.copy')}
+                        disabled={!file.filePath}
+                        onClick={() => void copyPath(file)}
+                      >
+                        <span className="truncate">{compactPath(file.filePath)}</span>
+                        {copied ? (
+                          <Check size={12} className="shrink-0 text-primary" />
+                        ) : (
+                          file.filePath && <Copy size={12} className="shrink-0 opacity-40" />
+                        )}
+                      </button>
+                      <span className="truncate font-mono text-[11px] leading-[15px] tabular-nums text-label-3">
+                        {file.fileSize != null ? formatSize(file.fileSize) : '-'}
+                      </span>
+                    </div>
+                    <span className="truncate text-destructive" title={reason}>
+                      {reason}
+                    </span>
+                    <span className="flex justify-center">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={t('ui.batchRetryFile')}
+                            disabled={busy || busyAction !== null}
+                            loading={retryingFileId === file.id}
+                            onClick={() => startFileRetry(file.id)}
+                          >
+                            <RotateCcw size={14} />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="left" className="z-[100]">
+                          {t('ui.batchRetryFile')}
+                        </TooltipContent>
+                      </Tooltip>
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
       <div className="mt-2 flex items-center justify-center gap-2">
         {!finished && (
           <Button
@@ -347,6 +519,7 @@ export default function BatchSendDialog({
   onCancel,
   onSetPaused,
   onRetry,
+  onRetryFile,
   onClose,
 }: BatchSendDialogProps) {
   const t = useT()
@@ -364,6 +537,7 @@ export default function BatchSendDialog({
   const group = queue?.groups.find((item) => item.batchId === active.batchId)
   const peerPlatform = peers?.find((peer) => peer.id === active.peerId)?.platform
   const activeSummary = active.batchId ? summaries[active.batchId] : undefined
+  const hasFailedFiles = (activeSummary?.failedFiles?.length ?? 0) > 0
 
   return (
     <div
@@ -393,7 +567,12 @@ export default function BatchSendDialog({
           {t('common.close')}
         </TooltipContent>
       </Tooltip>
-      <div className="flex max-h-full w-[min(460px,100%)] flex-col items-center gap-3">
+      <div
+        className={cn(
+          'flex max-h-full flex-col items-center gap-3',
+          hasFailedFiles ? 'w-[min(760px,100%)]' : 'w-[min(460px,100%)]',
+        )}
+      >
         <BatchProgressPanel
           key={active.sessionId}
           state={active}
@@ -404,6 +583,9 @@ export default function BatchSendDialog({
           onSetPaused={onSetPaused}
           onRetry={() => {
             if (active.batchId) return onRetry(active.batchId, active.peerId)
+          }}
+          onRetryFile={(id) => {
+            if (active.batchId) return onRetryFile(active.batchId, id)
           }}
           onClose={onClose}
         />

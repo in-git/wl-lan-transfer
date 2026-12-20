@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, Serializer};
 
 use crate::common::util;
 use crate::common::util::BULK_BATCH_THRESHOLD;
-use crate::core::model::ChatMessage;
+use crate::core::model::{BatchFailedFile, ChatMessage};
 
 use super::bulk::{BulkBatch, BulkCounts, BulkEntry};
 
@@ -235,6 +235,9 @@ pub(super) struct StoredBulkRecord {
     /// 未完成且尚未建明细的小文件：完成后即移除，重启时补建为可重试明细
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pending_files: Vec<StoredPendingFile>,
+    /// 失败文件明细：独立持久化，避免仅剩计数而没有路径 / 原因
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed_files: Vec<BatchFailedFile>,
 }
 
 enum StoredRecordRef<'a> {
@@ -367,6 +370,7 @@ pub(super) fn bulk_record(batch: &BulkBatch) -> StoredBulkRecord {
         files: batch.preview_messages(),
         retry_entries,
         pending_files,
+        failed_files: batch.failed_files.clone(),
     }
 }
 
@@ -694,6 +698,7 @@ mod tests {
             preview_ids: Vec::new(),
             entries: HashMap::new(),
             pending_files: Default::default(),
+            failed_files: Default::default(),
         };
         for (index, status) in ["done", "failed", "failed"].iter().enumerate() {
             let entry = BulkEntry {
@@ -752,6 +757,7 @@ mod tests {
             preview_ids: Vec::new(),
             entries: HashMap::new(),
             pending_files: Default::default(),
+            failed_files: Default::default(),
         };
         batch.pending_files.insert(
             2,
@@ -808,6 +814,7 @@ mod tests {
             seq: 1,
             files: Vec::new(),
             retry_entries: Vec::new(),
+            failed_files: Vec::new(),
             pending_files: Vec::new(),
         };
         let json = serde_json::to_string(&record).unwrap();

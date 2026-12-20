@@ -952,7 +952,7 @@ fn retry_targets(
         // 机会已用尽：直接放弃（手动重试已在入口清零 retry_count）
         if message.retry_count >= 1 {
             message.status = "abandoned".to_string();
-            message.error_message = Some(t!("chat.chat.sendFailed"));
+            message.error_message = Some(t!("chat.sendFailed"));
             changed.push(message);
             continue;
         }

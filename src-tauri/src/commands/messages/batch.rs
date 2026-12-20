@@ -414,6 +414,59 @@ pub async fn retry_send_batch(
     Ok(())
 }
 
+/// 发送方重试批次内单个失败文件：保留断点进度，立即回到发送中并更新批次摘要
+#[tauri::command]
+pub async fn retry_send_batch_file(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    batch_id: String,
+    id: String,
+) -> Result<(), String> {
+    let inner = state.inner().clone();
+    let mut message = inner
+        .history
+        .get(&id)
+        .ok_or_else(|| t!("backend.commands.sendTaskMissing"))?;
+    if message.direction != "out"
+        || message.kind == "text"
+        || message.batch_id.as_deref() != Some(batch_id.as_str())
+    {
+        return Err(t!("backend.commands.notFileTask"));
+    }
+    if !matches!(message.status.as_str(), "failed" | "abandoned") {
+        return Ok(());
+    }
+    let path = message
+        .file_path
+        .clone()
+        .ok_or_else(|| t!("backend.commands.fileGone"))?;
+    let source = PathBuf::from(&path);
+    let size = std::fs::metadata(&source)
+        .map_err(|_| t!("backend.commands.fileGone"))?
+        .len();
+    let peer = inner
+        .peers
+        .lock()
+        .unwrap()
+        .get(&message.peer_id)
+        .cloned()
+        .ok_or_else(|| t!("backend.commands.targetOffline"))?;
+    if peer.port == 0 {
+        return Err(t!("common.peerPortPending"));
+    }
+    message.file_size = Some(size);
+    message.status = "sending".to_string();
+    message.retry_count = 0;
+    message.pause_reason = None;
+    message.error_message = None;
+    let stored = inner.history.upsert(message);
+    let _ = app.emit("chat-message", &stored);
+    crate::core::events::emit_batch_summary_now(&app, &inner, &batch_id);
+    sender::resume_send_file(&app, &inner, &peer, source, stored.clone(), size)?;
+    crate::net::socket::spawn_transfer_control(&inner, &peer, "resume", &stored.id);
+    Ok(())
+}
+
 /// 接收方重试整批失败的文件：请求对方重新发送该批次
 #[tauri::command]
 pub async fn retry_receive_batch(

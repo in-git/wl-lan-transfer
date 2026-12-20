@@ -12,6 +12,7 @@ import {
 } from '../../lib/shadowPeers'
 import type {
   AppSummary,
+  BatchFailedFile,
   BatchFavorite,
   BatchRetryingEvent,
   BatchSummary,
@@ -69,6 +70,22 @@ function keepTerminalFields(current: ChatMessage, incoming: ChatMessage): ChatMe
     errorMessage: current.errorMessage ?? incoming.errorMessage,
     durationMs: current.durationMs || incoming.durationMs,
   }
+}
+
+function sameFailedFiles(a: BatchFailedFile[], b: BatchFailedFile[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((file, index) => {
+      const fresh = b[index]
+      return (
+        file.id === fresh?.id &&
+        (file.fileName ?? '') === (fresh?.fileName ?? '') &&
+        (file.fileSize ?? 0) === (fresh?.fileSize ?? 0) &&
+        (file.filePath ?? '') === (fresh?.filePath ?? '') &&
+        (file.errorMessage ?? '') === (fresh?.errorMessage ?? '')
+      )
+    })
+  )
 }
 
 /** 删除确认只针对接收的文件：发送端撤回（recall）与非文件消息不弹窗 */
@@ -327,6 +344,20 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           ? totalBytesKnown
           : Math.max(existing?.totalBytes ?? 0, totalBytesKnown)
         const batchName = existing?.batchName ?? firstBatchName
+        // 已知消息覆盖整批时直接从消息明细生成失败列表，否则沿用后端摘要里的明细
+        const failedFiles: BatchFailedFile[] =
+          order.length >= total
+            ? order
+                .map((id) => map.get(id))
+                .filter((file): file is ChatMessage => file?.status === 'failed')
+                .map((file) => ({
+                  id: file.id,
+                  fileName: file.fileName ?? null,
+                  fileSize: file.fileSize ?? null,
+                  filePath: file.filePath ?? null,
+                  errorMessage: file.errorMessage ?? null,
+                }))
+            : existing?.failedFiles ?? []
         // 进度和状态也要参与比较，否则同一批文件的后续更新会被当作“没变化”丢弃
         const unchanged =
           existing &&
@@ -343,6 +374,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
           (existing.totalBytes ?? 0) === (totalBytes ?? 0) &&
           Boolean(existing.retrying) === retrying &&
           (existing.batchName ?? null) === batchName &&
+          sameFailedFiles(existing.failedFiles ?? [], failedFiles) &&
           existing.previewFiles.length === previewFiles.length &&
           existing.previewFiles.every((file, index) => {
             const fresh = previewFiles[index]
@@ -370,6 +402,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
             transferred: transferredBytes,
             totalBytes,
             retrying,
+            failedFiles,
             previewFiles,
           },
         }
@@ -882,6 +915,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         totalBytes: Math.max(summary.totalBytes ?? 0, current?.totalBytes ?? 0),
         retrying,
       }
+      const nextFailedFiles = nextSummary.failedFiles ?? []
       const unchanged =
         current &&
         current.total === nextSummary.total &&
@@ -897,6 +931,7 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         (current.totalBytes ?? 0) === (nextSummary.totalBytes ?? 0) &&
         Boolean(current.retrying) === retrying &&
         Boolean(current.scanning) === Boolean(nextSummary.scanning) &&
+        sameFailedFiles(current.failedFiles ?? [], nextFailedFiles) &&
         current.previewFiles.length === nextSummary.previewFiles.length &&
         current.previewFiles.every((file, index) => {
           const fresh = nextSummary.previewFiles[index]

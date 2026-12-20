@@ -262,6 +262,18 @@ export function useFileActions({ showToast, handleRemoved, dismissBatch, selfDra
     [showToast],
   )
 
+  /** 重试批次内单个失败文件 */
+  const retryBatchFile = useCallback(
+    async (batchId: string, id: string) => {
+      try {
+        await api.retrySendBatchFile(batchId, id)
+      } catch (err) {
+        showToast(String(err))
+      }
+    },
+    [showToast],
+  )
+
   const openUrl = useCallback((url: string) => {
     api.openUrl(url).catch(() => window.open(url, '_blank', 'noopener,noreferrer'))
   }, [])
@@ -284,6 +296,7 @@ export function useFileActions({ showToast, handleRemoved, dismissBatch, selfDra
     setSendBatchPaused,
     cancelSendBatch,
     retryBatch,
+    retryBatchFile,
     openUrl,
   }
 }
