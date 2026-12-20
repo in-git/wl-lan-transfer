@@ -599,6 +599,7 @@ export default function App() {
               onSelect={setActiveBatchSessionId}
               onCancel={(sessionId) => lan.cancelBatchSend(sessionId)}
               onSetPaused={(batchId, paused) => lan.setSendBatchPaused(batchId, paused)}
+              onRetry={(batchId, peerId) => lan.retryBatch(batchId, peerId, 'out')}
               onClose={(sessionId) => {
                 setActiveBatchSessionId(null)
                 lan.closeBatchSend(sessionId)

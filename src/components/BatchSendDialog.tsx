@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Pause, Play, X } from 'lucide-react'
+import { Loader2, Pause, Play, RotateCcw, X } from 'lucide-react'
 import { Button } from './ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { cn } from '../lib/utils'
@@ -76,6 +76,7 @@ interface BatchSendDialogProps {
   onSelect: (sessionId: string) => void
   onCancel: (sessionId: string) => void | Promise<void>
   onSetPaused: (batchId: string, paused: boolean) => void | Promise<void>
+  onRetry: (batchId: string, peerId: string) => void | Promise<void>
   onClose: (sessionId: string) => void
 }
 
@@ -105,6 +106,7 @@ function BatchProgressPanel({
   peerPlatform,
   onCancel,
   onSetPaused,
+  onRetry,
   onClose,
 }: {
   state: BatchSendState
@@ -113,12 +115,13 @@ function BatchProgressPanel({
   peerPlatform?: string
   onCancel: () => void | Promise<void>
   onSetPaused: (batchId: string, paused: boolean) => void | Promise<void>
+  onRetry: () => void | Promise<void>
   onClose: (sessionId: string) => void
 }) {
   const t = useT()
   const { busy, run } = useTransferActionLock()
   const panelRef = useRef<HTMLDivElement>(null)
-  const [busyAction, setBusyAction] = useState<'pause' | 'cancel' | 'close' | null>(null)
+  const [busyAction, setBusyAction] = useState<'pause' | 'cancel' | 'close' | 'retry' | null>(null)
   // 点击暂停 / 继续后立即冻结界面，不等后端回执；后端状态追上后再交回摘要驱动
   const [pauseOverride, setPauseOverride] = useState<boolean | null>(null)
   const [heldProgress, setHeldProgress] = useState<{ done: number; transferred: number } | null>(null)
@@ -192,7 +195,7 @@ function BatchProgressPanel({
     : queueLabel(group, stats, t)
 
   const startAction = (
-    kind: 'pause' | 'cancel' | 'close',
+    kind: 'pause' | 'cancel' | 'close' | 'retry',
     key: string,
     action: () => void | Promise<void>,
   ) => {
@@ -299,9 +302,26 @@ function BatchProgressPanel({
             {t(resumeAvailable ? 'ui.batchResume' : 'ui.batchPause')}
           </Button>
         )}
+        {finished && failed > 0 && (
+          <Button
+            variant="default"
+            className="h-8 min-w-24 modal-primary-btn"
+            disabled={busy || busyAction !== null}
+            loading={busyAction === 'retry'}
+            onClick={() =>
+              startAction('retry', `retry:${state.sessionId}`, () => onRetry())
+            }
+          >
+            <RotateCcw size={14} />
+            {t('ui.batchRetry')}
+          </Button>
+        )}
         <Button
-          variant={finished ? 'default' : 'destructive'}
-          className={cn('h-8 min-w-24', finished ? 'modal-primary-btn' : 'modal-danger-btn')}
+          variant={finished ? (failed > 0 ? 'outline' : 'default') : 'destructive'}
+          className={cn(
+            'h-8 min-w-24',
+            finished && failed === 0 ? 'modal-primary-btn' : !finished ? 'modal-danger-btn' : '',
+          )}
           disabled={busy || busyAction !== null}
           loading={busyAction === (finished ? 'close' : 'cancel')}
           onClick={() =>
@@ -326,6 +346,7 @@ export default function BatchSendDialog({
   onSelect,
   onCancel,
   onSetPaused,
+  onRetry,
   onClose,
 }: BatchSendDialogProps) {
   const t = useT()
@@ -381,6 +402,9 @@ export default function BatchSendDialog({
           peerPlatform={peerPlatform}
           onCancel={() => onCancel(active.sessionId)}
           onSetPaused={onSetPaused}
+          onRetry={() => {
+            if (active.batchId) return onRetry(active.batchId, active.peerId)
+          }}
           onClose={onClose}
         />
         {visible.length > 1 && (
