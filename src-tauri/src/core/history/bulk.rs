@@ -102,6 +102,8 @@ pub(super) struct BulkBatch {
     pub counts: BulkCounts,
     /// 后台扫描/入队尚未结束
     pub scanning: bool,
+    /// 批次级用户暂停：摘要把未完成文件统一归为暂停，不改动内部调度计数
+    pub user_paused: bool,
     /// 批次已取消：后续分组结算不再改动计数
     pub canceled: bool,
     /// 前 40 条预览文件 id，按写入顺序
@@ -171,6 +173,7 @@ impl BulkBatch {
             transferred: 0,
             counts: BulkCounts::default(),
             scanning: false,
+            user_paused: false,
             canceled: false,
             preview_ids: Vec::new(),
             entries: HashMap::new(),
@@ -442,6 +445,21 @@ impl BulkBatch {
         } else {
             0
         };
+        let done = self.counts.done as usize;
+        let failed = self.counts.failed as usize;
+        let missing = self.counts.missing as usize;
+        let abandoned = self.counts.abandoned as usize;
+        let canceled = self.counts.canceled as usize;
+        let network_paused = self.counts.network_paused as usize;
+        // 用户暂停整批时，未完成文件（含只存在计数里的未跟踪小文件与尚未到达的入站文件）
+        // 在摘要里统一显示为暂停，内部计数保持原样供调度与结算使用
+        let paused = if self.user_paused && !self.canceled {
+            total
+                .saturating_sub(done + failed + missing + abandoned + canceled)
+                .saturating_sub(network_paused)
+        } else {
+            self.counts.paused as usize
+        };
         Some(BatchSummary {
             batch_id: self.batch_id.clone(),
             batch_name: self.batch_name.clone(),
@@ -453,13 +471,13 @@ impl BulkBatch {
             sender_ts: self.ts,
             elapsed_ms,
             total,
-            done: self.counts.done as usize,
-            failed: self.counts.failed as usize,
-            missing: self.counts.missing as usize,
-            abandoned: self.counts.abandoned as usize,
-            canceled: self.counts.canceled as usize,
-            paused: self.counts.paused as usize,
-            network_paused: self.counts.network_paused as usize,
+            done,
+            failed,
+            missing,
+            abandoned,
+            canceled,
+            paused,
+            network_paused,
             transferred: self.transferred,
             total_bytes: self.total_bytes,
             pending: self.counts.pending as usize,

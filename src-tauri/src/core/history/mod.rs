@@ -269,6 +269,7 @@ impl History {
                 transferred: record.transferred,
                 counts: record.counts.clone(),
                 scanning: false,
+                user_paused: record.user_paused,
                 canceled: record.canceled,
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),

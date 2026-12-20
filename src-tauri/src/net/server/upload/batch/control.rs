@@ -32,6 +32,7 @@ pub(in crate::net::server) async fn pause_batch(
         .state
         .history
         .batch_messages(&action.batch_id, "out");
+    let bulk = ctx.state.history.is_bulk_batch(&action.batch_id);
     let mut restarted: Vec<(usize, PathBuf, u64)> = Vec::new();
     let mut changed = Vec::new();
     for mut message in targets {
@@ -69,9 +70,17 @@ pub(in crate::net::server) async fn pause_batch(
         message.error_message = None;
         changed.push(message);
     }
+    // bulk 批次里只存在计数中的小文件也要随整批暂停 / 继续展示
+    if bulk {
+        ctx.state
+            .history
+            .set_bulk_user_paused(&action.batch_id, action.paused);
+    }
     let stored = ctx.state.history.upsert_many(changed);
     if !stored.is_empty() {
         crate::net::sender::emit_messages(&ctx.app, &stored);
+    }
+    if bulk || !stored.is_empty() {
         crate::core::events::notify_batch_summary(&ctx.app, &ctx.state, &action.batch_id);
     }
     // 用写回结果的下标直接取消息，避免逐个 id 全量扫描历史（上万文件时是 O(n²)）
@@ -103,6 +112,15 @@ async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
     // 暂停指令可能早于文件请求到达：先记住批次状态，后到的文件直接以暂停态建卡
     ctx.state
         .set_batch_sender_paused(&action.from, &action.batch_id, action.paused);
+    // bulk 批次没有逐文件明细，状态落在批次级标记上；本端自身也在暂停时不被对方继续覆盖
+    if ctx.state.history.bulk_direction(&action.batch_id).as_deref() == Some("in") {
+        let local_paused = ctx
+            .state
+            .is_batch_upload_paused(&action.from, Some(&action.batch_id));
+        ctx.state
+            .history
+            .set_bulk_user_paused(&action.batch_id, action.paused || local_paused);
+    }
     let inbound: Vec<ChatMessage> = ctx
         .state
         .history

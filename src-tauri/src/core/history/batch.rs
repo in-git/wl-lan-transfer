@@ -506,6 +506,7 @@ impl History {
             transferred: 0,
             counts: super::bulk::BulkCounts::default(),
             scanning: true,
+            user_paused: false,
             canceled: false,
             preview_ids: Vec::new(),
             entries: HashMap::new(),
@@ -657,7 +658,8 @@ impl History {
         {
             let bulks = self.bulk_batches.lock().unwrap();
             if let Some(batch) = bulks.get(batch_id) {
-                return batch.counts.active == 0 && !batch.scanning;
+                // 用户暂停属于稳定展示态：暂停后摘要需立即补发，不等在途请求结束
+                return batch.user_paused || (batch.counts.active == 0 && !batch.scanning);
             }
         }
         let batches = self.batch_index.lock().unwrap();

@@ -144,6 +144,21 @@ impl History {
         self.mark_dirty_peer(&peer_id);
     }
 
+    /// 设置 bulk 批次批次级用户暂停态：只改摘要展示口径，不动内部调度计数
+    pub fn set_bulk_user_paused(&self, batch_id: &str, paused: bool) {
+        let mut bulks = self.bulk_batches.lock().unwrap();
+        let Some(batch) = bulks.get_mut(batch_id) else {
+            return;
+        };
+        if batch.canceled || batch.user_paused == paused {
+            return;
+        }
+        batch.user_paused = paused;
+        let peer_id = batch.peer_id.clone();
+        drop(bulks);
+        self.mark_dirty_peer(&peer_id);
+    }
+
     /// bulk 批次“继续发送”：把掉线暂停且无明细的小文件计数移回在途，等待分组任务重跑
     pub fn bulk_resume_untracked_network(&self, batch_id: &str) {
         let mut bulks = self.bulk_batches.lock().unwrap();
@@ -458,6 +473,7 @@ impl History {
             return Vec::new();
         };
         batch.scanning = false;
+        batch.user_paused = false;
         if batch.canceled {
             return batch.preview_messages();
         }
@@ -532,6 +548,7 @@ impl History {
                     transferred: 0,
                     counts: Default::default(),
                     scanning: false,
+                    user_paused: false,
                     canceled: false,
                     preview_ids: Vec::new(),
                     entries: HashMap::new(),
@@ -616,6 +633,7 @@ mod tests {
                     ..BulkCounts::default()
                 },
                 scanning: false,
+                user_paused: false,
                 canceled: false,
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
@@ -677,6 +695,7 @@ mod tests {
                     ..BulkCounts::default()
                 },
                 scanning: false,
+                user_paused: false,
                 canceled: false,
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
@@ -758,6 +777,7 @@ mod tests {
                     ..BulkCounts::default()
                 },
                 scanning: false,
+                user_paused: false,
                 canceled: false,
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
@@ -778,6 +798,50 @@ mod tests {
         assert_eq!(batch.counts.pending, 0);
         assert_eq!(batch.counts.active, 0);
         assert_eq!(batch.counts.done, 2);
+    }
+
+    #[test]
+    fn bulk_user_paused_reports_unfinished_as_paused() {
+        let history = history_with_bulk();
+        history.bulk_batches.lock().unwrap().insert(
+            "batch-1".to_string(),
+            BulkBatch {
+                batch_id: "batch-1".to_string(),
+                peer_id: "peer-1".to_string(),
+                peer_name: "peer".to_string(),
+                direction: "in".to_string(),
+                batch_name: None,
+                ts: 10,
+                seq: 1,
+                live_count: 8,
+                declared_total: 20,
+                total_bytes: 0,
+                transferred: 0,
+                counts: BulkCounts {
+                    done: 8,
+                    ..BulkCounts::default()
+                },
+                scanning: false,
+                user_paused: false,
+                canceled: false,
+                preview_ids: Vec::new(),
+                entries: HashMap::new(),
+                pending_files: Default::default(),
+                failed_files: Default::default(),
+                elapsed_ms: 0,
+            },
+        );
+        let ids = vec!["batch-1".to_string()];
+        history.set_bulk_user_paused("batch-1", true);
+        let summary = history.batch_summaries(&ids).remove(0);
+        assert_eq!(summary.total, 20);
+        assert_eq!(summary.done, 8);
+        assert_eq!(summary.paused, 12);
+        assert!(history.batch_is_settled("batch-1"));
+
+        history.set_bulk_user_paused("batch-1", false);
+        let summary = history.batch_summaries(&ids).remove(0);
+        assert_eq!(summary.paused, 0);
     }
 
     #[test]
@@ -802,6 +866,7 @@ mod tests {
                     ..BulkCounts::default()
                 },
                 scanning: false,
+                user_paused: false,
                 canceled: false,
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),

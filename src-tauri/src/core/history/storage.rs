@@ -225,6 +225,9 @@ pub(super) struct StoredBulkRecord {
     /// 批次已取消：终态必须在重启后保留，否则刷新后会被当作未取消批次重新拉起
     #[serde(default)]
     pub canceled: bool,
+    /// 批次级用户暂停：重启后保留暂停展示态
+    #[serde(default)]
+    pub user_paused: bool,
     pub ts: i64,
     pub seq: i64,
     #[serde(default)]
@@ -368,6 +371,7 @@ pub(super) fn bulk_record(batch: &BulkBatch) -> StoredBulkRecord {
         transferred: batch.transferred,
         counts: batch.counts.clone(),
         canceled: batch.canceled,
+        user_paused: batch.user_paused,
         ts: batch.ts,
         seq: batch.seq,
         // bulk 批次不再生成 / 持久化预览文件，前端由摘要渲染批次卡片
@@ -699,6 +703,7 @@ mod tests {
                 ..BulkCounts::default()
             },
             scanning: false,
+            user_paused: false,
             canceled: false,
             preview_ids: Vec::new(),
             entries: HashMap::new(),
@@ -759,6 +764,7 @@ mod tests {
                 ..BulkCounts::default()
             },
             scanning: false,
+            user_paused: false,
             canceled: false,
             preview_ids: Vec::new(),
             entries: HashMap::new(),
@@ -817,6 +823,7 @@ mod tests {
                 ..BulkCounts::default()
             },
             canceled: true,
+            user_paused: false,
             ts: 1,
             seq: 1,
             files: Vec::new(),
