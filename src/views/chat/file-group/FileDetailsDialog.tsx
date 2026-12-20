@@ -76,27 +76,8 @@ export default function FileDetailsDialog({
                     file.filePath &&
                       (missingFiles.has(file.filePath) || dialogMissing.has(file.filePath)),
                   )
-                  const isDone = !missing && file.status === 'done'
-                  const status = missing
-                    ? t('chat.fileExpired')
-                    : file.status === 'done'
-                      ? t('chat.completed')
-                      : file.status === 'failed'
-                        ? t('chat.failed')
-                        : file.status === 'paused'
-                          ? t('chat.transferPaused')
-                          : file.direction === 'out'
-                            ? t('chat.sendingLabel')
-                            : t('chat.receivingLabel')
                   const canPreview = Boolean(file.filePath && !missing)
                   const draggable = Boolean(file.filePath && !missing)
-                  const statusClass = missing
-                    ? 'missing'
-                    : file.status === 'done'
-                      ? 'done'
-                      : file.status === 'failed'
-                        ? 'failed'
-                        : file.status
                   const openFile = () => {
                     if (!canPreview) return
                     if (fileKind(file.fileName) === 'image') onOpenImage(file.filePath as string)
@@ -127,11 +108,6 @@ export default function FileDetailsDialog({
                         ) : (
                           <span className="file-group-preview-fallback">
                             <span className="file-type-icon"><FileTypeIcon fileName={file.fileName} size={36} /></span>
-                          </span>
-                        )}
-                        {!isDone && (
-                          <span className="file-group-badges">
-                            <span className={`file-group-badge status ${statusClass}`}>{status}</span>
                           </span>
                         )}
                       </div>

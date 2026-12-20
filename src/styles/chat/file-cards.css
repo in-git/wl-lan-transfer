@@ -677,23 +677,6 @@
   height: 100%;
 }
 
-.file-grid-badge {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  padding: 0 4px;
-  border-radius: 4px;
-  font-size: 10px;
-  line-height: 16px;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.55);
-  pointer-events: none;
-}
-
-.file-grid-badge.is-failed {
-  background: rgba(255, 59, 48, 0.92);
-}
-
 /* ---------- 宫格第 9 格：未展示文件汇总块（2×2） ---------- */
 .file-grid-more {
   display: grid;
@@ -741,56 +724,6 @@
   font-weight: 600;
   color: var(--accent);
   background: var(--accent-soft);
-}
-
-.file-group-badges {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  right: 4px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 4px;
-  pointer-events: none;
-}
-
-.file-group-badge {
-  display: inline-flex;
-  align-items: center;
-  max-width: calc(100% - 4px);
-  padding: 2px 5px;
-  border-radius: 5px;
-  background: rgba(0, 0, 0, 0.58);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.file-group-badge.size {
-  background: rgba(0, 0, 0, 0.58);
-}
-
-.file-group-badge.status.done {
-  background: rgba(52, 199, 89, 0.9);
-}
-
-.file-group-badge.status.failed {
-  background: rgba(255, 59, 48, 0.92);
-}
-
-.file-group-badge.status.missing {
-  background: rgba(255, 59, 48, 0.92);
-}
-
-.file-group-badge.status.sending,
-.file-group-badge.status.receiving,
-.file-group-badge.status.paused {
-  background: rgba(0, 153, 255, 0.9);
 }
 
 .file-group-actions .file-group-retry {

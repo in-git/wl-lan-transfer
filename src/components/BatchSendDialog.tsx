@@ -180,7 +180,10 @@ function BatchProgressPanel({
     failedFiles.length,
     FAILED_ROW_HEIGHT,
   )
-  const [copiedFileId, setCopiedFileId] = useState<string | null>(null)
+  const [copiedField, setCopiedField] = useState<{
+    id: string
+    field: 'path' | 'reason'
+  } | null>(null)
   const copyTimerRef = useRef<number | null>(null)
   useEffect(
     () => () => {
@@ -189,8 +192,7 @@ function BatchProgressPanel({
     [],
   )
 
-  const copyPath = async (file: BatchFailedFile) => {
-    const value = file.filePath
+  const copyText = async (id: string, field: 'path' | 'reason', value: string) => {
     if (!value) return
     try {
       await navigator.clipboard.writeText(value)
@@ -204,11 +206,11 @@ function BatchProgressPanel({
       document.execCommand('copy')
       input.remove()
     }
-    setCopiedFileId(file.id)
+    setCopiedField({ id, field })
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
     copyTimerRef.current = window.setTimeout(() => {
       copyTimerRef.current = null
-      setCopiedFileId(null)
+      setCopiedField(null)
     }, 1500)
   }
   // 点击暂停 / 继续后立即冻结界面，不等后端回执；后端状态追上后再交回摘要驱动
@@ -385,7 +387,8 @@ function BatchProgressPanel({
               {failedFiles.slice(failedStart, failedEnd).map((file, offset) => {
                 const index = failedStart + offset
                 const reason = minimalFailureReason(file.errorMessage, t)
-                const copied = copiedFileId === file.id
+                const copiedPath = copiedField?.id === file.id && copiedField.field === 'path'
+                const copiedReason = copiedField?.id === file.id && copiedField.field === 'reason'
                 return (
                   <div
                     key={file.id}
@@ -400,12 +403,12 @@ function BatchProgressPanel({
                         type="button"
                         className="flex min-w-0 items-center gap-1 text-left font-mono text-[11px] text-label-2 transition-colors hover:text-foreground disabled:pointer-events-none"
                         title={file.filePath ?? undefined}
-                        aria-label={copied ? t('common.copied') : t('common.copy')}
+                        aria-label={copiedPath ? t('common.copied') : t('common.copy')}
                         disabled={!file.filePath}
-                        onClick={() => void copyPath(file)}
+                        onClick={() => void copyText(file.id, 'path', file.filePath ?? '')}
                       >
                         <span className="truncate">{compactPath(file.filePath)}</span>
-                        {copied ? (
+                        {copiedPath ? (
                           <Check size={12} className="shrink-0 text-primary" />
                         ) : (
                           file.filePath && <Copy size={12} className="shrink-0 opacity-40" />
@@ -415,9 +418,20 @@ function BatchProgressPanel({
                         {file.fileSize != null ? formatSize(file.fileSize) : '-'}
                       </span>
                     </div>
-                    <span className="truncate text-destructive" title={reason}>
-                      {reason}
-                    </span>
+                    <button
+                      type="button"
+                      className="flex min-w-0 items-center gap-1 text-left text-destructive transition-opacity hover:opacity-80"
+                      title={reason}
+                      aria-label={copiedReason ? t('common.copied') : t('common.copy')}
+                      onClick={() => void copyText(file.id, 'reason', reason)}
+                    >
+                      <span className="truncate">{reason}</span>
+                      {copiedReason ? (
+                        <Check size={12} className="shrink-0 text-primary" />
+                      ) : (
+                        <Copy size={12} className="shrink-0 opacity-40" />
+                      )}
+                    </button>
                     <span className="flex justify-center">
                       <Tooltip>
                         <TooltipTrigger asChild>
