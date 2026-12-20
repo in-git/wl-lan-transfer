@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::core::model::{ChatMessage, TransferEvent};
 use crate::core::state::AppState;
 use crate::net::sender;
+use crate::t;
 
 use super::batch_retry::{begin_batch_retry, clear_batch_retry, note_batch_file_settled};
 use super::common::{send_batch_control, BatchControlPayload};
@@ -181,6 +182,9 @@ fn pause_send_batch(
     // 断线暂停后原上传任务已结束：继续时按文件重新拉起断点续传
     let mut restarted: Vec<(usize, PathBuf, u64)> = Vec::new();
     let mut changed = Vec::new();
+    if !paused && inner.history.is_bulk_batch(&batch_id) {
+        inner.history.bulk_resume_untracked_network(&batch_id);
+    }
     for mut message in targets {
         let was_network = message.pause_reason.as_deref() == Some("network");
         match inner.send_control(&message.id) {
@@ -395,11 +399,18 @@ pub async fn retry_send_batch(
     // 手动重试也让两端保持批次卡片，等本轮重传结束再落九宫格
     begin_batch_retry(&app, &inner, &batch_id);
     // 每个文件都要 stat 一次源文件，放到阻塞线程池避免卡住 async worker
-    tauri::async_runtime::spawn_blocking(move || {
-        sender::retry_failed_batch(&app, &inner, &batch_id);
+    let task_app = app.clone();
+    let task_inner = inner.clone();
+    let task_batch = batch_id.clone();
+    let restarted = tauri::async_runtime::spawn_blocking(move || {
+        sender::retry_failed_batch(&task_app, &task_inner, &task_batch)
     })
     .await
     .map_err(|err| err.to_string())?;
+    if restarted.is_empty() {
+        clear_batch_retry(&app, &inner, &batch_id);
+        return Err(t!("chat.batchRetryFailed"));
+    }
     Ok(())
 }
 

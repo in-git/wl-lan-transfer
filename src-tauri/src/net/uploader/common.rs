@@ -18,6 +18,14 @@ pub(crate) fn clear_progress_throttle(id: &str) {
     }
 }
 
+/// 每个上传任务最多尝试总次数（首次 + 自动重试）；连接闪断时自动续传
+pub(crate) const AUTO_RETRY_ATTEMPTS: u32 = 3;
+
+/// 自动重试退避：前两次失败后分别等待 300ms、900ms，网络恢复后立即续传
+pub(crate) fn auto_retry_delay(failed_attempt: u32) -> std::time::Duration {
+    std::time::Duration::from_millis(300 * 3u64.pow(failed_attempt.min(2)))
+}
+
 /// 100MB 以下直接整体上传，超过则分片上传
 pub(crate) const SINGLE_UPLOAD_LIMIT: u64 = 100 * 1024 * 1024;
 pub(crate) const CHUNK_SIZE: usize = 8 * 1024 * 1024;
@@ -61,6 +69,29 @@ pub(crate) fn transfer_error(key: &str, err: reqwest::Error) -> String {
         source = cause.source();
     }
     message
+}
+
+/// 从对端错误响应体提取失败原因（兼容 JSON `{ "error": "..." }` 与纯文本），避免只留下 HTTP 状态码
+pub(crate) fn response_error_suffix(body: &str) -> String {
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let detail = serde_json::from_str::<serde_json::Value>(trimmed)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("error")
+                .and_then(|item| item.as_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| trimmed.to_string());
+    let detail: String = detail.trim().chars().take(500).collect();
+    if detail.is_empty() {
+        String::new()
+    } else {
+        format!(": {detail}")
+    }
 }
 
 /// 完成事件聚合：每个文件完成不再单独发 chat-message + transfer 两条事件，
@@ -210,4 +241,37 @@ pub(crate) fn emit_file_update(
     }
     let _ = app.emit("chat-message", stored);
     emit_transfer(app, stored, size, transferred, status);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::response_error_suffix;
+
+    #[test]
+    fn extracts_error_from_json_body() {
+        assert_eq!(
+            response_error_suffix(r#"{"ok":false,"error":"disk full"}"#),
+            ": disk full"
+        );
+        assert_eq!(
+            response_error_suffix(r#"{"ok":false,"error":"  "}"#),
+            ""
+        );
+    }
+
+    #[test]
+    fn keeps_plain_text_detail_and_ignores_empty() {
+        assert_eq!(
+            response_error_suffix("  upstream reset \n"),
+            ": upstream reset"
+        );
+        assert_eq!(response_error_suffix("   "), "");
+    }
+
+    #[test]
+    fn truncates_detail_to_500_chars() {
+        let body = serde_json::json!({ "error": "错".repeat(600) }).to_string();
+        let expected = format!(": {}", "错".repeat(500));
+        assert_eq!(response_error_suffix(&body), expected);
+    }
 }

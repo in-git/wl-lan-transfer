@@ -39,7 +39,7 @@ use self::trust::{trust_cancel, trust_request, trust_respond, trust_revoke};
 use self::upload::{
     batch_retrying, cancel_batch, cancel_upload, pause_batch, pause_upload, receive_batch_file,
     receive_file, restore_uploads, retry_batch, retry_upload, spawn_upload_watchdog, upload_abort,
-    upload_chunk, upload_complete, upload_init,
+    upload_chunk, upload_complete, upload_init, upload_offset,
 };
 
 pub(crate) use self::remote::{finish_remote_import_session, record_shared_activity, revoke_peer_access};
@@ -102,6 +102,7 @@ fn build_router(ctx: Ctx) -> Router {
         .route("/api/message/remove", post(remove_message))
         .route("/api/message/remove-batch", post(remove_batch_messages))
         .route("/api/upload", post(receive_file))
+        .route("/api/upload/offset", post(upload_offset))
         .route("/api/upload/batch", post(receive_batch_file))
         .route("/api/upload/init", post(upload_init))
         .route("/api/upload/chunk", post(upload_chunk))

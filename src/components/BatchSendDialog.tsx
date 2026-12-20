@@ -8,6 +8,7 @@ import { formatSize, formatSpeedFixed } from '../lib/format'
 import { useTransferSpeed } from '../hooks/useTransferSpeed'
 import { useTransferActionLock } from '../hooks/useTransferActionLock'
 import { useT } from '../i18n'
+import { useVirtualRange } from '../views/remote-explorer/useVirtualRange'
 import type {
   BatchSendState,
   BatchSummary,
@@ -17,6 +18,7 @@ import type {
 } from '../types'
 
 const STATS_SYNC_MS = 200
+const QUEUE_ROW_HEIGHT = 32
 
 interface BatchStats {
   done: number
@@ -268,36 +270,38 @@ function BatchProgressPanel({
         )}
       </div>
       <div className="mt-2 flex items-center justify-center gap-2">
-        <Button
-          variant="outline"
-          className="h-8 min-w-24"
-          disabled={!canPause || busy || busyAction !== null}
-          loading={busyAction === 'pause'}
-          onClick={() => {
-            if (state.batchId) {
-              const nextPaused = !resumeAvailable
-              setPauseOverride(nextPaused)
-              setHeldProgress(
-                nextPaused ? { done: stats.done, transferred: stats.transferred } : null,
-              )
-              startAction('pause', `pause:${state.sessionId}`, async () => {
-                try {
-                  await onSetPaused(state.batchId!, nextPaused)
-                } catch (err) {
-                  setPauseOverride(null)
-                  setHeldProgress(null)
-                  throw err
-                }
-              })
-            }
-          }}
-        >
-          {resumeAvailable ? <Play size={14} /> : <Pause size={14} />}
-          {t(resumeAvailable ? 'ui.batchResume' : 'ui.batchPause')}
-        </Button>
+        {!finished && (
+          <Button
+            variant="outline"
+            className="h-8 min-w-24"
+            disabled={!canPause || busy || busyAction !== null}
+            loading={busyAction === 'pause'}
+            onClick={() => {
+              if (state.batchId) {
+                const nextPaused = !resumeAvailable
+                setPauseOverride(nextPaused)
+                setHeldProgress(
+                  nextPaused ? { done: stats.done, transferred: stats.transferred } : null,
+                )
+                startAction('pause', `pause:${state.sessionId}`, async () => {
+                  try {
+                    await onSetPaused(state.batchId!, nextPaused)
+                  } catch (err) {
+                    setPauseOverride(null)
+                    setHeldProgress(null)
+                    throw err
+                  }
+                })
+              }
+            }}
+          >
+            {resumeAvailable ? <Play size={14} /> : <Pause size={14} />}
+            {t(resumeAvailable ? 'ui.batchResume' : 'ui.batchPause')}
+          </Button>
+        )}
         <Button
           variant={finished ? 'default' : 'destructive'}
-          className={cn('h-8 min-w-24', !finished && 'modal-danger-btn')}
+          className={cn('h-8 min-w-24', finished ? 'modal-primary-btn' : 'modal-danger-btn')}
           disabled={busy || busyAction !== null}
           loading={busyAction === (finished ? 'close' : 'cancel')}
           onClick={() =>
@@ -327,14 +331,18 @@ export default function BatchSendDialog({
   const t = useT()
   const { busy, pending, run } = useTransferActionLock()
   const visible = sessions.filter((session) => !session.dismissed)
-  if (visible.length === 0) return null
   const active = visible.find((session) => session.sessionId === activeId) ?? visible[0]
-  const group = queue?.groups.find((item) => item.batchId === active.batchId)
-  const others = visible.filter((session) => session.sessionId !== active.sessionId)
-  const peerPlatform = peers?.find((peer) => peer.id === active.peerId)?.platform
-  const failureLogs = (active.batchId ? summaries[active.batchId]?.previewFiles ?? [] : []).filter(
-    (file) => file.status === 'failed' && file.errorMessage,
+  const others = visible.filter((session) => session.sessionId !== active?.sessionId)
+  const queueScrollRef = useRef<HTMLDivElement>(null)
+  const { start: queueStart, end: queueEnd } = useVirtualRange(
+    queueScrollRef,
+    others.length,
+    QUEUE_ROW_HEIGHT,
   )
+  if (visible.length === 0) return null
+  const group = queue?.groups.find((item) => item.batchId === active.batchId)
+  const peerPlatform = peers?.find((peer) => peer.id === active.peerId)?.platform
+  const activeSummary = active.batchId ? summaries[active.batchId] : undefined
 
   return (
     <div
@@ -368,30 +376,15 @@ export default function BatchSendDialog({
         <BatchProgressPanel
           key={active.sessionId}
           state={active}
-          batch={active.batchId ? summaries[active.batchId] : undefined}
+          batch={activeSummary}
           group={group}
           peerPlatform={peerPlatform}
           onCancel={() => onCancel(active.sessionId)}
           onSetPaused={onSetPaused}
           onClose={onClose}
         />
-        {failureLogs.length > 0 && (
-          <div
-            data-tauri-drag-region="false"
-            className="max-h-32 w-full overflow-y-auto rounded-[10px] border border-border bg-card/80 p-2 text-left text-[11px] leading-4 text-label-3"
-          >
-            {failureLogs.map((file) => (
-              <div key={file.id} className="flex gap-2">
-                <span className="w-24 shrink-0 truncate text-destructive">
-                  {file.fileName ?? file.id}
-                </span>
-                <span className="min-w-0 flex-1 break-all">{file.errorMessage}</span>
-              </div>
-            ))}
-          </div>
-        )}
         {visible.length > 1 && (
-          <div className="w-full rounded-[12px] border border-border bg-card/80 p-2.5 text-left">
+          <div className="w-full overflow-hidden rounded-[12px] border border-border bg-card/80 p-2.5 text-left">
             <div className="mb-2 flex items-center justify-between text-xs text-label-3">
               <span>{t('ui.batchQueue', { count: visible.length })}</span>
               <span>
@@ -405,60 +398,69 @@ export default function BatchSendDialog({
                   : ''}
               </span>
             </div>
-            <div className="flex flex-col gap-1">
-              {others.map((session) => {
-                const sessionGroup = queue?.groups.find((item) => item.batchId === session.batchId)
-                const summary = session.batchId ? summaries[session.batchId] : undefined
-                const batchStats = computeBatchStats(summary, session)
-                return (
-                  <div
-                    key={session.sessionId}
-                    className="flex items-center gap-2 rounded-[8px] px-2 py-1.5 text-xs hover:bg-muted"
-                  >
-                    <button
-                      type="button"
-                      className="min-w-0 flex-1 truncate text-left text-foreground disabled:pointer-events-none disabled:opacity-50"
-                      disabled={busy}
-                      aria-busy={pending === `select:${session.sessionId}` || undefined}
-                      onClick={() =>
-                        void run(`select:${session.sessionId}`, () => onSelect(session.sessionId))
-                      }
+            <div ref={queueScrollRef} className="max-h-[min(24vh,200px)] overflow-y-auto overscroll-contain">
+              <div className="relative w-full" style={{ height: others.length * QUEUE_ROW_HEIGHT }}>
+                {others.slice(queueStart, queueEnd).map((session, offset) => {
+                  const index = queueStart + offset
+                  const sessionGroup = queue?.groups.find((item) => item.batchId === session.batchId)
+                  const summary = session.batchId ? summaries[session.batchId] : undefined
+                  const batchStats = computeBatchStats(summary, session)
+                  return (
+                    <div
+                      key={session.sessionId}
+                      className="absolute inset-x-0 top-0 pb-1"
+                      style={{
+                        transform: `translateY(${index * QUEUE_ROW_HEIGHT}px)`,
+                        height: QUEUE_ROW_HEIGHT,
+                      }}
                     >
-                      {pending === `select:${session.sessionId}` && (
-                        <Loader2 size={12} className="animate-spin" />
-                      )}
-                      {session.peerName + ' · ' + (summary?.done ?? 0) + '/' + (summary?.total ?? session.total ?? 0)}
-                      <span className="ml-2 text-label-3">
-                        {queueLabel(sessionGroup, batchStats, t)}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="inline-flex shrink-0 items-center gap-1 text-destructive disabled:pointer-events-none disabled:opacity-50"
-                      disabled={busy}
-                      aria-busy={pending === `cancel:${session.sessionId}` || undefined}
-                      onClick={() => void run(`cancel:${session.sessionId}`, () => onCancel(session.sessionId))}
-                    >
-                      {pending === `cancel:${session.sessionId}` && <Loader2 size={12} className="animate-spin" />}
-                      {t('common.cancel')}
-                    </button>
-                    <button
-                      type="button"
-                      className="shrink-0 text-label-3 disabled:pointer-events-none disabled:opacity-50"
-                      disabled={busy}
-                      aria-busy={pending === `close:${session.sessionId}` || undefined}
-                      onClick={() =>
-                        void run(`close:${session.sessionId}`, () => onClose(session.sessionId))
-                      }
-                    >
-                      {pending === `close:${session.sessionId}` && (
-                        <Loader2 size={12} className="animate-spin" />
-                      )}
-                      {t('common.close')}
-                    </button>
-                  </div>
-                )
-              })}
+                      <div className="flex h-full items-center gap-2 rounded-[8px] px-2 text-xs hover:bg-muted">
+                        <button
+                          type="button"
+                          className="min-w-0 flex-1 truncate text-left text-foreground disabled:pointer-events-none disabled:opacity-50"
+                          disabled={busy}
+                          aria-busy={pending === `select:${session.sessionId}` || undefined}
+                          onClick={() =>
+                            void run(`select:${session.sessionId}`, () => onSelect(session.sessionId))
+                          }
+                        >
+                          {pending === `select:${session.sessionId}` && (
+                            <Loader2 size={12} className="animate-spin" />
+                          )}
+                          {session.peerName + ' · ' + (summary?.done ?? 0) + '/' + (summary?.total ?? session.total ?? 0)}
+                          <span className="ml-2 text-label-3">
+                            {queueLabel(sessionGroup, batchStats, t)}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex shrink-0 items-center gap-1 text-destructive disabled:pointer-events-none disabled:opacity-50"
+                          disabled={busy}
+                          aria-busy={pending === `cancel:${session.sessionId}` || undefined}
+                          onClick={() => void run(`cancel:${session.sessionId}`, () => onCancel(session.sessionId))}
+                        >
+                          {pending === `cancel:${session.sessionId}` && <Loader2 size={12} className="animate-spin" />}
+                          {t('common.cancel')}
+                        </button>
+                        <button
+                          type="button"
+                          className="shrink-0 text-label-3 disabled:pointer-events-none disabled:opacity-50"
+                          disabled={busy}
+                          aria-busy={pending === `close:${session.sessionId}` || undefined}
+                          onClick={() =>
+                            void run(`close:${session.sessionId}`, () => onClose(session.sessionId))
+                          }
+                        >
+                          {pending === `close:${session.sessionId}` && (
+                            <Loader2 size={12} className="animate-spin" />
+                          )}
+                          {t('common.close')}
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
             </div>
           </div>
         )}

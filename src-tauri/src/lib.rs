@@ -88,6 +88,8 @@ pub fn run() {
                 trust,
             ));
             app.manage(state.clone());
+            // 定时驱动上传调度：解冻到期组并派发排队任务
+            state.upload_scheduler.spawn_ticker(handle.clone(), state.clone());
             // 回收站文件清理常驻 worker：与前端解耦，删除慢文件时不阻塞命令与 UI
             state.trash_cleaner.clone().start(handle.clone());
 

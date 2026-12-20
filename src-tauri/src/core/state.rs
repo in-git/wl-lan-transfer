@@ -711,17 +711,6 @@ impl AppState {
         control
     }
 
-    /// 只在没有活动任务时注册：上线自动续传与手动继续可能同时触发，避免同文件重复上传
-    pub fn register_send_control_if_absent(&self, id: &str) -> Option<Arc<SendControl>> {
-        let mut controls = self.send_controls.lock().unwrap();
-        if controls.contains_key(id) {
-            return None;
-        }
-        let control = Arc::new(SendControl::new());
-        controls.insert(id.to_string(), control.clone());
-        Some(control)
-    }
-
     pub fn send_control(&self, id: &str) -> Option<Arc<SendControl>> {
         self.send_controls.lock().unwrap().get(id).cloned()
     }

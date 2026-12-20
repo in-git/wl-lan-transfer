@@ -66,6 +66,24 @@ pub(super) fn is_bulk_candidate(message: &ChatMessage) -> bool {
             .unwrap_or(false)
 }
 
+/// 重启加载 bulk 明细时，把在途 / 排队 / 断线暂停统一落为失败，露出手动重传入口。
+/// 用户主动暂停保持 paused。返回是否改动了状态。
+fn restart_bulk_entry(entry: &mut BulkEntry, direction: &str, inbound_active: bool) -> bool {
+    let interrupted = if direction == "out" {
+        matches!(entry.status.as_str(), "sending" | "pending")
+            || (entry.status == "paused" && entry.pause_reason.as_deref() != Some("user"))
+    } else {
+        inbound_active && matches!(entry.status.as_str(), "sending" | "receiving" | "confirm")
+    };
+    if !interrupted {
+        return false;
+    }
+    entry.status = "failed".to_string();
+    entry.pause_reason = None;
+    entry.error_message = Some(crate::common::i18n::tr("common.transferInterrupted"));
+    true
+}
+
 /// 批次自动重传标记的兜底有效期：对端异常退出时避免接收端永久停在传输态
 pub(super) const BATCH_RETRY_TTL_SECS: u64 = 300;
 /// 历史较小时保持较快落盘，较大时全量序列化成本高，拉长合并窗口
@@ -233,6 +251,7 @@ impl History {
                 canceled: record.canceled,
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
+                pending_files: Default::default(),
             };
             // 上次退出时未完成的传输统一转为失败：发送端在途 / 排队 / 断线暂停，接收端在途接收
             // 已取消是终态：取消时计数已归为 canceled，不能再转回 failed 露出重试入口
@@ -291,6 +310,54 @@ impl History {
                     batch.preview_ids.push(entry.id.clone());
                     batch.entries.insert(entry.id.clone(), entry);
                 }
+            }
+            // 恢复未完成文件的重传快照：摘要里的大批失败文件没有完整 ChatMessage，
+            // 不并入明细的话 retry_failed_batch 只能看到前 40 条，剩余文件永久无法重传。
+            for stored in record.retry_entries.iter().cloned() {
+                if batch.entries.contains_key(&stored.id) {
+                    continue;
+                }
+                let mut entry = stored.into_bulk_entry();
+                if restart_bulk_entry(&mut entry, &batch.direction, inbound_active) {
+                    needs_save = true;
+                }
+                batch.entries.insert(entry.id.clone(), entry);
+            }
+            // 扫描阶段未建明细的小文件只有路径快照：重启后补建为可重试明细，
+            // 与摘要里已并入 failed 的计数保持一一对应
+            let mut pending_files = record.pending_files.clone();
+            pending_files.sort_by_key(|item| item.0);
+            for (seq, path, rel_path) in pending_files {
+                let id = format!("{}-{}", record.batch_id, seq);
+                if batch.entries.contains_key(&id) {
+                    continue;
+                }
+                let file_name = std::path::Path::new(&path)
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned());
+                let mut entry = BulkEntry {
+                    id,
+                    file_name,
+                    file_size: None,
+                    file_path: Some(path),
+                    status: "pending".to_string(),
+                    ts: batch.ts,
+                    seq: 0,
+                    sender_ts: batch.ts,
+                    error_message: None,
+                    favorited: false,
+                    rich: false,
+                    transferred: 0,
+                    duration_ms: 0,
+                    rel_path,
+                    pause_reason: None,
+                    retry_count: 0,
+                };
+                restart_bulk_entry(&mut entry, &batch.direction, inbound_active);
+                entry.seq = next_seq;
+                next_seq += 1;
+                batch.entries.insert(entry.id.clone(), entry);
+                needs_save = true;
             }
             preview_ids_by_batch.insert(
                 record.batch_id.clone(),
@@ -571,5 +638,81 @@ impl History {
             self.dirty.store(true, Ordering::SeqCst);
         }
         ok
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_materializes_pending_scan_files_as_retryable_failures() {
+        let base = std::env::temp_dir().join(format!("lanlink-history-{}", uuid::Uuid::new_v4()));
+        let root = base.join("root");
+        let data_dir = base.join("data");
+        let file = root
+            .join("device-peer1")
+            .join("message")
+            .join("data.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let raw = r#"[
+            {
+                "recordType": "bulk",
+                "batchId": "batch-1",
+                "peerId": "peer-1",
+                "peerName": "peer",
+                "direction": "out",
+                "kind": "file",
+                "batchTotal": 3,
+                "total": 3,
+                "totalBytes": 300,
+                "transferred": 0,
+                "counts": {"pending": 2, "active": 1},
+                "canceled": false,
+                "ts": 100,
+                "seq": 1,
+                "files": [],
+                "retryEntries": [],
+                "pendingFiles": [
+                    [40, "C:/src/a.txt", "src/a.txt"],
+                    [41, "C:/src/b.txt", null],
+                    [42, "C:/src/c.txt", "src/c.txt"]
+                ]
+            }
+        ]"#;
+        std::fs::write(&file, raw).unwrap();
+
+        let history = History::load(root.clone(), data_dir);
+        let messages = history.batch_messages("batch-1", "out");
+        assert_eq!(messages.len(), 3);
+        assert!(messages
+            .iter()
+            .all(|message| message.status == "failed" && message.file_path.is_some()));
+        let by_id: HashMap<&str, &ChatMessage> = messages
+            .iter()
+            .map(|message| (message.id.as_str(), message))
+            .collect();
+        assert_eq!(
+            by_id["batch-1-40"].file_name.as_deref(),
+            Some("a.txt")
+        );
+        assert_eq!(by_id["batch-1-41"].rel_path, None);
+        let summary = history
+            .batch_summaries(&["batch-1".to_string()])
+            .into_iter()
+            .next()
+            .unwrap();
+        assert_eq!(summary.failed, 3);
+        assert_eq!(summary.pending, 0);
+
+        let persisted: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let record = &persisted[0];
+        assert!(record.get("pendingFiles").is_none());
+        assert_eq!(record["retryEntries"].as_array().unwrap().len(), 3);
+
+        drop(history.lock_for_reset());
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -74,7 +74,15 @@ pub(super) struct BulkCounts {
     pub active: u32,
 }
 
-/// bulk 批次：内存里维护轻量明细用于传输，落盘只写摘要 + 前 40 条预览
+/// 扫描阶段未建明细的小文件：只记恢复重传所需的最小信息，完成后立即移除
+#[derive(Clone)]
+pub(super) struct PendingBulkFile {
+    pub seq: u32,
+    pub file_path: String,
+    pub rel_path: Option<String>,
+}
+
+/// bulk 批次：内存里维护轻量明细用于传输，落盘只写摘要 + 前 40 条预览 + 未完成文件快照
 pub(super) struct BulkBatch {
     pub batch_id: String,
     pub peer_id: String,
@@ -97,6 +105,8 @@ pub(super) struct BulkBatch {
     /// 前 40 条预览文件 id，按写入顺序
     pub preview_ids: Vec<String>,
     pub entries: HashMap<String, BulkEntry>,
+    /// 尚未完成且无明细的小文件：仅用于重启后恢复可重试路径，按扫描序号排序
+    pub pending_files: BTreeMap<u32, PendingBulkFile>,
 }
 
 impl BulkBatch {
@@ -119,6 +129,7 @@ impl BulkBatch {
             canceled: false,
             preview_ids: Vec::new(),
             entries: HashMap::new(),
+            pending_files: BTreeMap::new(),
         }
     }
 

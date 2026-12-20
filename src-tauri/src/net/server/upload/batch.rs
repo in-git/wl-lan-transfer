@@ -1,8 +1,9 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::{Mutex as StdMutex, OnceLock};
 
-use axum::body::Bytes;
+use axum::body::{BodyDataStream, Bytes};
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -19,13 +20,76 @@ use crate::t;
 
 use super::chunked::remove_upload_meta;
 use super::common::{
-    commit_received_file, emit_receive_update, is_bulk_total, queue_receive_completion,
-    receive_paths_with_file_cached,
+    commit_received_file, drain_body_stream, drain_request_body, emit_receive_update,
+    is_bulk_total, queue_receive_completion, receive_paths_with_file_cached,
 };
 use super::super::ctx::Ctx;
 use super::super::peer::ensure_peer;
 
 type PendingFile = (usize, PathBuf, PathBuf);
+
+/// bulk 小文件合批在接收端不保留逐文件明细；仅用内存记录已落盘 id，
+/// 供发送端断线重发同一批时跳过已成功文件。只增不减的内存成本很小且不写盘。
+static BATCH_DONE_IDS: OnceLock<StdMutex<HashMap<String, HashSet<String>>>> = OnceLock::new();
+
+fn batch_done_ids() -> &'static StdMutex<HashMap<String, HashSet<String>>> {
+    BATCH_DONE_IDS.get_or_init(|| StdMutex::new(HashMap::new()))
+}
+
+fn batch_file_done(batch_id: &str, id: &str) -> bool {
+    batch_done_ids()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .get(batch_id)
+        .map(|ids| ids.contains(id))
+        .unwrap_or(false)
+}
+
+fn mark_batch_files_done(batch_id: &str, ids: &[String]) {
+    if ids.is_empty() {
+        return;
+    }
+    let mut map = batch_done_ids()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    map.entry(batch_id.to_string())
+        .or_default()
+        .extend(ids.iter().cloned());
+}
+
+fn clear_batch_files_done(batch_id: &str) {
+    batch_done_ids()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remove(batch_id);
+}
+
+/// 跳过已成功 / 已取消文件对应的 body 字节，保证后续文件偏移不错位
+async fn consume_body_bytes(
+    stream: &mut BodyDataStream,
+    carry: &mut Option<Bytes>,
+    mut left: u64,
+) -> Result<(), String> {
+    if let Some(bytes) = carry.take() {
+        let take = left.min(bytes.len() as u64) as usize;
+        left -= take as u64;
+        if take < bytes.len() {
+            *carry = Some(bytes.slice(take..));
+        }
+    }
+    while left > 0 {
+        let Some(chunk) = stream.next().await else {
+            return Err("body ended early".to_string());
+        };
+        let bytes = chunk.map_err(|err| err.to_string())?;
+        let take = left.min(bytes.len() as u64) as usize;
+        left -= take as u64;
+        if take < bytes.len() {
+            *carry = Some(bytes.slice(take..));
+        }
+    }
+    Ok(())
+}
 
 async fn cleanup_pending(pending: &[PendingFile]) {
     for (_, _, temp) in pending {
@@ -159,6 +223,7 @@ pub(in crate::net::server) async fn receive_batch_file(
 
     let metas = parse_batch_metas(req.headers(), &addr.ip().to_string());
     if metas.is_empty() || metas.len() > MAX_BATCH_FILES {
+        drain_request_body(req).await;
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "ok": false, "error": "invalid batch meta" })),
@@ -169,6 +234,7 @@ pub(in crate::net::server) async fn receive_batch_file(
     let bulk_batch_id = bulk_batch_of(&metas);
     if let Some(batch_id) = bulk_batch_id.as_deref() {
         if ctx.state.is_receive_batch_cancelled(batch_id) {
+            drain_request_body(req).await;
             return (
                 StatusCode::GONE,
                 Json(json!({ "ok": false, "error": "batch cancelled" })),
@@ -189,17 +255,22 @@ pub(in crate::net::server) async fn receive_batch_file(
     let mut stream = req.into_body().into_data_stream();
     let mut carry: Option<Bytes> = None;
     let mut pending: Vec<PendingFile> = Vec::with_capacity(metas.len());
+    let mut written_ids: Vec<String> = Vec::with_capacity(metas.len());
     let download_root = ctx.state.download_dir.read().unwrap().clone();
     let first = &metas[0];
     let device_dir = match ensure_peer_subdirs(&download_root, &first.from_name, &first.from) {
         Ok(dir) => dir,
-        Err(err) => return batch_error_response("ensure_peer_subdirs", &err.to_string()),
+        Err(err) => {
+            drain_body_stream(stream).await;
+            return batch_error_response("ensure_peer_subdirs", &err.to_string());
+        }
     };
     let mut created_dirs: HashSet<PathBuf> = HashSet::new();
 
     for (index, meta) in metas.iter().enumerate() {
         if meta.id.is_empty() || meta.size == 0 || meta.size > MAX_BATCH_FILE_SIZE {
             cleanup_pending(&pending).await;
+            drain_body_stream(stream).await;
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "ok": false, "error": "invalid batch file" })),
@@ -207,33 +278,28 @@ pub(in crate::net::server) async fn receive_batch_file(
                 .into_response();
         }
         ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
+        let already_done = ctx
+            .state
+            .history
+            .get(&meta.id)
+            .map(|message| message.direction == "in" && message.status == "done")
+            .unwrap_or(false)
+            || bulk_batch_id
+                .as_deref()
+                .map(|batch_id| batch_file_done(batch_id, &meta.id))
+                .unwrap_or(false);
+        if already_done {
+            if let Err(err) = consume_body_bytes(&mut stream, &mut carry, meta.size).await {
+                cleanup_pending(&pending).await;
+                return batch_error_response("skip_done_body", &err);
+            }
+            continue;
+        }
         if ctx.state.is_upload_cancelled(&meta.id) {
             // 已取消的文件仍需按长度消费 body，否则后续文件会错位
-            let mut left = meta.size;
-            if let Some(bytes) = carry.take() {
-                let take = left.min(bytes.len() as u64) as usize;
-                left -= take as u64;
-                if take < bytes.len() {
-                    carry = Some(bytes.slice(take..));
-                }
-            }
-            while left > 0 {
-                let Some(chunk) = stream.next().await else {
-                    cleanup_pending(&pending).await;
-                    return batch_error_response("cancel_read_body", "body ended early");
-                };
-                let bytes = match chunk {
-                    Ok(bytes) => bytes,
-                    Err(err) => {
-                        cleanup_pending(&pending).await;
-                        return batch_error_response("cancel_read_body", &err.to_string());
-                    }
-                };
-                let take = left.min(bytes.len() as u64) as usize;
-                left -= take as u64;
-                if take < bytes.len() {
-                    carry = Some(bytes.slice(take..));
-                }
+            if let Err(err) = consume_body_bytes(&mut stream, &mut carry, meta.size).await {
+                cleanup_pending(&pending).await;
+                return batch_error_response("cancel_read_body", &err);
             }
             continue;
         }
@@ -249,6 +315,7 @@ pub(in crate::net::server) async fn receive_batch_file(
             Ok(paths) => paths,
             Err(err) => {
                 cleanup_pending(&pending).await;
+                drain_body_stream(stream).await;
                 return batch_error_response("receive_paths", &err);
             }
         };
@@ -258,6 +325,7 @@ pub(in crate::net::server) async fn receive_batch_file(
             if let Err(err) = file.write_all(&bytes[..take]).await {
                 let _ = tokio::fs::remove_file(&temp_path).await;
                 cleanup_pending(&pending).await;
+                drain_body_stream(stream).await;
                 return batch_error_response("write_carry", &err.to_string());
             }
             left -= take as u64;
@@ -286,6 +354,7 @@ pub(in crate::net::server) async fn receive_batch_file(
             if let Err(err) = file.write_all(&bytes[..take]).await {
                 let _ = tokio::fs::remove_file(&temp_path).await;
                 cleanup_pending(&pending).await;
+                drain_body_stream(stream).await;
                 return batch_error_response("write_body", &err.to_string());
             }
             left -= take as u64;
@@ -296,10 +365,12 @@ pub(in crate::net::server) async fn receive_batch_file(
         if let Err(err) = file.flush().await {
             let _ = tokio::fs::remove_file(&temp_path).await;
             cleanup_pending(&pending).await;
+            drain_body_stream(stream).await;
             return batch_error_response("flush", &err.to_string());
         }
         drop(file);
         pending.push((index, target_dir, temp_path));
+        written_ids.push(meta.id.clone());
     }
 
     let (messages, events, written_count, written_bytes, fresh_bulk_batches) =
@@ -312,6 +383,7 @@ pub(in crate::net::server) async fn receive_batch_file(
         };
 
     if let Some(batch_id) = bulk_batch_id.as_deref() {
+        mark_batch_files_done(batch_id, &written_ids);
         if written_count > 0
             && !ctx.state.is_receive_batch_cancelled(batch_id)
             && !ctx.state.history.is_bulk_canceled(batch_id)
@@ -597,6 +669,7 @@ pub(in crate::net::server) async fn batch_retrying(
 pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(action): Json<BatchControl>) -> Json<Value> {
     // 批次取消：清理自动重传标记，避免残留“重传中”状态卡住任一端卡片
     crate::commands::messages::clear_batch_retry(&ctx.app, &ctx.state, &action.batch_id);
+    clear_batch_files_done(&action.batch_id);
     ctx.state.clear_batch_pauses(&action.from, &action.batch_id);
     // 标记已取消的批次号：后续在途 bulk 批量请求不得再重建接收卡片
     if !action.batch_id.is_empty() {
@@ -744,4 +817,37 @@ pub(in crate::net::server) async fn cancel_batch(State(ctx): State<Ctx>, Json(ac
         );
     }
     Json(json!({ "ok": true }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn consume_body_bytes_preserves_carry_and_boundaries() {
+        let body = axum::body::Body::from_stream(futures_util::stream::iter(vec![
+            Ok::<Bytes, std::io::Error>(Bytes::from_static(b"abcdef")),
+            Ok(Bytes::from_static(b"ghij")),
+            Ok(Bytes::from_static(b"klmn")),
+        ]));
+        let mut stream = body.into_data_stream();
+        let mut carry = None;
+
+        consume_body_bytes(&mut stream, &mut carry, 4)
+            .await
+            .unwrap();
+        assert_eq!(carry.as_deref(), Some(&b"ef"[..]));
+
+        consume_body_bytes(&mut stream, &mut carry, 5)
+            .await
+            .unwrap();
+        assert_eq!(carry.as_deref(), Some(&b"j"[..]));
+
+        consume_body_bytes(&mut stream, &mut carry, 5)
+            .await
+            .unwrap();
+        assert!(carry.is_none());
+
+        assert!(consume_body_bytes(&mut stream, &mut carry, 1).await.is_err());
+    }
 }

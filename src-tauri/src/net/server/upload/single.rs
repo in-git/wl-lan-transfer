@@ -2,27 +2,77 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 use tauri::Emitter;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 
-use crate::common::util::{ensure_peer_subdirs, now_ms, notify_incoming};
+use crate::common::util::{
+    device_download_dir, ensure_peer_subdirs, find_device_download_dir, now_ms, notify_incoming,
+};
 use crate::core::model::{
     ChatMessage, MessageAction, PeerCancelReceiveEvent, TransferEvent, TransferPause,
 };
 use crate::t;
 
-use super::chunked::discard_upload_session;
+use super::chunked::{discard_upload_session, lock_chunk_write};
 use super::common::{
-    commit_received_file, emit_receive_message_update, emit_receive_update, is_bulk_total,
-    parse_meta, queue_receive_completion, receive_paths,
+    commit_received_file, drain_body_stream, drain_request_body, emit_receive_message_update,
+    emit_receive_update, header_str, is_bulk_total, parse_meta, prepare_resumable_paths,
+    queue_receive_completion, resumable_temp_path,
 };
 use super::super::ctx::Ctx;
 use super::super::peer::ensure_peer;
+
+/// 查询单文件已持久化字节数，供发送端断线后从断点续传（不新增持久字段）
+pub(in crate::net::server) async fn upload_offset(
+    State(ctx): State<Ctx>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
+    let meta = parse_meta(&headers, &addr.ip().to_string());
+    let id = if !meta.id.is_empty() {
+        meta.id.clone()
+    } else {
+        header_str(&headers, "x-lan-upload-id")
+            .or_else(|| header_str(&headers, "x-file-id"))
+            .unwrap_or_default()
+            .to_string()
+    };
+    if id.is_empty() {
+        return Json(json!({ "ok": true, "complete": false, "received": 0 })).into_response();
+    }
+    let _write_guard = lock_chunk_write(&id).await;
+    if ctx.state.is_upload_cancelled(&id) {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({ "ok": false, "error": t!("common.receiverCancelled") })),
+        )
+            .into_response();
+    }
+    if let Some(existing) = ctx.state.history.get(&id) {
+        if existing.direction == "in" && existing.status == "done" {
+            return Json(json!({
+                "ok": true,
+                "complete": true,
+                "received": existing.file_size.unwrap_or(meta.size),
+            }))
+            .into_response();
+        }
+    }
+    let root = ctx.state.download_dir.read().unwrap().clone();
+    let device_dir = find_device_download_dir(&root, &meta.from)
+        .unwrap_or_else(|| device_download_dir(&root, &meta.from_name, &meta.from));
+    let len = tokio::fs::metadata(resumable_temp_path(&device_dir, &id))
+        .await
+        .map(|item| item.len())
+        .unwrap_or(0);
+    let received = if meta.size > 0 && len > meta.size { 0 } else { len };
+    Json(json!({ "ok": true, "complete": false, "received": received })).into_response()
+}
 
 /// 接收来自其他设备的文件流
 pub(in crate::net::server) async fn receive_file(
@@ -31,26 +81,39 @@ pub(in crate::net::server) async fn receive_file(
     req: Request,
 ) -> Response {
     let meta = parse_meta(req.headers(), &addr.ip().to_string());
+    let resume_offset = header_str(req.headers(), "x-lan-offset")
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(0);
     // 接收端已完成但发送端没拿到确认（ACK 丢失）时会重发同一 id：直接告知成功，避免重复落盘
     if !meta.id.is_empty() {
         if let Some(existing) = ctx.state.history.get(&meta.id) {
             if existing.direction == "in" && existing.status == "done" {
+                let existing_path = existing.file_path.unwrap_or_default();
+                // 必须读掉在途请求体再响应，否则对端会因连接被关闭而再次判失败
+                drain_request_body(req).await;
                 return (
                     StatusCode::OK,
-                    Json(json!({ "ok": true, "path": existing.file_path.unwrap_or_default() })),
+                    Json(json!({ "ok": true, "path": existing_path })),
                 )
                     .into_response();
             }
         }
     }
     ensure_peer(&ctx, &meta.from, &meta.from_name, &meta.from_ip);
+    let bulk = is_bulk_total(meta.batch_total);
 
     let file_name = meta.file_name.clone();
+    let message_id = if meta.id.is_empty() {
+        uuid::Uuid::new_v4().to_string()
+    } else {
+        meta.id.clone()
+    };
     let download_root = ctx.state.download_dir.read().unwrap().clone();
     let device_dir = match ensure_peer_subdirs(&download_root, &meta.from_name, &meta.from) {
         Ok(dir) => dir,
         Err(err) => {
             let error = t!("backend.commands.createReceiveDirFailed", err = err);
+            drain_request_body(req).await;
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "ok": false, "error": error })),
@@ -58,9 +121,11 @@ pub(in crate::net::server) async fn receive_file(
                 .into_response();
         }
     };
-    let (target_dir, temp_path) = match receive_paths(&device_dir, &meta, &file_name).await {
+    let (target_dir, temp_path) = match prepare_resumable_paths(&device_dir, &meta, &message_id).await
+    {
         Ok(paths) => paths,
         Err(error) => {
+            drain_request_body(req).await;
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "ok": false, "error": error })),
@@ -70,17 +135,12 @@ pub(in crate::net::server) async fn receive_file(
     };
     let ts = now_ms();
     let sender_ts = if meta.ts > 0 { meta.ts } else { ts };
-    let message_id = if meta.id.is_empty() {
-        uuid::Uuid::new_v4().to_string()
-    } else {
-        meta.id.clone()
-    };
     // 暂停通知可能早于本次请求到达，建卡时就用暂停态，避免一直显示接收中
     let paused_at_start = ctx.state.is_sender_paused(&message_id)
         || ctx.state.is_upload_paused(&message_id)
         || ctx.state.is_batch_sender_paused(&meta.from, meta.batch_id.as_deref())
         || ctx.state.is_batch_upload_paused(&meta.from, meta.batch_id.as_deref());
-    // 先写 .part 到 cache/<时间目录>，收全后再改名落到 received/<时间目录>
+    // 先写 cache/uploads/<id>.part，收全后再改名落到 received/<时间目录>
     let mut message = ChatMessage {
         id: message_id.clone(),
         peer_id: meta.from.clone(),
@@ -98,7 +158,7 @@ pub(in crate::net::server) async fn receive_file(
         error_message: None,
         favorited: false,
         rich: false,
-        transferred: 0,
+        transferred: resume_offset,
         duration_ms: 0,
         batch_id: meta.batch_id.clone(),
         batch_name: meta.batch_name.clone(),
@@ -112,7 +172,6 @@ pub(in crate::net::server) async fn receive_file(
         retry_count: 0,
     };
 
-    let bulk = is_bulk_total(meta.batch_total);
     // bulk 批次只在首条文件到达时下发占位消息，其余明细靠 batch-summary 驱动
     let first_bulk = bulk
         && meta
@@ -138,21 +197,47 @@ pub(in crate::net::server) async fn receive_file(
             direction: "in".to_string(),
             file_name: file_name.clone(),
             size: meta.size,
-            transferred: 0,
+            transferred: resume_offset,
             status: if paused_at_start { "paused" } else { "receiving" }.to_string(),
         },
     );
 
     let body = req.into_body();
     let mut stream = body.into_data_stream();
-    let mut written: u64 = 0;
-    let mut last_emit: u64 = 0;
+    let mut written: u64 = resume_offset;
+    let mut last_emit: u64 = resume_offset;
 
     let mut target = target_dir.join(&file_name);
     let result: Result<(), String> = async {
-        let mut file = tokio::fs::File::create(&temp_path)
+        let _write_guard = lock_chunk_write(&message_id).await;
+        if resume_offset > meta.size {
+            return Err(format!(
+                "resume offset {} exceeds file size {}",
+                resume_offset, meta.size
+            ));
+        }
+        let existing_len = tokio::fs::metadata(&temp_path)
+            .await
+            .map(|item| item.len())
+            .unwrap_or(0);
+        if resume_offset > existing_len {
+            return Err(format!(
+                "resume offset {} exceeds received {}",
+                resume_offset, existing_len
+            ));
+        }
+        let mut file = tokio::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .open(&temp_path)
             .await
             .map_err(|err| t!("backend.server.createFileFailed", err = err))?;
+        file.set_len(resume_offset)
+            .await
+            .map_err(|err| t!("backend.server.writeFileFailed", err = err))?;
+        file.seek(std::io::SeekFrom::Start(resume_offset))
+            .await
+            .map_err(|err| t!("backend.server.writeFileFailed", err = err))?;
         let mut paused_reported = paused_at_start;
         loop {
             let next =
@@ -241,6 +326,9 @@ pub(in crate::net::server) async fn receive_file(
             .await
             .map_err(|err| t!("backend.server.writeFileFailed", err = err))?;
         drop(file);
+        if meta.size > 0 && written != meta.size {
+            return Err(format!("incomplete upload {}/{}", written, meta.size));
+        }
         target = commit_received_file(&target_dir, &temp_path, &file_name).await?;
         Ok(())
     }
@@ -249,22 +337,23 @@ pub(in crate::net::server) async fn receive_file(
     if let Err(err) = result {
         // 发送方已取消：卡片已标记为已取消，清理半截临时文件后不再写回中断状态
         if ctx.state.is_upload_cancelled(&message.id) {
+            let _write_guard = lock_chunk_write(&message_id).await;
             let _ = tokio::fs::remove_file(&temp_path).await;
             ctx.state.clear_receive_activity(&message.id);
             ctx.state.set_sender_paused(&message.id, false);
+            drain_body_stream(stream).await;
             return (
                 StatusCode::CONFLICT,
                 Json(json!({ "ok": false, "error": t!("common.senderCancelled") })),
             )
                 .into_response();
         }
-        // 单文件（≤100MB）没有断点续传语义，失败时清掉半截 .part，避免留下孤儿文件；
-        // 消息仍保留暂停态与已收字节数，重试由发送端从头重传。
-        let _ = tokio::fs::remove_file(&temp_path).await;
+        // 保留半截 .part，发送端重试时按已落盘偏移继续写，而不是从头重传
         message.status = "paused".to_string();
         message.pause_reason = Some("network".to_string());
         message.error_message = Some(t!("common.transferInterrupted"));
         message.file_size = Some(written.max(message.file_size.unwrap_or_default()));
+        message.transferred = written;
         ctx.state.clear_receive_activity(&message.id);
         ctx.state.set_sender_paused(&message.id, false);
         let stored = ctx.state.history.upsert(message.clone());
@@ -286,6 +375,8 @@ pub(in crate::net::server) async fn receive_file(
         if message.batch_id.as_deref().unwrap_or_default().is_empty() {
             let _ = ctx.app.emit("notice", t!("common.transferInterrupted"));
         }
+        // 尽量读完剩余请求体，让发送端收到带原因的 500 而不是连接被断开
+        drain_body_stream(stream).await;
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "ok": false, "error": err })),
@@ -296,6 +387,7 @@ pub(in crate::net::server) async fn receive_file(
     message.status = "done".to_string();
     message.file_path = Some(target.to_string_lossy().to_string());
     message.file_size = Some(written);
+    message.transferred = written;
     ctx.state.clear_receive_activity(&message.id);
     ctx.state.set_sender_paused(&message.id, false);
     let stored = ctx.state.history.upsert(message.clone());

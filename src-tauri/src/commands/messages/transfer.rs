@@ -473,8 +473,11 @@ pub async fn scan_file_statuses(
                     .receive_idle(&message.id)
                     .map(|idle| idle.as_millis() > RECEIVE_STALE_MS)
                     .unwrap_or(true),
-                // 中断导致的暂停在扫描时转为失败，露出重传入口
-                "paused" => interrupted,
+                // 断线暂停等联网自动续传，不能因 error_message 被扫描降级成失败；
+                // 用户主动暂停且带中断原因时才露出重传入口
+                "paused" => {
+                    interrupted && message.pause_reason.as_deref() != Some("network")
+                }
                 // 发送中但已没有上传任务
                 "sending" => {
                     message.direction == "out" && inner.send_control(&message.id).is_none()

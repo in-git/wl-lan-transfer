@@ -72,8 +72,8 @@ fn is_stale(inner: &AppState, message: &ChatMessage) -> bool {
             .receive_idle(&message.id)
             .map(|idle| idle.as_millis() > RECEIVE_STALE_MS)
             .unwrap_or(true),
-        // 中断导致的暂停在扫描时会转为失败
-        "paused" => interrupted,
+        // 与 scan_file_statuses 一致：断线暂停不算失败
+        "paused" => interrupted && message.pause_reason.as_deref() != Some("network"),
         // 发送中但已没有上传任务
         "sending" => message.direction == "out" && inner.send_control(&message.id).is_none(),
         _ => false,

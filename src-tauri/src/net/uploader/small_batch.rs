@@ -10,7 +10,8 @@ use crate::core::state::{AppState, SmallBatchFile};
 use crate::t;
 
 use super::common::{
-    clear_progress_throttle, emit_file_update, queue_completion, transfer_error,
+    clear_progress_throttle, emit_file_update, queue_completion, response_error_suffix,
+    transfer_error,
 };
 use super::scheduler::{UploadJob, UploadLane};
 
@@ -127,8 +128,12 @@ async fn post_batch_files(
     }
     let status = resp.status();
     if !status.is_success() {
-        let _ = resp.text().await;
-        return Err(t!("backend.sender.receiverFailedStatus", status = status));
+        let body = resp.text().await.unwrap_or_default();
+        return Err(format!(
+            "{}{}",
+            t!("backend.sender.receiverFailedStatus", status = status),
+            response_error_suffix(&body)
+        ));
     }
     Ok(())
 }

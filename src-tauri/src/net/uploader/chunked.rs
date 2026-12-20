@@ -10,7 +10,10 @@ use crate::core::model::{ChatMessage, Peer, TransferEvent, UploadMeta};
 use crate::core::state::{AppState, SendControl};
 use crate::t;
 
-use super::{emit_progress, encode_header_value, transfer_error, CHUNK_SIZE, UploadOutcome};
+use super::{
+    emit_progress, encode_header_value, response_error_suffix, transfer_error, CHUNK_SIZE,
+    UploadOutcome,
+};
 
 const MIN_NEGOTIATED_CHUNK: usize = 1024 * 1024;
 const MAX_NEGOTIATED_CHUNK: usize = 32 * 1024 * 1024;
@@ -67,9 +70,12 @@ async fn send_batch(
         .map_err(|err| transfer_error("backend.sender.chunkUploadInterrupted", err))?;
     for response in responses {
         if !response.status().is_success() {
-            return Err(t!(
-                "backend.sender.chunkUploadFailedStatus",
-                status = response.status()
+            let status = response.status();
+            let body = response.text().await.unwrap_or_default();
+            return Err(format!(
+                "{}{}",
+                t!("backend.sender.chunkUploadFailedStatus", status = status),
+                response_error_suffix(&body)
             ));
         }
     }
@@ -113,7 +119,13 @@ pub(super) async fn chunked_upload(
         .await
         .map_err(|err| t!("backend.sender.initChunkUploadFailed", err = err))?;
     if !init.status().is_success() {
-        return Err(t!("backend.sender.receiverRejectedStatus", status = init.status()));
+        let status = init.status();
+        let body = init.text().await.unwrap_or_default();
+        return Err(format!(
+            "{}{}",
+            t!("backend.sender.receiverRejectedStatus", status = status),
+            response_error_suffix(&body)
+        ));
     }
 
     let init_body = init
@@ -287,7 +299,13 @@ pub(super) async fn chunked_upload(
                 .await
                 .map_err(|err| t!("backend.sender.finishUploadFailed", err = err))?;
             if !complete.status().is_success() {
-                return Err(t!("backend.sender.receiverConfirmFailed", status = complete.status()));
+                let status = complete.status();
+                let body = complete.text().await.unwrap_or_default();
+                return Err(format!(
+                    "{}{}",
+                    t!("backend.sender.receiverConfirmFailed", status = status),
+                    response_error_suffix(&body)
+                ));
             }
             Ok(UploadOutcome::Done)
         } else {

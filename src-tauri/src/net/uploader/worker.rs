@@ -9,11 +9,11 @@ use crate::t;
 
 use super::chunked::chunked_upload;
 use super::common::{
-    clear_progress_throttle, emit_file_update, large_chunk_quantum, queue_completion,
-    SINGLE_UPLOAD_LIMIT, UploadOutcome,
+    auto_retry_delay, clear_progress_throttle, emit_file_update, large_chunk_quantum,
+    queue_completion, AUTO_RETRY_ATTEMPTS, SINGLE_UPLOAD_LIMIT, UploadOutcome,
 };
 use super::peer::{pause_outgoing_to_peer, peer_reachable};
-use super::scheduler::{UploadJob, UploadLane};
+use super::scheduler::{UploadFileItem, UploadJob, UploadLane};
 use super::WorkerOutcomeKind;
 use super::single::single_upload;
 use super::small_batch::{
@@ -82,6 +82,24 @@ impl Drop for SlotGuard {
 }
 
 
+/// bulk 小文件组任务自带的文件列表：不依赖历史明细即可补建暂停 / 失败条目
+fn bulk_group_file_records(
+    files: &[UploadFileItem],
+) -> Vec<(String, u64, String, String, Option<String>)> {
+    files
+        .iter()
+        .map(|file| {
+            (
+                file.id.clone(),
+                file.size,
+                file.file_name.clone(),
+                file.path.to_string_lossy().to_string(),
+                file.rel_path.clone(),
+            )
+        })
+        .collect()
+}
+
 /// bulk 小文件组上传：按组上传并一次性结算历史计数，不逐文件写进度/事件
 async fn run_bulk_group(
     app: AppHandle,
@@ -114,27 +132,68 @@ async fn run_bulk_group(
         return WorkerOutcomeKind::Finished;
     }
     state.history.bulk_group_started(&batch_id, &ids);
-    let result = upload_bulk_group(&state, &peer, &batch_id, files).await;
+    let mut result = Err(String::new());
+    for attempt in 0..AUTO_RETRY_ATTEMPTS {
+        result = upload_bulk_group(&state, &peer, &batch_id, files).await;
+        if result.is_ok() || attempt + 1 >= AUTO_RETRY_ATTEMPTS {
+            break;
+        }
+        if matches!(&result, Err(err) if err == BATCH_UNSUPPORTED)
+            || control.is_paused()
+            || state.history.is_bulk_canceled(&batch_id)
+            || state.is_peer_unreachable(&peer.id)
+        {
+            break;
+        }
+        tokio::time::sleep(auto_retry_delay(attempt)).await;
+        if control.is_paused()
+            || state.history.is_bulk_canceled(&batch_id)
+            || state.is_peer_unreachable(&peer.id)
+        {
+            break;
+        }
+    }
     if result.is_err()
         && !state.is_peer_unreachable(&peer.id)
         && !peer_reachable(&state, &peer).await
     {
         state.mark_peer_unreachable(&peer.id);
         pause_outgoing_to_peer(&app, &state, &peer.id);
+        // 在途组任务结束后调度器会移除 payload：先补建暂停明细，避免继续发送时找不到文件
+        state.history.bulk_group_paused_network(
+            &batch_id,
+            &bulk_group_file_records(files),
+            &t!("common.transferInterrupted"),
+        );
         control.finish();
         crate::core::events::notify_batch_summary(&app, &state, &batch_id);
         return WorkerOutcomeKind::Finished;
     }
     control.finish();
-    if state.history.is_bulk_canceled(&batch_id)
-        || (result.is_err() && state.is_peer_unreachable(&peer.id))
-    {
+    if state.history.is_bulk_canceled(&batch_id) {
+        return WorkerOutcomeKind::Finished;
+    }
+    if result.is_err() && state.is_peer_unreachable(&peer.id) {
+        state.history.bulk_group_paused_network(
+            &batch_id,
+            &bulk_group_file_records(files),
+            &t!("common.transferInterrupted"),
+        );
+        crate::core::events::notify_batch_summary(&app, &state, &batch_id);
         return WorkerOutcomeKind::Finished;
     }
     match result {
         Ok(()) => state.history.bulk_group_settled(&batch_id, &pairs, "done"),
-        Err(_) => {
-            state.history.bulk_group_settled(&batch_id, &pairs, "failed");
+        Err(err) => {
+            let detail = if err.trim().is_empty() {
+                t!("chat.chat.sendFailed").to_string()
+            } else {
+                err
+            };
+            let failed_files = bulk_group_file_records(files);
+            state
+                .history
+                .bulk_group_failed(&batch_id, &failed_files, &detail);
         }
     }
     crate::core::events::notify_batch_summary(&app, &state, &batch_id);
@@ -154,6 +213,7 @@ async fn run_upload(
     let path = job.path.clone();
     let size = job.size;
     let control = job.control.clone();
+    let try_resume = job.resume_offset;
     let mut message = message.expect("single upload job is missing history message");
     let siblings = state.take_small_batch(&message.id);
     let mut batch_unsupported = false;
@@ -166,25 +226,52 @@ async fn run_upload(
             &message,
             size,
             control.clone(),
+            try_resume,
         )
         .await
     } else {
-        match upload_small_batch(&app, &state, &peer, &message, &path, size, &siblings).await {
-            Ok(()) => Ok(UploadOutcome::Done),
-            Err(err) if err == BATCH_UNSUPPORTED => {
-                batch_unsupported = true;
-                upload(
-                    app.clone(),
-                    &state,
-                    &peer,
-                    &path,
-                    &message,
-                    size,
-                    control.clone(),
-                )
-                .await
+        let mut small_result: Result<(), String> = Ok(());
+        let mut unsupported = false;
+        for attempt in 0..AUTO_RETRY_ATTEMPTS {
+            match upload_small_batch(&app, &state, &peer, &message, &path, size, &siblings).await {
+                Ok(()) => {
+                    small_result = Ok(());
+                    break;
+                }
+                Err(err) if err == BATCH_UNSUPPORTED => {
+                    unsupported = true;
+                    break;
+                }
+                Err(err) => {
+                    small_result = Err(err);
+                    if attempt + 1 >= AUTO_RETRY_ATTEMPTS
+                        || state.is_upload_cancelled(&message.id)
+                        || control.is_paused()
+                    {
+                        break;
+                    }
+                    tokio::time::sleep(auto_retry_delay(attempt)).await;
+                    if state.is_upload_cancelled(&message.id) || control.is_paused() {
+                        break;
+                    }
+                }
             }
-            Err(err) => Err(err),
+        }
+        if unsupported {
+            batch_unsupported = true;
+            upload(
+                app.clone(),
+                &state,
+                &peer,
+                &path,
+                &message,
+                size,
+                control.clone(),
+                try_resume,
+            )
+            .await
+        } else {
+            small_result.map(|_| UploadOutcome::Done)
         }
     };
     // 端点不支持合批时 siblings 独立重排，最终结果由各自的 worker 决定；
@@ -374,13 +461,46 @@ async fn upload(
     message: &ChatMessage,
     size: u64,
     control: Arc<SendControl>,
+    try_resume: bool,
 ) -> Result<UploadOutcome, String> {
     if state.is_upload_cancelled(&message.id) {
         return Err(t!("common.receiverCancelled"));
     }
     let chunked = size >= SINGLE_UPLOAD_LIMIT;
     if chunked {
-        chunked_upload(
+        let mut last_err = String::new();
+        for attempt in 0..AUTO_RETRY_ATTEMPTS {
+            match chunked_upload(
+                app.clone(),
+                state,
+                peer,
+                path,
+                message,
+                size,
+                control.clone(),
+                large_chunk_quantum(size),
+            )
+            .await
+            {
+                Ok(outcome) => return Ok(outcome),
+                Err(err) => {
+                    last_err = err;
+                    if attempt + 1 >= AUTO_RETRY_ATTEMPTS
+                        || state.is_upload_cancelled(&message.id)
+                        || control.is_paused()
+                    {
+                        return Err(last_err);
+                    }
+                    tokio::time::sleep(auto_retry_delay(attempt)).await;
+                    if state.is_upload_cancelled(&message.id) || control.is_paused() {
+                        return Err(last_err);
+                    }
+                }
+            }
+        }
+        Err(last_err)
+    } else {
+        single_upload(
             app,
             state,
             peer,
@@ -388,12 +508,9 @@ async fn upload(
             message,
             size,
             control,
-            large_chunk_quantum(size),
+            try_resume,
         )
         .await
-    } else {
-        single_upload(app, state, peer, path, message, size, control)
-            .await
-            .map(|_| UploadOutcome::Done)
+        .map(|_| UploadOutcome::Done)
     }
 }

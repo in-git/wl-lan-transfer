@@ -92,6 +92,8 @@ pub(crate) struct UploadJob {
     pub control: Arc<SendControl>,
     /// Some 表示 bulk 小文件组任务：调度器不再查历史，worker 直接用组内文件构造请求
     pub group_files: Option<Vec<UploadFileItem>>,
+    /// 重新入队的单文件任务：上传前先向接收端查询已有断点偏移
+    pub resume_offset: bool,
 }
 
 impl UploadJob {
@@ -114,7 +116,13 @@ impl UploadJob {
             lane,
             control,
             group_files: None,
+            resume_offset: false,
         }
+    }
+
+    pub fn resuming(mut self) -> Self {
+        self.resume_offset = true;
+        self
     }
 
     pub fn new_group(
@@ -134,6 +142,7 @@ impl UploadJob {
             lane: UploadLane::Small,
             control,
             group_files: Some(files),
+            resume_offset: false,
         }
     }
 

@@ -471,15 +471,22 @@ impl History {
                 canceled: false,
                 preview_ids: Vec::new(),
                 entries: HashMap::new(),
+                pending_files: std::collections::BTreeMap::new(),
             },
         );
         drop(bulks);
         self.mark_dirty_peer(peer_id);
     }
 
-    /// 追加不保留明细的小文件计数：这些文件只参与批次汇总，不创建 BulkEntry
-    pub fn bulk_add_scan_progress(&self, batch_id: &str, file_count: u32, total_bytes: u64) {
-        if file_count == 0 && total_bytes == 0 {
+    /// 追加不保留明细的小文件计数：这些文件参与批次汇总，同时记录最小恢复路径；
+    pub fn bulk_add_scan_progress(
+        &self,
+        batch_id: &str,
+        file_count: u32,
+        total_bytes: u64,
+        pending_files: Vec<(u32, String, Option<String>)>,
+    ) {
+        if file_count == 0 && total_bytes == 0 && pending_files.is_empty() {
             return;
         }
         let mut bulks = self.bulk_batches.lock().unwrap();
@@ -492,6 +499,17 @@ impl History {
         batch.live_count = batch.live_count.saturating_add(file_count);
         batch.total_bytes = batch.total_bytes.saturating_add(total_bytes);
         batch.counts.pending = batch.counts.pending.saturating_add(file_count);
+        for (seq, file_path, rel_path) in pending_files {
+            batch.pending_files.insert(
+                seq,
+                super::bulk::PendingBulkFile {
+                    seq,
+                    file_path,
+                    rel_path,
+                },
+            );
+        }
+
         if batch.ts == 0 {
             batch.ts = crate::common::util::now_ms();
         }

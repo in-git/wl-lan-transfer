@@ -626,6 +626,7 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
         let mut jobs: Vec<UploadJob> = Vec::new();
         let mut untracked_count: u32 = 0;
         let mut untracked_bytes: u64 = 0;
+        let mut untracked_files: Vec<(u32, String, Option<String>)> = Vec::new();
         let mut processed = 0usize;
         while processed < BULK_SCAN_CHUNK {
             if processed > 0
@@ -691,6 +692,15 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
                 });
             }
             if small_eligible {
+                if !is_preview {
+                    untracked_count = untracked_count.saturating_add(1);
+                    untracked_bytes = untracked_bytes.saturating_add(size);
+                    untracked_files.push((
+                        seq,
+                        path.to_string_lossy().into_owned(),
+                        rel.clone(),
+                    ));
+                }
                 group_items.push(UploadFileItem {
                     id: id.clone(),
                     path: path.clone(),
@@ -699,10 +709,6 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
                     rel_path: rel,
                 });
                 group_bytes = group_bytes.saturating_add(size);
-                if !is_preview {
-                    untracked_count = untracked_count.saturating_add(1);
-                    untracked_bytes = untracked_bytes.saturating_add(size);
-                }
                 if group_items.len() >= SMALL_BATCH_MAX_FILES
                     || group_bytes >= SMALL_BATCH_MAX_BYTES
                 {
@@ -748,7 +754,7 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
         if untracked_count > 0 || untracked_bytes > 0 {
             state
                 .history
-                .bulk_add_scan_progress(&batch_id, untracked_count, untracked_bytes);
+                .bulk_add_scan_progress(&batch_id, untracked_count, untracked_bytes, untracked_files);
         }
         // 取消可能发生在上一检查之后：入队前再确认一次，避免 cancel_group 之后又有分组被排队
         if bulk_scan_cancelled(state, &batch_id, &token) {
@@ -906,9 +912,8 @@ pub fn retry_failed_batch(
             matches!(message.status.as_str(), "failed" | "abandoned" | "paused")
         })
         .map(|mut message| {
-            if matches!(message.status.as_str(), "failed" | "abandoned") {
-                message.retry_count = 0;
-            }
+            // 手动重试给所有目标（含暂停文件）一次全新机会
+            message.retry_count = 0;
             message
         })
         .collect();
@@ -1005,8 +1010,10 @@ fn retry_targets(
         };
         let peer = state.peers.lock().unwrap().get(&message.peer_id).cloned();
         if let Some(peer) = peer.filter(|item| item.port > 0) {
-            let _ = resume_send_file(app, state, &peer, path, message.clone(), size);
-            restarted.push(message);
+            match resume_send_file(app, state, &peer, path, message.clone(), size) {
+                Ok(()) => restarted.push(message),
+                Err(_) => {}
+            }
         }
     }
     restarted
@@ -1025,11 +1032,17 @@ pub fn resume_send_file(
         return Err(t!("common.peerPortPending"));
     }
     state.clear_upload_cancel(&message.id);
-    let control = state
-        .send_control(&message.id)
-        .or_else(|| state.register_send_control_if_absent(&message.id));
-    let Some(control) = control else {
-        return Ok(());
+    // 断线 / 用户暂停遗留的控制句柄必须解除暂停；已结束的旧句柄换新，避免任务无法启动
+    let control = match state.send_control(&message.id) {
+        Some(existing) => {
+            if existing.set_paused(false).is_ok() {
+                existing
+            } else {
+                state.remove_send_control(&message.id);
+                state.register_send_control(&message.id)
+            }
+        }
+        None => state.register_send_control(&message.id),
     };
     let job = UploadJob::new(
         message.id.clone(),
@@ -1039,7 +1052,8 @@ pub fn resume_send_file(
         size,
         control,
         UploadLane::for_size(size),
-    );
+    )
+    .resuming();
     enqueue_upload(app, state, job, true);
     Ok(())
 }

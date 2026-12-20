@@ -7,7 +7,7 @@ use crate::common::util;
 use crate::common::util::BULK_BATCH_THRESHOLD;
 use crate::core::model::ChatMessage;
 
-use super::bulk::{BulkBatch, BulkCounts};
+use super::bulk::{BulkBatch, BulkCounts, BulkEntry};
 
 /// 构建 id → 数组下标索引；数组结构变化（push / retain / sort）后必须同步重建
 pub(super) fn build_id_index(messages: &[ChatMessage]) -> HashMap<String, usize> {
@@ -122,7 +122,85 @@ struct StoredBatchFileRef<'a> {
     retry_count: u32,
 }
 
-/// bulk 批次落盘记录：只写批次摘要 + 前 40 条预览文件
+/// bulk 批次中单个文件的重传快照：只保留重启后重建上传任务所需的最小字段。
+/// 完整明细只在内存维护，这里仅落未完成文件，避免每批几十万条都写进历史。
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct StoredBulkEntry {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_size: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_path: Option<String>,
+    pub status: String,
+    #[serde(default)]
+    pub ts: i64,
+    #[serde(default)]
+    pub seq: i64,
+    #[serde(default, skip_serializing_if = "is_zero_i64")]
+    pub sender_ts: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_message: Option<String>,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub transferred: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rel_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pause_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub retry_count: u32,
+}
+
+impl From<&BulkEntry> for StoredBulkEntry {
+    fn from(entry: &BulkEntry) -> Self {
+        Self {
+            id: entry.id.clone(),
+            file_name: entry.file_name.clone(),
+            file_size: entry.file_size,
+            file_path: entry.file_path.clone(),
+            status: entry.status.clone(),
+            ts: entry.ts,
+            seq: entry.seq,
+            sender_ts: entry.sender_ts,
+            error_message: entry.error_message.clone(),
+            transferred: entry.transferred,
+            rel_path: entry.rel_path.clone(),
+            pause_reason: entry.pause_reason.clone(),
+            retry_count: entry.retry_count,
+        }
+    }
+}
+
+impl StoredBulkEntry {
+    pub(super) fn into_bulk_entry(self) -> BulkEntry {
+        BulkEntry {
+            id: self.id,
+            file_name: self.file_name,
+            file_size: self.file_size,
+            file_path: self.file_path,
+            status: self.status,
+            ts: self.ts,
+            seq: self.seq,
+            sender_ts: self.sender_ts,
+            error_message: self.error_message,
+            favorited: false,
+            rich: false,
+            transferred: self.transferred,
+            duration_ms: 0,
+            rel_path: self.rel_path,
+            pause_reason: self.pause_reason,
+            retry_count: self.retry_count,
+        }
+    }
+}
+
+/// 未完成且尚未建明细的小文件最小快照：[扫描序号, 源路径, 相对路径]。
+/// 元组落盘为 JSON 数组以省掉字段名；文件名 / 大小在恢复或重试时从路径得到。
+pub(super) type StoredPendingFile = (u32, String, Option<String>);
+
+/// bulk 批次落盘记录：批次摘要 + 前 40 条预览 + 未完成文件的重传快照
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct StoredBulkRecord {
@@ -151,6 +229,12 @@ pub(super) struct StoredBulkRecord {
     pub seq: i64,
     #[serde(default)]
     pub files: Vec<ChatMessage>,
+    /// 未完成文件明细：重启后据此重建可重传列表，避免摘要显示失败却无源文件路径
+    #[serde(default)]
+    pub retry_entries: Vec<StoredBulkEntry>,
+    /// 未完成且尚未建明细的小文件：完成后即移除，重启时补建为可重试明细
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_files: Vec<StoredPendingFile>,
 }
 
 enum StoredRecordRef<'a> {
@@ -232,8 +316,34 @@ fn is_bulk_stored_message(message: &ChatMessage) -> bool {
             .unwrap_or(false)
 }
 
-/// bulk 批次转为落盘记录：只带摘要与前 40 条预览
+/// bulk 批次转为落盘记录：摘要 + 前 40 条预览 + 未完成文件的重传快照
 pub(super) fn bulk_record(batch: &BulkBatch) -> StoredBulkRecord {
+    let mut retry_entries: Vec<StoredBulkEntry> = if batch.canceled {
+        Vec::new()
+    } else {
+        batch
+            .entries
+            .values()
+            .filter(|entry| {
+                matches!(
+                    entry.status.as_str(),
+                    "pending" | "sending" | "receiving" | "confirm" | "paused" | "failed"
+                        | "abandoned"
+                )
+            })
+            .map(StoredBulkEntry::from)
+            .collect()
+    };
+    let pending_files: Vec<StoredPendingFile> = if batch.canceled {
+        Vec::new()
+    } else {
+        batch
+            .pending_files
+            .values()
+            .map(|item| (item.seq, item.file_path.clone(), item.rel_path.clone()))
+            .collect()
+    };
+    retry_entries.sort_by(|a, b| (a.seq, a.ts).cmp(&(b.seq, b.ts)));
     StoredBulkRecord {
         record_type: "bulk".to_string(),
         batch_id: batch.batch_id.clone(),
@@ -255,6 +365,8 @@ pub(super) fn bulk_record(batch: &BulkBatch) -> StoredBulkRecord {
         ts: batch.ts,
         seq: batch.seq,
         files: batch.preview_messages(),
+        retry_entries,
+        pending_files,
     }
 }
 
@@ -559,6 +671,120 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bulk_retry_snapshot_keeps_unfinished_files() {
+        let mut batch = BulkBatch {
+            batch_id: "batch-1".to_string(),
+            peer_id: "peer-1".to_string(),
+            peer_name: "peer".to_string(),
+            direction: "out".to_string(),
+            batch_name: None,
+            declared_total: 3,
+            ts: 1,
+            seq: 1,
+            live_count: 3,
+            total_bytes: 300,
+            transferred: 100,
+            counts: BulkCounts {
+                done: 1,
+                failed: 2,
+                ..BulkCounts::default()
+            },
+            scanning: false,
+            canceled: false,
+            preview_ids: Vec::new(),
+            entries: HashMap::new(),
+            pending_files: Default::default(),
+        };
+        for (index, status) in ["done", "failed", "failed"].iter().enumerate() {
+            let entry = BulkEntry {
+                id: format!("file-{}", index),
+                file_name: Some(format!("{}.txt", index)),
+                file_size: Some(100),
+                file_path: Some(format!("C:/src/{}.txt", index)),
+                status: status.to_string(),
+                ts: index as i64,
+                seq: index as i64,
+                sender_ts: index as i64,
+                error_message: None,
+                favorited: false,
+                rich: false,
+                transferred: 100,
+                duration_ms: 0,
+                rel_path: None,
+                pause_reason: None,
+                retry_count: 0,
+            };
+            batch.entries.insert(entry.id.clone(), entry);
+        }
+        let record = bulk_record(&batch);
+        assert_eq!(record.retry_entries.len(), 2);
+        let json = serde_json::to_string(&record).unwrap();
+        let restored: StoredBulkRecord = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.retry_entries.len(), 2);
+        let paths: Vec<String> = restored
+            .retry_entries
+            .iter()
+            .filter_map(|entry| entry.file_path.clone())
+            .collect();
+        assert_eq!(paths, vec!["C:/src/1.txt", "C:/src/2.txt"]);
+    }
+
+    #[test]
+    fn bulk_record_persists_pending_scan_files_minimally() {
+        let mut batch = BulkBatch {
+            batch_id: "batch-1".to_string(),
+            peer_id: "peer-1".to_string(),
+            peer_name: "peer".to_string(),
+            direction: "out".to_string(),
+            batch_name: None,
+            declared_total: 10,
+            ts: 1,
+            seq: 1,
+            live_count: 10,
+            total_bytes: 0,
+            transferred: 0,
+            counts: BulkCounts {
+                pending: 10,
+                ..BulkCounts::default()
+            },
+            scanning: false,
+            canceled: false,
+            preview_ids: Vec::new(),
+            entries: HashMap::new(),
+            pending_files: Default::default(),
+        };
+        batch.pending_files.insert(
+            2,
+            super::super::bulk::PendingBulkFile {
+                seq: 2,
+                file_path: "C:/src/b.txt".to_string(),
+                rel_path: Some("src/b.txt".to_string()),
+            },
+        );
+        batch.pending_files.insert(
+            1,
+            super::super::bulk::PendingBulkFile {
+                seq: 1,
+                file_path: "C:/src/a.txt".to_string(),
+                rel_path: None,
+            },
+        );
+        let record = bulk_record(&batch);
+        assert!(record.retry_entries.is_empty());
+        assert_eq!(record.pending_files.len(), 2);
+        assert_eq!(record.pending_files[0].0, 1);
+        assert_eq!(record.pending_files[1].1, "C:/src/b.txt");
+        let json = serde_json::to_string(&record).unwrap();
+        assert!(json.contains("pendingFiles"));
+        let restored: StoredBulkRecord = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.pending_files.len(), 2);
+        assert_eq!(
+            restored.pending_files[1].2.as_deref(),
+            Some("src/b.txt")
+        );
+    }
+
+    #[test]
     fn bulk_canceled_survives_persistence_roundtrip() {
         let record = StoredBulkRecord {
             record_type: "bulk".to_string(),
@@ -581,6 +807,8 @@ mod tests {
             ts: 1,
             seq: 1,
             files: Vec::new(),
+            retry_entries: Vec::new(),
+            pending_files: Vec::new(),
         };
         let json = serde_json::to_string(&record).unwrap();
         let restored: StoredBulkRecord = serde_json::from_str(&json).unwrap();

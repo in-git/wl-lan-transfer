@@ -90,7 +90,7 @@ fn clear_dir_contents(dir: &std::path::Path) -> Result<(), String> {
 
 /// 按勾选项清空设备专属文件夹下对应的子目录，子目录本身保留
 #[tauri::command]
-pub fn delete_peer_folder(
+pub async fn delete_peer_folder(
     state: State<'_, Arc<AppState>>,
     peer_id: String,
     clear_received: bool,
@@ -98,18 +98,23 @@ pub fn delete_peer_folder(
     clear_cache: bool,
 ) -> Result<(), String> {
     let root = state.download_dir.read().unwrap().clone();
-    if let Some(dir) = util::find_device_download_dir(&root, &peer_id) {
-        if clear_received {
-            clear_dir_contents(&dir.join(util::PEER_SUBDIR_RECEIVED))?;
+    // 递归删除大量接收文件是阻塞 I/O，放到阻塞线程执行，避免占住 Tauri 主线程导致界面卡死
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        if let Some(dir) = util::find_device_download_dir(&root, &peer_id) {
+            if clear_received {
+                clear_dir_contents(&dir.join(util::PEER_SUBDIR_RECEIVED))?;
+            }
+            if clear_shared {
+                clear_dir_contents(&dir.join(util::PEER_SUBDIR_SHARED))?;
+            }
+            if clear_cache {
+                clear_dir_contents(&dir.join(util::PEER_SUBDIR_CACHE))?;
+            }
         }
-        if clear_shared {
-            clear_dir_contents(&dir.join(util::PEER_SUBDIR_SHARED))?;
-        }
-        if clear_cache {
-            clear_dir_contents(&dir.join(util::PEER_SUBDIR_CACHE))?;
-        }
-    }
-    Ok(())
+        Ok(())
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 /// 读取纯文本文件头部内容，供聊天文件卡展示正文预览

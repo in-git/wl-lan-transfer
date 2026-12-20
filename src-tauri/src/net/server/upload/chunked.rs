@@ -190,18 +190,16 @@ pub(in crate::net::server) async fn remove_upload_meta(
     clear_upload_meta_throttle(id);
 }
 
-/// 会话不在内存时兜底清理：遍历各设备目录 cache/uploads 与旧版 AppData/uploads
+/// 回复临时文件兜底清理：除分片会话临时文件外，也清理按 id 固定的单文件断点 .part
 async fn remove_upload_meta_anywhere(state: &AppState, id: &str) {
     let file_name = format!("{}.json", sanitize_file_id(id));
+    let part_name = format!("{}.part", sanitize_file_id(id));
     let root = state.download_dir.read().unwrap().clone();
     if let Ok(mut entries) = tokio::fs::read_dir(&root).await {
         while let Ok(Some(entry)) = entries.next_entry().await {
-            let path = entry
-                .path()
-                .join(PEER_SUBDIR_CACHE)
-                .join("uploads")
-                .join(&file_name);
-            let _ = tokio::fs::remove_file(path).await;
+            let dir = entry.path().join(PEER_SUBDIR_CACHE).join("uploads");
+            let _ = tokio::fs::remove_file(dir.join(&file_name)).await;
+            let _ = tokio::fs::remove_file(dir.join(&part_name)).await;
         }
     }
     let _ = tokio::fs::remove_file(legacy_upload_meta_path(&state.data_dir, id)).await;
@@ -222,6 +220,17 @@ pub(crate) async fn discard_upload_session(state: &AppState, id: &str) {
         ))
         .await;
         let _ = tokio::fs::remove_file(legacy_upload_meta_path(&state.data_dir, id)).await;
+        // 单文件断点 .part 按 id 固定存放，取消 / 删除时一并清理
+        let part_name = format!("{}.part", sanitize_file_id(id));
+        let root = state.download_dir.read().unwrap().clone();
+        if let Ok(mut entries) = tokio::fs::read_dir(&root).await {
+            while let Ok(Some(entry)) = entries.next_entry().await {
+                let _ = tokio::fs::remove_file(
+                    entry.path().join(PEER_SUBDIR_CACHE).join("uploads").join(&part_name),
+                )
+                .await;
+            }
+        }
     } else {
         remove_upload_meta_anywhere(state, id).await;
     }

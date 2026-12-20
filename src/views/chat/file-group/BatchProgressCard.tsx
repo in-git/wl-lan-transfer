@@ -183,6 +183,27 @@ export default function BatchProgressCard({
                       <TooltipContent side="bottom">{pauseLabel}</TooltipContent>
                     </Tooltip>
                   ) : null}
+                  {(batchRecvState === 'partial' || batchRecvState === 'failed') && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t('chat.batchRetryFailed')}
+                          disabled={busy}
+                          loading={pending === lockKey('retry')}
+                          onClick={() =>
+                            void run(lockKey('retry'), () =>
+                              onRetryBatch(batch.batchId, first.peerId, isOut ? 'out' : 'in'),
+                            )
+                          }
+                        >
+                          <RotateCcw size={14} />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom">{t('chat.batchRetryFailed')}</TooltipContent>
+                    </Tooltip>
+                  )}
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -226,36 +247,6 @@ export default function BatchProgressCard({
               </span>
               <span>{percent}%</span>
             </div>
-            {(batchRecvState === 'partial' || batchRecvState === 'failed') && (
-              <div
-                className="flex justify-end"
-                onClick={(event) => {
-                  if ((event.target as HTMLElement).closest('button')) {
-                    event.stopPropagation()
-                  }
-                }}
-              >
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t('chat.batchRetryFailed')}
-                      disabled={busy}
-                      loading={pending === lockKey('retry')}
-                      onClick={() =>
-                        void run(lockKey('retry'), () =>
-                          onRetryBatch(batch.batchId, first.peerId, isOut ? 'out' : 'in'),
-                        )
-                      }
-                    >
-                      <RotateCcw size={14} />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">{t('chat.batchRetryFailed')}</TooltipContent>
-                </Tooltip>
-              </div>
-            )}
           </div>
             </TooltipTrigger>
             {isOut && <TooltipContent>{t('chat.batchViewProgress')}</TooltipContent>}

@@ -74,11 +74,20 @@ impl UploadScheduler {
                 let id = job.message_id.clone();
                 let lane = job.lane;
                 let control = job.control.clone();
+                let resume_offset = job.resume_offset;
                 if let Some(group) = inner.groups.get_mut(&group_id) {
                     group.paused.remove(&id);
                 }
                 let existing = inner.jobs.get(&id).map(|job| (job.state, job.lane));
                 if let Some((old_state, old_lane)) = existing {
+                    // 仍在途的任务（暂停后恢复）：只更新控制句柄，避免重复派发
+                    if inner.running.contains(&id) {
+                        if let Some(payload) = inner.payloads.get_mut(&id) {
+                            payload.control = control;
+                            payload.resume_offset |= resume_offset;
+                        }
+                        continue;
+                    }
                     if old_state != JobState::Running {
                         if let Some(job) = inner.jobs.get_mut(&id) {
                             job.state = JobState::Queued;
@@ -97,6 +106,7 @@ impl UploadScheduler {
                     }
                     if let Some(payload) = inner.payloads.get_mut(&id) {
                         payload.control = control;
+                        payload.resume_offset |= resume_offset;
                     }
                     continue;
                 }
@@ -217,6 +227,22 @@ impl UploadScheduler {
                 .collect()
         };
         self.resume_ids(app, state, &ids);
+    }
+
+    /// 定时驱动调度器：解冻到期的冻结组并继续派发，
+    /// 避免冻结组在没有任何新事件时永久停滞
+    pub fn spawn_ticker(self: &Arc<Self>, app: AppHandle, state: Arc<AppState>) {
+        let scheduler = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tick.tick().await;
+                if scheduler.pump(&app, &state) {
+                    scheduler.emit(&app, false);
+                }
+            }
+        });
     }
 
     /// 取消：排队项立即摘除；在途项交给 worker 自行退出后释放槽位。
@@ -399,7 +425,7 @@ impl UploadScheduler {
         }
     }
 
-    fn pump(&self, app: &AppHandle, state: &Arc<AppState>) {
+    fn pump(&self, app: &AppHandle, state: &Arc<AppState>) -> bool {
         // 槽位检查、取任务、扣槽必须在同一把锁内完成：
         // 分段加锁会让并发的 pump 同时看到同一个空闲槽，重复扣减导致下溢并毒化 Mutex。
         let mut dispatch = Vec::new();
@@ -480,9 +506,11 @@ impl UploadScheduler {
             }
         }
         // 状态已提交，实际 spawn 放到锁外，避免持锁做 IPC/调度。
+        let dispatched = !dispatch.is_empty();
         for (peer, payload, message) in dispatch {
             crate::net::uploader::spawn_upload(app.clone(), state.clone(), peer, payload, message);
         }
+        dispatched
     }
 
     fn emit(&self, app: &AppHandle, force: bool) {

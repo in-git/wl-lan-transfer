@@ -2,9 +2,13 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
+use std::time::Duration;
 
+use axum::body::BodyDataStream;
+use axum::extract::Request;
 use axum::http::HeaderMap;
 use base64::Engine;
+use futures_util::StreamExt;
 use tauri::{AppHandle, Emitter};
 use tokio::fs::File;
 
@@ -21,6 +25,36 @@ static RECEIVE_COMPLETION_BUF: StdMutex<Vec<(ChatMessage, TransferEvent)>> =
 static RECEIVE_COMPLETION_SCHEDULED: AtomicBool = AtomicBool::new(false);
 const RECEIVE_COMPLETION_FLUSH_MS: u64 = 200;
 const RECEIVE_COMPLETION_FLUSH_LIMIT: usize = 1000;
+
+/// 每个 chunk 最多等待的间隔：发送方暂停或失联时及时结束，不卡住响应
+const DRAIN_IDLE_TIMEOUT: Duration = Duration::from_secs(5);
+/// 持续有数据时的总上限，避免异常连接无限占用任务
+const DRAIN_TOTAL_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// 读完剩余请求体再响应：发送方仍在流式上传时直接关闭连接会让对端只看到
+/// "connection closed before message completed"，拿不到真实状态码与失败原因。
+async fn drain_stream_with_timeouts(mut stream: BodyDataStream, idle: Duration, total: Duration) {
+    let deadline = tokio::time::Instant::now() + total;
+    loop {
+        let now = tokio::time::Instant::now();
+        if now >= deadline {
+            break;
+        }
+        let wait = idle.min(deadline - now);
+        match tokio::time::timeout(wait, stream.next()).await {
+            Ok(Some(Ok(_))) => {}
+            _ => break,
+        }
+    }
+}
+
+pub(super) async fn drain_body_stream(stream: BodyDataStream) {
+    drain_stream_with_timeouts(stream, DRAIN_IDLE_TIMEOUT, DRAIN_TOTAL_TIMEOUT).await;
+}
+
+pub(super) async fn drain_request_body(req: Request) {
+    drain_body_stream(req.into_body().into_data_stream()).await;
+}
 
 /// 入站批次总数超过阈值即视为 bulk 批次
 pub(super) fn is_bulk_total(total: Option<u32>) -> bool {
@@ -201,12 +235,36 @@ async fn ensure_dir_cached(created: &mut HashSet<PathBuf>, dir: &Path) -> Result
         .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))
 }
 
-async fn received_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
+pub(super) async fn received_dir(base: &Path, meta: &UploadMeta) -> Result<PathBuf, String> {
     let dir = received_dir_path(base, meta);
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
     Ok(dir)
+}
+
+/// 单文件断点临时文件：按文件 id 固定路径，不额外落盘元数据字段，查询偏移即可续传
+pub(super) fn resumable_temp_path(device_dir: &Path, id: &str) -> PathBuf {
+    device_dir
+        .join(PEER_SUBDIR_CACHE)
+        .join("uploads")
+        .join(format!("{}.part", sanitize_file_id(id)))
+}
+
+/// 单文件接收的正式目录与固定断点路径；重启后或重试时沿用同一个 `.part`
+pub(super) async fn prepare_resumable_paths(
+    device_dir: &Path,
+    meta: &UploadMeta,
+    id: &str,
+) -> Result<(PathBuf, PathBuf), String> {
+    let target_dir = received_dir(device_dir, meta).await?;
+    let temp_path = resumable_temp_path(device_dir, id);
+    if let Some(parent) = temp_path.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|err| t!("backend.commands.createReceiveDirFailed", err = err))?;
+    }
+    Ok((target_dir, temp_path))
 }
 
 /// 原子占用断点续传临时文件：<设备目录>/cache/<时间目录>/<文件名>.part。
@@ -326,4 +384,40 @@ pub(super) fn parse_meta(headers: &HeaderMap, remote_ip: &str) -> UploadMeta {
         meta.from_ip = remote_ip.to_string();
     }
     meta
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Bytes;
+
+    #[tokio::test]
+    async fn drain_consumes_stream_until_end() {
+        let stream = futures_util::stream::iter(vec![
+            Ok::<Bytes, std::io::Error>(Bytes::from_static(b"a")),
+            Ok(Bytes::from_static(b"b")),
+        ]);
+        let body = axum::body::Body::from_stream(stream);
+        drain_stream_with_timeouts(
+            body.into_data_stream(),
+            Duration::from_secs(1),
+            Duration::from_secs(5),
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn drain_gives_up_when_body_idles() {
+        let body = axum::body::Body::from_stream(futures_util::stream::pending::<
+            Result<Bytes, std::io::Error>,
+        >());
+        let started = tokio::time::Instant::now();
+        drain_stream_with_timeouts(
+            body.into_data_stream(),
+            Duration::from_millis(30),
+            Duration::from_secs(5),
+        )
+        .await;
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
 }
