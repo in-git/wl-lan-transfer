@@ -238,6 +238,9 @@ pub(super) struct StoredBulkRecord {
     /// 失败文件明细：独立持久化，避免仅剩计数而没有路径 / 原因
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub failed_files: Vec<BatchFailedFile>,
+    /// 整批传输耗时（毫秒），完成后固定
+    #[serde(default)]
+    pub elapsed_ms: u64,
 }
 
 enum StoredRecordRef<'a> {
@@ -367,10 +370,12 @@ pub(super) fn bulk_record(batch: &BulkBatch) -> StoredBulkRecord {
         canceled: batch.canceled,
         ts: batch.ts,
         seq: batch.seq,
-        files: batch.preview_messages(),
+        // bulk 批次不再生成 / 持久化预览文件，前端由摘要渲染批次卡片
+        files: Vec::new(),
         retry_entries,
         pending_files,
         failed_files: batch.failed_files.clone(),
+        elapsed_ms: batch.elapsed_ms,
     }
 }
 
@@ -397,8 +402,8 @@ fn build_records<'a>(
     let mut records: Vec<StoredRecordRef<'_>> = Vec::new();
     let mut batch_slots: HashMap<&str, usize> = HashMap::new();
     for message in messages {
-        // bulk 批次由 Bulk 记录统一落盘（摘要 + 40 条预览），这里跳过预览消息避免重复写
-        if is_bulk_stored_message(message) {
+        // bulk 批次及其占位消息由 Bulk 记录统一落盘，这里跳过避免重复写
+        if is_bulk_stored_message(message) || super::bulk::is_anchor_id(&message.id) {
             continue;
         }
         let batch_id = message
@@ -699,6 +704,7 @@ mod tests {
             entries: HashMap::new(),
             pending_files: Default::default(),
             failed_files: Default::default(),
+            elapsed_ms: 0,
         };
         for (index, status) in ["done", "failed", "failed"].iter().enumerate() {
             let entry = BulkEntry {
@@ -758,6 +764,7 @@ mod tests {
             entries: HashMap::new(),
             pending_files: Default::default(),
             failed_files: Default::default(),
+            elapsed_ms: 0,
         };
         batch.pending_files.insert(
             2,
@@ -816,6 +823,7 @@ mod tests {
             retry_entries: Vec::new(),
             failed_files: Vec::new(),
             pending_files: Vec::new(),
+            elapsed_ms: 0,
         };
         let json = serde_json::to_string(&record).unwrap();
         let restored: StoredBulkRecord = serde_json::from_str(&json).unwrap();

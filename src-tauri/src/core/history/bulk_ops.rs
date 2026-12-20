@@ -2,9 +2,8 @@ use std::collections::HashMap;
 
 use crate::core::model::ChatMessage;
 
-use super::bulk::{BulkBatch, BulkEntry, BULK_PREVIEW_LIMIT};
+use super::bulk::{BulkBatch, BulkEntry};
 use super::sync_preview_message;
-use super::storage::build_id_index;
 use super::History;
 
 /// 从 bulk 文件 id（<batch_id>-<seq>）取回扫描序号，用于清理待恢复路径快照
@@ -23,6 +22,12 @@ impl History {
         let batch_id = stored.batch_id.clone().unwrap_or_default();
         if !bulks.contains_key(&batch_id) {
             bulks.insert(batch_id.clone(), BulkBatch::new(&stored));
+        }
+        {
+            let batch = bulks.get_mut(&batch_id).unwrap();
+            if !index.contains_key(&super::bulk::anchor_id(&batch_id)) {
+                self.ensure_bulk_anchor_locked(messages, index, batch);
+            }
         }
         let canceled_peer = bulks
             .get(&batch_id)
@@ -81,29 +86,8 @@ impl History {
             .get(&stored.id)
             .map(|entry| batch.entry_message(entry))
             .unwrap_or_else(|| stored.clone());
-        let mut changed = false;
-        if batch.preview_ids.len() < BULK_PREVIEW_LIMIT && !batch.is_preview(&stored.id) {
-            batch.preview_ids.push(stored.id.clone());
-            if !index.contains_key(&stored.id) {
-                if let Some(last) = messages.last() {
-                    if (canonical.seq, canonical.ts) < (last.seq, last.ts) {
-                        let position = messages
-                            .partition_point(|m| (m.seq, m.ts) <= (canonical.seq, canonical.ts));
-                        messages.insert(position, canonical.clone());
-                        *index = build_id_index(messages);
-                    } else {
-                        index.insert(canonical.id.clone(), messages.len());
-                        messages.push(canonical.clone());
-                    }
-                } else {
-                    index.insert(canonical.id.clone(), messages.len());
-                    messages.push(canonical.clone());
-                }
-                changed = true;
-            }
-        }
         let peer_id = batch.peer_id.clone();
-        (canonical, changed, peer_id)
+        (canonical, false, peer_id)
     }
 
     /// 首次写入时分配序号；带发送时间戳的补齐为本地时间
@@ -553,8 +537,15 @@ impl History {
                     entries: HashMap::new(),
                     pending_files: Default::default(),
                     failed_files: Vec::new(),
+                    elapsed_ms: 0,
                 },
             );
+        }
+        {
+            let batch = bulks.get_mut(batch_id).unwrap();
+            if !index.contains_key(&super::bulk::anchor_id(batch_id)) {
+                self.ensure_bulk_anchor_locked(&mut messages, &mut index, batch);
+            }
         }
         let batch = bulks.get_mut(batch_id).unwrap();
         batch.declared_total = batch.declared_total.max(declared_total);
@@ -565,27 +556,7 @@ impl History {
         if batch.batch_name.is_none() {
             batch.batch_name = batch_name;
         }
-        for mut message in previews {
-            if batch.preview_ids.len() >= BULK_PREVIEW_LIMIT {
-                break;
-            }
-            if batch.entries.contains_key(&message.id) || batch.is_preview(&message.id) {
-                continue;
-            }
-            message.status = "done".to_string();
-            message.transferred = message.file_size.unwrap_or(0);
-            self.assign_seq(&mut message);
-            if message.sender_ts == 0 {
-                message.sender_ts = message.ts;
-            }
-            let entry = BulkEntry::from_message(&message);
-            batch.preview_ids.push(entry.id.clone());
-            batch.entries.insert(entry.id.clone(), entry);
-            if !index.contains_key(&message.id) {
-                index.insert(message.id.clone(), messages.len());
-                messages.push(message);
-            }
-        }
+        let _ = previews;
         let peer_id = peer_id.to_string();
         drop(bulks);
         drop(index);
@@ -650,6 +621,7 @@ mod tests {
                 entries: HashMap::new(),
                 pending_files: Default::default(),
                 failed_files: Default::default(),
+                elapsed_ms: 0,
             },
         );
         let files = vec![
@@ -710,6 +682,7 @@ mod tests {
                 entries: HashMap::new(),
                 pending_files: Default::default(),
                 failed_files: Default::default(),
+                elapsed_ms: 0,
             },
         );
         let files = vec![
@@ -790,6 +763,7 @@ mod tests {
                 entries: HashMap::new(),
                 pending_files: pending,
                 failed_files: Default::default(),
+                elapsed_ms: 0,
             },
         );
         history.bulk_group_started("batch-1", &["batch-1-1".to_string()]);
@@ -833,6 +807,7 @@ mod tests {
                 entries: HashMap::new(),
                 pending_files: Default::default(),
                 failed_files: Default::default(),
+                elapsed_ms: 0,
             },
         );
         history.bulk_resume_untracked_network("batch-1");

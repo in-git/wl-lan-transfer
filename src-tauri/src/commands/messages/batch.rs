@@ -34,10 +34,11 @@ pub async fn set_receive_batch_paused(
         .collect();
     // 后到的同批次文件也直接建为暂停态，避免暂停后卡片又被刷成接收中
     inner.set_batch_upload_paused(&peer_id, &batch_id, paused);
-    let bulk = targets
-        .first()
-        .map(crate::net::sender::is_bulk_message)
-        .unwrap_or(false);
+    let bulk = inner.history.is_bulk_batch(&batch_id)
+        || targets
+            .first()
+            .map(crate::net::sender::is_bulk_message)
+            .unwrap_or(false);
     for message in targets {
         // 暂停期间接收看门狗不判定为传输中断
         inner.set_upload_paused(&message.id, paused);
@@ -101,12 +102,16 @@ pub async fn cancel_receive_batch(
     let inner = state.inner().clone();
     inner.clear_batch_pauses(&peer_id, &batch_id);
     let is_bulk = inner.history.is_bulk_batch(&batch_id);
-    let targets: Vec<ChatMessage> = if is_bulk {
-        inner.history.bulk_preview(&batch_id).unwrap_or_default()
+    let ids: Vec<String> = if is_bulk {
+        inner.history.bulk_entry_ids(&batch_id)
     } else {
-        inner.history.batch_messages(&batch_id, "in")
+        inner
+            .history
+            .batch_messages(&batch_id, "in")
+            .into_iter()
+            .map(|message| message.id)
+            .collect()
     };
-    let ids: Vec<String> = targets.iter().map(|message| message.id.clone()).collect();
     for id in &ids {
         // 标记取消后，对方对已完成分片之外的上传会被直接拒绝
         inner.mark_upload_cancelled(id);
@@ -120,7 +125,9 @@ pub async fn cancel_receive_batch(
     } else {
         inner.history.remove_many(&ids);
     }
-    let _ = app.emit("messages-removed", &ids);
+    if !ids.is_empty() {
+        let _ = app.emit("messages-removed", &ids);
+    }
     let _ = app.emit("batch-removed", &batch_id);
     let payload = BatchControlPayload {
         batch_id,
@@ -299,10 +306,7 @@ pub async fn cancel_send_batch(
                 control.wake();
             }
         }
-        let previews = inner.history.bulk_cancel(&batch_id);
-        for message in &previews {
-            inner.mark_upload_cancelled(&message.id);
-        }
+        inner.history.bulk_cancel(&batch_id);
         inner.history.persist_now();
         crate::core::events::emit_batch_summary_now(&app, &inner, &batch_id);
         clear_batch_retry(&app, &inner, &batch_id);

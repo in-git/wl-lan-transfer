@@ -240,6 +240,13 @@ impl BatchIndex {
         Some(BatchSummary {
             batch_id: batch_id.to_string(),
             batch_name: self.batch_name.clone(),
+            peer_id: String::new(),
+            peer_name: String::new(),
+            direction: String::new(),
+            ts: 0,
+            seq: 0,
+            sender_ts: 0,
+            elapsed_ms: 0,
             total,
             done: self.done,
             failed: self.failed,
@@ -382,9 +389,9 @@ impl History {
         let mut results: Vec<Option<BatchSummary>> = vec![None; batch_ids.len()];
         let mut missing: Vec<usize> = Vec::new();
         {
-            let bulks = self.bulk_batches.lock().unwrap();
+            let mut bulks = self.bulk_batches.lock().unwrap();
             for (slot, batch_id) in batch_ids.iter().enumerate() {
-                if let Some(batch) = bulks.get(batch_id) {
+                if let Some(batch) = bulks.get_mut(batch_id) {
                     results[slot] = batch.to_summary(self.is_batch_retrying(batch_id));
                 } else {
                     missing.push(slot);
@@ -441,8 +448,8 @@ impl History {
     ) -> Option<BatchSummary> {
         let retrying = self.is_batch_retrying(batch_id);
         {
-            let bulks = self.bulk_batches.lock().unwrap();
-            if let Some(batch) = bulks.get(batch_id) {
+            let mut bulks = self.bulk_batches.lock().unwrap();
+            if let Some(batch) = bulks.get_mut(batch_id) {
                 return batch.to_summary(retrying);
             }
         }
@@ -479,34 +486,38 @@ impl History {
         batch_name: Option<String>,
         declared_total: u32,
     ) {
+        let mut messages = self.messages.lock().unwrap();
+        let mut index = self.id_index.lock().unwrap();
         let mut bulks = self.bulk_batches.lock().unwrap();
         if bulks.contains_key(batch_id) {
             return;
         }
-        bulks.insert(
-            batch_id.to_string(),
-            super::bulk::BulkBatch {
-                batch_id: batch_id.to_string(),
-                peer_id: peer_id.to_string(),
-                peer_name: peer_name.to_string(),
-                direction: direction.to_string(),
-                batch_name,
-                ts: crate::common::util::now_ms(),
-                seq: 0,
-                live_count: 0,
-                declared_total,
-                total_bytes: 0,
-                transferred: 0,
-                counts: super::bulk::BulkCounts::default(),
-                scanning: true,
-                canceled: false,
-                preview_ids: Vec::new(),
-                entries: HashMap::new(),
-                pending_files: std::collections::BTreeMap::new(),
-                failed_files: Vec::new(),
-            },
-        );
+        let mut created = super::bulk::BulkBatch {
+            batch_id: batch_id.to_string(),
+            peer_id: peer_id.to_string(),
+            peer_name: peer_name.to_string(),
+            direction: direction.to_string(),
+            batch_name,
+            ts: crate::common::util::now_ms(),
+            seq: 0,
+            live_count: 0,
+            declared_total,
+            total_bytes: 0,
+            transferred: 0,
+            counts: super::bulk::BulkCounts::default(),
+            scanning: true,
+            canceled: false,
+            preview_ids: Vec::new(),
+            entries: HashMap::new(),
+            pending_files: std::collections::BTreeMap::new(),
+            failed_files: Vec::new(),
+            elapsed_ms: 0,
+        };
+        self.ensure_bulk_anchor_locked(&mut messages, &mut index, &mut created);
+        bulks.insert(batch_id.to_string(), created);
         drop(bulks);
+        drop(index);
+        drop(messages);
         self.mark_dirty_peer(peer_id);
     }
 
@@ -581,6 +592,15 @@ impl History {
         touched
     }
 
+    /// bulk 批次方向：in 接收端，out 发送端
+    pub fn bulk_direction(&self, batch_id: &str) -> Option<String> {
+        self.bulk_batches
+            .lock()
+            .unwrap()
+            .get(batch_id)
+            .map(|batch| batch.direction.clone())
+    }
+
     /// bulk 批次当前在内存中的明细 id（预览 + 大文件）：取消时用于标记在途任务
     pub fn bulk_entry_ids(&self, batch_id: &str) -> Vec<String> {
         let bulks = self.bulk_batches.lock().unwrap();
@@ -615,21 +635,6 @@ impl History {
             batch_total,
             batch.ts,
         ))
-    }
-
-    /// 接收端还需补充多少条预览消息（最多 40 条）
-    pub fn bulk_preview_slots(&self, batch_id: &str) -> usize {
-        let bulks = self.bulk_batches.lock().unwrap();
-        match bulks.get(batch_id) {
-            Some(batch) => super::bulk::BULK_PREVIEW_LIMIT.saturating_sub(batch.preview_ids.len()),
-            None => super::bulk::BULK_PREVIEW_LIMIT,
-        }
-    }
-
-    /// bulk 批次的前 40 条预览消息；非 bulk 返回 None
-    pub fn bulk_preview(&self, batch_id: &str) -> Option<Vec<ChatMessage>> {
-        let bulks = self.bulk_batches.lock().unwrap();
-        bulks.get(batch_id).map(|batch| batch.preview_messages())
     }
 
     /// 批次是否已有消息：接收端据此判断 bulk 批次的首条占位消息是否已下发
@@ -815,6 +820,13 @@ pub(super) fn batch_summary(messages: &[ChatMessage], batch_id: &str, retrying: 
     Some(BatchSummary {
         batch_id: batch_id.to_string(),
         batch_name,
+        peer_id: String::new(),
+        peer_name: String::new(),
+        direction: String::new(),
+        ts: 0,
+        seq: 0,
+        sender_ts: 0,
+        elapsed_ms: 0,
         total,
         done,
         failed,

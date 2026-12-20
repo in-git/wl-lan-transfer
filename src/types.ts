@@ -403,6 +403,10 @@ export interface BatchUploadMessage {
   totalBytes?: number
   /** 正在自动重传失败文件：保持传输卡片，不提前落九宫格 */
   retrying?: boolean
+  /** 后台仍在扫描 / 加入文件：扫描结束前不能判定整批完成 */
+  scanning?: boolean
+  /** 整批传输耗时（毫秒），完成后固定 */
+  elapsedMs?: number
   previewFiles: ChatMessage[]
 }
 
@@ -538,6 +542,15 @@ export interface BatchSummary {
   batchId: string
   /** 批量文件夹名，空值表示未命名 */
   batchName?: string | null
+  /** 批次元信息：bulk 批次不生成预览文件，卡片由摘要字段渲染 */
+  peerId?: string
+  peerName?: string
+  direction?: 'in' | 'out'
+  ts?: number
+  seq?: number
+  senderTs?: number
+  /** 整批传输耗时（毫秒），完成后固定 */
+  elapsedMs?: number
   total: number
   /** 已完成传输的文件数，按整批统计 */
   done?: number

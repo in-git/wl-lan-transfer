@@ -72,6 +72,16 @@ export function formatDuration(seconds: number): string {
     : t('format.hours', { h: hours })
 }
 
+/** 传输耗时（毫秒）转为可读时长 */
+export function formatElapsedMs(ms?: number | null): string {
+  if (ms === undefined || ms === null || !Number.isFinite(ms) || ms <= 0) {
+    return t('format.zeroSeconds')
+  }
+  const seconds = ms / 1000
+  if (seconds < 1) return t('format.seconds', { n: 1 })
+  return formatDuration(seconds)
+}
+
 export function formatTime(ts: number): string {
   const date = new Date(ts)
   const now = new Date()

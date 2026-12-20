@@ -26,25 +26,73 @@ pub(in crate::net::server) async fn cancel_batch(
     if !action.batch_id.is_empty() {
         ctx.state.mark_receive_batch_cancelled(&action.batch_id);
     }
-    // 发送方取消：本端存在该批次的入站消息，直接清理接收卡片
-    let is_bulk_inbound = ctx.state.history.is_bulk_batch(&action.batch_id);
-    let inbound: Vec<ChatMessage> = if is_bulk_inbound {
-        ctx.state
+    let is_bulk = ctx.state.history.is_bulk_batch(&action.batch_id);
+    if is_bulk {
+        let direction = ctx.state.history.bulk_direction(&action.batch_id);
+        let summary = ctx
+            .state
             .history
-            .bulk_preview(&action.batch_id)
-            .unwrap_or_default()
+            .batch_summaries(&[action.batch_id.clone()])
             .into_iter()
-            .filter(|message| message.direction == "in")
-            .filter(|message| action.from.is_empty() || message.peer_id == action.from)
-            .collect()
-    } else {
-        ctx.state
-            .history
-            .batch_messages(&action.batch_id, "in")
-            .into_iter()
-            .filter(|message| action.from.is_empty() || message.peer_id == action.from)
-            .collect()
-    };
+            .next();
+        if direction.as_deref() == Some("in") {
+            // 发送方取消：本端作废该 bulk 批次尚未完成的接收会话并移除批次卡片
+            let ids = ctx.state.history.bulk_entry_ids(&action.batch_id);
+            for id in &ids {
+                ctx.state.mark_upload_cancelled(id);
+                ctx.state.set_upload_paused(id, false);
+                ctx.state.clear_receive_activity(id);
+                if let Some(session) = ctx.uploads.lock().await.remove(id) {
+                    remove_upload_meta(&ctx, id, &session).await;
+                    let _ = tokio::fs::remove_file(&session.temp_path).await;
+                }
+            }
+            ctx.state.mark_receive_batch_cancelled(&action.batch_id);
+            ctx.state.history.remove_bulk_batch(&action.batch_id);
+            if !ids.is_empty() {
+                let _ = ctx.app.emit("messages-removed", &ids);
+            }
+            let _ = ctx.app.emit("batch-removed", &action.batch_id);
+            return Json(json!({ "ok": true }));
+        }
+        // 接收方取消：停止发送端本批次剩余上传任务，整批计数归为已取消
+        ctx.state.upload_scheduler.cancel_group(&ctx.app, &action.batch_id);
+        let entry_ids = ctx.state.history.bulk_entry_ids(&action.batch_id);
+        for id in &entry_ids {
+            ctx.state.mark_upload_cancelled(id);
+            if let Some(control) = ctx.state.send_control(id) {
+                let _ = control.set_paused(false);
+                control.wake();
+            }
+        }
+        ctx.state.history.bulk_cancel(&action.batch_id);
+        ctx.state.history.persist_now();
+        crate::core::events::emit_batch_summary_now(&ctx.app, &ctx.state, &action.batch_id);
+        if let Some(summary) = summary {
+            if summary.total > 0 {
+                let _ = ctx.app.emit(
+                    "peer-cancel-receive",
+                    PeerCancelReceiveEvent {
+                        peer_id: summary.peer_id,
+                        peer_name: summary.peer_name,
+                        file_name: None,
+                        batch_id: Some(action.batch_id.clone()),
+                        batch_name: summary.batch_name,
+                        count: summary.total as u32,
+                    },
+                );
+            }
+        }
+        return Json(json!({ "ok": true }));
+    }
+    // 非 bulk 批次：本端存在该批次的入站消息，直接清理接收卡片
+    let inbound: Vec<ChatMessage> = ctx
+        .state
+        .history
+        .batch_messages(&action.batch_id, "in")
+        .into_iter()
+        .filter(|message| action.from.is_empty() || message.peer_id == action.from)
+        .collect();
     if !inbound.is_empty() {
         let ids: Vec<String> = inbound.iter().map(|message| message.id.clone()).collect();
         for id in &ids {
@@ -57,59 +105,10 @@ pub(in crate::net::server) async fn cancel_batch(
                 let _ = tokio::fs::remove_file(&session.temp_path).await;
             }
         }
-        if is_bulk_inbound {
-            ctx.state.mark_receive_batch_cancelled(&action.batch_id);
-            ctx.state.history.remove_bulk_batch(&action.batch_id);
-        } else {
-            ctx.state.history.remove_many(&ids);
-        }
+        ctx.state.history.remove_many(&ids);
         let _ = ctx.app.emit("messages-removed", &ids);
         let _ = ctx.app.emit("batch-removed", &action.batch_id);
         return Json(json!({ "ok": true }));
-    }
-    if ctx.state.history.is_bulk_batch(&action.batch_id) {
-        let previews = ctx
-            .state
-            .history
-            .bulk_preview(&action.batch_id)
-            .unwrap_or_default();
-        if previews.iter().any(|message| message.direction == "out") {
-            ctx.state.upload_scheduler.cancel_group(&ctx.app, &action.batch_id);
-            let entry_ids = ctx.state.history.bulk_entry_ids(&action.batch_id);
-            for id in &entry_ids {
-                ctx.state.mark_upload_cancelled(id);
-                if let Some(control) = ctx.state.send_control(id) {
-                    let _ = control.set_paused(false);
-                    control.wake();
-                }
-            }
-            ctx.state.history.bulk_cancel(&action.batch_id);
-            ctx.state.history.persist_now();
-            crate::core::events::emit_batch_summary_now(&ctx.app, &ctx.state, &action.batch_id);
-            let total = ctx
-                .state
-                .history
-                .batch_summaries(&[action.batch_id.clone()])
-                .first()
-                .map(|summary| summary.total as u32)
-                .unwrap_or(0);
-            if total > 0 {
-                if let Some(first) = previews.first() {
-                    let _ = ctx.app.emit(
-                        "peer-cancel-receive",
-                        PeerCancelReceiveEvent {
-                            peer_id: first.peer_id.clone(),
-                            peer_name: first.peer_name.clone(),
-                            file_name: None,
-                            batch_id: Some(action.batch_id.clone()),
-                            batch_name: first.batch_name.clone(),
-                            count: total,
-                        },
-                    );
-                }
-            }
-            return Json(json!({ "ok": true }));
-        }
     }
     let targets: Vec<ChatMessage> = ctx
         .state

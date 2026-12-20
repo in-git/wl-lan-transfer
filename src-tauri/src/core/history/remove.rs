@@ -31,8 +31,9 @@ impl History {
         let preview_ids: HashSet<String> = batch.preview_ids.iter().cloned().collect();
         let previews = batch.preview_messages();
         let peer_id = batch.peer_id.clone();
+        let anchor_id = super::bulk::anchor_id(batch_id);
         let before = messages.len();
-        messages.retain(|message| !preview_ids.contains(&message.id));
+        messages.retain(|message| message.id != anchor_id && !preview_ids.contains(&message.id));
         if messages.len() != before {
             *index = build_id_index(&messages);
         }
@@ -101,6 +102,7 @@ impl History {
             list
         };
         let mut new_preview_messages: Vec<ChatMessage> = Vec::new();
+        let mut anchor_removed = false;
         for (batch_id, entries) in bulk_removed {
             let Some(batch) = bulks.get_mut(&batch_id) else {
                 continue;
@@ -121,10 +123,13 @@ impl History {
                 removed_peers.insert(batch.peer_id.clone());
             }
             if batch.live_count == 0 {
+                let anchor_id = super::bulk::anchor_id(&batch_id);
+                keep.retain(|message| message.id != anchor_id);
                 bulks.remove(&batch_id);
+                anchor_removed = true;
             }
         }
-        if first_removed.is_some() || !new_preview_messages.is_empty() {
+        if first_removed.is_some() || !new_preview_messages.is_empty() || anchor_removed {
             messages.clear();
             messages.append(&mut keep);
             for message in new_preview_messages {

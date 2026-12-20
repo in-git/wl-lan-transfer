@@ -18,7 +18,7 @@ export function getFileGroupView({
   batchFavorited,
   peerOnline = true,
 }: FileGroupViewArgs) {
-  const first = files[0] ?? batch
+  const first = files[0] ?? (batch as unknown as ChatMessage)
   /** 本卡片的操作锁 key：同一批内所有按钮共用锁，避免并发触发 */
   const lockKey = (action: string) => `file-group:${batch.batchId ?? first.id}:${action}`
   const isOut = first.direction === 'out'
@@ -37,7 +37,9 @@ export function getFileGroupView({
   ).length
   const allFavorited =
     batch.cluster || !batch.batchId ? files.every((file) => file.favorited) : batchFavorited
-  const hasOutgoing = files.some((file) => file.direction === 'out')
+  const hasOutgoing =
+    (batch.direction ?? first.direction) === 'out' ||
+    files.some((file) => file.direction === 'out')
   // 批量文件所在目录：批量接收时即批次文件夹；发送时取第一个文件的来源目录
   const folderPath = (() => {
     const file = files.find((item) => item.filePath && !missingFiles.has(item.filePath))
@@ -78,6 +80,12 @@ export function getFileGroupView({
   const settledFiles =
     doneFiles + failed + canceledFiles + missingFilesByStatus + abandonedFiles
   const unfinishedFiles = Math.max(0, batch.total - settledFiles)
+  // 整批进入终态（无扫描 / 重传，且所有文件均为终态）
+  const batchSettled =
+    batch.total > 0 &&
+    settledFiles >= batch.total &&
+    !batch.scanning &&
+    !retrying
   const allPaused =
     unfinishedFiles > 0 && pausedFiles + networkPausedFiles >= unfinishedFiles
   /** 接收卡片状态：进行中优先于失败统计，避免传输途中误报 */
@@ -127,6 +135,7 @@ export function getFileGroupView({
     canceledMode,
     receivingNow,
     allDone,
+    batchSettled,
     retrying,
     batchInProgress,
     pausedFiles,

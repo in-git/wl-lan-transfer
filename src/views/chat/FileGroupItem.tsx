@@ -11,6 +11,7 @@ import { useTransferActionLock } from '../../hooks/useTransferActionLock'
 import { useT } from '../../i18n'
 import { formatTime } from '../../lib/format'
 import BatchProgressCard from './file-group/BatchProgressCard'
+import BulkSummaryCard from './file-group/BulkSummaryCard'
 import CanceledBatchRow from './file-group/CanceledBatchRow'
 import FileDetailsDialog from './file-group/FileDetailsDialog'
 import FileGroupActionBar from './file-group/FileGroupActionBar'
@@ -109,6 +110,41 @@ export default function FileGroupItem(props: FileGroupItemProps) {
         busy={lock.busy}
         deleting={deleting}
         onDelete={deleteAll}
+      />
+    )
+  }
+
+  const isBulk = batch.total > 2000 && !batch.cluster
+  const actionBar = (
+    <FileGroupActionBar
+      batch={batch}
+      first={first}
+      isOut={isOut}
+      allFavorited={view.allFavorited}
+      folderPath={view.folderPath}
+      hasOutgoing={view.hasOutgoing}
+      failed={view.failed}
+      lock={lock}
+      lockKey={lockKey}
+      toggleAllFavorites={toggleAllFavorites}
+      recallAll={recallAll}
+      deleteAll={deleteAll}
+      onOpenFolder={onOpenFolder}
+      onRetryBatch={onRetryBatch}
+      onSend={onSend}
+    />
+  )
+
+  if (isBulk && view.batchSettled) {
+    return (
+      <BulkSummaryCard
+        batch={batch}
+        first={first}
+        isOut={isOut}
+        displayName={displayName}
+        sizeTotal={view.sizeTotal}
+        failed={view.failed}
+        actions={actionBar}
       />
     )
   }
@@ -248,23 +284,7 @@ export default function FileGroupItem(props: FileGroupItemProps) {
                 onNativeDrag={onNativeDrag}
                 onToggleFavorite={onToggleFavorite}
               />
-              <FileGroupActionBar
-                batch={batch}
-                first={first}
-                isOut={isOut}
-                allFavorited={view.allFavorited}
-                folderPath={view.folderPath}
-                hasOutgoing={view.hasOutgoing}
-                failed={view.failed}
-                lock={lock}
-                lockKey={lockKey}
-                toggleAllFavorites={toggleAllFavorites}
-                recallAll={recallAll}
-                deleteAll={deleteAll}
-                onOpenFolder={onOpenFolder}
-                onRetryBatch={onRetryBatch}
-                onSend={onSend}
-              />
+              {actionBar}
               <CardBusyOverlay active={deleting} />
             </div>
           </div>

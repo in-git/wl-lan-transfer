@@ -98,13 +98,17 @@ export default function FileGroupActionBar({
               onClick: deleteAll,
               loading: pending === lockKey('delete'),
             },
-            {
-              icon: Send,
-              label: t('common.send'),
-              tooltip: t('common.send'),
-              onClick: () => void run(lockKey('send'), onSend),
-              loading: pending === lockKey('send'),
-            },
+            ...(batch.previewFiles.length > 0
+              ? [
+                  {
+                    icon: Send,
+                    label: t('common.send'),
+                    tooltip: t('common.send'),
+                    onClick: () => void run(lockKey('send'), onSend),
+                    loading: pending === lockKey('send'),
+                  },
+                ]
+              : []),
           ]}
         />
   )

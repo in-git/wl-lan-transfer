@@ -92,7 +92,7 @@ function computeBatchStats(batch: BatchSummary | undefined, state: BatchSendStat
   // 网络暂停不是用户暂停，单独计数，避免一个在途文件掉线就把整批显示成“已暂停”
   const networkPaused = Math.max(
     batch?.networkPaused ?? 0,
-    batch?.previewFiles.filter(
+    (batch?.previewFiles ?? []).filter(
       (file) => file.status === 'paused' && file.pauseReason === 'network',
     ).length ?? 0,
   )

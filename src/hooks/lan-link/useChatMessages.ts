@@ -911,6 +911,13 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
       const nextSummary: BatchSummary = {
         ...summary,
         batchName: summary.batchName ?? current?.batchName ?? null,
+        peerId: summary.peerId || current?.peerId,
+        peerName: summary.peerName || current?.peerName,
+        direction: summary.direction || current?.direction,
+        ts: summary.ts || current?.ts,
+        seq: summary.seq || current?.seq,
+        senderTs: summary.senderTs || current?.senderTs,
+        elapsedMs: summary.elapsedMs ?? current?.elapsedMs,
         // 后端快照可能早于本地已累计大小，取较大值避免总大小回退
         totalBytes: Math.max(summary.totalBytes ?? 0, current?.totalBytes ?? 0),
         retrying,
@@ -931,6 +938,9 @@ export function useChatMessages({ showToast, clearNotices, setDropRequest }: Cha
         (current.totalBytes ?? 0) === (nextSummary.totalBytes ?? 0) &&
         Boolean(current.retrying) === retrying &&
         Boolean(current.scanning) === Boolean(nextSummary.scanning) &&
+        (current.elapsedMs ?? 0) === (nextSummary.elapsedMs ?? 0) &&
+        (current.peerId ?? '') === (nextSummary.peerId ?? '') &&
+        (current.direction ?? '') === (nextSummary.direction ?? '') &&
         sameFailedFiles(current.failedFiles ?? [], nextFailedFiles) &&
         current.previewFiles.length === nextSummary.previewFiles.length &&
         current.previewFiles.every((file, index) => {

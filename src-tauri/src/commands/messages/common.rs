@@ -39,9 +39,6 @@ pub(crate) fn notify_peer_remove_batch(
     batch_id: String,
     ids: Vec<String>,
 ) {
-    if ids.is_empty() {
-        return;
-    }
     tokio::spawn(async move {
         let peer = {
             let peers = state.peers.lock().unwrap();

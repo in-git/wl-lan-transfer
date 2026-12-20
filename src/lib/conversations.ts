@@ -90,6 +90,16 @@ function isStandaloneSmallFile(message: ChatMessage | BatchUploadMessage): messa
   )
 }
 
+const BULK_ANCHOR_PREFIX = 'bulk-anchor:'
+
+export function bulkAnchorId(batchId: string): string {
+  return `${BULK_ANCHOR_PREFIX}${batchId}`
+}
+
+export function isBulkAnchorMessage(message: { id: string }): boolean {
+  return message.id.startsWith(BULK_ANCHOR_PREFIX)
+}
+
 /** 把同一批次的消息包装成一条“批量上传”展示消息，明细由摘要提供 */
 export function groupFileMessages(
   messages: ChatMessage[],
@@ -97,6 +107,35 @@ export function groupFileMessages(
 ): Array<ChatMessage | BatchUploadMessage> {
   const groups: Array<ChatMessage | BatchUploadMessage> = []
   const seenBatches = new Set<string>()
+  // 批次有摘要但消息表暂无对应消息（bulk 不生成预览文件 / 实时摘要先到）时补一条纯元信息占位
+  const knownBatchIds = new Set<string>()
+  for (const item of messages) {
+    if (item.batchId) knownBatchIds.add(item.batchId)
+  }
+  const syntheticAnchors: ChatMessage[] = []
+  for (const summary of Object.values(batchSummaries)) {
+    if (!summary.batchId || knownBatchIds.has(summary.batchId)) continue
+    syntheticAnchors.push({
+      id: bulkAnchorId(summary.batchId),
+      peerId: summary.peerId ?? '',
+      peerName: summary.peerName ?? '',
+      direction: summary.direction ?? 'out',
+      kind: 'file',
+      ts: summary.ts ?? 0,
+      seq: summary.seq ?? 0,
+      senderTs: summary.senderTs ?? summary.ts ?? 0,
+      status: 'done',
+      batchId: summary.batchId,
+      batchName: summary.batchName ?? null,
+      batchTotal: summary.total,
+    })
+  }
+  const effectiveMessages =
+    syntheticAnchors.length > 0
+      ? [...messages, ...syntheticAnchors].sort(
+          (a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts,
+        )
+      : messages
   // 一次预扫描按批次分桶，替代此前每个批次都 messages.filter 一遍的 O(批次×消息)
   const byBatch = new Map<string, ChatMessage[]>()
   for (const item of messages) {
@@ -109,7 +148,7 @@ export function groupFileMessages(
     bucket.push(item)
   }
 
-  for (const message of messages) {
+  for (const message of effectiveMessages) {
     if (message.kind !== 'file' || message.status === 'confirm') {
       groups.push(message)
       continue
@@ -139,7 +178,9 @@ export function groupFileMessages(
     let pausedKnown = 0
     let networkPausedKnown = 0
     if (summary) {
-      incoming = summary.previewFiles[0]?.direction === 'in'
+      incoming = summary.direction
+        ? summary.direction === 'in'
+        : summary.previewFiles[0]?.direction === 'in'
       announcedMax = summary.total
       active = true
     } else {
@@ -170,8 +211,12 @@ export function groupFileMessages(
     const previewFiles = (() => {
       // 摘要可能落后于实时进度：当前已加载的消息优先，摘要只补充本页之外的文件
       const merged = new Map<string, ChatMessage>()
-      for (const file of summaryFiles) merged.set(file.id, file)
-      for (const file of sameBatch) merged.set(file.id, file)
+      for (const file of summaryFiles) {
+        if (!isBulkAnchorMessage(file)) merged.set(file.id, file)
+      }
+      for (const file of sameBatch) {
+        if (!isBulkAnchorMessage(file)) merged.set(file.id, file)
+      }
       return Array.from(merged.values())
         .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.ts - b.ts)
         .slice(0, 40)
@@ -189,7 +234,7 @@ export function groupFileMessages(
       announced,
       summary ? Math.max(1, summary.total) : 0,
     )
-    if (total <= 1 || previewFiles.length === 0) {
+    if (total <= 1 || (previewFiles.length === 0 && !summary)) {
       groups.push(message)
       continue
     }
@@ -213,17 +258,23 @@ export function groupFileMessages(
       summary?.batchName ??
       previewFiles.find((file) => file.batchName)?.batchName ??
       null
+    const peerId = summary?.peerId || first.peerId
+    const peerName = summary?.peerName || first.peerName
+    const direction = summary?.direction || first.direction
+    const ts = summary?.ts || first.ts
+    const seq = summary?.seq || first.seq
+    const senderTs = summary?.senderTs || first.senderTs
     groups.push({
       id: `batch:${batchId}`,
       kind: 'batch',
       batchId,
       batchName,
-      peerId: first.peerId,
-      peerName: first.peerName,
-      direction: first.direction,
-      ts: first.ts,
-      seq: first.seq,
-      senderTs: first.senderTs,
+      peerId,
+      peerName,
+      direction,
+      ts,
+      seq,
+      senderTs,
       total,
       done,
       failed,
@@ -234,6 +285,8 @@ export function groupFileMessages(
       networkPaused,
       totalBytes,
       retrying,
+      scanning: Boolean(summary?.scanning),
+      elapsedMs: summary?.elapsedMs,
       previewFiles,
     })
   }

@@ -19,7 +19,6 @@ pub use storage::{history_dir, peer_history_files, peer_history_path};
 pub(crate) use storage::{
     count_messages_file, decode_message_values, encode_message_values, parse_messages_json,
 };
-pub(crate) use bulk::BULK_PREVIEW_LIMIT;
 use bulk::{BulkBatch, BulkEntry};
 use storage::{
     build_id_index, bulk_record, group_by_peers, load_legacy_peer_state, load_peer_state,
@@ -127,6 +126,28 @@ pub struct History {
 }
 
 impl History {
+    /// 为 bulk 批次写入消息表占位消息（不生成任何预览文件）；已存在则跳过
+    pub(in crate::core::history) fn ensure_bulk_anchor_locked(
+        &self,
+        messages: &mut Vec<ChatMessage>,
+        index: &mut HashMap<String, usize>,
+        batch: &mut BulkBatch,
+    ) -> bool {
+        let anchor_id = bulk::anchor_id(&batch.batch_id);
+        if index.contains_key(&anchor_id) {
+            return false;
+        }
+        let mut anchor = batch.anchor_message();
+        self.assign_seq(&mut anchor);
+        if batch.seq == 0 {
+            batch.seq = anchor.seq;
+        }
+        let position = messages.partition_point(|m| (m.seq, m.ts) <= (anchor.seq, anchor.ts));
+        messages.insert(position, anchor);
+        *index = build_id_index(messages);
+        true
+    }
+
     /// root 为接收目录（download_dir），data_dir 为全局数据目录（仍兼容旧版 history.json / history/ 迁移）
     pub fn load(root: PathBuf, data_dir: PathBuf) -> Self {
         // 兼容旧版本单文件 data_dir/history.json：首次加载时拆分迁移到各设备目录
@@ -225,9 +246,9 @@ impl History {
             }
             next_seq = next_seq.max(message.seq + 1);
         }
-        // bulk 批次：新格式按摘要 + 40 条预览恢复；旧格式全量消息在此压缩为首批预览 + 内存明细
+        // bulk 批次：新格式按摘要 + 重传快照恢复；旧格式全量消息在此压缩为轻量批次
         let mut bulks: HashMap<String, BulkBatch> = HashMap::new();
-        let mut preview_ids_by_batch: HashMap<String, HashSet<String>> = HashMap::new();
+        let mut anchor_candidates: Vec<ChatMessage> = Vec::new();
         for record in &bulk_records {
             if record.batch_id.is_empty() {
                 continue;
@@ -253,6 +274,7 @@ impl History {
                 entries: HashMap::new(),
                 pending_files: Default::default(),
                 failed_files: Vec::new(),
+                elapsed_ms: record.elapsed_ms,
             };
             // 上次退出时未完成的传输统一转为失败：发送端在途 / 排队 / 断线暂停，接收端在途接收
             // 已取消是终态：取消时计数已归为 canceled，不能再转回 failed 露出重试入口
@@ -304,11 +326,9 @@ impl History {
                     .find(|message| message.id == file.id)
                     .cloned()
                     .unwrap_or(file);
+                // 旧记录中的文件明细仅用于保留失败重试入口，不再作为预览展示
                 let entry = BulkEntry::from_message(&normalized);
-                if batch.preview_ids.len() < BULK_PREVIEW_LIMIT
-                    && !batch.entries.contains_key(&entry.id)
-                {
-                    batch.preview_ids.push(entry.id.clone());
+                if !batch.entries.contains_key(&entry.id) {
                     batch.entries.insert(entry.id.clone(), entry);
                 }
             }
@@ -375,13 +395,20 @@ impl History {
                     }
                 }
             }
-            preview_ids_by_batch.insert(
-                record.batch_id.clone(),
-                batch.preview_ids.iter().cloned().collect(),
-            );
+            if batch.elapsed_ms == 0 {
+                let terminal = batch.counts.active == 0
+                    && batch.counts.pending == 0
+                    && batch.counts.paused == 0
+                    && batch.counts.network_paused == 0;
+                // 旧记录没有耗时字段：已结束批次不再按当前时间补算，避免显示成跨天耗时
+                if terminal {
+                    batch.elapsed_ms = 1;
+                }
+            }
+            anchor_candidates.push(batch.anchor_message());
             bulks.insert(record.batch_id.clone(), batch);
         }
-        // 旧格式 bulk 批次（历史文件里已经写了全量消息）：压缩为轻量批次，只保留前 40 条预览
+        // 旧格式 bulk 批次（历史文件里已经写了全量消息）：压缩为轻量批次，仅保留重传明细
         let mut legacy_groups: HashMap<String, Vec<ChatMessage>> = HashMap::new();
         for message in &messages {
             if !is_bulk_candidate(message) {
@@ -411,42 +438,66 @@ impl History {
                 .unwrap_or(list.len() as u32);
             for message in &list {
                 let entry = BulkEntry::from_message(message);
-                if batch.preview_ids.len() < BULK_PREVIEW_LIMIT
-                    && !batch.entries.contains_key(&entry.id)
-                {
-                    batch.preview_ids.push(entry.id.clone());
-                }
                 batch.add_entry(&entry);
                 batch.entries.insert(entry.id.clone(), entry);
             }
-            preview_ids_by_batch.insert(
-                batch_id.clone(),
-                batch.preview_ids.iter().cloned().collect(),
-            );
+            if batch.elapsed_ms == 0 {
+                let terminal = batch.counts.active == 0
+                    && batch.counts.pending == 0
+                    && batch.counts.paused == 0
+                    && batch.counts.network_paused == 0;
+                if terminal {
+                    batch.elapsed_ms = 1;
+                }
+            }
+            anchor_candidates.push(batch.anchor_message());
             dirty_peers.insert(batch.peer_id.clone());
             needs_save = true;
             bulks.insert(batch_id, batch);
         }
-        // 消息表里 bulk 批次只保留前 40 条预览，其余明细不进入历史
+        // 消息表里旧版 bulk 预览全部移除，只保留一条批次占位消息（无文件明细）
         let before_retain = messages.len();
         messages.retain(|message| {
-            if !is_bulk_candidate(message) {
-                return true;
-            }
-            let Some(batch_id) = message.batch_id.as_deref() else {
-                return true;
-            };
-            match preview_ids_by_batch.get(batch_id) {
-                Some(ids) => ids.contains(&message.id),
-                None => true,
-            }
+            !is_bulk_candidate(message) && !bulk::is_anchor_id(&message.id)
         });
         if messages.len() != before_retain {
             needs_save = true;
         }
+        for mut anchor in anchor_candidates {
+            let batch_id = anchor
+                .batch_id
+                .clone()
+                .unwrap_or_default();
+            if let Some(batch) = bulks.get_mut(&batch_id) {
+                if batch.seq > 0 {
+                    anchor.seq = batch.seq;
+                } else {
+                    anchor.seq = next_seq;
+                    batch.seq = next_seq;
+                    next_seq += 1;
+                }
+                if anchor.ts == 0 {
+                    anchor.ts = crate::common::util::now_ms();
+                }
+                messages.push(anchor);
+            }
+        }
+        messages.sort_by_key(|message| (message.seq, message.ts));
         for batch in bulks.values() {
             for entry in batch.entries.values() {
                 next_seq = next_seq.max(entry.seq + 1);
+            }
+        }
+        // keep next_seq monotonic relative to restored anchors/messages
+        for message in &messages {
+            next_seq = next_seq.max(message.seq + 1);
+        }
+        for batch in bulks.values_mut() {
+            for entry in batch.entries.values_mut() {
+                if entry.seq <= 0 {
+                    entry.seq = next_seq;
+                    next_seq += 1;
+                }
             }
         }
         let id_index = build_id_index(&messages);

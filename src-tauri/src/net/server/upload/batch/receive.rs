@@ -38,7 +38,6 @@ async fn commit_written_files(
     ctx: &Ctx,
     metas: &[UploadMeta],
     pending: Vec<PendingFile>,
-    preview_slots: &mut usize,
 ) -> Result<
     (Vec<ChatMessage>, Vec<TransferEvent>, u32, u64, Vec<String>),
     (String, String, Vec<PendingFile>),
@@ -66,35 +65,7 @@ async fn commit_written_files(
         written_bytes = written_bytes.saturating_add(meta.size);
         let ts = now_ms();
         if bulk_batch_id.is_some() {
-            if *preview_slots > 0 {
-                *preview_slots -= 1;
-                messages.push(ChatMessage {
-                    id: meta.id.clone(),
-                    peer_id: meta.from.clone(),
-                    peer_name: meta.from_name.clone(),
-                    direction: "in".to_string(),
-                    kind: "file".to_string(),
-                    text: None,
-                    file_name: Some(meta.file_name.clone()),
-                    file_size: Some(meta.size),
-                    file_path: Some(target.to_string_lossy().to_string()),
-                    status: "done".to_string(),
-                    ts,
-                    seq: 0,
-                    sender_ts: if meta.ts > 0 { meta.ts } else { ts },
-                    error_message: None,
-                    favorited: false,
-                    rich: false,
-                    transferred: meta.size,
-                    duration_ms: 0,
-                    batch_id: meta.batch_id.clone(),
-                    batch_name: meta.batch_name.clone(),
-                    batch_total: meta.batch_total,
-                    rel_path: meta.rel_path.clone(),
-                    pause_reason: None,
-                    retry_count: 0,
-                });
-            }
+            // bulk 批次不生成预览文件，仅累计整批完成计数
             continue;
         }
         messages.push(ChatMessage {
@@ -184,10 +155,6 @@ pub(in crate::net::server) async fn receive_batch_file(
         .first()
         .map(|meta| (meta.from.clone(), meta.from_name.clone()))
         .unwrap_or_default();
-    let mut preview_slots = bulk_batch_id
-        .as_deref()
-        .map(|batch_id| ctx.state.history.bulk_preview_slots(batch_id))
-        .unwrap_or(0);
     let mut stream = req.into_body().into_data_stream();
     let mut carry: Option<Bytes> = None;
     let mut pending: Vec<PendingFile> = Vec::with_capacity(metas.len());
@@ -310,7 +277,7 @@ pub(in crate::net::server) async fn receive_batch_file(
     }
 
     let (messages, events, written_count, written_bytes, fresh_bulk_batches) =
-        match commit_written_files(&ctx, &metas, pending, &mut preview_slots).await {
+        match commit_written_files(&ctx, &metas, pending).await {
             Ok(result) => result,
             Err((step, err, remaining)) => {
                 cleanup_pending(&remaining).await;
@@ -333,7 +300,7 @@ pub(in crate::net::server) async fn receive_batch_file(
                 bulk_declared_total,
                 written_count,
                 written_bytes,
-                messages,
+                Vec::new(),
             );
             crate::core::events::notify_batch_summary(&ctx.app, &ctx.state, batch_id);
         }

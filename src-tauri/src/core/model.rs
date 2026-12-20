@@ -388,6 +388,22 @@ pub struct BatchSummary {
     /// 批量文件夹名，空值表示未命名
     #[serde(default)]
     pub batch_name: Option<String>,
+    /// 批次元信息：bulk 批次不再生成预览消息，前端据摘要渲染批次卡片
+    #[serde(default)]
+    pub peer_id: String,
+    #[serde(default)]
+    pub peer_name: String,
+    #[serde(default)]
+    pub direction: String,
+    #[serde(default)]
+    pub ts: i64,
+    #[serde(default)]
+    pub seq: i64,
+    #[serde(default)]
+    pub sender_ts: i64,
+    /// 整批传输耗时（毫秒），完成后固定不再增长
+    #[serde(default)]
+    pub elapsed_ms: u64,
     pub total: usize,
     /// 批次中已传输完成的文件数，供宫格与文件弹层展示进度
     #[serde(default)]

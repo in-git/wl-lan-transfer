@@ -4,7 +4,6 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
 
 use crate::common::util::now_ms;
-use crate::core::history::BULK_PREVIEW_LIMIT;
 use crate::core::model::{ChatMessage, Peer};
 use crate::core::state::{AppState, SendControl};
 use crate::net::uploader::{UploadFileItem, UploadJob, UploadLane};
@@ -125,9 +124,9 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
             } else {
                 Some(rel_str)
             };
-            let is_preview = (seq as usize) < BULK_PREVIEW_LIMIT;
+            // bulk 批次不生成预览文件：只为需要独立上传 / 重试的大文件建明细
             let small_eligible = batch_enabled && size > 0 && size <= SMALL_BATCH_FILE_LIMIT;
-            if is_preview || !small_eligible {
+            if !small_eligible {
                 messages.push(ChatMessage {
                     id: id.clone(),
                     peer_id: peer_id.clone(),
@@ -156,15 +155,13 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
                 });
             }
             if small_eligible {
-                if !is_preview {
-                    untracked_count = untracked_count.saturating_add(1);
-                    untracked_bytes = untracked_bytes.saturating_add(size);
-                    untracked_files.push((
-                        seq,
-                        path.to_string_lossy().into_owned(),
-                        rel.clone(),
-                    ));
-                }
+                untracked_count = untracked_count.saturating_add(1);
+                untracked_bytes = untracked_bytes.saturating_add(size);
+                untracked_files.push((
+                    seq,
+                    path.to_string_lossy().into_owned(),
+                    rel.clone(),
+                ));
                 group_items.push(UploadFileItem {
                     id: id.clone(),
                     path: path.clone(),

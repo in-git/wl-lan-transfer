@@ -111,9 +111,50 @@ pub(super) struct BulkBatch {
     pub pending_files: BTreeMap<u32, PendingBulkFile>,
     /// 失败文件明细：失败 / 放弃时记录并持久化，前端据此展示与逐个重试
     pub failed_files: Vec<BatchFailedFile>,
+    /// 整批耗时（毫秒）：完成后固定，重启后沿用
+    pub elapsed_ms: u64,
+}
+
+/// bulk 批次在消息表中的占位 id：不携带文件明细，仅用于会话列表 / 分页锚点
+pub(super) fn anchor_id(batch_id: &str) -> String {
+    format!("bulk-anchor:{batch_id}")
+}
+
+pub(super) fn is_anchor_id(id: &str) -> bool {
+    id.starts_with("bulk-anchor:")
 }
 
 impl BulkBatch {
+    /// 消息表占位消息：不含任何预览文件，仅提供批次位置与摘要关联
+    pub(super) fn anchor_message(&self) -> ChatMessage {
+        ChatMessage {
+            id: anchor_id(&self.batch_id),
+            peer_id: self.peer_id.clone(),
+            peer_name: self.peer_name.clone(),
+            direction: self.direction.clone(),
+            kind: "file".to_string(),
+            text: None,
+            file_name: None,
+            file_size: None,
+            file_path: None,
+            status: "done".to_string(),
+            ts: self.ts,
+            seq: self.seq,
+            sender_ts: self.ts,
+            error_message: None,
+            favorited: false,
+            rich: false,
+            transferred: 0,
+            duration_ms: 0,
+            batch_id: Some(self.batch_id.clone()),
+            batch_name: self.batch_name.clone(),
+            batch_total: Some(self.declared_total.max(self.live_count)),
+            rel_path: None,
+            pause_reason: None,
+            retry_count: 0,
+        }
+    }
+
     pub(super) fn new(message: &ChatMessage) -> Self {
         let batch_id = message.batch_id.clone().unwrap_or_default();
         Self {
@@ -135,6 +176,7 @@ impl BulkBatch {
             entries: HashMap::new(),
             pending_files: BTreeMap::new(),
             failed_files: Vec::new(),
+            elapsed_ms: 0,
         }
     }
 
@@ -367,7 +409,17 @@ impl BulkBatch {
             .cloned()
     }
 
-    pub(super) fn to_summary(&self, retrying: bool) -> Option<BatchSummary> {
+    /// 批次是否已到达终态：无在途 / 待发 / 暂停且扫描结束
+    fn is_terminal(&self, retrying: bool) -> bool {
+        !self.scanning
+            && !retrying
+            && self.counts.active == 0
+            && self.counts.pending == 0
+            && self.counts.paused == 0
+            && self.counts.network_paused == 0
+    }
+
+    pub(super) fn to_summary(&mut self, retrying: bool) -> Option<BatchSummary> {
         // 扫描中 / 入站 / 重传期间用声明的批次总数撑住分母；扫描结束后发送端按实际文件数显示
         let announced = if self.direction == "in" || retrying || self.scanning {
             self.declared_total as usize
@@ -379,9 +431,27 @@ impl BulkBatch {
             return None;
         }
         let failed_files = self.failed_files.clone();
+        let elapsed_ms = if self.elapsed_ms > 0 {
+            self.elapsed_ms
+        } else if self.ts > 0 {
+            let elapsed = (crate::common::util::now_ms() - self.ts).max(0) as u64;
+            if self.is_terminal(retrying) && elapsed > 0 {
+                self.elapsed_ms = elapsed;
+            }
+            elapsed
+        } else {
+            0
+        };
         Some(BatchSummary {
             batch_id: self.batch_id.clone(),
             batch_name: self.batch_name.clone(),
+            peer_id: self.peer_id.clone(),
+            peer_name: self.peer_name.clone(),
+            direction: self.direction.clone(),
+            ts: self.ts,
+            seq: self.seq,
+            sender_ts: self.ts,
+            elapsed_ms,
             total,
             done: self.counts.done as usize,
             failed: self.counts.failed as usize,
