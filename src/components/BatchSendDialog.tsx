@@ -152,6 +152,7 @@ function BatchProgressPanel({
   batch,
   group,
   peerPlatform,
+  peerOnline,
   onCancel,
   onSetPaused,
   onRetry,
@@ -162,6 +163,7 @@ function BatchProgressPanel({
   batch?: BatchSummary
   group?: UploadQueueGroup
   peerPlatform?: string
+  peerOnline: boolean
   onCancel: () => void | Promise<void>
   onSetPaused: (batchId: string, paused: boolean) => void | Promise<void>
   onRetry: () => void | Promise<void>
@@ -272,8 +274,18 @@ function BatchProgressPanel({
   useEffect(() => {
     if (pauseOverride === null) return
     const confirmed = pauseOverride ? allPaused : !allPaused && networkPausedCount === 0
-    if (confirmed) setPauseOverride(null)
+    if (confirmed) {
+      setPauseOverride(null)
+      // 暂停确认后保留冻结快照；继续确认后恢复摘要实时刷新
+      if (!pauseOverride) setHeldProgress(null)
+    }
   }, [pauseOverride, allPaused, networkPausedCount])
+
+  useEffect(() => {
+    if (!finished && unsettled > 0) return
+    setPauseOverride(null)
+    setHeldProgress(null)
+  }, [finished, unsettled])
 
   useEffect(() => {
     panelRef.current?.focus()
@@ -296,7 +308,7 @@ function BatchProgressPanel({
   }
 
   const startFileRetry = (id: string) => {
-    if (busy) return
+    if (busy || !peerOnline || pausedUI) return
     setRetryingFileId(id)
     void run(`retry-file:${id}`, () => onRetryFile(id)).finally(() => setRetryingFileId(null))
   }
@@ -365,7 +377,7 @@ function BatchProgressPanel({
           (queued || waiting || frozen || networkPausedCount > 0) && (
             <span className="font-sans text-warning">{t('ui.batchWaitingPeer')}</span>
           )}
-        {(paused || pauseOverride === true) && !frozen && (
+        {((pauseOverride === null && paused) || pauseOverride === true) && !frozen && (
           <span className="font-sans text-warning">{t('ui.batchPaused')}</span>
         )}
       </div>
@@ -439,7 +451,7 @@ function BatchProgressPanel({
                             size="icon-sm"
                             variant="ghost"
                             aria-label={t('ui.batchRetryFile')}
-                            disabled={busy || busyAction !== null}
+                            disabled={busy || busyAction !== null || !peerOnline || pausedUI}
                             loading={retryingFileId === file.id}
                             onClick={() => startFileRetry(file.id)}
                           >
@@ -463,10 +475,10 @@ function BatchProgressPanel({
           <Button
             variant="outline"
             className="h-8 min-w-24"
-            disabled={!canPause || busy || busyAction !== null}
+            disabled={!canPause || !peerOnline || busy || busyAction !== null}
             loading={busyAction === 'pause'}
             onClick={() => {
-              if (state.batchId) {
+              if (state.batchId && peerOnline) {
                 const nextPaused = !resumeAvailable
                 setPauseOverride(nextPaused)
                 setHeldProgress(
@@ -492,7 +504,7 @@ function BatchProgressPanel({
           <Button
             variant="default"
             className="h-8 min-w-24 modal-primary-btn"
-            disabled={busy || busyAction !== null}
+            disabled={busy || busyAction !== null || !peerOnline || pausedUI}
             loading={busyAction === 'retry'}
             onClick={() =>
               startAction('retry', `retry:${state.sessionId}`, () => onRetry())
@@ -549,7 +561,9 @@ export default function BatchSendDialog({
   )
   if (visible.length === 0) return null
   const group = queue?.groups.find((item) => item.batchId === active.batchId)
-  const peerPlatform = peers?.find((peer) => peer.id === active.peerId)?.platform
+  const activePeer = peers?.find((peer) => peer.id === active.peerId)
+  const peerPlatform = activePeer?.platform
+  const peerOnline = Boolean(activePeer && activePeer.port > 0)
   const activeSummary = active.batchId ? summaries[active.batchId] : undefined
   const hasFailedFiles = (activeSummary?.failedFiles?.length ?? 0) > 0
 
@@ -593,6 +607,7 @@ export default function BatchSendDialog({
           batch={activeSummary}
           group={group}
           peerPlatform={peerPlatform}
+          peerOnline={peerOnline}
           onCancel={() => onCancel(active.sessionId)}
           onSetPaused={onSetPaused}
           onRetry={() => {

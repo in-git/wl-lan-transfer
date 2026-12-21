@@ -46,6 +46,8 @@ impl Group {
 #[derive(Default)]
 pub(super) struct Inner {
     pub groups: HashMap<String, Group>,
+    /// 用户暂停的批次（group_id）：暂停期间不派发该批次任何任务
+    pub paused_groups: HashSet<String>,
     /// 提交顺序，组间轮询的固定序列
     pub order: Vec<String>,
     pub jobs: HashMap<String, Job>,
@@ -91,7 +93,11 @@ impl Inner {
 }
 
 /// 组间轮询：每个通道独立游标，保证新批次不会被先提交的大批任务饿死。
-pub(super) fn pick_next(inner: &mut Inner, lane: UploadLane) -> Option<(String, String)> {
+pub(super) fn pick_next(
+    inner: &mut Inner,
+    lane: UploadLane,
+    batch_paused: impl Fn(&str) -> bool,
+) -> Option<(String, String)> {
     let total = inner.order.len();
     if total == 0 {
         return None;
@@ -99,12 +105,24 @@ pub(super) fn pick_next(inner: &mut Inner, lane: UploadLane) -> Option<(String, 
     for step in 0..total {
         let index = (inner.cursor[lane.index()] + step) % total;
         let group_id = inner.order[index].clone();
-        let Some(group) = inner.groups.get_mut(&group_id) else {
+        if inner.paused_groups.contains(&group_id) {
+            continue;
+        }
+        let Some(group) = inner.groups.get(&group_id) else {
             continue;
         };
         if group.frozen {
             continue;
         }
+        // 即使组级暂停集合未命中，批次级用户暂停也不得继续派发（含暂停期间新入队的任务）
+        if let Some(batch_id) = group.batch_id.as_deref() {
+            if batch_paused(batch_id) {
+                continue;
+            }
+        }
+        let Some(group) = inner.groups.get_mut(&group_id) else {
+            continue;
+        };
         let deque = group.lane_mut(lane);
         while let Some(id) = deque.pop_front() {
             let active = inner

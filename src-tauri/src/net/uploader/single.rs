@@ -13,7 +13,7 @@ use crate::t;
 
 use super::{
     auto_retry_delay, emit_progress, encode_header_value, response_error_suffix, transfer_error,
-    AUTO_RETRY_ATTEMPTS,
+    AUTO_RETRY_ATTEMPTS, RECEIVER_PAUSED_MARKER,
 };
 
 enum ResumeState {
@@ -236,6 +236,10 @@ pub(super) async fn single_upload(
                 let status = response.status();
                 if status.is_success() {
                     return Ok(());
+                }
+                if status == reqwest::StatusCode::LOCKED {
+                    // 接收端批次暂停：保留文件断点，等恢复后重新入队
+                    return Err(RECEIVER_PAUSED_MARKER.to_string());
                 }
                 let body = response.text().await.unwrap_or_default();
                 let retryable = status.is_server_error()

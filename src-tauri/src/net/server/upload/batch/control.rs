@@ -1,12 +1,14 @@
 use std::path::PathBuf;
 
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::Json;
 use serde_json::{json, Value};
 use tauri::Emitter;
 
 use crate::common::util::now_ms;
 use crate::core::model::ChatMessage;
+use crate::t;
 
 use super::super::super::ctx::Ctx;
 
@@ -28,6 +30,19 @@ pub(in crate::net::server) async fn pause_batch(
     State(ctx): State<Ctx>,
     Json(action): Json<BatchControl>,
 ) -> Json<Value> {
+    // 记录对端发起的暂停意图：先于批次创建 / 文件到达时由首次建批读取
+    if !action.from.is_empty() {
+        ctx.state
+            .set_batch_sender_paused(&action.from, &action.batch_id, action.paused);
+    }
+    let local_paused = if action.from.is_empty() {
+        false
+    } else {
+        ctx.state
+            .is_batch_upload_paused(&action.from, Some(&action.batch_id))
+    };
+    // 本地暂停优先：对端“继续”不覆盖本端尚未解除的暂停
+    let paused = action.paused || local_paused;
     let targets: Vec<ChatMessage> = ctx
         .state
         .history
@@ -40,41 +55,79 @@ pub(in crate::net::server) async fn pause_batch(
             continue;
         }
         let was_network = message.pause_reason.as_deref() == Some("network");
+        if paused {
+            if let Some(control) = ctx.state.send_control(&message.id) {
+                let _ = control.set_paused(true);
+            }
+            message.status = "paused".to_string();
+            message.pause_reason = Some("user".to_string());
+            message.error_message = None;
+            changed.push(message);
+            continue;
+        }
         match ctx.state.send_control(&message.id) {
             Some(control) => {
-                let _ = control.set_paused(action.paused);
+                if control.set_paused(false).is_err() {
+                    continue;
+                }
                 // 从断线暂停恢复的在途任务连接可能已失效，失败时回到暂停而不是判失败
-                if !action.paused && was_network {
+                if was_network {
                     ctx.state.mark_resumed_wakeup(&message.id);
                 }
+                message.status = "sending".to_string();
+                message.pause_reason = None;
+                message.error_message = None;
             }
             // 断线暂停后任务已结束：继续时按文件重新拉起
-            None if !action.paused => {
-                if let Some(path) = message.file_path.clone().map(PathBuf::from) {
-                    if let Ok(meta) = std::fs::metadata(&path) {
-                        if meta.is_file() {
-                            message.file_size = Some(meta.len());
-                            restarted.push((changed.len(), path, meta.len()));
-                        }
-                    }
+            None => {
+                let Some(path) = message.file_path.clone().map(PathBuf::from) else {
+                    continue;
+                };
+                let Ok(meta) = std::fs::metadata(&path) else {
+                    continue;
+                };
+                if !meta.is_file() {
+                    continue;
                 }
+                message.file_size = Some(meta.len());
+                message.status = "sending".to_string();
+                message.pause_reason = None;
+                message.error_message = None;
+                restarted.push((changed.len(), path, meta.len()));
             }
-            None => {}
         }
-        message.status = if action.paused { "paused" } else { "sending" }.to_string();
-        message.pause_reason = if action.paused {
-            Some("user".to_string())
-        } else {
-            None
-        };
-        message.error_message = None;
         changed.push(message);
     }
-    // bulk 批次里只存在计数中的小文件也要随整批暂停 / 继续展示
+    // bulk 批次同步批次级暂停到扫描、调度器与摘要
     if bulk {
-        ctx.state
-            .history
-            .set_bulk_user_paused(&action.batch_id, action.paused);
+        if !paused {
+            // 恢复前先把掉线暂停的无明细小文件计数移回在途，避免恢复后重复计数
+            ctx.state.history.bulk_resume_untracked_network(&action.batch_id);
+        }
+        crate::commands::messages::batch::apply_bulk_pause(
+            &ctx.app,
+            &ctx.state,
+            &action.batch_id,
+            paused,
+        );
+    } else if !action.from.is_empty() {
+        if paused {
+            ctx.state.upload_scheduler.pause_group(&ctx.app, &action.batch_id);
+        } else {
+            ctx.state.upload_scheduler.resume_group(
+                &ctx.app,
+                &ctx.state,
+                &action.batch_id,
+            );
+        }
+    }
+    if !paused {
+        // 暂停期间暂缓的重试轮次在恢复后重新进入收尾检查
+        crate::commands::messages::note_batch_file_settled(
+            &ctx.app,
+            &ctx.state,
+            &action.batch_id,
+        );
     }
     let stored = ctx.state.history.upsert_many(changed);
     if !stored.is_empty() {
@@ -184,7 +237,10 @@ async fn pause_incoming_batch(ctx: &Ctx, action: &BatchControl) {
 pub(in crate::net::server) async fn retry_batch(
     State(ctx): State<Ctx>,
     Json(action): Json<BatchControl>,
-) -> Json<Value> {
+) -> Result<Json<Value>, (StatusCode, String)> {
+    if ctx.state.history.is_bulk_user_paused(&action.batch_id) {
+        return Err((StatusCode::LOCKED, t!("chat.transferPaused")));
+    }
     let state = ctx.state.clone();
     let app = ctx.app.clone();
     // 接收方请求重传：两端批次卡片保持到本轮重传结束
@@ -194,7 +250,7 @@ pub(in crate::net::server) async fn retry_batch(
         crate::net::sender::retry_failed_batch(&app, &state, &action.batch_id);
     })
     .await;
-    Json(json!({ "ok": true }))
+    Ok(Json(json!({ "ok": true })))
 }
 
 /// 对端通知：批次正在自动重传失败文件。

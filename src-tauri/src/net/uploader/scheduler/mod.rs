@@ -166,7 +166,9 @@ impl UploadScheduler {
 
     pub fn pause_group(&self, app: &AppHandle, group_id: &str) {
         let ids: Vec<String> = {
-            let inner = self.lock_inner();
+            let mut inner = self.lock_inner();
+            // 先标记批次暂停：即使存在竞态新入队的任务，pick_next 也不再派发该组
+            inner.paused_groups.insert(group_id.to_string());
             inner
                 .jobs
                 .iter()
@@ -193,8 +195,12 @@ impl UploadScheduler {
                     continue;
                 }
                 let control = match state.send_control(id) {
-                    Some(control) => control,
-                    None => state.register_send_control(id),
+                    // 暂停中的任务恢复前必须解除旧控制句柄的暂停；已结束的句柄换新
+                    Some(existing) if existing.set_paused(false).is_ok() => existing,
+                    _ => {
+                        state.remove_send_control(id);
+                        state.register_send_control(id)
+                    }
                 };
                 if let Some(job) = inner.jobs.get_mut(id) {
                     job.control = control.clone();
@@ -217,6 +223,10 @@ impl UploadScheduler {
     }
 
     pub fn resume_group(&self, app: &AppHandle, state: &Arc<AppState>, group_id: &str) {
+        {
+            let mut inner = self.lock_inner();
+            inner.paused_groups.remove(group_id);
+        }
         let ids: Vec<String> = {
             let inner = self.lock_inner();
             inner
@@ -227,6 +237,9 @@ impl UploadScheduler {
                 .collect()
         };
         self.resume_ids(app, state, &ids);
+        // 暂停期间已有排队任务（尚未标记 Paused）时只需解除组级暂停并重新派发
+        self.pump(app, state);
+        self.emit(app, true);
     }
 
     /// 定时驱动调度器：解冻到期的冻结组并继续派发，
@@ -274,6 +287,10 @@ impl UploadScheduler {
     }
 
     pub fn cancel_group(&self, app: &AppHandle, group_id: &str) {
+        {
+            let mut inner = self.lock_inner();
+            inner.paused_groups.remove(group_id);
+        }
         let ids: Vec<String> = {
             let inner = self.lock_inner();
             inner
@@ -338,19 +355,71 @@ impl UploadScheduler {
                 inner.free[idx] = inner.free[idx].saturating_add(1).min(lane.slots());
             }
             if let Some(group_id) = inner.jobs.get(message_id).map(|job| job.group_id.clone()) {
-                if outcome == WorkerOutcomeKind::Requeue {
-                    if let Some(job) = inner.jobs.get_mut(message_id) {
-                        job.state = JobState::Queued;
-                    }
-                    if let Some(group) = inner.groups.get_mut(&group_id) {
-                        group.lane_mut(lane).push_back(message_id.to_string());
-                    }
+                let canceled = inner
+                    .jobs
+                    .get(message_id)
+                    .map(|job| job.state == JobState::Canceled)
+                    .unwrap_or(false);
+                let outcome = if canceled && outcome == WorkerOutcomeKind::Paused {
+                    WorkerOutcomeKind::Finished
                 } else {
-                    inner.jobs.remove(message_id);
-                    inner.payloads.remove(message_id);
-                    if let Some(group) = inner.groups.get_mut(&group_id) {
-                        group.lane_mut(lane).retain(|item| item != message_id);
-                        group.paused.remove(message_id);
+                    outcome
+                };
+                match outcome {
+                    WorkerOutcomeKind::Requeue => {
+                        if let Some(job) = inner.jobs.get_mut(message_id) {
+                            job.state = JobState::Queued;
+                        }
+                        if let Some(group) = inner.groups.get_mut(&group_id) {
+                            if !group.lane_mut(lane).iter().any(|id| id == message_id) {
+                                group.lane_mut(lane).push_back(message_id.to_string());
+                            }
+                        }
+                    }
+                    WorkerOutcomeKind::Paused => {
+                        // 暂停让出槽位：保持 payload 与任务，移入暂停集合，恢复时重新派发。
+                        // 若收尾竞态期间恢复指令已到达（控制已解除且批次不再暂停），直接重新排队。
+                        let still_paused = inner
+                            .jobs
+                            .get(message_id)
+                            .map(|job| {
+                                job.control.is_paused()
+                                    || inner
+                                        .groups
+                                        .get(&job.group_id)
+                                        .and_then(|group| group.batch_id.as_deref())
+                                        .map(|batch_id| state.history.is_bulk_user_paused(batch_id))
+                                        .unwrap_or(false)
+                            })
+                            .unwrap_or(false);
+                        if still_paused {
+                            if let Some(job) = inner.jobs.get_mut(message_id) {
+                                job.state = JobState::Paused;
+                            }
+                            if let Some(group) = inner.groups.get_mut(&group_id) {
+                                group.lane_mut(lane).retain(|item| item != message_id);
+                                group.paused.insert(message_id.to_string());
+                            }
+                        } else {
+                            if let Some(job) = inner.jobs.get_mut(message_id) {
+                                job.state = JobState::Queued;
+                            }
+                            if let Some(group) = inner.groups.get_mut(&group_id) {
+                                group.paused.remove(message_id);
+                                let deque = group.lane_mut(lane);
+                                if !deque.iter().any(|id| id == message_id) {
+                                    deque.push_front(message_id.to_string());
+                                }
+                            }
+                        }
+                    }
+                    WorkerOutcomeKind::Finished => {
+                        inner.jobs.remove(message_id);
+                        inner.payloads.remove(message_id);
+                        if let Some(group) = inner.groups.get_mut(&group_id) {
+                            group.lane_mut(lane).retain(|item| item != message_id);
+                            group.paused.remove(message_id);
+                        }
                     }
                 }
             }
@@ -381,12 +450,13 @@ impl UploadScheduler {
         let mut queued_files = 0usize;
         for (id, group) in &inner.groups {
             // 队列与暂停集合始终与 jobs 同步：直接读长度，避免每次快照遍历整组排队任务
-            let queued = group.small.len() + group.large.len();
+            let queued = group.small.len() + group.medium.len() + group.large.len();
             let paused = group.paused.len();
             let running = running_by_group.get(id).copied().unwrap_or(0);
             queued_files += group
                 .small
                 .iter()
+                .chain(group.medium.iter())
                 .chain(group.large.iter())
                 .map(file_count)
                 .sum::<usize>();
@@ -445,7 +515,11 @@ impl UploadScheduler {
                     if inner.free[lane.index()] == 0 {
                         break;
                     }
-                    let Some((group_id, message_id)) = pick_next(&mut inner, lane) else {
+                    let Some((group_id, message_id)) =
+                        pick_next(&mut inner, lane, |batch_id| {
+                            state.history.is_bulk_user_paused(batch_id)
+                        })
+                    else {
                         break;
                     };
                     // payload 常驻直到终态才移除（见 worker_finished）。
@@ -532,5 +606,155 @@ impl UploadScheduler {
         if should {
             let _ = app.emit("upload-queue", self.snapshot());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::model::JobState;
+    use super::state::{Group, Job};
+
+    fn queued_job(
+        id: &str,
+        batch_id: &str,
+        lane: UploadLane,
+        files: Option<usize>,
+    ) -> UploadJob {
+        let path = std::path::PathBuf::from(format!("C:/src/{id}"));
+        let control = Arc::new(crate::core::state::SendControl::new());
+        let mut job = UploadJob::new(
+            id.to_string(),
+            "peer-1".to_string(),
+            Some(batch_id.to_string()),
+            path.clone(),
+            10,
+            control,
+            lane,
+        );
+        if let Some(count) = files {
+            let group_files = (0..count)
+                .map(|index| UploadFileItem {
+                    id: format!("{id}-{index}"),
+                    path: path.clone(),
+                    size: 10,
+                    file_name: format!("f{index}.txt"),
+                    rel_path: None,
+                })
+                .collect();
+            job.group_files = Some(group_files);
+        }
+        job
+    }
+
+    #[test]
+    fn snapshot_counts_medium_lane_queued_files() {
+        let scheduler = UploadScheduler::new();
+        {
+            let mut inner = scheduler.lock_inner();
+            inner.groups.insert(
+                "batch-1".to_string(),
+                Group {
+                    peer_id: "peer-1".to_string(),
+                    batch_id: Some("batch-1".to_string()),
+                    small: VecDeque::from(vec!["s1".to_string()]),
+                    medium: VecDeque::from(vec!["m1".to_string(), "m2".to_string()]),
+                    large: VecDeque::from(vec!["l1".to_string()]),
+                    paused: HashSet::new(),
+                    frozen: false,
+                    frozen_at: None,
+                },
+            );
+            inner.order.push("batch-1".to_string());
+            for (id, lane, files) in [
+                ("s1", UploadLane::Small, None),
+                ("m1", UploadLane::Medium, Some(3)),
+                ("m2", UploadLane::Medium, None),
+                ("l1", UploadLane::Large, None),
+            ] {
+                let job = queued_job(id, "batch-1", lane, files);
+                inner.jobs.insert(
+                    id.to_string(),
+                    Job {
+                        group_id: "batch-1".to_string(),
+                        lane,
+                        state: JobState::Queued,
+                        control: job.control.clone(),
+                    },
+                );
+                inner.payloads.insert(id.to_string(), job);
+            }
+        }
+        let snapshot = scheduler.snapshot();
+        assert_eq!(snapshot.groups.len(), 1);
+        let group = &snapshot.groups[0];
+        assert_eq!(group.group_id, "batch-1");
+        assert_eq!(group.batch_id.as_deref(), Some("batch-1"));
+        // Small 1 + Medium 2 + Large 1：队列项与文件数都要覆盖 Medium 通道
+        assert_eq!(group.queued, 4);
+        assert_eq!(group.paused, 0);
+        assert_eq!(snapshot.queued_files, 6);
+        assert_eq!(snapshot.running_files, 0);
+    }
+
+    #[test]
+    fn pick_next_skips_paused_group_until_resumed() {
+        let mut inner = Inner::default();
+        inner.groups.insert(
+            "batch-1".to_string(),
+            Group {
+                peer_id: "peer-1".to_string(),
+                batch_id: Some("batch-1".to_string()),
+                small: VecDeque::new(),
+                medium: VecDeque::from(vec!["m1".to_string()]),
+                large: VecDeque::new(),
+                paused: HashSet::new(),
+                frozen: false,
+                frozen_at: None,
+            },
+        );
+        inner.order.push("batch-1".to_string());
+        let job = queued_job("m1", "batch-1", UploadLane::Medium, None);
+        inner.jobs.insert(
+            "m1".to_string(),
+            Job {
+                group_id: "batch-1".to_string(),
+                lane: UploadLane::Medium,
+                state: JobState::Queued,
+                control: job.control.clone(),
+            },
+        );
+        inner.payloads.insert("m1".to_string(), job);
+
+        // 批次级用户暂停：不派发，排队项保留
+        assert!(pick_next(&mut inner, UploadLane::Medium, |_| true).is_none());
+        assert_eq!(
+            inner.groups.get("batch-1").unwrap().medium,
+            VecDeque::from(vec!["m1".to_string()])
+        );
+        // 继续后恢复派发
+        assert_eq!(
+            pick_next(&mut inner, UploadLane::Medium, |_| false),
+            Some(("batch-1".to_string(), "m1".to_string()))
+        );
+
+        // 组级暂停集合同样阻止派发，解除后恢复
+        inner
+            .groups
+            .get_mut("batch-1")
+            .unwrap()
+            .medium
+            .push_front("m1".to_string());
+        inner.paused_groups.insert("batch-1".to_string());
+        assert!(pick_next(&mut inner, UploadLane::Medium, |_| false).is_none());
+        assert_eq!(
+            inner.groups.get("batch-1").unwrap().medium,
+            VecDeque::from(vec!["m1".to_string()])
+        );
+        inner.paused_groups.remove("batch-1");
+        assert_eq!(
+            pick_next(&mut inner, UploadLane::Medium, |_| false),
+            Some(("batch-1".to_string(), "m1".to_string()))
+        );
     }
 }

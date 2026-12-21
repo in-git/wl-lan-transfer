@@ -525,6 +525,7 @@ impl History {
         file_count: u32,
         total_bytes: u64,
         previews: Vec<ChatMessage>,
+        initial_paused: bool,
     ) -> bool {
         let mut messages = self.messages.lock().unwrap();
         let mut index = self.id_index.lock().unwrap();
@@ -548,7 +549,8 @@ impl History {
                     transferred: 0,
                     counts: Default::default(),
                     scanning: false,
-                    user_paused: false,
+                    // 暂停指令可能早于首批文件到达：首次建批读取已有暂停标记
+                    user_paused: initial_paused,
                     canceled: false,
                     preview_ids: Vec::new(),
                     entries: HashMap::new(),
@@ -565,6 +567,9 @@ impl History {
             }
         }
         let batch = bulks.get_mut(batch_id).unwrap();
+        if initial_paused && !batch.canceled {
+            batch.user_paused = true;
+        }
         batch.declared_total = batch.declared_total.max(declared_total);
         batch.live_count = batch.live_count.saturating_add(file_count);
         batch.counts.done = batch.counts.done.saturating_add(file_count);
@@ -887,5 +892,191 @@ mod tests {
         let batch = batch.get("batch-1").unwrap();
         assert_eq!(batch.counts.pending, 0);
         assert_eq!(batch.counts.active, 2);
+    }
+
+    #[test]
+    fn bulk_user_paused_summary_excludes_terminal_states_and_is_idempotent() {
+        let history = history_with_bulk();
+        history.bulk_batches.lock().unwrap().insert(
+            "batch-1".to_string(),
+            BulkBatch {
+                batch_id: "batch-1".to_string(),
+                peer_id: "peer-1".to_string(),
+                peer_name: "peer".to_string(),
+                direction: "out".to_string(),
+                batch_name: None,
+                ts: 10,
+                seq: 1,
+                live_count: 12,
+                declared_total: 12,
+                total_bytes: 120,
+                transferred: 20,
+                counts: BulkCounts {
+                    done: 2,
+                    failed: 1,
+                    missing: 1,
+                    abandoned: 1,
+                    canceled: 1,
+                    pending: 2,
+                    active: 1,
+                    network_paused: 1,
+                    ..BulkCounts::default()
+                },
+                scanning: false,
+                user_paused: false,
+                canceled: false,
+                preview_ids: Vec::new(),
+                entries: HashMap::new(),
+                pending_files: Default::default(),
+                failed_files: Default::default(),
+                elapsed_ms: 0,
+            },
+        );
+        let ids = vec!["batch-1".to_string()];
+        history.set_bulk_user_paused("batch-1", true);
+        history.set_bulk_user_paused("batch-1", true);
+        let summary = history.batch_summaries(&ids).remove(0);
+        assert_eq!(summary.total, 12);
+        assert_eq!(summary.done, 2);
+        assert_eq!(summary.failed, 1);
+        assert_eq!(summary.missing, 1);
+        assert_eq!(summary.abandoned, 1);
+        assert_eq!(summary.canceled, 1);
+        assert_eq!(summary.network_paused, 1);
+        // 12 总数中已结算 6、网络暂停 1，剩余 5 才是用户暂停
+        assert_eq!(summary.paused, 5);
+        {
+            let bulks = history.bulk_batches.lock().unwrap();
+            let batch = bulks.get("batch-1").unwrap();
+            assert_eq!(batch.counts.done, 2);
+            assert_eq!(batch.counts.pending, 2);
+            assert_eq!(batch.counts.active, 1);
+            assert_eq!(batch.counts.network_paused, 1);
+        }
+        history.set_bulk_user_paused("batch-1", false);
+        history.set_bulk_user_paused("batch-1", false);
+        let summary = history.batch_summaries(&ids).remove(0);
+        assert_eq!(summary.paused, 0);
+        assert_eq!(summary.done, 2);
+        assert_eq!(summary.failed, 1);
+    }
+
+    #[test]
+    fn bulk_receive_append_reads_initial_paused_marker_and_keeps_counting_stable() {
+        let history = history_with_bulk();
+        let fresh = history.bulk_receive_append(
+            "batch-2",
+            "peer-1",
+            "peer",
+            Some("batch".to_string()),
+            10,
+            3,
+            30,
+            Vec::new(),
+            true,
+        );
+        assert!(fresh);
+        {
+            let bulks = history.bulk_batches.lock().unwrap();
+            let batch = bulks.get("batch-2").unwrap();
+            assert!(batch.user_paused);
+            assert_eq!(batch.counts.done, 3);
+            assert_eq!(batch.live_count, 3);
+        }
+        let ids = vec!["batch-2".to_string()];
+        let summary = history.batch_summaries(&ids).remove(0);
+        assert_eq!(summary.total, 10);
+        assert_eq!(summary.done, 3);
+        assert_eq!(summary.paused, 7);
+
+        let fresh = history.bulk_receive_append(
+            "batch-2",
+            "peer-1",
+            "peer",
+            Some("batch".to_string()),
+            10,
+            2,
+            20,
+            Vec::new(),
+            true,
+        );
+        assert!(!fresh);
+        let summary = history.batch_summaries(&ids).remove(0);
+        assert_eq!(summary.total, 10);
+        assert_eq!(summary.done, 5);
+        assert_eq!(summary.paused, 5);
+    }
+
+    #[test]
+    fn bulk_pause_network_untracked_transfers_counts_without_double_counting() {
+        let history = history_with_bulk();
+        history.bulk_batches.lock().unwrap().insert(
+            "batch-1".to_string(),
+            BulkBatch {
+                batch_id: "batch-1".to_string(),
+                peer_id: "peer-1".to_string(),
+                peer_name: "peer".to_string(),
+                direction: "out".to_string(),
+                batch_name: None,
+                ts: 10,
+                seq: 1,
+                live_count: 5,
+                declared_total: 5,
+                total_bytes: 50,
+                transferred: 0,
+                counts: BulkCounts {
+                    pending: 2,
+                    active: 3,
+                    ..BulkCounts::default()
+                },
+                scanning: false,
+                user_paused: false,
+                canceled: false,
+                preview_ids: Vec::new(),
+                entries: HashMap::new(),
+                pending_files: Default::default(),
+                failed_files: Default::default(),
+                elapsed_ms: 0,
+            },
+        );
+        let touched = history.bulk_pause_network_untracked("peer-1");
+        assert_eq!(touched, vec!["batch-1".to_string()]);
+        {
+            let bulks = history.bulk_batches.lock().unwrap();
+            let batch = bulks.get("batch-1").unwrap();
+            assert_eq!(batch.counts.pending, 0);
+            assert_eq!(batch.counts.active, 0);
+            assert_eq!(batch.counts.network_paused, 5);
+        }
+        let ids = vec!["batch-1".to_string()];
+        let summary = history.batch_summaries(&ids).remove(0);
+        assert_eq!(summary.network_paused, 5);
+        assert_eq!(summary.paused, 0);
+
+        history.bulk_resume_untracked_network("batch-1");
+        history.bulk_group_started("batch-1", &["batch-1-0".to_string()]);
+        history.bulk_group_settled(
+            "batch-1",
+            &[("batch-1-0".to_string(), 10), ("batch-1-1".to_string(), 10)],
+            "done",
+        );
+        let bulks = history.bulk_batches.lock().unwrap();
+        let batch = bulks.get("batch-1").unwrap();
+        assert_eq!(batch.counts.network_paused, 0);
+        assert_eq!(batch.counts.pending, 0);
+        assert_eq!(batch.counts.done, 2);
+        assert_eq!(batch.counts.active, 3);
+        assert_eq!(
+            batch.counts.pending
+                + batch.counts.active
+                + batch.counts.done
+                + batch.counts.failed
+                + batch.counts.missing
+                + batch.counts.abandoned
+                + batch.counts.canceled
+                + batch.counts.paused
+                + batch.counts.network_paused,
+            5
+        );
     }
 }

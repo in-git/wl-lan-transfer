@@ -53,13 +53,13 @@ export default function BulkSummaryCard({
             </span>
             <div className="min-w-0 flex-1">
               {batch.batchName?.trim() ? (
-                <div className="truncate text-sm leading-5 font-semibold tracking-[-0.01em] text-[var(--label)]">
+                <div className="truncate text-sm leading-5 tracking-[-0.01em] text-[var(--label)]">
                   {batch.batchName}
                 </div>
               ) : null}
             </div>
             <span
-              className={`inline-flex h-[22px] flex-none items-center rounded-full px-2 text-[11px] leading-4 font-medium whitespace-nowrap ${tone}`}
+              className={`inline-flex h-[22px] flex-none items-center rounded-full px-2 text-[11px] leading-4 whitespace-nowrap ${tone}`}
             >
               {hasFailed
                 ? t('chat.batchStateFailedCount', { count: failed })
@@ -74,7 +74,7 @@ export default function BulkSummaryCard({
                   index > 0 ? 'border-l border-[color:var(--separator)] pl-3' : ''
                 }`}
               >
-                <span className="truncate font-[family-name:var(--font-mono)] text-sm leading-5 font-semibold tabular-nums text-[var(--label)]">
+                <span className="truncate font-[family-name:var(--font-mono)] text-sm leading-5 tabular-nums text-[var(--label)]">
                   {item.value}
                 </span>
                 <span className="truncate text-[11px] leading-4 text-[var(--label-3)]">

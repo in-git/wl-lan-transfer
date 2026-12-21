@@ -119,6 +119,10 @@ fn check_batch_retry(app: &AppHandle, state: &Arc<AppState>, batch_id: &str) {
     if !pending {
         return;
     }
+    // 批次暂停中：暂缓重试轮次，不把失败文件升级为 abandoned；继续后重新调度收尾检查
+    if state.history.is_bulk_user_paused(batch_id) {
+        return;
+    }
     let messages = state.history.batch_messages(batch_id, "out");
     // 等其他文件全部结束（含暂停）再重传，避免与在途任务争抢槽位
     if messages.iter().any(|message| {

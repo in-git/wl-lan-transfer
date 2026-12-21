@@ -99,7 +99,7 @@ pub(crate) async fn send_batch_control<P: serde::Serialize + ?Sized>(
     payload: &P,
 ) -> Result<(), String> {
     let peer = inner.peers.lock().unwrap().get(peer_id).cloned();
-    let Some(peer) = peer else {
+    let Some(peer) = peer.filter(|item| item.port > 0) else {
         return Err(t!("backend.commands.notifyPeerFailed"));
     };
     let url = format!("http://{}:{}{path}", peer.ip, peer.port);
@@ -115,4 +115,23 @@ pub(crate) async fn send_batch_control<P: serde::Serialize + ?Sized>(
         }
     }
     Err(t!("backend.commands.notifyPeerFailed"))
+}
+
+/// 失败后的反向控制校正：只尝试一次且使用同一超时，避免用户等待时间翻倍
+pub(crate) async fn send_batch_control_once<P: serde::Serialize + ?Sized>(
+    inner: &Arc<AppState>,
+    peer_id: &str,
+    path: &str,
+    payload: &P,
+) -> Result<(), String> {
+    let peer = inner.peers.lock().unwrap().get(peer_id).cloned();
+    let Some(peer) = peer.filter(|item| item.port > 0) else {
+        return Err(t!("backend.commands.notifyPeerFailed"));
+    };
+    let url = format!("http://{}:{}{path}", peer.ip, peer.port);
+    let request = inner.client.post(&url).json(payload).send();
+    match tokio::time::timeout(std::time::Duration::from_secs(3), request).await {
+        Ok(Ok(response)) if response.status().is_success() => Ok(()),
+        _ => Err(t!("backend.commands.notifyPeerFailed")),
+    }
 }

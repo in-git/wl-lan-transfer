@@ -155,6 +155,17 @@ pub(in crate::net::server) async fn receive_batch_file(
         .first()
         .map(|meta| (meta.from.clone(), meta.from_name.clone()))
         .unwrap_or_default();
+    // 批次暂停期间的新小文件组请求：不落盘、不计数、不建卡，返回可识别的暂停结果
+    if let Some(batch_id) = bulk_batch_id.as_deref() {
+        if ctx.state.is_incoming_bulk_paused(&bulk_from.0, Some(batch_id)) {
+            drain_request_body(req).await;
+            return (
+                StatusCode::LOCKED,
+                Json(json!({ "ok": false, "paused": true, "error": "batch paused" })),
+            )
+                .into_response();
+        }
+    }
     let mut stream = req.into_body().into_data_stream();
     let mut carry: Option<Bytes> = None;
     let mut pending: Vec<PendingFile> = Vec::with_capacity(metas.len());
@@ -276,6 +287,28 @@ pub(in crate::net::server) async fn receive_batch_file(
         written_ids.push(meta.id.clone());
     }
 
+    // 请求在途期间批次进入暂停：不提交、不计数，清理临时文件并让发送端保留该组待恢复
+    if let Some(batch_id) = bulk_batch_id.as_deref() {
+        if ctx.state.is_receive_batch_cancelled(batch_id)
+            || ctx.state.history.is_bulk_canceled(batch_id)
+        {
+            cleanup_pending(&pending).await;
+            return (
+                StatusCode::GONE,
+                Json(json!({ "ok": false, "error": "batch cancelled" })),
+            )
+                .into_response();
+        }
+        if ctx.state.is_incoming_bulk_paused(&bulk_from.0, Some(batch_id)) {
+            cleanup_pending(&pending).await;
+            return (
+                StatusCode::LOCKED,
+                Json(json!({ "ok": false, "paused": true, "error": "batch paused" })),
+            )
+                .into_response();
+        }
+    }
+
     let (messages, events, written_count, written_bytes, fresh_bulk_batches) =
         match commit_written_files(&ctx, &metas, pending).await {
             Ok(result) => result,
@@ -292,6 +325,9 @@ pub(in crate::net::server) async fn receive_batch_file(
             && !ctx.state.history.is_bulk_canceled(batch_id)
         {
             let (from_id, from_name) = bulk_from;
+            let initial_paused = ctx
+                .state
+                .is_incoming_bulk_paused(&from_id, Some(batch_id));
             ctx.state.history.bulk_receive_append(
                 batch_id,
                 &from_id,
@@ -301,6 +337,7 @@ pub(in crate::net::server) async fn receive_batch_file(
                 written_count,
                 written_bytes,
                 Vec::new(),
+                initial_paused,
             );
             crate::core::events::notify_batch_summary(&ctx.app, &ctx.state, batch_id);
         }

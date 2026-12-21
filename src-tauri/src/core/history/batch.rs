@@ -621,6 +621,26 @@ impl History {
             .unwrap_or(false)
     }
 
+    /// bulk 批次级用户暂停标记：扫描、调度、接收统一读取的只读查询
+    pub fn is_bulk_user_paused(&self, batch_id: &str) -> bool {
+        self.bulk_batches
+            .lock()
+            .unwrap()
+            .get(batch_id)
+            .map(|batch| batch.user_paused && !batch.canceled)
+            .unwrap_or(false)
+    }
+
+    /// bulk 批次对端设备：纯小文件批次没有明细消息，需从批次记录定位
+    pub fn bulk_peer_id(&self, batch_id: &str) -> Option<String> {
+        self.bulk_batches
+            .lock()
+            .unwrap()
+            .get(batch_id)
+            .map(|batch| batch.peer_id.clone())
+            .filter(|peer_id| !peer_id.is_empty())
+    }
+
     /// 分组上传需要的批次公共元信息：(peer_name, batch_name, batch_total, ts)
     pub fn bulk_batch_meta(&self, batch_id: &str) -> Option<(String, Option<String>, Option<u32>, i64)> {
         let bulks = self.bulk_batches.lock().unwrap();

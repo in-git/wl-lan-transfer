@@ -14,7 +14,8 @@ use crate::core::model::{TransferEvent, UploadMeta};
 use crate::t;
 
 use super::super::common::{
-    commit_received_file, emit_receive_message_update, emit_receive_update, header_str, parse_meta,
+    commit_received_file, emit_receive_message_update, emit_receive_update, header_str,
+    is_bulk_total, parse_meta,
 };
 use super::super::super::ctx::Ctx;
 use super::lock::lock_chunk_write;
@@ -52,6 +53,21 @@ pub(in crate::net::server) async fn upload_init(
     // 接收方已取消：拒绝重建会话，避免取消后重新生成断点临时文件
     if !meta.id.is_empty() && ctx.state.is_upload_cancelled(&meta.id) {
         return Err((StatusCode::CONFLICT, t!("common.receiverCancelled")));
+    }
+    if is_bulk_total(meta.batch_total) {
+        if let Some(batch_id) = meta.batch_id.as_deref().filter(|id| !id.is_empty()) {
+            if ctx.state.is_receive_batch_cancelled(batch_id)
+                || ctx.state.history.is_bulk_canceled(batch_id)
+            {
+                return Err((StatusCode::GONE, t!("common.senderCancelled")));
+            }
+        }
+        if ctx
+            .state
+            .is_incoming_bulk_paused(&meta.from, meta.batch_id.as_deref())
+        {
+            return Err((StatusCode::LOCKED, "batch paused".to_string()));
+        }
     }
     let id = begin_upload(&ctx, &meta, false).await?;
     clear_upload_meta_throttle(&id);
@@ -131,12 +147,36 @@ pub(in crate::net::server) async fn upload_chunk(
         // 安卓端直接发送分片，不调用 /init；按明文头补建会话。
         let meta = parse_meta(&headers, &addr.ip().to_string());
         drop(uploads);
+        if is_bulk_total(meta.batch_total) {
+            if let Some(batch_id) = meta.batch_id.as_deref().filter(|item| !item.is_empty()) {
+                if ctx.state.is_receive_batch_cancelled(batch_id)
+                    || ctx.state.history.is_bulk_canceled(batch_id)
+                {
+                    return Err((StatusCode::GONE, t!("common.senderCancelled")));
+                }
+            }
+            if ctx
+                .state
+                .is_incoming_bulk_paused(&meta.from, meta.batch_id.as_deref())
+            {
+                return Err((StatusCode::LOCKED, "batch paused".to_string()));
+            }
+        }
         begin_upload(&ctx, &meta, true).await?;
         uploads = ctx.uploads.lock().await;
     }
     let session = uploads
         .get(&id)
         .ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
+    // 批次暂停：拒绝新分片落盘与推进断点，让发送端识别为暂停而非失败
+    if is_bulk_total(session.message.batch_total)
+        && ctx.state.is_incoming_bulk_paused(
+            &session.message.peer_id,
+            session.message.batch_id.as_deref(),
+        )
+    {
+        return Err((StatusCode::LOCKED, "batch paused".to_string()));
+    }
     let parallel = session.parallel;
     let chunk_size = session.chunk_size;
     let size = session.size;
@@ -336,9 +376,35 @@ pub(in crate::net::server) async fn upload_chunk(
 
 /// 分片会话落盘为正式文件并完成历史记录
 async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, String)> {
+    // bulk 批次暂停期间不结算完成、不触发提交：保留会话与断点，恢复后再落盘；取消则终止
+    {
+        let snapshot = ctx.uploads.lock().await.get(id).cloned();
+        if let Some(session) = snapshot {
+            if is_bulk_total(session.message.batch_total) {
+                let batch_id = session
+                    .message
+                    .batch_id
+                    .as_deref()
+                    .filter(|item| !item.is_empty());
+                loop {
+                    let batch_cancelled = batch_id
+                        .map(|batch| ctx.state.is_receive_batch_cancelled(batch))
+                        .unwrap_or(false);
+                    if ctx.state.is_upload_cancelled(id) || batch_cancelled {
+                        return Err((StatusCode::CONFLICT, t!("common.senderCancelled")));
+                    }
+                    if !ctx
+                        .state
+                        .is_incoming_bulk_paused(&session.message.peer_id, batch_id)
+                    {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+                }
+            }
+        }
+    }
     let _write_guard = lock_chunk_write(id).await;
-    ctx.state.set_upload_paused(id, false);
-    ctx.state.set_sender_paused(id, false);
     let session = ctx
         .uploads
         .lock()
@@ -346,6 +412,28 @@ async fn finalize_upload(ctx: &Ctx, id: &str) -> Result<String, (StatusCode, Str
         .get(id)
         .cloned()
         .ok_or((StatusCode::NOT_FOUND, t!("backend.server.uploadSessionMissing")))?;
+    // 等待期间批次可能重新进入暂停或已取消：不在暂停中落盘结算
+    if is_bulk_total(session.message.batch_total) {
+        let batch_id = session
+            .message
+            .batch_id
+            .as_deref()
+            .filter(|item| !item.is_empty());
+        let batch_cancelled = batch_id
+            .map(|batch| ctx.state.is_receive_batch_cancelled(batch))
+            .unwrap_or(false);
+        if ctx.state.is_upload_cancelled(id) || batch_cancelled {
+            return Err((StatusCode::CONFLICT, t!("common.senderCancelled")));
+        }
+        if ctx
+            .state
+            .is_incoming_bulk_paused(&session.message.peer_id, batch_id)
+        {
+            return Err((StatusCode::LOCKED, "batch paused".to_string()));
+        }
+    }
+    ctx.state.set_upload_paused(id, false);
+    ctx.state.set_sender_paused(id, false);
     // 未收满的会话不允许落盘，避免把截断文件标记为完成
     if session.received < session.size
         || (session.parallel

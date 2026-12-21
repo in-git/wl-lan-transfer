@@ -108,6 +108,28 @@ pub(in crate::net::server) async fn receive_file(
     } else {
         meta.id.clone()
     };
+    // bulk 批次暂停中：先不建卡、不落盘，等恢复后再接收；取消则直接结束
+    if bulk {
+        while ctx
+            .state
+            .is_incoming_bulk_paused(&meta.from, meta.batch_id.as_deref())
+        {
+            let batch_cancelled = meta
+                .batch_id
+                .as_deref()
+                .filter(|id| !id.is_empty())
+                .map(|id| ctx.state.is_receive_batch_cancelled(id))
+                .unwrap_or(false);
+            if ctx.state.is_upload_cancelled(&message_id) || batch_cancelled {
+                return (
+                    StatusCode::CONFLICT,
+                    Json(json!({ "ok": false, "error": t!("common.senderCancelled") })),
+                )
+                    .into_response();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        }
+    }
     let download_root = ctx.state.download_dir.read().unwrap().clone();
     let device_dir = match ensure_peer_subdirs(&download_root, &meta.from_name, &meta.from) {
         Ok(dir) => dir,
@@ -180,6 +202,11 @@ pub(in crate::net::server) async fn receive_file(
             .map(|batch_id| !ctx.state.history.batch_exists(batch_id))
             .unwrap_or(true);
     let stored = ctx.state.history.upsert(message.clone());
+    if bulk && paused_at_start {
+        if let Some(batch_id) = meta.batch_id.as_deref() {
+            ctx.state.history.set_bulk_user_paused(batch_id, true);
+        }
+    }
     if bulk && first_bulk {
         let _ = ctx.app.emit("chat-message", &stored);
     }
@@ -329,18 +356,53 @@ pub(in crate::net::server) async fn receive_file(
         if meta.size > 0 && written != meta.size {
             return Err(format!("incomplete upload {}/{}", written, meta.size));
         }
+        // bulk 暂停期间不结算完成：保留临时文件，恢复后再提交；取消则终止
+        if bulk {
+            while ctx
+                .state
+                .is_incoming_bulk_paused(&meta.from, meta.batch_id.as_deref())
+            {
+                let batch_cancelled = meta
+                    .batch_id
+                    .as_deref()
+                    .filter(|id| !id.is_empty())
+                    .map(|id| ctx.state.is_receive_batch_cancelled(id))
+                    .unwrap_or(false);
+                if ctx.state.is_upload_cancelled(&message.id) || batch_cancelled {
+                    return Err(t!("common.senderCancelled"));
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+            }
+            let batch_cancelled = meta
+                .batch_id
+                .as_deref()
+                .filter(|id| !id.is_empty())
+                .map(|id| ctx.state.is_receive_batch_cancelled(id))
+                .unwrap_or(false);
+            if ctx.state.is_upload_cancelled(&message.id) || batch_cancelled {
+                return Err(t!("common.senderCancelled"));
+            }
+        }
         target = commit_received_file(&target_dir, &temp_path, &file_name).await?;
         Ok(())
     }
     .await;
 
     if let Err(err) = result {
-        // 发送方已取消：卡片已标记为已取消，清理半截临时文件后不再写回中断状态
-        if ctx.state.is_upload_cancelled(&message.id) {
+        let batch_cancelled = bulk
+            && meta
+                .batch_id
+                .as_deref()
+                .filter(|id| !id.is_empty())
+                .map(|id| ctx.state.is_receive_batch_cancelled(id))
+                .unwrap_or(false);
+        // 发送方或接收方已取消：卡片已标记为已取消，清理半截临时文件后不再写回中断状态
+        if ctx.state.is_upload_cancelled(&message.id) || batch_cancelled {
             let _write_guard = lock_chunk_write(&message_id).await;
             let _ = tokio::fs::remove_file(&temp_path).await;
             ctx.state.clear_receive_activity(&message.id);
             ctx.state.set_sender_paused(&message.id, false);
+            ctx.state.set_upload_paused(&message.id, false);
             drain_body_stream(stream).await;
             return (
                 StatusCode::CONFLICT,

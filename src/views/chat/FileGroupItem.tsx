@@ -8,6 +8,7 @@ import {
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
 import { useTransferActionLock } from '../../hooks/useTransferActionLock'
+import { api } from '../../lib/api'
 import { useT } from '../../i18n'
 import { formatTime } from '../../lib/format'
 import BatchProgressCard from './file-group/BatchProgressCard'
@@ -67,6 +68,17 @@ export default function FileGroupItem(props: FileGroupItemProps) {
   })
   const { gridWidth, resizing, resizeHandlers } = useGridResize(view.isOut)
   const { first, lockKey, isOut, displayName } = view
+  const isBulk = batch.total > 2000 && !batch.cluster
+
+  /** 接收方 bulk 批次无预览文件路径，打开设备接收目录查看落盘文件 */
+  const openReceivedFolder = async () => {
+    const dir =
+      (await api.peerFolderInfo(first.peerId)) ??
+      (await api.ensurePeerFolder(first.peerId, first.peerName))
+    if (!dir) return
+    const separator = dir.includes('\\') ? '\\' : '/'
+    onOpenFolder(`${dir.replace(/[\\/]+$/, '')}${separator}received`)
+  }
 
   const openModal = () => {
     onScanStatuses?.()
@@ -114,7 +126,6 @@ export default function FileGroupItem(props: FileGroupItemProps) {
     )
   }
 
-  const isBulk = batch.total > 2000 && !batch.cluster
   const actionBar = (
     <FileGroupActionBar
       batch={batch}
@@ -122,8 +133,10 @@ export default function FileGroupItem(props: FileGroupItemProps) {
       isOut={isOut}
       allFavorited={view.allFavorited}
       folderPath={view.folderPath}
+      onOpenReceivedFolder={!isOut && isBulk ? openReceivedFolder : undefined}
       hasOutgoing={view.hasOutgoing}
       failed={view.failed}
+      peerOnline={peerOnline ?? true}
       lock={lock}
       lockKey={lockKey}
       toggleAllFavorites={toggleAllFavorites}
@@ -195,6 +208,7 @@ export default function FileGroupItem(props: FileGroupItemProps) {
       done={view.done}
       missingCount={view.missingCount}
       batchFavorited={batchFavorited}
+      peerOnline={peerOnline ?? true}
       lock={lock}
       lockKey={lockKey}
       setQrPath={setQrPath}

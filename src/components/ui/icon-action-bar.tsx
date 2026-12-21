@@ -13,6 +13,8 @@ export interface IconAction {
   className?: string
   /** 该操作正在等待后端返回：按钮置灰并显示转圈，避免重复点击 */
   loading?: boolean
+  /** 当前操作禁用（如对端离线），不影响其他按钮 */
+  disabled?: boolean
 }
 
 interface IconActionBarProps {
@@ -36,7 +38,7 @@ export default function IconActionBar({ actions, className, busy = false }: Icon
                 className={['icon-action', action.className].filter(Boolean).join(' ')}
                 aria-label={action.label}
                 aria-busy={action.loading || undefined}
-                disabled={busy || action.loading || undefined}
+                disabled={busy || action.disabled || action.loading || undefined}
                 onClick={action.onClick}
               >
                 {action.loading ? (

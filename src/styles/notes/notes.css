@@ -503,6 +503,7 @@
 .important-file-list {
   display: flex;
   flex-direction: column;
+  border-bottom: 1px solid var(--separator);
 }
 
 /* 列表模式文件行 */

@@ -681,6 +681,24 @@ impl AppState {
         self.batch_upload_pauses.lock().unwrap().remove(&key);
     }
 
+    /// 入站 bulk 批次是否处于暂停：对端暂停、本端暂停或批次级暂停标记任一为真。
+    /// 接收端单文件 / 合批 / 分片入口统一用它判断，避免暂停后继续落盘计数。
+    pub fn is_incoming_bulk_paused(&self, from: &str, batch_id: Option<&str>) -> bool {
+        let Some(batch_id) = batch_id.filter(|id| !id.is_empty()) else {
+            return false;
+        };
+        self.is_batch_sender_paused(from, Some(batch_id))
+            || self.is_batch_upload_paused(from, Some(batch_id))
+            || self.history.is_bulk_user_paused(batch_id)
+    }
+
+    /// 发送端 bulk 批次是否仍处于任一方暂停（本端或对端发起的暂停）
+    pub fn is_bulk_pause_effective(&self, batch_id: &str, peer_id: &str) -> bool {
+        self.is_batch_upload_paused(peer_id, Some(batch_id))
+            || self.is_batch_sender_paused(peer_id, Some(batch_id))
+            || self.history.is_bulk_user_paused(batch_id)
+    }
+
     /// 记录入站传输的最新活跃时间
     pub fn mark_receive_activity(&self, id: &str) {
         self.receive_activity

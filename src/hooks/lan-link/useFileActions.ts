@@ -206,6 +206,7 @@ export function useFileActions({ showToast, handleRemoved, dismissBatch, selfDra
         await api.setReceiveBatchPaused(batchId, peerId, paused)
       } catch (err) {
         showToast(String(err))
+        throw err
       }
     },
     [showToast],
@@ -231,6 +232,7 @@ export function useFileActions({ showToast, handleRemoved, dismissBatch, selfDra
         await api.setSendBatchPaused(batchId, paused)
       } catch (err) {
         showToast(String(err))
+        throw err
       }
     },
     [showToast],

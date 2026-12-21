@@ -10,7 +10,8 @@ use crate::t;
 use super::chunked::chunked_upload;
 use super::common::{
     auto_retry_delay, clear_progress_throttle, emit_file_update, large_chunk_quantum,
-    queue_completion, AUTO_RETRY_ATTEMPTS, SINGLE_UPLOAD_LIMIT, UploadOutcome,
+    queue_completion, AUTO_RETRY_ATTEMPTS, RECEIVER_PAUSED_MARKER, SINGLE_UPLOAD_LIMIT,
+    UploadOutcome,
 };
 use super::peer::{pause_outgoing_to_peer, peer_reachable};
 use super::scheduler::{UploadFileItem, UploadJob, UploadLane};
@@ -114,10 +115,12 @@ async fn run_bulk_group(
     let control = job.control.clone();
     if batch_id.is_empty() || files.is_empty() {
         control.finish();
+        state.remove_send_control_if(&job.message_id, &control);
         return WorkerOutcomeKind::Finished;
     }
     if state.history.is_bulk_canceled(&batch_id) {
         control.finish();
+        state.remove_send_control_if(&job.message_id, &control);
         return WorkerOutcomeKind::Finished;
     }
     let ids: Vec<String> = files.iter().map(|file| file.id.clone()).collect();
@@ -125,79 +128,132 @@ async fn run_bulk_group(
         .iter()
         .map(|file| (file.id.clone(), file.size))
         .collect();
-    // 掉线暂停在调度器里已把整组置为暂停；这里不再发起请求，也不把计数结算成失败
-    if control.is_paused() && state.is_peer_unreachable(&peer.id) {
-        control.finish();
-        crate::core::events::notify_batch_summary(&app, &state, &batch_id);
-        return WorkerOutcomeKind::Finished;
-    }
-    state.history.bulk_group_started(&batch_id, &ids);
-    let mut result = Err(String::new());
-    for attempt in 0..AUTO_RETRY_ATTEMPTS {
-        result = upload_bulk_group(&state, &peer, &batch_id, files).await;
-        if result.is_ok() || attempt + 1 >= AUTO_RETRY_ATTEMPTS {
-            break;
+    let bulk_paused = |state: &Arc<AppState>, control: &Arc<SendControl>| {
+        control.is_paused() || state.is_bulk_pause_effective(&batch_id, &peer.id)
+    };
+    let mut started = false;
+    let mut attempt = 0u32;
+    loop {
+        if state.history.is_bulk_canceled(&batch_id) {
+            control.finish();
+            state.remove_send_control_if(&job.message_id, &control);
+            return WorkerOutcomeKind::Finished;
         }
-        if matches!(&result, Err(err) if err == BATCH_UNSUPPORTED)
-            || control.is_paused()
-            || state.history.is_bulk_canceled(&batch_id)
-            || state.is_peer_unreachable(&peer.id)
-        {
-            break;
+        // 暂停时留在当前任务内等待恢复 / 取消：不重复入队，也不在暂停期间结算计数
+        if bulk_paused(&state, &control) {
+            if state.is_peer_unreachable(&peer.id) {
+                // 暂停期间对端掉线：任务即将收尾，先补建暂停明细，避免继续时找不到文件
+                if !state.history.is_bulk_canceled(&batch_id) {
+                    state.history.bulk_group_paused_network(
+                        &batch_id,
+                        &bulk_group_file_records(files),
+                        &t!("common.transferInterrupted"),
+                    );
+                }
+                control.finish();
+                state.remove_send_control_if(&job.message_id, &control);
+                crate::core::events::notify_batch_summary(&app, &state, &batch_id);
+                return WorkerOutcomeKind::Finished;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            continue;
         }
-        tokio::time::sleep(auto_retry_delay(attempt)).await;
-        if control.is_paused()
-            || state.history.is_bulk_canceled(&batch_id)
-            || state.is_peer_unreachable(&peer.id)
-        {
-            break;
+        if !started {
+            state.history.bulk_group_started(&batch_id, &ids);
+            started = true;
+        }
+        match upload_bulk_group(&state, &peer, &batch_id, files).await {
+            Ok(()) => {
+                // 请求已成功但期间进入暂停：等恢复后再结算，保证暂停期间 done 不增长
+                while bulk_paused(&state, &control) && !state.history.is_bulk_canceled(&batch_id)
+                {
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+                if state.history.is_bulk_canceled(&batch_id) {
+                    control.finish();
+                    state.remove_send_control_if(&job.message_id, &control);
+                    return WorkerOutcomeKind::Finished;
+                }
+                control.finish();
+                state.remove_send_control_if(&job.message_id, &control);
+                state.history.bulk_group_settled(&batch_id, &pairs, "done");
+                crate::core::events::notify_batch_summary(&app, &state, &batch_id);
+                return WorkerOutcomeKind::Finished;
+            }
+            Err(err) => {
+                if state.history.is_bulk_canceled(&batch_id) {
+                    control.finish();
+                    state.remove_send_control_if(&job.message_id, &control);
+                    return WorkerOutcomeKind::Finished;
+                }
+                if err == RECEIVER_PAUSED_MARKER {
+                    // 接收端已暂停：同步本端批次暂停并等待恢复
+                    state.set_batch_sender_paused(&peer.id, &batch_id, true);
+                    crate::commands::messages::batch::apply_bulk_pause(
+                        &app, &state, &batch_id, true,
+                    );
+                    continue;
+                }
+                // 用户暂停期间请求失败：保留任务与断点，不消耗失败次数也不判失败
+                if bulk_paused(&state, &control) {
+                    continue;
+                }
+                if !state.is_peer_unreachable(&peer.id) && !peer_reachable(&state, &peer).await {
+                    state.mark_peer_unreachable(&peer.id);
+                    pause_outgoing_to_peer(&app, &state, &peer.id);
+                    // 在途组任务结束后调度器会移除 payload：先补建暂停明细，避免继续发送时找不到文件
+                    state.history.bulk_group_paused_network(
+                        &batch_id,
+                        &bulk_group_file_records(files),
+                        &t!("common.transferInterrupted"),
+                    );
+                    control.finish();
+                    state.remove_send_control_if(&job.message_id, &control);
+                    crate::core::events::notify_batch_summary(&app, &state, &batch_id);
+                    return WorkerOutcomeKind::Finished;
+                }
+                if state.is_peer_unreachable(&peer.id) {
+                    state.history.bulk_group_paused_network(
+                        &batch_id,
+                        &bulk_group_file_records(files),
+                        &t!("common.transferInterrupted"),
+                    );
+                    control.finish();
+                    state.remove_send_control_if(&job.message_id, &control);
+                    crate::core::events::notify_batch_summary(&app, &state, &batch_id);
+                    return WorkerOutcomeKind::Finished;
+                }
+                if err == BATCH_UNSUPPORTED {
+                    // 对端不支持合批：按最终失败结算（旧版本兼容路径）
+                    control.finish();
+                    state.remove_send_control_if(&job.message_id, &control);
+                    let failed_files = bulk_group_file_records(files);
+                    state
+                        .history
+                        .bulk_group_failed(&batch_id, &failed_files, &t!("chat.sendFailed"));
+                    crate::core::events::notify_batch_summary(&app, &state, &batch_id);
+                    return WorkerOutcomeKind::Finished;
+                }
+                attempt = attempt.saturating_add(1);
+                if attempt >= AUTO_RETRY_ATTEMPTS {
+                    control.finish();
+                    state.remove_send_control_if(&job.message_id, &control);
+                    let detail = if err.trim().is_empty() {
+                        t!("chat.sendFailed").to_string()
+                    } else {
+                        err
+                    };
+                    let failed_files = bulk_group_file_records(files);
+                    state
+                        .history
+                        .bulk_group_failed(&batch_id, &failed_files, &detail);
+                    crate::core::events::notify_batch_summary(&app, &state, &batch_id);
+                    return WorkerOutcomeKind::Finished;
+                }
+                tokio::time::sleep(auto_retry_delay(attempt - 1)).await;
+            }
         }
     }
-    if result.is_err()
-        && !state.is_peer_unreachable(&peer.id)
-        && !peer_reachable(&state, &peer).await
-    {
-        state.mark_peer_unreachable(&peer.id);
-        pause_outgoing_to_peer(&app, &state, &peer.id);
-        // 在途组任务结束后调度器会移除 payload：先补建暂停明细，避免继续发送时找不到文件
-        state.history.bulk_group_paused_network(
-            &batch_id,
-            &bulk_group_file_records(files),
-            &t!("common.transferInterrupted"),
-        );
-        control.finish();
-        crate::core::events::notify_batch_summary(&app, &state, &batch_id);
-        return WorkerOutcomeKind::Finished;
-    }
-    control.finish();
-    if state.history.is_bulk_canceled(&batch_id) {
-        return WorkerOutcomeKind::Finished;
-    }
-    if result.is_err() && state.is_peer_unreachable(&peer.id) {
-        state.history.bulk_group_paused_network(
-            &batch_id,
-            &bulk_group_file_records(files),
-            &t!("common.transferInterrupted"),
-        );
-        crate::core::events::notify_batch_summary(&app, &state, &batch_id);
-        return WorkerOutcomeKind::Finished;
-    }
-    match result {
-        Ok(()) => state.history.bulk_group_settled(&batch_id, &pairs, "done"),
-        Err(err) => {
-            let detail = if err.trim().is_empty() {
-                t!("chat.sendFailed").to_string()
-            } else {
-                err
-            };
-            let failed_files = bulk_group_file_records(files);
-            state
-                .history
-                .bulk_group_failed(&batch_id, &failed_files, &detail);
-        }
-    }
-    crate::core::events::notify_batch_summary(&app, &state, &batch_id);
-    WorkerOutcomeKind::Finished
 }
 
 async fn run_upload(
@@ -329,7 +385,18 @@ async fn run_upload(
             }
         }
         Ok(UploadOutcome::Paused) => {
-            // 分片大文件在暂停时于分片边界退出：保持暂停态，槽位已由调度器释放
+            // 接收端返回 423：同步本端批次暂停，保留断点与暂停态等恢复后重新入队续传
+            let bulk_batch = message.batch_id.clone().filter(|id| !id.is_empty());
+            if let Some(batch_id) = bulk_batch.as_deref() {
+                if state.history.is_bulk_batch(batch_id)
+                    && !state.history.is_bulk_canceled(batch_id)
+                {
+                    state.set_batch_sender_paused(&peer.id, batch_id, true);
+                    crate::commands::messages::batch::apply_bulk_pause(
+                        &app, &state, batch_id, true,
+                    );
+                }
+            }
             let mut next = state.history.get(&message.id).unwrap_or_else(|| message.clone());
             let reason = next
                 .pause_reason
@@ -359,6 +426,32 @@ async fn run_upload(
                 crate::commands::files::cleanup_temp_clipboard_path(&root, &path);
                 if !siblings.is_empty() {
                     finish_small_batch_error(&app, &state, siblings);
+                }
+                clear_progress_throttle(&message.id);
+                return WorkerOutcomeKind::Finished;
+            }
+            // 接收端处于批次暂停：同步本端批次暂停，保留断点与任务状态，等恢复后重新入队续传
+            if err == RECEIVER_PAUSED_MARKER {
+                let bulk_batch = message.batch_id.clone().filter(|id| !id.is_empty());
+                if let Some(batch_id) = bulk_batch.as_deref() {
+                    if state.history.is_bulk_batch(batch_id)
+                        && !state.history.is_bulk_canceled(batch_id)
+                    {
+                        state.set_batch_sender_paused(&peer.id, batch_id, true);
+                        crate::commands::messages::batch::apply_bulk_pause(
+                            &app, &state, batch_id, true,
+                        );
+                    }
+                }
+                let mut next = state.history.get(&message.id).unwrap_or_else(|| message.clone());
+                next.status = "paused".to_string();
+                next.pause_reason = Some("user".to_string());
+                next.error_message = None;
+                next.file_size.get_or_insert(size);
+                let stored = state.history.upsert(next);
+                emit_file_update(&app, &state, &stored, size, stored.transferred, "paused");
+                if !siblings.is_empty() {
+                    finish_small_batch_paused(&app, &state, siblings, "user");
                 }
                 clear_progress_throttle(&message.id);
                 return WorkerOutcomeKind::Finished;

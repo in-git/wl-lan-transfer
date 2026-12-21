@@ -28,6 +28,8 @@ pub(crate) fn auto_retry_delay(failed_attempt: u32) -> std::time::Duration {
 
 /// 100MB 以下直接整体上传，超过则分片上传
 pub(crate) const SINGLE_UPLOAD_LIMIT: u64 = 100 * 1024 * 1024;
+/// 接收端因批次暂停返回 423 时的统一错误标记：发送端保留任务待恢复，不判失败
+pub(crate) const RECEIVER_PAUSED_MARKER: &str = "receiver-batch-paused";
 pub(crate) const CHUNK_SIZE: usize = 8 * 1024 * 1024;
 /// 大文件每次占槽最少连续发送的分片数，传完即让出槽位给队列里其它任务
 const LARGE_CHUNK_QUANTUM_MIN: usize = 3;

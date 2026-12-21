@@ -17,6 +17,9 @@ pub fn retry_failed_batch(
     state: &Arc<AppState>,
     batch_id: &str,
 ) -> Vec<ChatMessage> {
+    if state.history.is_bulk_user_paused(batch_id) {
+        return Vec::new();
+    }
     let targets: Vec<ChatMessage> = state
         .history
         .batch_messages(batch_id, "out")
@@ -41,6 +44,9 @@ pub(crate) fn retry_failed_files(
     state: &Arc<AppState>,
     batch_id: &str,
 ) -> Vec<ChatMessage> {
+    if state.history.is_bulk_user_paused(batch_id) {
+        return Vec::new();
+    }
     let targets: Vec<ChatMessage> = state
         .history
         .batch_messages(batch_id, "out")
@@ -51,6 +57,57 @@ pub(crate) fn retry_failed_files(
     retry_targets(app, state, targets)
 }
 
+/// 单个重传目标的判定结果：写回终态、离线跳过、或进入重传队列
+enum RetryDecision {
+    Settled(ChatMessage),
+    Skipped,
+    Upload {
+        message: ChatMessage,
+        path: PathBuf,
+        size: u64,
+    },
+}
+
+/// 判定单个失败文件是否还能重传：每个文件仅一次机会，机会用尽放弃、源文件失效标记 missing、
+/// 对端离线保持原状态且不消耗机会
+fn decide_retry_target(mut message: ChatMessage, peer_online: bool) -> RetryDecision {
+    // 机会已用尽：直接放弃（手动重试已在入口清零 retry_count）
+    if message.retry_count >= 1 {
+        message.status = "abandoned".to_string();
+        message.error_message = Some(t!("chat.sendFailed"));
+        return RetryDecision::Settled(message);
+    }
+    let Some(path) = message.file_path.clone().map(PathBuf::from) else {
+        // 没有源路径视为丢失
+        message.status = "missing".to_string();
+        message.error_message = Some(t!("status.status.fileInvalid"));
+        return RetryDecision::Settled(message);
+    };
+    // 重传前先检查文件是否仍存在，丢失则标记 missing，不再尝试
+    let size = match std::fs::metadata(&path) {
+        Ok(meta) if meta.is_file() => meta.len(),
+        _ => {
+            message.status = "missing".to_string();
+            message.error_message = Some(t!("status.status.fileInvalid"));
+            return RetryDecision::Settled(message);
+        }
+    };
+    if !peer_online {
+        // 对端离线：保持 failed，不消耗重传机会；需用户再次手动重试
+        return RetryDecision::Skipped;
+    }
+    message.file_size = Some(size);
+    message.status = "sending".to_string();
+    message.pause_reason = None;
+    message.error_message = None;
+    message.retry_count = message.retry_count.saturating_add(1);
+    RetryDecision::Upload {
+        message,
+        path,
+        size,
+    }
+}
+
 /// 处理一批重传目标：检查重传机会与源文件是否存在，能传的重新入队。
 /// 机会用尽（retry_count >= 1）的标记 abandoned，能传的 retry_count +1。
 /// 手动重试入口会先把 retry_count 清零，因此同样适用这套规则。
@@ -59,33 +116,17 @@ fn retry_targets(
     state: &Arc<AppState>,
     targets: Vec<ChatMessage>,
 ) -> Vec<ChatMessage> {
+    if let Some(batch_id) = targets
+        .iter()
+        .find_map(|message| message.batch_id.as_deref())
+    {
+        if state.history.is_bulk_user_paused(batch_id) {
+            return Vec::new();
+        }
+    }
     let mut changed: Vec<ChatMessage> = Vec::new();
     let mut uploading: Vec<(usize, PathBuf, u64)> = Vec::new();
-    for mut message in targets {
-        // 机会已用尽：直接放弃（手动重试已在入口清零 retry_count）
-        if message.retry_count >= 1 {
-            message.status = "abandoned".to_string();
-            message.error_message = Some(t!("chat.sendFailed"));
-            changed.push(message);
-            continue;
-        }
-        let Some(path) = message.file_path.clone().map(PathBuf::from) else {
-            // 没有源路径视为丢失
-            message.status = "missing".to_string();
-            message.error_message = Some(t!("status.status.fileInvalid"));
-            changed.push(message);
-            continue;
-        };
-        // 重传前先检查文件是否仍存在，丢失则标记 missing，不再尝试
-        let size = match std::fs::metadata(&path) {
-            Ok(meta) if meta.is_file() => meta.len(),
-            _ => {
-                message.status = "missing".to_string();
-                message.error_message = Some(t!("status.status.fileInvalid"));
-                changed.push(message);
-                continue;
-            }
-        };
+    for message in targets {
         let online = state
             .peers
             .lock()
@@ -93,17 +134,14 @@ fn retry_targets(
             .get(&message.peer_id)
             .map(|peer| peer.port > 0)
             .unwrap_or(false);
-        if !online {
-            // 对端离线：保持 failed，不消耗重传机会；需用户再次手动重试
-            continue;
+        match decide_retry_target(message, online) {
+            RetryDecision::Settled(updated) => changed.push(updated),
+            RetryDecision::Skipped => {}
+            RetryDecision::Upload { message, path, size } => {
+                uploading.push((changed.len(), path, size));
+                changed.push(message);
+            }
         }
-        message.file_size = Some(size);
-        message.status = "sending".to_string();
-        message.pause_reason = None;
-        message.error_message = None;
-        message.retry_count = message.retry_count.saturating_add(1);
-        uploading.push((changed.len(), path, size));
-        changed.push(message);
     }
     // 一次写回、分片下发，避免大批量重传逐条 upsert / emit
     let stored = state.history.upsert_many(changed);
@@ -169,4 +207,97 @@ pub fn resume_send_file(
     .resuming();
     enqueue_upload(app, state, job, true);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn message(id: &str, path: Option<PathBuf>, retry_count: u32) -> ChatMessage {
+        ChatMessage {
+            id: id.to_string(),
+            peer_id: "peer-1".to_string(),
+            peer_name: "peer".to_string(),
+            direction: "out".to_string(),
+            kind: "file".to_string(),
+            text: None,
+            file_name: Some(format!("{id}.txt")),
+            file_size: Some(10),
+            file_path: path.map(|path| path.to_string_lossy().to_string()),
+            status: "failed".to_string(),
+            ts: 1,
+            seq: 0,
+            sender_ts: 1,
+            error_message: Some("failed".to_string()),
+            favorited: false,
+            rich: false,
+            transferred: 0,
+            duration_ms: 0,
+            batch_id: Some("batch-1".to_string()),
+            batch_name: None,
+            batch_total: Some(3),
+            rel_path: None,
+            pause_reason: None,
+            retry_count,
+        }
+    }
+
+    fn temp_file(name: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "lan-transfer-retry-{}-{}.txt",
+            std::process::id(),
+            name
+        ));
+        std::fs::write(&path, b"0123456789").unwrap();
+        path
+    }
+
+    #[test]
+    fn retry_target_gets_only_one_attempt() {
+        let path = temp_file("one-attempt");
+        let existing = message("f1", Some(path.clone()), 0);
+        match decide_retry_target(existing, true) {
+            RetryDecision::Upload {
+                message, size, ..
+            } => {
+                assert_eq!(message.status, "sending");
+                assert_eq!(message.retry_count, 1);
+                assert_eq!(size, 10);
+            }
+            _ => panic!("first retry should schedule upload"),
+        }
+        let exhausted = message("f2", Some(path.clone()), 1);
+        match decide_retry_target(exhausted, true) {
+            RetryDecision::Settled(message) => {
+                assert_eq!(message.status, "abandoned");
+                assert_eq!(message.retry_count, 1);
+            }
+            _ => panic!("retry_count >= 1 must be abandoned"),
+        }
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn retry_target_marks_missing_and_skips_offline_without_consuming_attempt() {
+        let missing_path = std::env::temp_dir().join(format!(
+            "lan-transfer-retry-missing-{}.txt",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&missing_path);
+        match decide_retry_target(message("f1", Some(missing_path), 0), true) {
+            RetryDecision::Settled(message) => assert_eq!(message.status, "missing"),
+            _ => panic!("missing source file must be marked missing"),
+        }
+        match decide_retry_target(message("f2", None, 0), true) {
+            RetryDecision::Settled(message) => assert_eq!(message.status, "missing"),
+            _ => panic!("missing path must be marked missing"),
+        }
+
+        let path = temp_file("offline");
+        match decide_retry_target(message("f3", Some(path.clone()), 0), false) {
+            RetryDecision::Skipped => {}
+            _ => panic!("offline peer must skip without consuming attempt"),
+        }
+        let _ = std::fs::remove_file(path);
+    }
 }

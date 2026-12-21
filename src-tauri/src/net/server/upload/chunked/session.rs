@@ -191,6 +191,11 @@ pub(super) async fn begin_upload(
             .map(|batch_id| !ctx.state.history.batch_exists(batch_id))
             .unwrap_or(true);
     let stored = ctx.state.history.upsert(message.clone());
+    if bulk && paused_at_start {
+        if let Some(batch_id) = meta.batch_id.as_deref() {
+            ctx.state.history.set_bulk_user_paused(batch_id, true);
+        }
+    }
     if bulk && first_bulk {
         let _ = ctx.app.emit("chat-message", &stored);
     }

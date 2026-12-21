@@ -68,6 +68,8 @@ pub(crate) enum WorkerOutcomeKind {
     Finished,
     /// 大文件传完一个分片量子：让出槽位，放回队尾继续
     Requeue,
+    /// 暂停让出槽位：保留任务与 payload，移入暂停集合，恢复后重新派发
+    Paused,
 }
 
 /// bulk 小文件组内的单个文件：不依赖历史明细，直接参与合批上传

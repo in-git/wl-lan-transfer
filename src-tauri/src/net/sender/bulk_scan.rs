@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use tauri::{AppHandle, Emitter};
 
@@ -16,6 +17,10 @@ use super::emit::{
 /// bulk 后台扫描窗口：更大窗口减少轮询与事件次数，仍保持边扫边传。
 const BULK_SCAN_CHUNK: usize = 1024;
 const BULK_CANCEL_CHECK_INTERVAL: usize = 256;
+/// 扫描过程中检查用户暂停 / 取消的粒度：暂停后不再继续 stat 或入队
+const BULK_PAUSE_CHECK_INTERVAL: usize = 64;
+/// 暂停期间扫描线程的等待间隔：取消或继续后能及时响应
+const BULK_PAUSE_POLL_MS: u64 = 50;
 
 /// bulk 后台扫描请求：路径所有权已从待发送缓存取出
 pub(crate) struct BulkScanRequest {
@@ -32,6 +37,14 @@ pub(crate) struct BulkScanRequest {
 
 fn bulk_scan_cancelled(state: &AppState, batch_id: &str, token: &str) -> bool {
     state.is_drop_cancelled(token) || state.history.is_bulk_canceled(batch_id)
+}
+
+/// 扫描取消 / 离线丢弃尚未入队的任务：清理已注册的控制句柄，避免残留在状态表中
+fn discard_pending_jobs(state: &AppState, jobs: &mut Vec<UploadJob>) {
+    for job in jobs.drain(..) {
+        job.control.finish();
+        state.remove_send_control_if(&job.message_id, &job.control);
+    }
 }
 
 fn push_bulk_group_job(
@@ -79,10 +92,35 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
     let mut finished = false;
     let mut group_items: Vec<UploadFileItem> = Vec::new();
     let mut group_bytes = 0u64;
+    let mut deferred_jobs: Vec<UploadJob> = Vec::new();
 
-    while !finished && !cancelled {
+    loop {
+        if cancelled {
+            break;
+        }
+        if finished && deferred_jobs.is_empty() {
+            break;
+        }
+        // 取消优先于暂停：暂停等待中取消也能立即结束
         if bulk_scan_cancelled(state, &batch_id, &token) {
             cancelled = true;
+            break;
+        }
+        // 用户暂停：停止 stat / 产出 / 入队，保留当前扫描游标等待继续或取消
+        if state.history.is_bulk_user_paused(&batch_id) {
+            std::thread::sleep(Duration::from_millis(BULK_PAUSE_POLL_MS));
+            continue;
+        }
+        // 继续后先补入暂停前已构建但未入队的任务
+        if !deferred_jobs.is_empty() && online {
+            let jobs = std::mem::take(&mut deferred_jobs);
+            state
+                .upload_scheduler
+                .enqueue(app, state, batch_id.clone(), jobs, false);
+        } else if !online {
+            discard_pending_jobs(state, &mut deferred_jobs);
+        }
+        if finished {
             break;
         }
         let mut messages: Vec<ChatMessage> = Vec::new();
@@ -91,7 +129,18 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
         let mut untracked_bytes: u64 = 0;
         let mut untracked_files: Vec<(u32, String, Option<String>)> = Vec::new();
         let mut processed = 0usize;
+        let mut paused_mid = false;
         while processed < BULK_SCAN_CHUNK {
+            if processed > 0 && processed % BULK_PAUSE_CHECK_INTERVAL == 0 {
+                if bulk_scan_cancelled(state, &batch_id, &token) {
+                    cancelled = true;
+                    break;
+                }
+                if state.history.is_bulk_user_paused(&batch_id) {
+                    paused_mid = true;
+                    break;
+                }
+            }
             if processed > 0
                 && processed % BULK_CANCEL_CHECK_INTERVAL == 0
                 && bulk_scan_cancelled(state, &batch_id, &token)
@@ -182,21 +231,24 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
                     );
                 }
             } else if online {
+                // 中/大文件任务注册控制句柄，暂停 / 继续命令与调度器操作同一句柄
+                let control = state.register_send_control(&id);
                 jobs.push(UploadJob::new(
                     id,
                     peer_id.clone(),
                     Some(batch_id.clone()),
                     path,
                     size,
-                    Arc::new(SendControl::new()),
+                    control,
                     UploadLane::for_size(size),
                 ));
             }
         }
         if cancelled {
+            discard_pending_jobs(state, &mut jobs);
             break;
         }
-        if finished && !group_items.is_empty() {
+        if finished && !group_items.is_empty() && !paused_mid {
             push_bulk_group_job(
                 &peer_id,
                 &batch_id,
@@ -207,6 +259,7 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
         }
         if bulk_scan_cancelled(state, &batch_id, &token) {
             cancelled = true;
+            discard_pending_jobs(state, &mut jobs);
             break;
         }
         if !messages.is_empty() {
@@ -220,18 +273,25 @@ pub(crate) fn run_bulk_scan(app: &AppHandle, state: &Arc<AppState>, req: BulkSca
         // 取消可能发生在上一检查之后：入队前再确认一次，避免 cancel_group 之后又有分组被排队
         if bulk_scan_cancelled(state, &batch_id, &token) {
             cancelled = true;
+            discard_pending_jobs(state, &mut jobs);
             break;
         }
+        let bulk_paused = paused_mid || state.history.is_bulk_user_paused(&batch_id);
         if online && !jobs.is_empty() {
-            state
-                .upload_scheduler
-                .enqueue(app, state, batch_id.clone(), jobs, false);
+            if bulk_paused {
+                deferred_jobs.extend(jobs);
+            } else {
+                state
+                    .upload_scheduler
+                    .enqueue(app, state, batch_id.clone(), jobs, false);
+            }
         }
         crate::core::events::notify_batch_summary(app, state, &batch_id);
     }
 
     state.clear_drop_cancel(&token);
     if cancelled {
+        discard_pending_jobs(state, &mut deferred_jobs);
         if !state.history.is_bulk_canceled(&batch_id) {
             state.history.bulk_cancel(&batch_id);
         }

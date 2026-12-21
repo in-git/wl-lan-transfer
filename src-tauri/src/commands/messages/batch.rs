@@ -10,7 +10,26 @@ use crate::net::sender;
 use crate::t;
 
 use super::batch_retry::{begin_batch_retry, clear_batch_retry, note_batch_file_settled};
-use super::common::{send_batch_control, BatchControlPayload};
+use super::common::{send_batch_control, send_batch_control_once, BatchControlPayload};
+
+/// 同步 bulk 批次级暂停到扫描、调度器与摘要：发送端自暂停与对端发起暂停共用
+pub(crate) fn apply_bulk_pause(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    batch_id: &str,
+    paused: bool,
+) {
+    if !state.history.is_bulk_batch(batch_id) {
+        return;
+    }
+    state.history.set_bulk_user_paused(batch_id, paused);
+    if paused {
+        state.upload_scheduler.pause_group(app, batch_id);
+    } else {
+        state.upload_scheduler.resume_group(app, state, batch_id);
+    }
+    crate::core::events::notify_batch_summary(app, state, batch_id);
+}
 
 /// 接收方暂停 / 继续整批接收：本地标记 + 通知对方暂停该批次剩余文件
 #[tauri::command]
@@ -38,6 +57,7 @@ pub async fn set_receive_batch_paused(
             .first()
             .map(crate::net::sender::is_bulk_message)
             .unwrap_or(false);
+    let previous_local = inner.is_batch_upload_paused(&peer_id, Some(&batch_id));
     inner.set_batch_upload_paused(&peer_id, &batch_id, paused);
     // bulk 批次没有逐文件明细：状态落在批次级标记上，本端或发送方仍在暂停时保持暂停
     if bulk {
@@ -72,12 +92,12 @@ pub async fn set_receive_batch_paused(
     };
     if let Err(err) = send_batch_control(&inner, &peer_id, "/api/batch/pause", &payload).await {
         // 对方没收到暂停指令就不改本地状态，避免界面显示暂停但文件还在传
-        inner.set_batch_upload_paused(&peer_id, &batch_id, !paused);
+        inner.set_batch_upload_paused(&peer_id, &batch_id, previous_local);
         if bulk {
             let sender_paused = inner.is_batch_sender_paused(&peer_id, Some(&batch_id));
             inner
                 .history
-                .set_bulk_user_paused(&batch_id, !paused || sender_paused);
+                .set_bulk_user_paused(&batch_id, previous_local || sender_paused);
         }
         for (id, reason) in ids {
             inner.set_upload_paused(&id, !paused);
@@ -99,6 +119,13 @@ pub async fn set_receive_batch_paused(
         if bulk {
             crate::core::events::notify_batch_summary(&app, &inner, &batch_id);
         }
+        // 对端可能已部分生效：补发一次反向控制恢复一致（失败不覆盖原始错误）
+        let reverse = BatchControlPayload {
+            batch_id: batch_id.clone(),
+            paused: !paused,
+            from: inner.self_id.clone(),
+        };
+        let _ = send_batch_control_once(&inner, &peer_id, "/api/batch/pause", &reverse).await;
         return Err(err);
     }
     Ok(())
@@ -164,28 +191,108 @@ pub async fn set_send_batch_paused(
     paused: bool,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
-    // 整批扫描、状态写回与消息下发都要遍历上万条消息：放到阻塞线程，
-    // 避免同步命令占住主线程导致点击暂停 / 继续时界面卡住
-    tauri::async_runtime::spawn_blocking(move || {
-        pause_send_batch(&app, &inner, &batch_id, paused)
+    // 上万条消息状态写回 / 摘要刷新放阻塞线程，避免点击暂停 / 继续时界面卡住
+    let local_app = app.clone();
+    let local_inner = inner.clone();
+    let local_batch = batch_id.clone();
+    let (peer_id, previous_local) = tauri::async_runtime::spawn_blocking(move || {
+        apply_send_batch_pause_local(&local_app, &local_inner, &local_batch, paused)
     })
     .await
-    .map_err(|err| err.to_string())?
+    .map_err(|err| err.to_string())??;
+    let Some(peer_id) = peer_id else {
+        return Ok(());
+    };
+    let online = inner
+        .peers
+        .lock()
+        .unwrap()
+        .get(&peer_id)
+        .map(|peer| peer.port > 0)
+        .unwrap_or(false);
+    // 对端离线时控制指令无法确认：按操作失败回滚本地状态，避免界面显示暂停 / 继续但实际未同步
+    if !online {
+        let rollback_app = app.clone();
+        let rollback_inner = inner.clone();
+        let rollback_batch = batch_id.clone();
+        let rollback_prev = previous_local;
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            apply_send_batch_pause_local(
+                &rollback_app,
+                &rollback_inner,
+                &rollback_batch,
+                rollback_prev,
+            )
+        })
+        .await;
+        return Err(t!("backend.commands.notifyPeerFailed"));
+    }
+    let payload = BatchControlPayload {
+        batch_id: batch_id.clone(),
+        paused,
+        from: inner.self_id.clone(),
+    };
+    if let Err(err) = send_batch_control(&inner, &peer_id, "/api/batch/pause", &payload).await {
+        // 对端未确认：回滚本地暂停 / 继续，避免界面显示已生效但实际仍在传输
+        let rollback_app = app.clone();
+        let rollback_inner = inner.clone();
+        let rollback_batch = batch_id.clone();
+        let rollback_prev = previous_local;
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            apply_send_batch_pause_local(
+                &rollback_app,
+                &rollback_inner,
+                &rollback_batch,
+                rollback_prev,
+            )
+        })
+        .await;
+        // 对端可能已部分生效：补发一次反向控制收敛（失败不再覆盖原始错误）
+        let reverse = BatchControlPayload {
+            batch_id,
+            paused: !paused,
+            from: inner.self_id.clone(),
+        };
+        let _ = send_batch_control_once(&inner, &peer_id, "/api/batch/pause", &reverse).await;
+        return Err(err);
+    }
+    Ok(())
 }
 
-fn pause_send_batch(
+/// 本地应用发送方暂停 / 继续：写消息状态、批次暂停标记、扫描与调度器，并返回对端 id 与操作前的本地暂停标记
+fn apply_send_batch_pause_local(
     app: &AppHandle,
     inner: &Arc<AppState>,
     batch_id: &str,
-    paused: bool,
-) -> Result<(), String> {
+    local_paused: bool,
+) -> Result<(Option<String>, bool), String> {
+    let bulk = inner.history.is_bulk_batch(batch_id);
     let targets: Vec<ChatMessage> = inner
         .history
         .batch_messages(batch_id, "out")
         .into_iter()
         .filter(|message| matches!(message.status.as_str(), "sending" | "paused" | "pending"))
         .collect();
-    let peer_id = targets.first().map(|message| message.peer_id.clone());
+    // bulk 纯小文件批次没有明细消息：对端从批次记录定位
+    let peer_id = inner
+        .history
+        .bulk_peer_id(batch_id)
+        .or_else(|| targets.first().map(|message| message.peer_id.clone()));
+    let peer_key = peer_id.clone().unwrap_or_default();
+    let previous_local = if bulk && !peer_key.is_empty() {
+        inner.is_batch_upload_paused(&peer_key, Some(batch_id))
+    } else {
+        !local_paused
+    };
+    if bulk && !peer_key.is_empty() {
+        inner.set_batch_upload_paused(&peer_key, batch_id, local_paused);
+    }
+    // 本地暂停优先：对端仍要求暂停时“继续”不生效
+    let paused = if bulk && !peer_key.is_empty() {
+        local_paused || inner.is_batch_sender_paused(&peer_key, Some(batch_id))
+    } else {
+        local_paused
+    };
     let peer = peer_id
         .as_deref()
         .and_then(|id| inner.peers.lock().unwrap().get(id).cloned());
@@ -202,8 +309,8 @@ fn pause_send_batch(
     // 断线暂停后原上传任务已结束：继续时按文件重新拉起断点续传
     let mut restarted: Vec<(usize, PathBuf, u64)> = Vec::new();
     let mut changed = Vec::new();
-    if !paused && inner.history.is_bulk_batch(&batch_id) {
-        inner.history.bulk_resume_untracked_network(&batch_id);
+    if !paused && bulk {
+        inner.history.bulk_resume_untracked_network(batch_id);
     }
     for mut message in targets {
         let was_network = message.pause_reason.as_deref() == Some("network");
@@ -251,7 +358,6 @@ fn pause_send_batch(
         message.error_message = None;
         changed.push(message);
     }
-    let bulk = inner.history.is_bulk_batch(batch_id);
     if bulk {
         inner.history.set_bulk_user_paused(batch_id, paused);
     }
@@ -262,11 +368,13 @@ fn pause_send_batch(
     if bulk || !stored.is_empty() {
         crate::core::events::notify_batch_summary(app, inner, batch_id);
     }
-    // 调度器同步排队状态：暂停的批次不再取槽；继续时把仍暂停的项插回队首
+    // 调度器同步：暂停的批次不再派发任务；继续时把仍暂停的项插回队首
     if paused {
         inner.upload_scheduler.pause_group(app, batch_id);
     } else {
         inner.upload_scheduler.resume_group(app, inner, batch_id);
+        // 暂停期间挂起的自动重试轮次在继续后重新进入收尾检查
+        crate::commands::messages::note_batch_file_settled(app, inner, batch_id);
     }
     // 用写回结果的下标直接取消息，避免逐个 id 全量扫描历史（上万文件时是 O(n²)）
     for (index, path, size) in restarted {
@@ -288,26 +396,8 @@ fn pause_send_batch(
                 &id,
             );
         }
-        // 批次级通知：接收端整批卡片同步暂停 / 继续（含已建会话但还没收到数据的文件）
-        let payload = BatchControlPayload {
-            batch_id: batch_id.to_string(),
-            paused,
-            from: inner.self_id.clone(),
-        };
-        let control_state = inner.clone();
-        let control_peer = peer.id.clone();
-        let control_app = app.clone();
-        // 阻塞线程上没有 tokio 运行时上下文，必须走 tauri 的运行时
-        tauri::async_runtime::spawn(async move {
-            if let Err(err) =
-                send_batch_control(&control_state, &control_peer, "/api/batch/pause", &payload)
-                    .await
-            {
-                let _ = control_app.emit("notice", err);
-            }
-        });
     }
-    Ok(())
+    Ok((peer_id, previous_local))
 }
 
 /// 发送方取消整批发送：剩余文件标记为已取消，并让接收方移除该批次的接收卡片
@@ -424,6 +514,9 @@ pub async fn retry_send_batch(
     batch_id: String,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
+    if inner.history.is_bulk_user_paused(&batch_id) {
+        return Err(t!("chat.transferPaused"));
+    }
     // 手动重试也让两端保持批次卡片，等本轮重传结束再落九宫格
     begin_batch_retry(&app, &inner, &batch_id);
     // 每个文件都要 stat 一次源文件，放到阻塞线程池避免卡住 async worker
@@ -451,6 +544,9 @@ pub async fn retry_send_batch_file(
     id: String,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
+    if inner.history.is_bulk_user_paused(&batch_id) {
+        return Err(t!("chat.transferPaused"));
+    }
     let mut message = inner
         .history
         .get(&id)
@@ -504,6 +600,11 @@ pub async fn retry_receive_batch(
     peer_id: String,
 ) -> Result<(), String> {
     let inner = state.inner().clone();
+    if inner.is_batch_upload_paused(&peer_id, Some(&batch_id))
+        || inner.history.is_bulk_user_paused(&batch_id)
+    {
+        return Err(t!("chat.transferPaused"));
+    }
     let payload = BatchControlPayload {
         batch_id: batch_id.clone(),
         paused: false,

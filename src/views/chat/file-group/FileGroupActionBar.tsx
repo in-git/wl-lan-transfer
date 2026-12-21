@@ -10,8 +10,11 @@ interface FileGroupActionBarProps {
   isOut: boolean
   allFavorited: boolean
   folderPath: string | null
+  /** 接收方 bulk 批次无预览文件路径时，打开接收目录 */
+  onOpenReceivedFolder?: () => void | Promise<void>
   hasOutgoing: boolean
   failed: number
+  peerOnline: boolean
   lock: FileGroupActionLock
   lockKey: (action: string) => string
   toggleAllFavorites: () => void
@@ -28,8 +31,10 @@ export default function FileGroupActionBar({
   isOut,
   allFavorited,
   folderPath,
+  onOpenReceivedFolder,
   hasOutgoing,
   failed,
+  peerOnline,
   lock,
   lockKey,
   toggleAllFavorites,
@@ -55,13 +60,17 @@ export default function FileGroupActionBar({
               loading: pending === lockKey('favorite'),
               className: allFavorited ? 'starred' : undefined,
             },
-            ...(folderPath
+            ...(folderPath || onOpenReceivedFolder
               ? [
                   {
                     icon: FolderOpen,
                     label: t('chat.openFolder'),
                     tooltip: t('chat.openFolder'),
-                    onClick: () => void run(lockKey('open-folder'), () => onOpenFolder(folderPath)),
+                    onClick: () =>
+                      void run(lockKey('open-folder'), async () => {
+                        if (folderPath) onOpenFolder(folderPath)
+                        else await onOpenReceivedFolder?.()
+                      }),
                     loading: pending === lockKey('open-folder'),
                   },
                 ]
@@ -88,6 +97,7 @@ export default function FileGroupActionBar({
                         onRetryBatch(batch.batchId, first.peerId, isOut ? 'out' : 'in'),
                       ),
                     loading: pending === lockKey('retry'),
+                    disabled: !peerOnline,
                   },
                 ]
               : []),

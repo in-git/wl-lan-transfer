@@ -190,7 +190,7 @@ export default function BatchProgressCard({
                           size="icon-sm"
                           variant="ghost"
                           aria-label={t('chat.batchRetryFailed')}
-                          disabled={busy}
+                          disabled={busy || !peerOnline}
                           loading={pending === lockKey('retry')}
                           onClick={() =>
                             void run(lockKey('retry'), () =>

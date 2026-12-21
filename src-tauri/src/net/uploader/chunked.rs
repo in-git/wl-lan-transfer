@@ -12,7 +12,7 @@ use crate::t;
 
 use super::{
     emit_progress, encode_header_value, response_error_suffix, transfer_error, CHUNK_SIZE,
-    UploadOutcome,
+    RECEIVER_PAUSED_MARKER, UploadOutcome,
 };
 
 const MIN_NEGOTIATED_CHUNK: usize = 1024 * 1024;
@@ -71,6 +71,9 @@ async fn send_batch(
     for response in responses {
         if !response.status().is_success() {
             let status = response.status();
+            if status == reqwest::StatusCode::LOCKED {
+                return Err(RECEIVER_PAUSED_MARKER.to_string());
+            }
             let body = response.text().await.unwrap_or_default();
             return Err(format!(
                 "{}{}",
@@ -120,6 +123,9 @@ pub(super) async fn chunked_upload(
         .map_err(|err| t!("backend.sender.initChunkUploadFailed", err = err))?;
     if !init.status().is_success() {
         let status = init.status();
+        if status == reqwest::StatusCode::LOCKED {
+            return Ok(UploadOutcome::Paused);
+        }
         let body = init.text().await.unwrap_or_default();
         return Err(format!(
             "{}{}",
@@ -196,8 +202,9 @@ pub(super) async fn chunked_upload(
         let mut batch: Vec<(u32, bytes::Bytes)> = Vec::with_capacity(window);
 
         loop {
+            // 暂停时在分片边界等待恢复或取消：保持当前会话与槽位，恢复后从断点继续发送
             if control.is_paused() {
-                return Ok(UploadOutcome::Paused);
+                control.wait_if_paused().await;
             }
             if state.is_upload_cancelled(&message.id) {
                 return Err(t!("common.receiverCancelled"));
@@ -246,7 +253,10 @@ pub(super) async fn chunked_upload(
             let mut filled = 0usize;
             while filled < chunk_size {
                 if control.is_paused() {
-                    return Ok(UploadOutcome::Paused);
+                    control.wait_if_paused().await;
+                    if state.is_upload_cancelled(&message.id) {
+                        return Err(t!("common.receiverCancelled"));
+                    }
                 }
                 if state.is_upload_cancelled(&message.id) {
                     return Err(t!("common.receiverCancelled"));
@@ -284,7 +294,7 @@ pub(super) async fn chunked_upload(
         }
 
         if control.is_paused() {
-            return Ok(UploadOutcome::Paused);
+            control.wait_if_paused().await;
         }
         if state.is_upload_cancelled(&message.id) {
             return Err(t!("common.receiverCancelled"));
@@ -300,6 +310,9 @@ pub(super) async fn chunked_upload(
                 .map_err(|err| t!("backend.sender.finishUploadFailed", err = err))?;
             if !complete.status().is_success() {
                 let status = complete.status();
+                if status == reqwest::StatusCode::LOCKED {
+                    return Ok(UploadOutcome::Paused);
+                }
                 let body = complete.text().await.unwrap_or_default();
                 return Err(format!(
                     "{}{}",
@@ -313,6 +326,11 @@ pub(super) async fn chunked_upload(
         }
     }
     .await;
+
+    let result = match result {
+        Err(err) if err == RECEIVER_PAUSED_MARKER => Ok(UploadOutcome::Paused),
+        other => other,
+    };
 
     if result.is_err() && !state.is_upload_cancelled(&message.id) {
         // 网络中断时保留接收方已落盘分片；只有用户显式取消才清理。

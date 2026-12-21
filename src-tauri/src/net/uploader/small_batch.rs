@@ -11,7 +11,7 @@ use crate::t;
 
 use super::common::{
     clear_progress_throttle, emit_file_update, queue_completion, response_error_suffix,
-    transfer_error,
+    transfer_error, RECEIVER_PAUSED_MARKER,
 };
 use super::scheduler::{UploadJob, UploadLane};
 
@@ -127,6 +127,10 @@ async fn post_batch_files(
         return Err(BATCH_UNSUPPORTED.to_string());
     }
     let status = resp.status();
+    if status == reqwest::StatusCode::LOCKED {
+        // 接收端处于暂停：整组不落盘不计数，发送端保留任务等恢复后重发
+        return Err(RECEIVER_PAUSED_MARKER.to_string());
+    }
     if !status.is_success() {
         let body = resp.text().await.unwrap_or_default();
         return Err(format!(

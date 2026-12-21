@@ -115,10 +115,10 @@ pub async fn get_app_summary(state: State<'_, Arc<AppState>>) -> Result<AppSumma
             .iter()
             .filter(|message| is_stale(inner.as_ref(), message))
             .count();
-        // 批次收藏按一个收藏项计入，文件数按批次总数计入
-        for batch in inner.batch_favorites.all() {
+        // 批次收藏整批只算一个收藏文件
+        for _ in inner.batch_favorites.all() {
             favorite_items += 1;
-            favorite_files += batch.total as usize;
+            favorite_files += 1;
         }
         AppSummary {
             favorite_files,

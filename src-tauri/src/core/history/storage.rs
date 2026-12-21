@@ -838,4 +838,40 @@ mod tests {
         assert_eq!(restored.counts.canceled, 2);
         assert!(json.contains("\"canceled\":true"));
     }
+
+    #[test]
+    fn bulk_user_paused_survives_persistence_roundtrip() {
+        let record = StoredBulkRecord {
+            record_type: "bulk".to_string(),
+            batch_id: "batch-1".to_string(),
+            peer_id: "peer-1".to_string(),
+            peer_name: "peer".to_string(),
+            direction: "out".to_string(),
+            kind: "file".to_string(),
+            batch_name: None,
+            batch_total: Some(3),
+            total: 3,
+            total_bytes: 100,
+            transferred: 20,
+            counts: BulkCounts {
+                done: 1,
+                pending: 2,
+                ..BulkCounts::default()
+            },
+            canceled: false,
+            user_paused: true,
+            ts: 1,
+            seq: 1,
+            files: Vec::new(),
+            retry_entries: Vec::new(),
+            failed_files: Vec::new(),
+            pending_files: Vec::new(),
+            elapsed_ms: 0,
+        };
+        let json = serde_json::to_string(&record).unwrap();
+        let restored: StoredBulkRecord = serde_json::from_str(&json).unwrap();
+        assert!(restored.user_paused);
+        assert_eq!(restored.counts.done, 1);
+        assert_eq!(restored.counts.pending, 2);
+    }
 }

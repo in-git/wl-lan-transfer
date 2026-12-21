@@ -18,6 +18,7 @@ interface FileDetailsDialogProps {
   done: number
   missingCount: number
   batchFavorited: boolean
+  peerOnline: boolean
   lock: FileGroupActionLock
   lockKey: (action: string) => string
   setQrPath: (path: string) => void
@@ -39,6 +40,7 @@ export default function FileDetailsDialog({
   done,
   missingCount,
   batchFavorited,
+  peerOnline,
   lock,
   lockKey,
   setQrPath,
@@ -129,7 +131,7 @@ export default function FileDetailsDialog({
                                 size="icon-sm"
                                 className="file-group-retry"
                                 aria-label={t('chat.retryTransfer')}
-                                disabled={busy}
+                                disabled={busy || !peerOnline}
                                 loading={pending === lockKey(`retry:${file.id}`)}
                                 onClick={() =>
                                   void run(lockKey(`retry:${file.id}`), () => onRetryFile(file))
