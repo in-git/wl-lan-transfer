@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { LayoutGrid, List, MessageSquare, Plus, Star, Trash2 } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, LayoutGrid, List, MessageSquare, Plus, Star, Trash2 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import {
@@ -21,7 +21,7 @@ import { api } from '../../lib/api'
 import { useT } from '../../i18n'
 import { useMissingFiles } from '../../hooks/useMissingFiles'
 import NoteEditorDialog from './NoteEditorDialog'
-import { FILE_VIEW_KEY, firstLine, noteAsMessage, noteText } from './helpers'
+import { FILE_VIEW_KEY, NOTES_SORT_KEY, firstLine, noteAsMessage, noteText } from './helpers'
 import FavoriteFileGroupsView from './FavoriteFileGroupsView'
 import FavoriteFileTile from './FavoriteFileTile'
 import FavoriteNotesView from './FavoriteNotesView'
@@ -64,6 +64,14 @@ export default function FavoriteFilesView({
   const [fileView, setFileView] = useState<'grid' | 'list'>(() =>
     localStorage.getItem(FILE_VIEW_KEY) === 'list' ? 'list' : 'grid',
   )
+  const [notesSort, setNotesSort] = useState<'desc' | 'asc'>(() =>
+    localStorage.getItem(NOTES_SORT_KEY) === 'asc' ? 'asc' : 'desc',
+  )
+  const toggleNotesSort = () => {
+    const next = notesSort === 'desc' ? 'asc' : 'desc'
+    setNotesSort(next)
+    localStorage.setItem(NOTES_SORT_KEY, next)
+  }
   const [colorFilter, setColorFilter] = useState<FavoriteColorFilter>('all')
   const [clearOpen, setClearOpen] = useState(false)
 
@@ -80,8 +88,10 @@ export default function FavoriteFilesView({
     window.setTimeout(() => { reorderDragging.current = false }, 0)
   }
 
-  const { fileMessages, fileGroups, paths, imagePaths, visibleNotes, count, clearCount } =
+  const { fileMessages, fileGroups, paths, imagePaths, visibleNotes: filteredNotes, count, clearCount } =
     getFavoriteFilesView({ files, batchFavorites, notes, mode, colorFilter })
+  /** 默认倒序：内层按创建顺序追加，反转后新便签排在最前 */
+  const visibleNotes = notesSort === 'desc' ? [...filteredNotes].reverse() : filteredNotes
   const missingFiles = useMissingFiles(paths)
   /** 模态框只记住分组标识，文件列表实时跟随当前收藏状态更新 */
   const modalGroup = fileGroupModalId
@@ -101,13 +111,14 @@ export default function FavoriteFilesView({
 
   /** 筛选状态下的拖拽排序：将筛选结果合并回完整顺序，避免其余便签被丢弃 */
   const reorderVisibleNotes = (ids: string[]) => {
+    const ordered = notesSort === 'desc' ? [...ids].reverse() : ids
     if (colorFilter === 'all') {
-      onReorderNotes(ids)
+      onReorderNotes(ordered)
       return
     }
-    const visibleIds = new Set(ids)
+    const visibleIds = new Set(ordered)
     let cursor = 0
-    onReorderNotes(notes.map((note) => (visibleIds.has(note.id) ? ids[cursor++] : note.id)))
+    onReorderNotes(notes.map((note) => (visibleIds.has(note.id) ? ordered[cursor++] : note.id)))
   }
 
   const clearAll = () => {
@@ -220,6 +231,20 @@ export default function FavoriteFilesView({
           <em>({count})</em>
         </div>
         <div className="important-header-actions">
+          {mode === 'messages' && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" className="important-sort-btn"
+                  aria-label={notesSort === 'desc' ? t('favorite.sortAsc') : t('favorite.sortDesc')}
+                  onClick={toggleNotesSort}>
+                  {notesSort === 'desc' ? <ArrowDownWideNarrow size={17} /> : <ArrowUpNarrowWide size={17} />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {notesSort === 'desc' ? t('favorite.sortAsc') : t('favorite.sortDesc')}
+              </TooltipContent>
+            </Tooltip>
+          )}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button variant="ghost" size="icon" className="important-add-btn" aria-label={t('favorite.newNote')}

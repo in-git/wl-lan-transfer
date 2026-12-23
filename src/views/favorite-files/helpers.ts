@@ -5,6 +5,7 @@ import type { ChatMessage, Note } from '../../types'
 export const NOTE_IDS = new Set<string>(NOTE_COLORS.map((color) => color.id))
 
 export const FILE_VIEW_KEY = 'lanlink.favoriteFiles.view'
+export const NOTES_SORT_KEY = 'lanlink.favoriteNotes.sort'
 
 export const noteColor = (note: Note): NoteColorId =>
   NOTE_IDS.has(note.color) ? (note.color as NoteColorId) : DEFAULT_NOTE_COLOR
